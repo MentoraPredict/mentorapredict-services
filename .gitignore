@@ -43,6 +43,12 @@ credentials*
 crash.log
 *.tfvars
 !*.tfvars.example
+*.tfvars.json
+!*.tfvars.json.example
+backend.hcl
+tfplan
+*.tfplan
+*.tfplan.json
 override.tf
 override.tf.json
 .terraformrc
