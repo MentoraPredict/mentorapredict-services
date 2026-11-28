@@ -88,6 +88,11 @@ resource "aws_ecs_service" "service" {
   desired_count   = each.value.desired_count
   launch_type     = "FARGATE"
 
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
   network_configuration {
     subnets          = var.subnet_ids
     security_groups  = [aws_security_group.tasks[each.key].id]

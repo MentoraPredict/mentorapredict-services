@@ -1,5 +1,6 @@
 output "cluster_name" { value = module.ecs.cluster_name }
 output "task_security_group_ids" { value = module.ecs.task_security_group_ids }
+output "task_definition_arns" { value = module.ecs.task_definition_arns }
 output "services" { value = module.ecs.services }
 output "alb" {
   value = var.alb == null ? null : {

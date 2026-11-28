@@ -19,6 +19,10 @@ run "private_services" {
     error_message = "Fargate services must use private addresses."
   }
   assert {
+    condition     = one(aws_ecs_service.service["identity"].deployment_circuit_breaker).enable && one(aws_ecs_service.service["identity"].deployment_circuit_breaker).rollback
+    error_message = "ECS must detect failed rolling deployments and request rollback."
+  }
+  assert {
     condition     = jsondecode(aws_ecs_task_definition.service["tenant"].container_definitions)[0].portMappings[0].appProtocol == "grpc"
     error_message = "The service must preserve its configured gRPC application protocol."
   }
