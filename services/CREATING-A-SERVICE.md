@@ -14,9 +14,9 @@ What does apply to every folder under `services/`, however you create it:
 
 | Included | Not included |
 | --- | --- |
-| Hexagonal layout and ArchUnit rules | Shared institution context (`tenant_id` per request): `libs/platform` is empty |
+| Hexagonal layout and ArchUnit rules | Authentication and trusted institution context established per request |
 | Health checks and `dev`, `qa` and `prod` profiles | Authentication and authorization: the sample routes are open |
-| OpenAPI first, with generated interfaces | Transactional outbox, event publishing and Avro code generation |
+| OpenAPI first, with generated interfaces | Durable transactional outbox, event publishing and Avro code generation |
 | Flyway, two database roles and row-level security | Observability setup (OpenTelemetry) and common error codes |
 | Unit, component and integration tests | Contract tests against the OpenAPI |
 | Docker Compose with PostgreSQL and Kafka | A `.proto` example for gRPC, and a CI pipeline that runs the tests |
@@ -24,7 +24,10 @@ What does apply to every folder under `services/`, however you create it:
 Also keep in mind:
 
 - The sample keeps its data **in memory**. The table, its security policy and their tests exist, but no repository uses them yet. If your service stores data of institutions, your repository has to set the institution in every transaction (see [Database migrations](../README.md#database-migrations)).
-- The packages `infrastructure.outbox` and `interfaces.events` are empty placeholders.
+- The sample records a domain event in memory alongside a new sample; it does not
+  publish it. The packages `infrastructure.outbox` and `interfaces.events` are
+  placeholders for a future durable outbox and broker adapters. A real outbox
+  must share the database transaction with the business write.
 - It has not been tested against RDS or Aurora.
 
 ## Start from the sample
