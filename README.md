@@ -188,7 +188,7 @@ Check the setup with `./gradlew build`. Work branches start from `dev`. Before o
 
 ## Local environment
 
-`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17 and Kafka (single node, KRaft). You need Docker running. The group is named `mentora-local` and its containers `mentora-postgres` and `mentora-kafka`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
+`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft) and, when you ask for it, [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its containers `mentora-postgres` and `mentora-kafka`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
 
 ```bash
 docker compose up -d                          # PostgreSQL on localhost:5432 and Kafka on localhost:9092
@@ -197,6 +197,25 @@ docker compose down                           # stop them (add -v to delete the 
 ```
 
 `sample-service` needs the database to start, so run it with the `dev` profile (see below). The values in `compose.yml` are for local development only and are not secrets (administrator, password and database are all `mentora`; the roles of the service are in [Database migrations](#database-migrations)). To change a port or a value, copy `.env.example` to `.env`; `.env` is ignored by git. Never commit real passwords: **this repository is public**.
+
+### Keycloak
+
+Keycloak is optional: it has the `keycloak` Compose profile, its own PostgreSQL and its own volume. Before the first start, copy `.env.example` to `.env` (if you do not have one yet) and set `KEYCLOAK_DB_PASSWORD` and `KEYCLOAK_ADMIN_PASSWORD` to values of your own. They have no default.
+
+```bash
+docker compose --profile keycloak up -d keycloak     # admin console on http://localhost:8180
+docker compose --profile keycloak ps                 # wait until keycloak is "healthy"
+docker compose --profile keycloak stop keycloak keycloak-postgres
+```
+
+The passwords are applied only when the database is new: changing them in `.env` later does not change them. To start again from an empty Keycloak, which deletes all its local data:
+
+```bash
+docker compose --profile keycloak rm -sf keycloak keycloak-postgres
+docker volume rm mentora-local_keycloak-postgres-data
+```
+
+This setup runs `start-dev` over plain HTTP and is for local development only. It does not configure a realm yet, and it is not the QA deployment.
 
 ### Integration tests with Testcontainers
 

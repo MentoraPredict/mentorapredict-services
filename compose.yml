@@ -1,7 +1,12 @@
-# Local development environment: identity-service, PostgreSQL and Kafka (DOC-ARQ-13).
+# Local development environment: identity-service, PostgreSQL, Kafka and Keycloak (DOC-ARQ-13).
 #
-#   docker compose up -d      start them
+#   docker compose up -d      start them (without Keycloak)
 #   docker compose down       stop them (add -v to also delete the data)
+#
+# Keycloak is optional and has the "keycloak" profile. It needs its passwords in .env:
+#
+#   docker compose --profile keycloak up -d keycloak     start Keycloak and its database
+#   docker compose --profile keycloak down               stop everything, Keycloak included
 #
 # The values below are for local development only and are not secrets. Override any of them with
 # environment variables or a local .env file (see .env.example); .env is never committed.
@@ -39,6 +44,60 @@ services:
       - ./infra/local/identity-postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U identity_local_admin -d identity"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Local identity provider (ADR-0007). "start-dev" serves plain HTTP: never use it outside your
+  # machine. Its data lives in keycloak-postgres, so it survives recreating the containers.
+  # The passwords have no default on purpose. An empty default instead of a required variable keeps
+  # the other Compose commands working without a .env file; keycloak-postgres refuses to start
+  # with an empty password.
+  keycloak:
+    profiles: [keycloak]
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: ["start-dev"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      # Creates the first administrator only when the database is new.
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      # Fixes the issuer of the tokens, whatever address a client uses.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      # Only reachable from this machine. The management port (9000) is not published.
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    depends_on:
+      keycloak-postgres:
+        condition: service_healthy
+    healthcheck:
+      # The image has no curl; this is the check suggested by the Keycloak documentation.
+      test:
+        - CMD
+        - bash
+        - -c
+        - "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      # The first start prepares the database and can take more than two minutes.
+      start_period: 180s
+
+  keycloak-postgres:
+    profiles: [keycloak]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      POSTGRES_DB: keycloak
+    volumes:
+      - keycloak-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -91,5 +150,6 @@ services:
 
 volumes:
   identity-postgres-data:
+  keycloak-postgres-data:
   postgres-data:
   kafka-data:
