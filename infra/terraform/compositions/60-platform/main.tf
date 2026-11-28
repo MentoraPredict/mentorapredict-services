@@ -17,12 +17,52 @@ provider "aws" {
   }
 }
 
+module "alb" {
+  count  = var.alb == null ? 0 : 1
+  source = "../../modules/alb"
+
+  name                           = module.tags.name_prefix
+  vpc_id                         = var.vpc_id
+  subnet_ids                     = var.subnet_ids
+  listener_port                  = var.alb.listener_port
+  certificate_arn                = var.alb.certificate_arn
+  allowed_source_security_groups = var.alb.allowed_source_security_groups
+  services = {
+    for name, route in var.alb.routes : name => {
+      port              = var.services[name].port
+      path_patterns     = route.path_patterns
+      priority          = route.priority
+      health_check_path = route.health_check_path
+    } if contains(keys(var.services), name)
+  }
+}
+
 module "ecs" {
-  source             = "../../modules/ecs"
-  name               = "${module.tags.name_prefix}-ecs"
-  region             = var.region
-  vpc_id             = var.vpc_id
-  subnet_ids         = var.subnet_ids
-  execution_role_arn = var.execution_role_arn
-  services           = var.services
+  source              = "../../modules/ecs"
+  name                = "${module.tags.name_prefix}-ecs"
+  region              = var.region
+  vpc_id              = var.vpc_id
+  subnet_ids          = var.subnet_ids
+  execution_role_arn  = var.execution_role_arn
+  services            = var.services
+  target_group_arns   = var.alb == null ? {} : module.alb[0].target_group_arns
+  service_connections = var.service_connections
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_to_tasks" {
+  for_each                     = var.alb == null ? {} : { for name, route in var.alb.routes : name => route if contains(keys(var.services), name) }
+  security_group_id            = module.ecs.task_security_group_ids[each.key]
+  referenced_security_group_id = module.alb[0].security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = var.services[each.key].port
+  to_port                      = var.services[each.key].port
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_tasks" {
+  for_each                     = var.alb == null ? {} : { for name, route in var.alb.routes : name => route if contains(keys(var.services), name) }
+  security_group_id            = module.alb[0].security_group_id
+  referenced_security_group_id = module.ecs.task_security_group_ids[each.key]
+  ip_protocol                  = "tcp"
+  from_port                    = var.services[each.key].port
+  to_port                      = var.services[each.key].port
 }

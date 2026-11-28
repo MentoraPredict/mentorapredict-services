@@ -12,6 +12,15 @@ variable "infrastructure_version" { type = string }
 variable "vpc_id" { type = string }
 variable "subnet_ids" { type = list(string) }
 variable "execution_role_arn" { type = string }
+variable "service_connections" {
+  description = "Explicitly permitted TCP calls between ECS services."
+  type = map(object({
+    source      = string
+    destination = string
+    port        = number
+  }))
+  default = {}
+}
 variable "services" {
   type = map(object({
     image         = string
@@ -23,4 +32,23 @@ variable "services" {
     task_role_arn = optional(string)
     environment   = optional(map(string), {})
   }))
+}
+
+variable "alb" {
+  description = "Optional internal ALB routes; null leaves the current ECS services unchanged."
+  type = object({
+    listener_port                  = optional(number, 80)
+    certificate_arn                = optional(string)
+    allowed_source_security_groups = optional(map(string), {})
+    routes = map(object({
+      path_patterns     = list(string)
+      priority          = number
+      health_check_path = optional(string, "/")
+    }))
+  })
+  default = null
+  validation {
+    condition     = var.alb == null ? true : alltrue([for name in keys(var.alb.routes) : contains(keys(var.services), name)])
+    error_message = "Every ALB route must reference a configured ECS service."
+  }
 }

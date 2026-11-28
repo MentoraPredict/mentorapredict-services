@@ -22,6 +22,10 @@ run "private_services" {
     condition     = jsondecode(aws_ecs_task_definition.service["tenant"].container_definitions)[0].portMappings[0].appProtocol == "grpc"
     error_message = "The service must preserve its configured gRPC application protocol."
   }
+  assert {
+    condition     = length(aws_security_group.tasks) == 2 && length(aws_vpc_security_group_ingress_rule.service) == 0
+    error_message = "Each service must have a separate security group without implicit inter-service ingress."
+  }
 }
 
 run "reject_latest" {
@@ -30,5 +34,38 @@ run "reject_latest" {
     services = { identity = { image = "identity:latest", port = 8080 } }
   }
   expect_failures = [var.services]
+}
+
+run "cluster_without_services" {
+  command = plan
+  variables {
+    services = {}
+  }
+  assert {
+    condition     = aws_ecs_cluster.this.name == "mp-staging-ecs" && length(aws_ecs_service.service) == 0 && length(aws_security_group.tasks) == 0
+    error_message = "An empty service map must retain the cluster without creating tasks or their security groups."
+  }
+}
+
+run "attach_target_group" {
+  command = plan
+  variables {
+    target_group_arns = { identity = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/identity/1234567890123456" }
+  }
+  assert {
+    condition     = one(aws_ecs_service.service["identity"].load_balancer).container_name == "identity" && one(aws_ecs_service.service["identity"].load_balancer).container_port == 8080
+    error_message = "The target group must register the correct ECS container and port."
+  }
+}
+
+run "explicit_service_connections" {
+  command = plan
+  variables {
+    service_connections = { identity_to_tenant = { source = "identity", destination = "tenant", port = 9090 } }
+  }
+  assert {
+    condition     = length(aws_security_group.tasks) == 2 && length(aws_vpc_security_group_ingress_rule.service) == 1 && aws_vpc_security_group_ingress_rule.service["identity_to_tenant"].from_port == 9090
+    error_message = "Each service needs its own group and only declared connections should create ingress rules."
+  }
 }
 

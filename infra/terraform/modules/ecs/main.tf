@@ -2,32 +2,41 @@ resource "aws_ecs_cluster" "this" {
   name = var.name
 }
 
+locals {
+  valid_service_connections = {
+    for name, connection in var.service_connections : name => connection
+    if contains(keys(var.services), connection.source) && contains(keys(var.services), connection.destination)
+  }
+}
+
 resource "aws_security_group" "tasks" {
-  name_prefix = "${var.name}-tasks-"
-  description = "ECS task traffic; ALB access is added by the load balancer composition."
+  for_each    = var.services
+  name_prefix = "${var.name}-${each.key}-"
+  description = "ECS task traffic for ${each.key}; only explicitly authorized service connections are allowed."
   vpc_id      = var.vpc_id
 }
 
-resource "aws_vpc_security_group_ingress_rule" "service_connect" {
-  for_each                     = toset([for service in values(var.services) : tostring(service.port)])
-  security_group_id            = aws_security_group.tasks.id
-  referenced_security_group_id = aws_security_group.tasks.id
+resource "aws_vpc_security_group_ingress_rule" "service" {
+  for_each                     = local.valid_service_connections
+  security_group_id            = aws_security_group.tasks[each.value.destination].id
+  referenced_security_group_id = aws_security_group.tasks[each.value.source].id
   ip_protocol                  = "tcp"
-  from_port                    = tonumber(each.key)
-  to_port                      = tonumber(each.key)
+  from_port                    = each.value.port
+  to_port                      = each.value.port
 }
 
-resource "aws_vpc_security_group_egress_rule" "service_connect" {
-  for_each                     = toset([for service in values(var.services) : tostring(service.port)])
-  security_group_id            = aws_security_group.tasks.id
-  referenced_security_group_id = aws_security_group.tasks.id
+resource "aws_vpc_security_group_egress_rule" "service" {
+  for_each                     = local.valid_service_connections
+  security_group_id            = aws_security_group.tasks[each.value.source].id
+  referenced_security_group_id = aws_security_group.tasks[each.value.destination].id
   ip_protocol                  = "tcp"
-  from_port                    = tonumber(each.key)
-  to_port                      = tonumber(each.key)
+  from_port                    = each.value.port
+  to_port                      = each.value.port
 }
 
 resource "aws_vpc_security_group_egress_rule" "https" {
-  security_group_id = aws_security_group.tasks.id
+  for_each          = var.services
+  security_group_id = aws_security_group.tasks[each.key].id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "tcp"
   from_port         = 443
@@ -81,8 +90,16 @@ resource "aws_ecs_service" "service" {
 
   network_configuration {
     subnets          = var.subnet_ids
-    security_groups  = [aws_security_group.tasks.id]
+    security_groups  = [aws_security_group.tasks[each.key].id]
     assign_public_ip = false
   }
 
+  dynamic "load_balancer" {
+    for_each = contains(keys(var.target_group_arns), each.key) ? [var.target_group_arns[each.key]] : []
+    content {
+      target_group_arn = load_balancer.value
+      container_name   = each.key
+      container_port   = each.value.port
+    }
+  }
 }
