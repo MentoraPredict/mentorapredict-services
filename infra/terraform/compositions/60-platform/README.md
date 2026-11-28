@@ -40,14 +40,36 @@ When upgrading from the original shared task security group, the plan replaces i
 
 The example uses HTTP only for a private lab test. For HTTPS, supply an ACM `certificate_arn` and the desired listener port. The target group currently uses HTTP to the ECS container; end-to-end encryption and the final TLS configuration require separate validation. Enabling or changing load balancing updates the ECS service and triggers a deployment. Review the plan and validate target health and actual traffic before declaring MPC-539 complete. The deployed ALB incurs AWS charges.
 
-## QA deployment workflow (MPC-541)
+## Manual QA deployment (MPC-541)
 
-`.github/workflows/deploy-ecs-qa.yml` is reusable by the future build-and-publish workflow (MPC-154) and can also be started manually from the `qa` branch. It does not build or publish images. The caller supplies an existing service name and a private ECR image URI pinned by digest; the image must exist in the QA account and region. Merges will trigger deployment only once MPC-154 invokes this workflow with the published digest.
+Run these steps on your own machine; this procedure does not trigger GitHub Actions. Select one lab account and use its temporary AWS credentials, existing `60-platform` backend and complete Terraform variables. The account must already contain the platform, ECS service, ALB route and an ECR image identified by digest. Use the same account and region for all commands. Do not commit credentials, backend files, variable files, state or plans.
 
-Before using it, provision the platform, service and ALB separately and configure a GitHub Actions environment named `qa` restricted to the `qa` branch. Set its variables `QA_AWS_ACCOUNT_ID` and `QA_AWS_REGION`, and its secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `QA_PLATFORM_BACKEND_HCL` and `QA_PLATFORM_TFVARS_JSON`. The backend configuration must point to the existing `60-platform` state and must not contain AWS credentials; the JSON contains the complete non-secret Terraform variables for that environment and all existing services and ALB routes. Keep application credentials in the appropriate secrets-management solution, not in Terraform environment values. Renew all three temporary AWS credential secrets whenever the lab credentials expire.
+From this directory, initialize Terraform with your existing local backend configuration, then verify the account and repository. Replace the placeholders with your own non-secret values:
 
-The workflow reads the existing state and preserves other services' currently deployed images. It validates that the image digest exists in ECR and rejects a plan that changes resources or service settings outside the chosen image deployment. Checking that an image exists does not establish its provenance or replace the scan and signature checks in MPC-154. Infrastructure changes, new services, connection rules and new target groups must be applied separately. Plan and state JSON are treated as sensitive temporary files; they are never printed or uploaded and are deleted at the end of the job.
+```powershell
+aws sts get-caller-identity
+terraform init '-backend-config=backend.hcl'
+aws ecr describe-images --region <region> --repository-name <repository> --image-ids imageDigest=sha256:<digest>
+```
 
-The ECS deployment circuit breaker requests rollback on a failed rolling deployment when a previous completed deployment exists. The workflow waits for ECS, checks that the requested Terraform task revision is actually active and verifies target health; a rollback to the previous revision therefore fails the workflow rather than reporting success. To restore an earlier version deliberately, run the workflow on `qa` with the previous image digest and verify the result. If ECS has rolled back but Terraform still records the failed revision, this invocation also reconciles the desired image in Terraform. The first deployment has no previous revision available for automatic rollback.
+In your local variables file, set the existing service's `image` to `<account>.dkr.ecr.<region>.amazonaws.com/<repository>@sha256:<digest>`. Keep all other service images and configuration aligned with the current state. Create and review a plan:
 
-The workflow and the real deployment have not yet been exercised in GitHub Actions or AWS. Completion requires MPC-154 to publish an image and call this workflow, the necessary GitHub environment configuration and temporary AWS permissions, and a real QA service with an attached target group. Validate success, failed deployment and rollback with non-production data before considering MPC-541 complete.
+```powershell
+terraform plan '-var-file=qa.tfvars' -out=qa.tfplan
+terraform show -no-color qa.tfplan
+```
+
+Check that the plan changes only the intended service image and resulting task revision. Stop and investigate any unrelated change; do not apply the plan until it is understood. When the reviewed plan is correct, apply that exact plan:
+
+```powershell
+terraform apply qa.tfplan
+aws ecs wait services-stable --region <region> --cluster <cluster> --services <service>
+aws ecs describe-services --region <region> --cluster <cluster> --services <service>
+aws elbv2 describe-target-health --region <region> --target-group-arn <target-group-arn>
+```
+
+Verify that the requested task definition is active, its running and desired counts agree, and the target group reports healthy targets. Inspect the task definition to confirm its image digest. The commands succeeding alone do not prove that a rollback did not occur. Record the previous digest before deployment; to restore it, update the local variables file, create and review a new plan, apply it and repeat the checks. ECS can automatically roll back a failed rolling deployment only when an earlier completed deployment exists.
+
+The local plan and state may contain sensitive information: protect them and remove temporary plan files after use. Checking that an image exists does not prove its provenance or replace scanning. The commands and real rollback still require validation in an authorized AWS account with non-production data.
+
+The GitHub Actions workflow and automatic deployment are deferred to MPC-551.
