@@ -22,7 +22,8 @@ from the existing development PostgreSQL and from Keycloak. Its host port is
 
 Flyway connects as `idn_migrator` and prepares the `idn` schema; the application
 connects as `idn_app` and cannot create schema objects or bypass row security.
-No business tables are created yet. The local passwords are only for development.
+The account-person link table is scoped by institution with row-level security.
+The local passwords are only for development.
 QA and production must supply `DB_URL`, `DB_USER`, `DB_PASSWORD`,
 `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD` through their environment;
 `DB_MIGRATION_URL` is optional. Do not commit real credentials.
@@ -57,6 +58,27 @@ application as a non-root user.
 The shared identity contracts are indexed in [libs/contracts](../../libs/contracts/README.md).
 They are not implemented by this foundation. Federated login, identity policies,
 Keycloak and deployment to AWS are covered by separate tasks.
+
+MPC-87 adds an isolated account-linking rule that requires a confirmed person
+in the institution and a confirmed Keycloak account before attempting an atomic
+link. A PostgreSQL adapter and tenant-scoped table are prepared, but the rule is
+not wired to a runtime API. The people projection, Keycloak adapter, authorization
+and invitation delivery remain to be implemented and verified. It does not
+create Keycloak users or send invitations. The adapter joins the caller's
+transaction; atomic publication through an outbox still needs implementation
+and verification. The shared `JdbcOutboxStore` obtains its own JDBC connection,
+so its participation in this transaction must be addressed and tested before
+using it for atomic account events. Each institution manages its own account
+links, roles and access methods. Uniqueness is enforced within the institution;
+there is no automatic cross-institution identity linking. A shared principal
+identity may be designed later, with explicit, secure verification.
+
+The use case exposes an input port under `application.port.in`; the person,
+account and repository dependencies are separate output ports under
+`application.port.out`. `AccountLink` is an immutable Java record: its accessors
+read the identifiers and no setter can mutate a validated link. No production
+event is emitted yet; define its contract and transactional outbox with the
+account and invitation workflow before enabling publication.
 
 ## Local Swagger UI
 
