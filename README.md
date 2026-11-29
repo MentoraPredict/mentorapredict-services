@@ -239,6 +239,14 @@ Two limits to keep in mind:
 
 The realm file has no users, passwords or client secrets, apart from the entry that gives the `identity-service` service account its role. Keep it that way.
 
+**Checking sign-in and tokens:** with Keycloak healthy, run this from the repository root. It needs Python 3.12 or later and no extra packages:
+
+```bash
+python -m unittest discover -s infra/local/keycloak-check -v
+```
+
+It signs in through the real login page with `mentora-web` and PKCE, checks the signature and the claims of the access token, checks that wrong or reused credentials and codes are rejected, and checks that a user cannot read or change their own `tid`. It creates fictitious users with random passwords and deletes them at the end. It uses the administrator of your `.env`, never prints passwords or tokens, and only talks to this machine. It is not part of `./gradlew build` or of CI, and it does not test QA.
+
 **Changing the file:** Keycloak skips the import when the realm already exists. To apply a change, delete the `mentora` realm in the admin console, which deletes its users and its generated secret, and run `docker compose --profile keycloak restart keycloak`.
 
 ### Integration tests with Testcontainers
