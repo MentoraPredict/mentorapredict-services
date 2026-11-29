@@ -132,7 +132,7 @@ You can also create the folders yourself. The minimum is a `build.gradle.kts` wi
 - `src/test/resources/config/application.yml` starts the component tests **without a database**. When your use cases need a repository there, give the test a double of the output port.
 - Integration tests use `@PruebaDeIntegracion`, which starts the whole service with the restricted database role.
 - JaCoCo reports are written to `build/reports/jacoco/` after the tests.
-- Checkstyle also checks the tests, including a limit of 7 collaborating classes per class.
+- Checkstyle also checks the tests, including a limit of 9 collaborating classes per class.
 
 ## Common problems
 

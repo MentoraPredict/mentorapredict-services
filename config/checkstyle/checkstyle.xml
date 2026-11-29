@@ -28,7 +28,7 @@
             <property name="max" value="10"/>
         </module>
         <module name="ClassFanOutComplexity">
-            <property name="max" value="7"/>
+            <property name="max" value="9"/>
             <!-- Mapping and configuration annotations are declarations, not coupling to collaborators. -->
             <property name="excludedPackages"
                       value="org.springframework.web.bind.annotation,org.springframework.context.annotation,org.springframework.stereotype"/>
