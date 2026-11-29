@@ -56,7 +56,9 @@ services:
   keycloak:
     profiles: [keycloak]
     image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
-    command: ["start-dev"]
+    # Creates the "mentora" realm from infra/local/keycloak. Keycloak skips a realm that already
+    # exists: see "Keycloak" in README.md to apply changes to the file.
+    command: ["start-dev", "--import-realm"]
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://keycloak-postgres:5432/keycloak
@@ -71,6 +73,8 @@ services:
     ports:
       # Only reachable from this machine. The management port (9000) is not published.
       - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./infra/local/keycloak:/opt/keycloak/data/import:ro
     depends_on:
       keycloak-postgres:
         condition: service_healthy

@@ -215,7 +215,31 @@ docker compose --profile keycloak rm -sf keycloak keycloak-postgres
 docker volume rm mentora-local_keycloak-postgres-data
 ```
 
-This setup runs `start-dev` over plain HTTP and is for local development only. It does not configure a realm yet, and it is not the QA deployment.
+This setup runs `start-dev` over plain HTTP and is for local development only. It is not the QA deployment.
+
+#### Realm `mentora`
+
+On start, Keycloak creates the realm from [`infra/local/keycloak/mentora-realm.json`](infra/local/keycloak/mentora-realm.json). It follows the [token contract](libs/contracts/identity-tenant-proposal.md) and the [role catalogue](libs/contracts/identity/roles-v1.md). Both are still proposals, so treat the realm as provisional.
+
+| Item | Configuration |
+| --- | --- |
+| Tokens | RS256, access tokens last 5 minutes |
+| Roles | The 13 base codes of the catalogue, as realm roles. `CUSTOM:<uuid>` roles are not configured |
+| `mentora-web` | Public client with PKCE. Local redirect `http://localhost:5173/*` is a placeholder until the web application defines its own |
+| `identity-service` | Confidential client, client credentials only, with `manage-users` of `realm-management`. Keycloak generates its secret on import: read it in the admin console and never commit it |
+| `aud` | `mentora-api` |
+| `roles` | Only catalogue roles; the token has no `realm_access`, name or email |
+| `tid` | Taken from the user attribute `tid`, which only administrators can see or edit. One value per user: choosing between institutions is not designed yet |
+| `idp` | Always `propio`. **It must change before adding any federated sign-in** (Active Directory or another provider) |
+
+Two limits to keep in mind:
+
+- `manage-users` lets `identity-service` assign **any** realm role, including `PLT_ADMIN`. The realm does not restrict this. Agreed, and **not implemented yet**: when role assignment is built, `identity-service` must reject the platform roles (`PLT_*`), and before Keycloak is deployed to QA the same restriction must be investigated and tested in Keycloak, because a check in the code does not help if the client secret leaks.
+- Clients that call the Keycloak Admin API need the `kc-admin-api` client scope (Keycloak 26.8.2 or later). The file already assigns it to `identity-service`.
+
+The realm file has no users, passwords or client secrets, apart from the entry that gives the `identity-service` service account its role. Keep it that way.
+
+**Changing the file:** Keycloak skips the import when the realm already exists. To apply a change, delete the `mentora` realm in the admin console, which deletes its users and its generated secret, and run `docker compose --profile keycloak restart keycloak`.
 
 ### Integration tests with Testcontainers
 
