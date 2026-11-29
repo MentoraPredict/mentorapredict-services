@@ -6,7 +6,6 @@ Creates the shared QA data layer for Module C:
 - Data subnet group and security groups for PostgreSQL and Valkey.
 - ElastiCache Valkey replication group with at-rest and in-transit encryption.
 - Shared KMS key, Valkey secret and SSM parameters for endpoints.
-- Per-service database names and topic lists are supplied by the catalogue module.
 
 The module does not create databases, roles or topics. Those are handled by the `modulo-c-databases` and `modulo-c-topics` modules.
 

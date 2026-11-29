@@ -3,20 +3,6 @@ variable "name_prefix" {
   type        = string
 }
 
-variable "environment" {
-  description = "Environment of the resources."
-  type        = string
-  validation {
-    condition     = contains(["staging", "produccion"], var.environment)
-    error_message = "environment must be staging or produccion."
-  }
-}
-
-variable "region" {
-  description = "AWS region of the Module A QA infrastructure."
-  type        = string
-}
-
 variable "vpc_id" {
   description = "VPC created by the Module A network composition."
   type        = string
@@ -37,27 +23,6 @@ variable "client_security_group_ids" {
   validation {
     condition     = length(var.client_security_group_ids) > 0
     error_message = "Provide at least one workload security group."
-  }
-}
-
-variable "services" {
-  description = "Module C service catalogue keyed by service code."
-  type = map(object({
-    name           = string
-    level          = number
-    database_name  = string
-    valkey_enabled = bool
-    topics         = list(string)
-  }))
-  validation {
-    condition = alltrue([
-      for code, service in var.services :
-      can(regex("^[A-Z]{3}$", code)) &&
-      contains([1, 2], service.level) &&
-      can(regex("^[a-z][a-z0-9_]*$", service.database_name)) &&
-      alltrue([for topic in service.topics : can(regex("^mp\\.[a-z]+\\.[a-z0-9-]+\\.v[0-9]+$", topic))])
-    ])
-    error_message = "Use three-letter service codes, level 1 or 2, snake_case database names and mp.<svc>.<aggregate>.v<N> topics."
   }
 }
 

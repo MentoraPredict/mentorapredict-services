@@ -34,27 +34,9 @@ mock_provider "aws" {
 
 variables {
   name_prefix               = "mp-stg-use1"
-  environment               = "staging"
-  region                    = "us-east-1"
   vpc_id                    = "vpc-0123456789abcdef0"
   data_subnet_ids           = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
   client_security_group_ids = ["sg-0123456789abcdef0"]
-  services = {
-    AUL = {
-      name           = "classroom-service"
-      level          = 1
-      database_name  = "aula_db"
-      valkey_enabled = true
-      topics         = ["mp.aul.aula.v1"]
-    }
-    ANL = {
-      name           = "analytics-service"
-      level          = 2
-      database_name  = "analitica_db"
-      valkey_enabled = false
-      topics         = ["mp.aul.aula.v1"]
-    }
-  }
   tags = {
     proyecto = "mentorapredict"
     entorno  = "staging"

@@ -27,20 +27,9 @@ module "data" {
   source = "../../modules/modulo-c-data"
 
   name_prefix               = module.tags.name_prefix
-  environment               = var.environment
-  region                    = var.region
   vpc_id                    = var.vpc_id
   data_subnet_ids           = var.data_subnet_ids
   client_security_group_ids = var.client_security_group_ids
-  services = {
-    for code, service in module.catalog.services : code => {
-      name           = service.name
-      level          = service.level
-      database_name  = service.database_name
-      valkey_enabled = service.valkey_enabled
-      topics         = service.topics
-    }
-  }
 
   kms_deletion_window_in_days     = var.kms_deletion_window_in_days
   rds_instance_class              = var.rds_instance_class
