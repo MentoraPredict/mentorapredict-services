@@ -6,7 +6,8 @@
 -- with `docker compose down -v` before running the seeds.
 
 SELECT 'CREATE DATABASE modulo_c'
-WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'modulo_c')\gexec
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'modulo_c')
+\gexec
 
 \connect modulo_c
 
