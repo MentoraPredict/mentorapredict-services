@@ -188,7 +188,7 @@ Check the setup with `./gradlew build`. Work branches start from `dev`. Before o
 
 ## Local environment
 
-`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17 and Kafka (single node, KRaft). You need Docker running. The group is named `mentora-local` and its containers `mentora-postgres` and `mentora-kafka`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
+`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft) and, when you ask for it, [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its containers `mentora-postgres` and `mentora-kafka`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
 
 ```bash
 docker compose up -d                          # PostgreSQL on localhost:5432 and Kafka on localhost:9092
@@ -197,6 +197,57 @@ docker compose down                           # stop them (add -v to delete the 
 ```
 
 `sample-service` needs the database to start, so run it with the `dev` profile (see below). The values in `compose.yml` are for local development only and are not secrets (administrator, password and database are all `mentora`; the roles of the service are in [Database migrations](#database-migrations)). To change a port or a value, copy `.env.example` to `.env`; `.env` is ignored by git. Never commit real passwords: **this repository is public**.
+
+### Keycloak
+
+Keycloak is optional: it has the `keycloak` Compose profile, its own PostgreSQL and its own volume. Before the first start, copy `.env.example` to `.env` (if you do not have one yet) and set `KEYCLOAK_DB_PASSWORD` and `KEYCLOAK_ADMIN_PASSWORD` to values of your own. They have no default.
+
+```bash
+docker compose --profile keycloak up -d keycloak     # admin console on http://localhost:8180
+docker compose --profile keycloak ps                 # wait until keycloak is "healthy"
+docker compose --profile keycloak stop keycloak keycloak-postgres
+```
+
+The passwords are applied only when the database is new: changing them in `.env` later does not change them. To start again from an empty Keycloak, which deletes all its local data:
+
+```bash
+docker compose --profile keycloak rm -sf keycloak keycloak-postgres
+docker volume rm mentora-local_keycloak-postgres-data
+```
+
+This setup runs `start-dev` over plain HTTP and is for local development only. It is not the QA deployment.
+
+#### Realm `mentora`
+
+On start, Keycloak creates the realm from [`infra/local/keycloak/mentora-realm.json`](infra/local/keycloak/mentora-realm.json). It follows the [token contract](libs/contracts/identity-tenant-proposal.md) and the [role catalogue](libs/contracts/identity/roles-v1.md). Both are still proposals, so treat the realm as provisional.
+
+| Item | Configuration |
+| --- | --- |
+| Tokens | RS256, access tokens last 5 minutes |
+| Roles | The 13 base codes of the catalogue, as realm roles. `CUSTOM:<uuid>` roles are not configured |
+| `mentora-web` | Public client with PKCE. Local redirect `http://localhost:5173/*` is a placeholder until the web application defines its own |
+| `identity-service` | Confidential client, client credentials only, with `manage-users` of `realm-management`. Keycloak generates its secret on import: read it in the admin console and never commit it |
+| `aud` | `mentora-api` |
+| `roles` | Only catalogue roles; the token has no `realm_access`, name or email |
+| `tid` | Taken from the user attribute `tid`, which only administrators can see or edit. One value per user: choosing between institutions is not designed yet |
+| `idp` | Always `propio`. **It must change before adding any federated sign-in** (Active Directory or another provider) |
+
+Two limits to keep in mind:
+
+- `manage-users` lets `identity-service` assign **any** realm role, including `PLT_ADMIN`. The realm does not restrict this. Agreed, and **not implemented yet**: when role assignment is built, `identity-service` must reject the platform roles (`PLT_*`), and before Keycloak is deployed to QA the same restriction must be investigated and tested in Keycloak, because a check in the code does not help if the client secret leaks.
+- Clients that call the Keycloak Admin API need the `kc-admin-api` client scope (Keycloak 26.8.2 or later). The file already assigns it to `identity-service`.
+
+The realm file has no users, passwords or client secrets, apart from the entry that gives the `identity-service` service account its role. Keep it that way.
+
+**Checking sign-in and tokens:** with Keycloak healthy, run this from the repository root. It needs Python 3.12 or later and no extra packages:
+
+```bash
+python -m unittest discover -s infra/local/keycloak-check -v
+```
+
+It signs in through the real login page with `mentora-web` and PKCE, checks the signature and the claims of the access token, checks that wrong or reused credentials and codes are rejected, and checks that a user cannot read or change their own `tid`. It creates fictitious users with random passwords and deletes them at the end. It uses the administrator of your `.env`, never prints passwords or tokens, and only talks to this machine. It is not part of `./gradlew build` or of CI, and it does not test QA.
+
+**Changing the file:** Keycloak skips the import when the realm already exists. To apply a change, delete the `mentora` realm in the admin console, which deletes its users and its generated secret, and run `docker compose --profile keycloak restart keycloak`.
 
 ### Integration tests with Testcontainers
 
