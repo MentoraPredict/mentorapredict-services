@@ -9,10 +9,10 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 
 /** An HTTP server of the JDK that only listens on this machine, on a free port. */
-final class LoopbackServer implements AutoCloseable {
+public final class LoopbackServer implements AutoCloseable {
   private final HttpServer server;
 
-  LoopbackServer(HttpHandler handler) {
+  public LoopbackServer(HttpHandler handler) {
     try {
       server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     } catch (IOException failure) {
@@ -22,7 +22,7 @@ final class LoopbackServer implements AutoCloseable {
     server.start();
   }
 
-  URI url() {
+  public URI url() {
     InetSocketAddress address = server.getAddress();
     return URI.create("http://" + address.getAddress().getHostAddress() + ":" + address.getPort());
   }

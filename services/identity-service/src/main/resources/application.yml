@@ -35,6 +35,15 @@ management:
         readiness:
           include: readinessState,db
 
+# Access tokens of Keycloak. Without an issuer the service starts and rejects every token, so the
+# business routes cannot be used. The JWKS address is optional: set it when the service reaches
+# Keycloak through another address than the one in the tokens.
+mentora:
+  security:
+    access-token:
+      issuer: ${IDN_TOKEN_ISSUER:}
+      jwks-uri: ${IDN_TOKEN_JWKS_URI:}
+
 # The local documentation interface is enabled only by the dev profile.
 springdoc:
   api-docs:

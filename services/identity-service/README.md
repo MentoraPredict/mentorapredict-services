@@ -3,8 +3,10 @@
 The module A identity service will orchestrate institutional access methods,
 roles and identity policies. Keycloak is responsible for authentication and
 issuing tokens. At runtime the service still exposes only operational health
-endpoints: it has no business API, login or authorization. The account-linking
-rule and its adapters exist and are tested, but are not wired yet (see below).
+endpoints: it has no business API and no login. It already validates access
+tokens and denies every route without a rule (see
+[Access control](#access-control)). The account-linking rule and its adapters
+exist and are tested, but are not wired yet (see below).
 
 ## Run locally
 
@@ -105,6 +107,41 @@ client credentials and reads the user through the Admin API.
 It is **not wired yet**: the service reads no Keycloak settings and starts without
 Keycloak. `KeycloakSettings` receives the URL, realm, client and secret. When the
 rule is wired, they must come from the environment; never commit the secret.
+
+## Access control
+
+The service is a stateless OAuth 2 resource server (`interfaces.security`). It
+follows the proposed [token contract](../../libs/contracts/identity-tenant-proposal.md).
+
+A bearer access token is accepted only with a valid RS256 signature, the
+configured issuer, `mentora-api` in `aud`, a `sub` and an `exp` that has not
+passed (with Spring's default tolerance of 60 seconds).
+
+| Route | Rule |
+| --- | --- |
+| `/actuator/health`, its probes and `/actuator/info` | Open |
+| `/v3/api-docs` and Swagger UI | Open; served only with the `dev` profile |
+| `POST /v1/accounts` | Role `ADM`. **The route does not exist yet**; the rule is provisional |
+| Anything else | Denied |
+
+Without valid credentials a protected route answers `401`; with a valid token that
+is not allowed, `403`.
+
+- The institution comes only from the `tid` claim of the validated token, which
+  must be a single UUID. Headers and parameters such as `X-Tenant-Id` are
+  ignored. It is set in `TenantContext` for the request and cleared afterwards.
+- Institution roles count only together with a valid `tid`. Platform roles
+  (`PLT_*`) grant nothing in this service.
+- A token stays valid until it expires: revoked sessions are not detected here.
+
+| Variable | Meaning |
+| --- | --- |
+| `IDN_TOKEN_ISSUER` | Expected issuer, for example `https://<keycloak>/realms/mentora`. When it is empty, as in QA and prod today, the service starts and rejects every token |
+| `IDN_TOKEN_JWKS_URI` | Optional address of the public keys. By default, `<issuer>/protocol/openid-connect/certs` |
+
+The `dev` profile and `compose.yml` point to the local Keycloak. It does not need
+to be running for the service to start: the keys are read when the first token
+arrives.
 
 ## Local Swagger UI
 

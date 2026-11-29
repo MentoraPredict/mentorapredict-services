@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -17,13 +16,8 @@ class KeycloakAccountLookupIT {
 
   @BeforeAll
   static void startKeycloak() {
-    realm = new KeycloakTestRealm();
+    realm = KeycloakTestRealm.shared();
     lookup = new KeycloakAccountLookup(realm.serviceAccount());
-  }
-
-  @AfterAll
-  static void stopKeycloak() {
-    realm.close();
   }
 
   @Test
