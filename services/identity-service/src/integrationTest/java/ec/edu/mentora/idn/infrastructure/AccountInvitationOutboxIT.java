@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterAll;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies invitation publication and retries with PostgreSQL and Kafka. */
 class AccountInvitationOutboxIT {
@@ -68,8 +70,19 @@ class AccountInvitationOutboxIT {
       broker.start();
       new AccountOutboxRelay(db, broker.template(), tenant).publishPending();
       var message = broker.read();
+      var event = JsonMapper.builder().build().readTree(message.value());
       assertThat(message.key()).isEqualTo(tenant + ":" + person);
-      assertThat(message.value()).contains("EVT-IDN-InvitacionSolicitada", account.toString());
+      assertThat(event.path("specversion").stringValue()).isEqualTo("1.0");
+      assertThat(event.path("id").stringValue())
+          .isEqualTo(DATABASE.eventId(db, tenant, person).toString());
+      assertThat(event.path("type").stringValue()).isEqualTo("EVT-IDN-InvitacionSolicitada");
+      assertThat(event.path("source").stringValue()).isEqualTo("urn:mentora:identity-service");
+      assertThat(event.path("tenantid").stringValue()).isEqualTo(tenant.toString());
+      assertThat(Instant.parse(event.path("time").stringValue())).isNotNull();
+      assertThat(event.path("data").path("personId").stringValue()).isEqualTo(person.toString());
+      assertThat(event.path("data").path("accountId").stringValue()).isEqualTo(account.toString());
+      assertThat(event.path("data").has("email")).isFalse();
+      assertThat(event.path("data").has("activationLink")).isFalse();
       assertThat(DATABASE.published(db, tenant, person)).isTrue();
     }
   }

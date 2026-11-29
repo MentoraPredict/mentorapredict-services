@@ -3,10 +3,12 @@ package ec.edu.mentora.idn.application;
 import static ec.edu.mentora.idn.application.port.in.CreateAccountResult.Status.ALREADY_CREATED;
 import static ec.edu.mentora.idn.application.port.in.CreateAccountResult.Status.CONFLICT;
 import static ec.edu.mentora.idn.application.port.in.CreateAccountResult.Status.PERSON_NOT_CONFIRMED;
+import static ec.edu.mentora.idn.application.port.in.CreateAccountResult.Status.UNAVAILABLE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -69,5 +71,26 @@ class CreateAccountTest {
     when(store.findAccount(tenant, person)).thenReturn(Optional.of(account));
 
     assertThat(useCase.execute(tenant, person, EMAIL).status()).isEqualTo(CONFLICT);
+  }
+
+  @Test
+  void normalizesEmailBeforeProvisioningAndMatchingAnExistingAccount() {
+    when(people.existsInInstitution(tenant, person)).thenReturn(true);
+    when(store.findAccount(tenant, person)).thenReturn(Optional.of(account));
+    when(accounts.matchesAccount(tenant, person, EMAIL, account)).thenReturn(true);
+
+    assertThat(useCase.execute(tenant, person, "  PERSON@EXAMPLE.TEST  ").status())
+        .isEqualTo(ALREADY_CREATED);
+    verify(accounts).matchesAccount(tenant, person, EMAIL, account);
+    verify(accounts, never()).ensureAccount(tenant, person, EMAIL);
+  }
+
+  @Test
+  void anUnavailableStoreDoesNotProvisionAnAccount() {
+    when(store.forPerson(eq(tenant), eq(person), any()))
+        .thenThrow(new IllegalStateException("database unavailable"));
+
+    assertThat(useCase.execute(tenant, person, EMAIL).status()).isEqualTo(UNAVAILABLE);
+    verifyNoInteractions(accounts);
   }
 }

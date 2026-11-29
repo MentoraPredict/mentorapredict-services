@@ -40,4 +40,25 @@ class AccountRouteSuccessTest {
     verify(accounts).execute(institution, person, "person@example.com");
     assertThat(TenantContext.current()).isEmpty();
   }
+
+  @Test
+  void mapsAccountOutcomesToTheDocumentedHttpStatuses() {
+    UUID institution = UUID.randomUUID();
+    UUID person = UUID.randomUUID();
+    UUID account = UUID.randomUUID();
+    when(accounts.execute(institution, person, "person@example.com"))
+        .thenReturn(
+            new CreateAccountResult(CreateAccountResult.Status.ALREADY_CREATED, account),
+            new CreateAccountResult(CreateAccountResult.Status.PERSON_NOT_CONFIRMED, null),
+            new CreateAccountResult(CreateAccountResult.Status.CONFLICT, null),
+            new CreateAccountResult(CreateAccountResult.Status.UNAVAILABLE, null));
+    String token = TestAuthority.token(TestAuthority.claims(institution));
+    String request = "{\"personId\":\"%s\",\"email\":\"person@example.com\"}".formatted(person);
+
+    assertThat(api.post("/v1/accounts", token, Map.of(), request).status()).isEqualTo(200);
+    assertThat(api.post("/v1/accounts", token, Map.of(), request).status()).isEqualTo(404);
+    assertThat(api.post("/v1/accounts", token, Map.of(), request).status()).isEqualTo(409);
+    assertThat(api.post("/v1/accounts", token, Map.of(), request).status()).isEqualTo(503);
+    assertThat(TenantContext.current()).isEmpty();
+  }
 }

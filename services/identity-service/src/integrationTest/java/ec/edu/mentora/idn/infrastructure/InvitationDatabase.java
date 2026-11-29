@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.infrastructure;
 
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -73,6 +74,24 @@ final class InvitationDatabase implements AutoCloseable {
                       .queryForObject(
                           "select published_at is not null from idn.account_invitations where tenant_id = ? and person_id = ?",
                           Boolean.class,
+                          tenant,
+                          person)));
+    } finally {
+      TenantContext.clear();
+    }
+  }
+
+  UUID eventId(InstitutionJdbc db, UUID tenant, UUID person) {
+    TenantContext.set(tenant);
+    try {
+      return db.run(
+          tenant,
+          () ->
+              Objects.requireNonNull(
+                  db.jdbc()
+                      .queryForObject(
+                          "select event_id from idn.account_invitations where tenant_id = ? and person_id = ?",
+                          UUID.class,
                           tenant,
                           person)));
     } finally {
