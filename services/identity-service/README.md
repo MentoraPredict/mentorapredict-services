@@ -2,8 +2,9 @@
 
 The module A identity service will orchestrate institutional access methods,
 roles and identity policies. Keycloak is responsible for authentication and
-issuing tokens. This initial foundation exposes only operational health endpoints;
-it does not implement login, authorization, domain persistence or Keycloak integration.
+issuing tokens. At runtime the service still exposes only operational health
+endpoints: it has no business API, login or authorization. The account-linking
+rule and its adapters exist and are tested, but are not wired yet (see below).
 
 ## Run locally
 
@@ -55,16 +56,21 @@ application as a non-root user.
 .\gradlew.bat :services:identity-service:integrationTest
 ```
 
+The integration tests need Docker. They start throwaway PostgreSQL and Keycloak
+containers; Keycloak uses the same image as `compose.yml` and imports
+`infra/local/keycloak/mentora-realm.json`, so they need neither your `.env` nor the
+local Keycloak. Starting Keycloak adds a few minutes.
+
 The shared identity contracts are indexed in [libs/contracts](../../libs/contracts/README.md).
-They are not implemented by this foundation. Federated login, identity policies,
-Keycloak and deployment to AWS are covered by separate tasks.
+The service does not implement them yet. Federated login, identity policies and
+deployment to AWS are covered by separate tasks.
 
 MPC-87 adds an isolated account-linking rule that requires a confirmed person
 in the institution and a confirmed Keycloak account before attempting an atomic
 link. A PostgreSQL adapter and tenant-scoped table are prepared, but the rule is
-not wired to a runtime API. The people projection, Keycloak adapter, authorization
-and invitation delivery remain to be implemented and verified. It does not
-create Keycloak users or send invitations. The adapter joins the caller's
+not wired to a runtime API. The people projection, authorization and invitation
+delivery remain to be implemented and verified. The service does not create
+Keycloak users or send invitations. The PostgreSQL adapter joins the caller's
 transaction; atomic publication through an outbox still needs implementation
 and verification. The shared `JdbcOutboxStore` obtains its own JDBC connection,
 so its participation in this transaction must be addressed and tested before
@@ -79,6 +85,26 @@ account and repository dependencies are separate output ports under
 read the identifiers and no setter can mutate a validated link. No production
 event is emitted yet; define its contract and transactional outbox with the
 account and invitation workflow before enabling publication.
+
+### Keycloak account lookup
+
+`KeycloakAccountLookup` (`infrastructure.keycloak`) confirms that an account
+belongs to an institution. It signs in as the `identity-service` client with
+client credentials and reads the user through the Admin API.
+
+- It confirms the account only if its `tid` attribute has exactly one value and it
+  is the institution. This is provisional: choosing between several institutions
+  is not designed yet.
+- It answers "not confirmed" for an account of another institution, without `tid`
+  or that does not exist.
+- It throws an exception, so nothing is linked, when Keycloak rejects the client,
+  fails, redirects, answers something else or cannot be reached. It waits at most
+  2 seconds to connect and 5 seconds for each answer. It does not retry.
+- It does not check whether the account is enabled.
+
+It is **not wired yet**: the service reads no Keycloak settings and starts without
+Keycloak. `KeycloakSettings` receives the URL, realm, client and secret. When the
+rule is wired, they must come from the environment; never commit the secret.
 
 ## Local Swagger UI
 

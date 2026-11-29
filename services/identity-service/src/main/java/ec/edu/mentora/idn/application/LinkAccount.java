@@ -27,7 +27,7 @@ public final class LinkAccount implements LinkAccountUseCase {
     if (!people.existsInInstitution(link.institutionId(), link.personId())) {
       return LinkAccountResult.PERSON_NOT_CONFIRMED;
     }
-    if (!accounts.exists(link.keycloakUserId())) {
+    if (!accounts.existsInInstitution(link.institutionId(), link.keycloakUserId())) {
       return LinkAccountResult.ACCOUNT_NOT_CONFIRMED;
     }
     return links.saveIfAbsent(link) ? LinkAccountResult.CREATED : LinkAccountResult.ALREADY_LINKED;

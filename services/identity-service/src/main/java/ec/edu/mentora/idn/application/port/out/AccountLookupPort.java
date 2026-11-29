@@ -2,7 +2,13 @@ package ec.edu.mentora.idn.application.port.out;
 
 import java.util.UUID;
 
-/** Confirms an account through the configured identity provider. */
+/** Confirms an account of an institution through the configured identity provider. */
 public interface AccountLookupPort {
-  boolean exists(UUID accountId);
+  /**
+   * Whether the account exists and belongs to the institution.
+   *
+   * <p>Implementations must fail with an exception when the provider cannot answer, so that nothing
+   * is linked without a confirmation.
+   */
+  boolean existsInInstitution(UUID institutionId, UUID accountId);
 }

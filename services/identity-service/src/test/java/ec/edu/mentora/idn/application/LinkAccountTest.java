@@ -19,7 +19,8 @@ class LinkAccountTest {
         new LinkAccount(
             (tenant, person) ->
                 tenant.equals(link.institutionId()) && person.equals(link.personId()),
-            account -> account.equals(link.keycloakUserId()),
+            (tenant, account) ->
+                tenant.equals(link.institutionId()) && account.equals(link.keycloakUserId()),
             candidate -> candidate.equals(link));
     assertThat(useCase.execute(link)).isEqualTo(LinkAccountResult.CREATED);
   }
@@ -29,7 +30,7 @@ class LinkAccountTest {
     var useCase =
         new LinkAccount(
             (tenant, person) -> false,
-            account -> {
+            (tenant, account) -> {
               throw new AssertionError("account lookup must not run");
             },
             candidate -> {
@@ -43,7 +44,7 @@ class LinkAccountTest {
     var useCase =
         new LinkAccount(
             (tenant, person) -> true,
-            account -> false,
+            (tenant, account) -> false,
             candidate -> {
               throw new AssertionError("storage must not run");
             });
@@ -55,7 +56,9 @@ class LinkAccountTest {
     AtomicInteger calls = new AtomicInteger();
     var useCase =
         new LinkAccount(
-            (tenant, person) -> true, account -> true, candidate -> calls.getAndIncrement() == 0);
+            (tenant, person) -> true,
+            (tenant, account) -> true,
+            candidate -> calls.getAndIncrement() == 0);
     assertThat(useCase.execute(link)).isEqualTo(LinkAccountResult.CREATED);
     assertThat(useCase.execute(link)).isEqualTo(LinkAccountResult.ALREADY_LINKED);
   }
@@ -67,7 +70,7 @@ class LinkAccountTest {
             (tenant, person) -> {
               throw new IllegalStateException("unavailable");
             },
-            account -> true,
+            (tenant, account) -> true,
             candidate -> {
               throw new AssertionError("storage must not run");
             });
