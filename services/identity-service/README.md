@@ -2,11 +2,9 @@
 
 The module A identity service will orchestrate institutional access methods,
 roles and identity policies. Keycloak is responsible for authentication and
-issuing tokens. At runtime the service still exposes only operational health
-endpoints: it has no business API and no login. It already validates access
-tokens and denies every route without a rule (see
-[Access control](#access-control)). The account-linking rule and its adapters
-exist and are tested, but are not wired yet (see below).
+issuing tokens. The service exposes account creation to institutional
+administrators, validates access tokens and denies routes without a rule (see
+[Access control](#access-control)).
 
 ## Run locally
 
@@ -64,29 +62,28 @@ containers; Keycloak uses the same image as `compose.yml` and imports
 local Keycloak. Starting Keycloak adds a few minutes.
 
 The shared identity contracts are indexed in [libs/contracts](../../libs/contracts/README.md).
-The service does not implement them yet. Federated login, identity policies and
-deployment to AWS are covered by separate tasks.
+Federated login, identity policies and deployment to AWS are covered by separate tasks.
 
-MPC-87 adds an isolated account-linking rule that requires a confirmed person
-in the institution and a confirmed Keycloak account before attempting an atomic
-link. A PostgreSQL adapter and tenant-scoped table are prepared, but the rule is
-not wired to a runtime API. The people projection, authorization and invitation
-delivery remain to be implemented and verified. The service does not create
-Keycloak users or send invitations. The PostgreSQL adapter joins the caller's
-transaction; atomic publication through an outbox still needs implementation
-and verification. The shared `JdbcOutboxStore` obtains its own JDBC connection,
-so its participation in this transaction must be addressed and tested before
-using it for atomic account events. Each institution manages its own account
-links, roles and access methods. Uniqueness is enforced within the institution;
-there is no automatic cross-institution identity linking. A shared principal
-identity may be designed later, with explicit, secure verification.
+MPC-87 provides an account creation API that requires a confirmed person in the
+local people projection. Identity creates or recovers a Keycloak account and
+stores the link, user-created event and invitation request in one database
+transaction. The producer of the proposed people event is still to be implemented
+by the people module. The invitation request is published asynchronously; its
+consumer, activation link and delivery confirmation are pending the n8n
+integration. Publishing to Kafka does not confirm email delivery.
+
+Set `IDN_EVENTS_ENABLED=true`, `IDN_INSTITUTION_ID` and
+`IDN_KAFKA_BOOTSTRAP_SERVERS` to enable the people consumer and event relay for
+the installation. Configure Keycloak through `IDN_KEYCLOAK_BASE_URL`,
+`IDN_KEYCLOAK_REALM`, `IDN_KEYCLOAK_CLIENT_ID` and
+`IDN_KEYCLOAK_CLIENT_SECRET`. The event format and replay requirements are in
+[account-events-v1](../../libs/contracts/identity/account-events-v1.md).
 
 The use case exposes an input port under `application.port.in`; the person,
 account and repository dependencies are separate output ports under
 `application.port.out`. `AccountLink` is an immutable Java record: its accessors
-read the identifiers and no setter can mutate a validated link. No production
-event is emitted yet; define its contract and transactional outbox with the
-account and invitation workflow before enabling publication.
+read the identifiers and no setter can mutate a validated link. Event delivery
+is at least once and consumers must deduplicate by event ID.
 
 ### Keycloak account lookup
 
@@ -104,9 +101,8 @@ client credentials and reads the user through the Admin API.
   2 seconds to connect and 5 seconds for each answer. It does not retry.
 - It does not check whether the account is enabled.
 
-It is **not wired yet**: the service reads no Keycloak settings and starts without
-Keycloak. `KeycloakSettings` receives the URL, realm, client and secret. When the
-rule is wired, they must come from the environment; never commit the secret.
+This lookup adapter is separate from the provisioning flow. Keycloak settings
+come from the environment; never commit the secret.
 
 ## Access control
 
@@ -121,7 +117,7 @@ passed (with Spring's default tolerance of 60 seconds).
 | --- | --- |
 | `/actuator/health`, its probes and `/actuator/info` | Open |
 | `/v3/api-docs` and Swagger UI | Open; served only with the `dev` profile |
-| `POST /v1/accounts` | Role `ADM`. **The route does not exist yet**; the rule is provisional |
+| `POST /v1/accounts` | Role `ADM` and an institution in the validated token |
 | Anything else | Denied |
 
 Without valid credentials a protected route answers `401`; with a valid token that
@@ -147,8 +143,8 @@ arrives.
 
 With the `dev` profile, open `http://localhost:8081/swagger-ui.html` when using
 Compose, or `http://localhost:8080/swagger-ui.html` when running Gradle locally.
-The generated OpenAPI document is available at `/v3/api-docs` and currently
-describes operational Actuator routes only; the service has no business API yet.
+The generated OpenAPI document is available at `/v3/api-docs` and includes the
+account creation route.
 The UI and generated documents are disabled by default, including QA and prod.
 The module A public REST contract belongs to the `tenant-service` facade; this
 local operational documentation is not that public contract.

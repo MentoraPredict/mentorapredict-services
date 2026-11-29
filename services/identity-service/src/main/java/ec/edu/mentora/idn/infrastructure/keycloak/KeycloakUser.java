@@ -4,8 +4,12 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** The part of a Keycloak user that the service needs. It deliberately holds no personal data. */
-record KeycloakUser(@Nullable String id, @Nullable Map<String, List<String>> attributes) {
+/** The account fields used to confirm ownership and recover provisioning attempts. */
+record KeycloakUser(
+    @Nullable String id,
+    @Nullable String username,
+    @Nullable String email,
+    @Nullable Map<String, List<String>> attributes) {
 
   /** Values of a user attribute, or an empty list. */
   List<String> attribute(String name) {

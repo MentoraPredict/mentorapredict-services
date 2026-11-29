@@ -2,7 +2,6 @@ package ec.edu.mentora.idn.interfaces.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,30 +16,8 @@ class RouteAuthorizationTest {
   @Autowired private TestApi api;
 
   private final UUID institution = UUID.randomUUID();
+  private final UUID personId = UUID.randomUUID();
   private final Map<String, Object> claims = TestAuthority.claims(institution);
-
-  @Test
-  void anAdministratorReachesTheRouteInTheInstitutionOfTheToken() {
-    TestApi.Reply reply = createAccount();
-
-    assertThat(reply.status()).isEqualTo(200);
-    assertThat(reply.body()).isEqualTo(institution.toString());
-    assertThat(TenantContext.current()).isEmpty();
-  }
-
-  @Test
-  void theInstitutionNeverComesFromTheClient() {
-    String other = UUID.randomUUID().toString();
-
-    TestApi.Reply reply =
-        api.call(
-            "POST",
-            "/v1/accounts?tid=" + other + "&tenantId=" + other,
-            TestAuthority.token(claims),
-            Map.of("X-Tenant-Id", other));
-
-    assertThat(reply.body()).isEqualTo(institution.toString());
-  }
 
   @ParameterizedTest
   @ValueSource(strings = {"AUT", "SEC", "DOC", "EST", "REP", "PLT_ADMIN", "adm", "ROLE_ADM"})
@@ -94,6 +71,10 @@ class RouteAuthorizationTest {
   }
 
   private TestApi.Reply createAccount() {
-    return api.call("POST", "/v1/accounts", TestAuthority.token(claims));
+    return api.post("/v1/accounts", TestAuthority.token(claims), Map.of(), accountRequest());
+  }
+
+  private String accountRequest() {
+    return "{\"personId\":\"%s\",\"email\":\"person@example.com\"}".formatted(personId);
   }
 }

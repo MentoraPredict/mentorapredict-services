@@ -9,12 +9,12 @@ import java.util.Objects;
  */
 public record KeycloakSettings(URI baseUrl, String realm, String clientId, String clientSecret) {
 
-  /** Rejects missing values. */
+  /** A blank secret disables service account requests until credentials are configured. */
   public KeycloakSettings {
     Objects.requireNonNull(baseUrl);
     requireText(realm, "realm");
     requireText(clientId, "clientId");
-    requireText(clientSecret, "clientSecret");
+    Objects.requireNonNull(clientSecret);
   }
 
   /** Leaves the secret out, so it cannot reach a log by accident. */

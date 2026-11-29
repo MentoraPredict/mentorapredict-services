@@ -23,7 +23,6 @@ final class RouteRules
         // Only served with the dev profile; elsewhere these answer 404.
         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
         .permitAll()
-        // Provisional rule for the future route that creates accounts (MPC-87).
         .requestMatchers(HttpMethod.POST, "/v1/accounts")
         .hasRole("ADM")
         .anyRequest()

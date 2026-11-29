@@ -19,6 +19,9 @@ final class KeycloakServiceToken {
 
   /** A new token for each call: account lookups are rare, so nothing is cached. */
   String request() {
+    if (settings.clientSecret().isBlank()) {
+      throw new IllegalStateException("Keycloak service account is not configured");
+    }
     MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
     form.add("grant_type", "client_credentials");
     form.add("client_id", settings.clientId());
