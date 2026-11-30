@@ -40,9 +40,10 @@ x-modulo-c-environment: &modulo-c-environment
 x-modulo-c-healthcheck: &modulo-c-healthcheck
   test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
   interval: 10s
-  timeout: 5s
-  retries: 12
-  start_period: 60s
+  timeout: 10s
+  retries: 18
+  # Ten JVMs on a small machine start slowly; a cold first start can take more than a minute.
+  start_period: 120s
 
 x-modulo-c-depends: &modulo-c-depends
   postgres:
@@ -349,6 +350,13 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       # A single idle broker for local development does not need the default 1 GiB heap.
       KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx256m}
+    healthcheck:
+      # The broker API check starts a JVM, so it needs more room on a busy small machine.
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 30s
+      retries: 20
+      start_period: 60s
 
 volumes:
   localstack-data:
