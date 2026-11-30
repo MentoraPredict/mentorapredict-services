@@ -1,0 +1,5 @@
+mentora:
+  environment: prod
+logging:
+  level:
+    ec.edu.mentora: INFO
