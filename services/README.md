@@ -37,6 +37,8 @@ The platform catalog (DOC-ARQ-04 section 4.1) defines one REST facade per module
 
 ## Module B: people, enrollment and support
 
+[MPC-562 proposes a ten-service catalog](module-b-catalog-proposal.md). The proposal compares Jira, the Module B design and the platform baseline. The seven-service table below reflects that baseline while the proposal is under review.
+
 | Service | Code | Level | What it does | Particularities |
 | --- | --- | --- | --- | --- |
 | `people-service` | PEO | 1 | Students, teachers, guardians and staff, the links between them and data consent | **REST facade of module B.** Source of truth of personal data of minors; field-level encryption for sensitive attributes |
