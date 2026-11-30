@@ -6,6 +6,15 @@ import java.util.UUID;
 /** Ordered education-level catalog item. */
 public record NivelEducativo(
     UUID id, CodigoInstitucional codigo, String nombre, int orden, EstadoNivelEducativo estado) {
+  public static NivelEducativo activo(UUID id, String codigo, String nombre, int orden) {
+    return new NivelEducativo(
+        id, new CodigoInstitucional(codigo), nombre, orden, EstadoNivelEducativo.ACTIVO);
+  }
+
+  public boolean puedeRecibirCursos() {
+    return estado == EstadoNivelEducativo.ACTIVO;
+  }
+
   public NivelEducativo {
     Objects.requireNonNull(id, "Education level id is required");
     Objects.requireNonNull(codigo, "Education level code is required");

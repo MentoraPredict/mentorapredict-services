@@ -23,13 +23,13 @@ public class TenantJdbc {
   }
 
   @Transactional
-  public void update(String sql, Object... arguments) {
+  public int update(String sql, Object... arguments) {
     UUID tenantId = TenantContext.require();
     jdbc.queryForObject(
         "select set_config('app.tenant_id', ?, true)", String.class, tenantId.toString());
     Object[] parameters = new Object[arguments.length + 1];
     parameters[0] = tenantId;
     System.arraycopy(arguments, 0, parameters, 1, arguments.length);
-    jdbc.update(sql, parameters);
+    return jdbc.update(sql, parameters);
   }
 }

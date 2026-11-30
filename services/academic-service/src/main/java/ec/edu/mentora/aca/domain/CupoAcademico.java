@@ -25,4 +25,8 @@ public record CupoAcademico(int capacidad, int ocupados) {
     }
     return new CupoAcademico(capacidad, ocupados - 1);
   }
+
+  public CupoAcademico cambiarCapacidad(int nuevaCapacidad) {
+    return new CupoAcademico(nuevaCapacidad, ocupados);
+  }
 }

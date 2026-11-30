@@ -11,6 +11,16 @@ public record GradoCurso(
     String nombre,
     int orden,
     EstadoCurso estado) {
+  public static GradoCurso activo(UUID id, UUID nivelEducativoId, DatosGradoCurso datos) {
+    return new GradoCurso(
+        id, nivelEducativoId, datos.codigo(), datos.nombre(), datos.orden(), EstadoCurso.ACTIVO);
+  }
+
+  public static GradoCurso restaurar(UUID id, UUID nivelEducativoId, DatosGradoCurso datos) {
+    return new GradoCurso(
+        id, nivelEducativoId, datos.codigo(), datos.nombre(), datos.orden(), datos.estado());
+  }
+
   public GradoCurso {
     Objects.requireNonNull(id, "Grade/course id is required");
     Objects.requireNonNull(nivelEducativoId, "Education level id is required");
@@ -24,5 +34,9 @@ public record GradoCurso(
       throw new ExcepcionDominioAcademico("Grade/course order must be positive");
     }
     Objects.requireNonNull(estado, "Grade/course state is required");
+  }
+
+  public boolean puedeRecibirGrupos() {
+    return estado == EstadoCurso.ACTIVO;
   }
 }

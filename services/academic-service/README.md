@@ -8,10 +8,11 @@ Gradle service.
 ## Scope and domain decisions
 
 No ACA OpenAPI, gRPC, or domain contract is currently present in `libs/contracts`. This foundation
-therefore implements only the concepts explicitly listed for MPC-498. The exact official labels,
-state transitions, and future relationships must be confirmed in the ACA contract before exposing
-business endpoints. Current state enums are provisional implementation states, not an assertion that
-the missing contract has approved those exact values.
+therefore does not expose a REST or gRPC business API. The application layer provides input ports
+for creating, reading, updating, and activating periods; managing levels, courses, groups, and
+capacities; and reading the tenant's complete structure. These ports are ready to be bound to the
+official internal contract when it is supplied. No second public REST facade is created in ACA.
+Current state enums remain implementation states pending confirmation by the official contract.
 
 `PeriodoAcademico` owns the institution's calendar dates. `NivelEducativo` orders the levels in its
 catalog; `GradoCurso` belongs to one level; `ParaleloGrupo` belongs to one period and one
@@ -25,6 +26,12 @@ uniqueness, indexes, forced RLS, and `svc_app` least-privilege grants. The JDBC 
 shared `TenantContext` and sets `app.tenant_id` transaction-locally before each operation. Each
 institution uses a dedicated database named `academic`; the local cluster can be the shared
 `mentora-postgres` from the root Compose file.
+
+Multi-step operations such as group creation and period activation run in a transaction. Capacity
+changes use an optimistic version check; the database also enforces a single active period per
+tenant. Every use case requires a `TenantContext` established by a future authenticated internal
+adapter. No role/identity contract for ACA is present in `libs/contracts`, so no roles or trust
+claims are invented here.
 
 ## Local development
 

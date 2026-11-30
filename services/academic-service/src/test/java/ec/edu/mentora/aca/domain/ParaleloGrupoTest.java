@@ -18,7 +18,8 @@ class ParaleloGrupoTest {
             cursoId,
             new CodigoInstitucional("A"),
             new CupoAcademico(30, 0),
-            EstadoGrupo.PLANIFICADO);
+            EstadoGrupo.PLANIFICADO,
+            0);
 
     assertThat(grupo.periodoAcademicoId()).isEqualTo(periodoId);
     assertThat(grupo.gradoCursoId()).isEqualTo(cursoId);
@@ -35,7 +36,8 @@ class ParaleloGrupoTest {
                     UUID.fromString("018f0000-0000-7000-8000-000000000004"),
                     new CodigoInstitucional("A"),
                     null,
-                    EstadoGrupo.PLANIFICADO))
+                    EstadoGrupo.PLANIFICADO,
+                    0))
         .isInstanceOf(NullPointerException.class);
   }
 }
