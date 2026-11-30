@@ -14,6 +14,11 @@ spring:
     password: ${DB_MIGRATION_PASSWORD}
     clean-disabled: true
     validate-migration-naming: true
+mentora:
+  security:
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/mentora}
+    jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:8180/realms/mentora/protocol/openid-connect/certs}
+    audience: ${MENTORA_API_AUDIENCE:mentora-api}
 management:
   endpoints:
     web:

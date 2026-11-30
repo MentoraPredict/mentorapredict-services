@@ -3,26 +3,32 @@ package ec.edu.mentora.peo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ec.edu.mentora.platform.tenant.TenantContext;
 import ec.edu.mentora.peo.domain.DatosPersonalesCifrados;
 import ec.edu.mentora.peo.domain.EstadoPerfil;
 import ec.edu.mentora.peo.domain.EstadoPersona;
-import ec.edu.mentora.peo.domain.Persona;
 import ec.edu.mentora.peo.domain.PerfilEstudiante;
 import ec.edu.mentora.peo.domain.PerfilRepresentante;
+import ec.edu.mentora.peo.domain.Persona;
 import ec.edu.mentora.peo.domain.VinculoEstudianteRepresentante;
-import ec.edu.mentora.peo.infrastructure.PersonaJdbcRepository;
+import ec.edu.mentora.peo.infrastructure.PerfilesJdbcAdapter;
+import ec.edu.mentora.peo.infrastructure.PersonaCommandsJdbcAdapter;
+import ec.edu.mentora.peo.infrastructure.PersonaQueriesJdbcAdapter;
+import ec.edu.mentora.peo.infrastructure.VinculosJdbcAdapter;
+import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
-import org.springframework.dao.DataAccessException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 
 @PruebaDeIntegracion
 class AislamientoRlsIT {
-  @Autowired PersonaJdbcRepository personas;
-  @Autowired Flyway flyway;
+  @Autowired private PersonaCommandsJdbcAdapter comandos;
+  @Autowired private PersonaQueriesJdbcAdapter consultas;
+  @Autowired private PerfilesJdbcAdapter perfiles;
+  @Autowired private VinculosJdbcAdapter vinculos;
+  @Autowired private Flyway flyway;
   private final UUID persona = UUID.randomUUID();
   private final UUID tenantA = UUID.randomUUID();
   private final UUID tenantB = UUID.randomUUID();
@@ -35,11 +41,13 @@ class AislamientoRlsIT {
   @Test
   void datosSoloSonVisiblesParaElTenantActual() {
     TenantContext.set(tenantA);
-    personas.guardar(new Persona(persona, new DatosPersonalesCifrados(new byte[] {1, 2, 3}), EstadoPersona.ACTIVA));
-    assertThat(personas.buscar(persona)).isPresent();
+    comandos.crear(
+        new Persona(
+            persona, new DatosPersonalesCifrados(new byte[] {1, 2, 3}), EstadoPersona.ACTIVA));
+    assertThat(consultas.buscar(persona)).isPresent();
 
     TenantContext.set(tenantB);
-    assertThat(personas.buscar(persona)).isEmpty();
+    assertThat(consultas.buscar(persona)).isEmpty();
   }
 
   @Test
@@ -50,7 +58,7 @@ class AislamientoRlsIT {
 
   @Test
   void repositorioFallaSinTenantAutenticado() {
-    assertThatThrownBy(() -> personas.buscar(persona)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> consultas.buscar(persona)).isInstanceOf(IllegalStateException.class);
   }
 
   @Test
@@ -58,20 +66,29 @@ class AislamientoRlsIT {
     TenantContext.set(tenantA);
     UUID estudiante = UUID.randomUUID();
     UUID representante = UUID.randomUUID();
-    personas.guardar(new Persona(estudiante, new DatosPersonalesCifrados(new byte[] {1}), EstadoPersona.ACTIVA));
-    personas.guardar(new Persona(representante, new DatosPersonalesCifrados(new byte[] {2}), EstadoPersona.ACTIVA));
-    personas.guardarPerfil(new PerfilEstudiante(estudiante, "ALU-1", EstadoPerfil.ACTIVO));
-    personas.guardarPerfil(new PerfilRepresentante(representante, EstadoPerfil.ACTIVO));
-    personas.guardarVinculo(
+    comandos.crear(
+        new Persona(estudiante, new DatosPersonalesCifrados(new byte[] {1}), EstadoPersona.ACTIVA));
+    comandos.crear(
+        new Persona(
+            representante, new DatosPersonalesCifrados(new byte[] {2}), EstadoPersona.ACTIVA));
+    perfiles.guardar(new PerfilEstudiante(estudiante, "ALU-1", EstadoPerfil.ACTIVO));
+    perfiles.guardar(new PerfilRepresentante(representante, EstadoPerfil.ACTIVO));
+    vinculos.guardar(
         new VinculoEstudianteRepresentante(
-            estudiante, representante, VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL, true));
+            estudiante,
+            representante,
+            VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL,
+            true));
 
     TenantContext.set(tenantB);
     assertThatThrownBy(
             () ->
-                personas.guardarVinculo(
+                vinculos.guardar(
                     new VinculoEstudianteRepresentante(
-                        estudiante, representante, VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL, true)))
+                        estudiante,
+                        representante,
+                        VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL,
+                        true)))
         .isInstanceOf(DataAccessException.class);
   }
 }

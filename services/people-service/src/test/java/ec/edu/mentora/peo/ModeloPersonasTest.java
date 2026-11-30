@@ -6,14 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.edu.mentora.peo.domain.DatosPersonalesCifrados;
 import ec.edu.mentora.peo.domain.EstadoPerfil;
 import ec.edu.mentora.peo.domain.EstadoPersona;
-import ec.edu.mentora.peo.domain.Persona;
 import ec.edu.mentora.peo.domain.PerfilEstudiante;
+import ec.edu.mentora.peo.domain.Persona;
 import ec.edu.mentora.peo.domain.VinculoEstudianteRepresentante;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class ModeloPersonasTest {
   @Test
+  @SuppressWarnings("NullAway")
   void personaRequiereDatosCifrados() {
     UUID id = UUID.randomUUID();
     assertThatThrownBy(() -> new Persona(id, null, EstadoPersona.ACTIVA))
@@ -32,8 +33,7 @@ class ModeloPersonasTest {
 
   @Test
   void perfilEstudianteRequiereCodigoInstitucional() {
-    assertThatThrownBy(
-            () -> new PerfilEstudiante(UUID.randomUUID(), "  ", EstadoPerfil.ACTIVO))
+    assertThatThrownBy(() -> new PerfilEstudiante(UUID.randomUUID(), "  ", EstadoPerfil.ACTIVO))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -51,8 +51,10 @@ class ModeloPersonasTest {
   void vinculoValidoConservaTipoYPrincipalidad() {
     VinculoEstudianteRepresentante vinculo =
         new VinculoEstudianteRepresentante(
-            UUID.randomUUID(), UUID.randomUUID(),
-            VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL, true);
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL,
+            true);
     assertThat(vinculo.tipo()).isEqualTo(VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL);
     assertThat(vinculo.principal()).isTrue();
   }

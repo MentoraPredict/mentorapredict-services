@@ -1,26 +1,29 @@
 package ec.edu.mentora.peo.application;
 
 import ec.edu.mentora.peo.application.port.in.RegistrarPersonaUseCase;
-import ec.edu.mentora.peo.application.port.out.PersonaRepositoryPort;
+import ec.edu.mentora.peo.application.port.out.PersonaCommandsPort;
 import ec.edu.mentora.peo.domain.DatosPersonalesCifrados;
 import ec.edu.mentora.peo.domain.EstadoPersona;
 import ec.edu.mentora.peo.domain.Persona;
 import ec.edu.mentora.platform.id.IdGenerator;
+import java.util.Set;
 import java.util.UUID;
 
+@org.springframework.stereotype.Service
 public final class RegistrarPersonaService implements RegistrarPersonaUseCase {
-  private final PersonaRepositoryPort personas;
+  private final PersonaCommandsPort personas;
   private final IdGenerator ids;
 
-  public RegistrarPersonaService(PersonaRepositoryPort personas, IdGenerator ids) {
+  public RegistrarPersonaService(PersonaCommandsPort personas, IdGenerator ids) {
     this.personas = personas;
     this.ids = ids;
   }
 
   @Override
-  public UUID registrar(DatosPersonalesCifrados datos) {
+  public PersonaResumen crear(byte[] datosCifrados) {
     UUID id = ids.newId();
-    personas.guardar(new Persona(id, datos, EstadoPersona.ACTIVA));
-    return id;
+    personas.crear(
+        new Persona(id, new DatosPersonalesCifrados(datosCifrados), EstadoPersona.ACTIVA));
+    return new PersonaResumen(id, EstadoPersona.ACTIVA, Set.of());
   }
 }

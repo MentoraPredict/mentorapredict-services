@@ -1,8 +1,7 @@
 package ec.edu.mentora.peo.application.port.in;
 
-import ec.edu.mentora.peo.domain.DatosPersonalesCifrados;
-import java.util.UUID;
+import ec.edu.mentora.peo.application.PersonaResumen;
 
 public interface RegistrarPersonaUseCase {
-  UUID registrar(DatosPersonalesCifrados datos);
+  PersonaResumen crear(byte[] datosCifrados);
 }

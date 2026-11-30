@@ -10,4 +10,8 @@ public record Persona(UUID id, DatosPersonalesCifrados datos, EstadoPersona esta
     Objects.requireNonNull(datos, "encrypted personal data is required");
     Objects.requireNonNull(estado, "state is required");
   }
+
+  public Persona actualizarDatos(DatosPersonalesCifrados nuevosDatos) {
+    return new Persona(id, nuevosDatos, estado);
+  }
 }
