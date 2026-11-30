@@ -21,9 +21,16 @@ ARG SERVICE
 WORKDIR /workspace
 # Cached layer: Gradle, build-logic and dependencies. It is rebuilt only when the files above change.
 COPY --from=build-files /build-files/ ./
-RUN chmod +x gradlew && ./gradlew ":services:${SERVICE}:downloadDependencies" --no-daemon
+# The Gradle home and the compiled build-logic are BuildKit caches shared by the ten services, so
+# the distribution, the dependencies and the convention plugins are prepared once. The caches are
+# not copied into the final image.
+RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
+    --mount=type=cache,target=/workspace/build-logic/build,sharing=locked \
+    chmod +x gradlew && ./gradlew ":services:${SERVICE}:downloadDependencies" --no-daemon
 COPY . .
-RUN chmod +x gradlew && ./gradlew ":services:${SERVICE}:bootJar" --no-daemon \
+RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
+    --mount=type=cache,target=/workspace/build-logic/build,sharing=locked \
+    chmod +x gradlew && ./gradlew ":services:${SERVICE}:bootJar" --no-daemon \
     && cp "/workspace/services/${SERVICE}/build/libs/${SERVICE}.jar" /workspace/app.jar
 
 FROM eclipse-temurin:21-jre-alpine
