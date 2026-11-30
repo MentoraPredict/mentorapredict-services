@@ -11,8 +11,9 @@ public record PerfilEstudiante(UUID personaId, String codigoInstitucional, Estad
   }
 
   private static String requerido(String valor, String campo) {
-    if (valor == null || valor.isBlank())
+    if (valor == null || valor.isBlank()) {
       throw new IllegalArgumentException(campo + " is required");
+    }
     return valor.strip();
   }
 }

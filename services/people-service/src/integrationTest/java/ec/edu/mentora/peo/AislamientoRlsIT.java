@@ -21,6 +21,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @PruebaDeIntegracion
 class AislamientoRlsIT {
@@ -29,6 +31,8 @@ class AislamientoRlsIT {
   @Autowired private PerfilesJdbcAdapter perfiles;
   @Autowired private VinculosJdbcAdapter vinculos;
   @Autowired private Flyway flyway;
+  @Autowired private JdbcTemplate jdbc;
+  @Autowired private TransactionTemplate transaccion;
   private final UUID persona = UUID.randomUUID();
   private final UUID tenantA = UUID.randomUUID();
   private final UUID tenantB = UUID.randomUUID();
@@ -52,13 +56,38 @@ class AislamientoRlsIT {
 
   @Test
   void flywayInstalaElEsquemaYPoliticasRls() {
-    assertThat(flyway.info().applied()).hasSize(2);
+    assertThat(flyway.info().applied()).hasSize(3);
     assertThat(flyway.info().pending()).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "select relrowsecurity and relforcerowsecurity from pg_class where relname = 'outbox_evento'",
+                Boolean.class))
+        .isTrue();
   }
 
   @Test
   void repositorioFallaSinTenantAutenticado() {
     assertThatThrownBy(() -> consultas.buscar(persona)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void sqlDirectoConRolAplicacionNoLeeNiModificaOtraInstitucion() {
+    TenantContext.set(tenantA);
+    comandos.crear(
+        new Persona(persona, new DatosPersonalesCifrados(new byte[] {4, 5}), EstadoPersona.ACTIVA));
+
+    assertThat(cuentaPersonaComo(tenantB)).isZero();
+    assertThat(modificaPersonaComo(tenantB)).isZero();
+    assertThat(cuentaPersonaComo(tenantA)).isEqualTo(1);
+  }
+
+  @Test
+  void rolAplicacionNoPuedeConsultarOutboxDirectamente() {
+    assertThatThrownBy(() -> jdbc.queryForList("select payload from outbox_evento"))
+        .isInstanceOf(DataAccessException.class);
+    assertThatThrownBy(
+            () -> jdbc.update("update outbox_evento set published_at = current_timestamp"))
+        .isInstanceOf(DataAccessException.class);
   }
 
   @Test
@@ -90,5 +119,25 @@ class AislamientoRlsIT {
                         VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL,
                         true)))
         .isInstanceOf(DataAccessException.class);
+  }
+
+  private int cuentaPersonaComo(UUID tenant) {
+    return transaccion.execute(
+        status -> {
+          jdbc.queryForObject(
+              "select set_config('app.tenant_id', ?, true)", String.class, tenant.toString());
+          return java.util.Objects.requireNonNull(
+              jdbc.queryForObject(
+                  "select count(*) from persona where id = ?", Integer.class, persona));
+        });
+  }
+
+  private int modificaPersonaComo(UUID tenant) {
+    return transaccion.execute(
+        status -> {
+          jdbc.queryForObject(
+              "select set_config('app.tenant_id', ?, true)", String.class, tenant.toString());
+          return jdbc.update("update persona set estado = 'INACTIVA' where id = ?", persona);
+        });
   }
 }

@@ -25,6 +25,8 @@ public class OutboxEventoPeoAdapter implements OutboxEventPort {
     } catch (RuntimeException error) {
       throw new IllegalStateException("No se pudo codificar el evento PEO", error);
     }
+    jdbc.queryForObject(
+        "select set_config('app.tenant_id', ?, true)", String.class, evento.tenantId().toString());
     jdbc.update(
         "insert into outbox_evento (id, tenant_id, topic, payload, occurred_at) values (?, ?, ?, ?::jsonb, ?)",
         evento.id(),
@@ -36,7 +38,7 @@ public class OutboxEventoPeoAdapter implements OutboxEventPort {
 
   public EventoPendiente[] pendientes(int limite) {
     return jdbc.query(
-            "select id, tenant_id, topic, payload::text from outbox_evento where published_at is null order by occurred_at limit ?",
+            "select * from peo_outbox_pendientes(?)",
             (rs, row) ->
                 new EventoPendiente(
                     rs.getObject("id", UUID.class),
@@ -48,13 +50,21 @@ public class OutboxEventoPeoAdapter implements OutboxEventPort {
   }
 
   public void marcarPublicado(UUID id) {
-    jdbc.update(
-        "update outbox_evento set published_at = current_timestamp, attempts = attempts + 1 where id = ? and published_at is null",
-        id);
+    int actualizados =
+        java.util.Objects.requireNonNull(
+            jdbc.queryForObject("select peo_outbox_marcar_publicado(?)", Integer.class, id));
+    if (actualizados > 1) {
+      throw new IllegalStateException("El relay modificó más de un evento");
+    }
   }
 
   public void registrarFallo(UUID id) {
-    jdbc.update("update outbox_evento set attempts = attempts + 1 where id = ?", id);
+    int actualizados =
+        java.util.Objects.requireNonNull(
+            jdbc.queryForObject("select peo_outbox_registrar_fallo(?)", Integer.class, id));
+    if (actualizados > 1) {
+      throw new IllegalStateException("El relay modificó más de un evento");
+    }
   }
 
   public record EventoPendiente(UUID id, UUID tenantId, String topic, String payload) {}

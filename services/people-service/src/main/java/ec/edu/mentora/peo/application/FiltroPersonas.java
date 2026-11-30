@@ -15,7 +15,6 @@ public record FiltroPersonas(
     if (pagina < 0 || tamano < 1 || tamano > 100) {
       throw new IllegalArgumentException("Invalid pagination parameters");
     }
-    Math.multiplyExact(pagina, tamano);
   }
 
   public int offset() {

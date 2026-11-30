@@ -12,4 +12,8 @@ public record EventoPeo(
     String agregadoId,
     int schemaVersion,
     Instant occurredAt,
-    Map<String, Object> data) {}
+    Map<String, Object> data) {
+  public EventoPeo {
+    data = Map.copyOf(data);
+  }
+}
