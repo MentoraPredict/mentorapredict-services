@@ -18,8 +18,15 @@ class MigracionesIT {
   void lasMigracionesSeAplicanAlArrancarSobreUnaBaseVacia() {
     assertThat(flyway.info().applied())
         .extracting(migracion -> migracion.getVersion().getVersion())
-        .contains("1");
+        .containsExactly("1", "2");
     assertThat(flyway.info().pending()).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "select column_default from information_schema.columns "
+                    + "where table_schema = 'public' and table_name = 'paralelo_grupo' "
+                    + "and column_name = 'version'",
+                String.class))
+        .contains("0");
   }
 
   @Test
