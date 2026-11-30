@@ -1,23 +1,29 @@
 package ec.edu.mentora.peo.application;
 
+import ec.edu.mentora.peo.application.evento.PublicadorEventosPeo;
 import ec.edu.mentora.peo.application.port.in.AsociarRepresentanteUseCase;
 import ec.edu.mentora.peo.application.port.out.PersonaQueriesPort;
 import ec.edu.mentora.peo.application.port.out.VinculosRepositoryPort;
 import ec.edu.mentora.peo.domain.PersonaNoEncontradaException;
 import ec.edu.mentora.peo.domain.VinculoEstudianteRepresentante;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
 
 @org.springframework.stereotype.Service
-public final class AsociarRepresentanteService implements AsociarRepresentanteUseCase {
+public class AsociarRepresentanteService implements AsociarRepresentanteUseCase {
   private final PersonaQueriesPort personas;
   private final VinculosRepositoryPort vinculos;
+  private final PublicadorEventosPeo eventos;
 
-  public AsociarRepresentanteService(PersonaQueriesPort personas, VinculosRepositoryPort vinculos) {
+  public AsociarRepresentanteService(
+      PersonaQueriesPort personas, VinculosRepositoryPort vinculos, PublicadorEventosPeo eventos) {
     this.personas = personas;
     this.vinculos = vinculos;
+    this.eventos = eventos;
   }
 
   @Override
+  @Transactional
   public VinculoEstudianteRepresentante asociar(
       UUID estudianteId,
       UUID representanteId,
@@ -32,6 +38,7 @@ public final class AsociarRepresentanteService implements AsociarRepresentanteUs
     VinculoEstudianteRepresentante vinculo =
         new VinculoEstudianteRepresentante(estudianteId, representanteId, tipo, principal);
     vinculos.guardar(vinculo);
+    eventos.vinculoFamiliarRegistrado(vinculo);
     return vinculo;
   }
 

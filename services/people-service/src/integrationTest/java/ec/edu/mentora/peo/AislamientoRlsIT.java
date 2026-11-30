@@ -52,7 +52,7 @@ class AislamientoRlsIT {
 
   @Test
   void flywayInstalaElEsquemaYPoliticasRls() {
-    assertThat(flyway.info().applied()).hasSize(1);
+    assertThat(flyway.info().applied()).hasSize(2);
     assertThat(flyway.info().pending()).isEmpty();
   }
 

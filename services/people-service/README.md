@@ -65,6 +65,30 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:8080/v1/personas/$($person
 Responses contain only the person UUID, state, and active profile roles; they never return encrypted
 personal attributes.
 
+## Eventos
+
+PEO publica en `mp.b.persona.v1` los eventos `EVT-PEO-PersonaRegistrada`,
+`EVT-PEO-DatosPersonalesActualizados`, `EVT-PEO-PerfilEstudianteRegistrado` y
+`EVT-PEO-PerfilDocenteRegistrado`, `EVT-PEO-PerfilRepresentanteRegistrado` y
+`EVT-PEO-VinculoFamiliarRegistrado`.
+Los consumidores previstos son las proyecciones institucionales de ENR, ACA y ATT;
+ATT ya declara este tópico en su README. Los datos de evento incluyen identificadores,
+estado y, para vínculos, el tipo de relación; nunca incluyen nombres, documentos,
+fechas de nacimiento ni el bloque cifrado. El contrato de payload está en
+[`mp.b.persona.v1.avdl`](../../libs/contracts/avro/mp.b.persona.v1.avdl).
+
+Cada comando que cambia personas, perfiles de estudiante o vínculos inserta el evento
+en `outbox_evento` dentro de la misma transacción PostgreSQL. El relay publica usando
+`tenantId` como clave Kafka y marca publicado solo tras el ACK del broker. Un error
+deja la fila pendiente para el siguiente ciclo. Esto ofrece entrega al menos una vez:
+los consumidores deben deduplicar por `id`. El envelope JSON incluye `id`, `tenantId`,
+`correlationId`, `tipo`, `agregadoId`, `schemaVersion`, `occurredAt` y `data`. El ID de
+correlación hereda `CorrelationContext` cuando existe y usa el ID del evento como fallback.
+El contrato común de envelope y el registro de esquemas siguen pendientes en la plataforma.
+
+Configure `KAFKA_BOOTSTRAP_SERVERS` (localmente `localhost:9092`) y
+`PEO_EVENT_RELAY_DELAY_MS` para el intervalo de reintento.
+
 ## Verification
 
 ```powershell

@@ -14,6 +14,14 @@ spring:
     password: ${DB_MIGRATION_PASSWORD}
     clean-disabled: true
     validate-migration-naming: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+peo:
+  events:
+    relay-delay-ms: ${PEO_EVENT_RELAY_DELAY_MS:1000}
 mentora:
   security:
     issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/mentora}
