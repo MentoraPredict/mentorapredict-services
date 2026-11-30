@@ -37,6 +37,16 @@ docker compose -f compose.yml -f compose.modulo-c.yml --profile modulo-c down
 `make seed` runs `db-init` and `seed` as one-shot containers, so it also works when only PostgreSQL
 is running.
 
+On a machine with little memory, start only some services with `SERVICES`; the dependencies and the
+seeds are the same:
+
+```bash
+make up-c SERVICES=classroom-service
+```
+
+If Docker is not available on the development machine, the environment can be validated on a remote
+Docker host. The connection and the one-time setup are in [`conectar-debian`](../../../conectar-debian).
+
 ## Seeds
 
 `seeds/V1__create_seed_tables.sql` creates the fixture tables and their row-level security
