@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
 FROM eclipse-temurin:21-jre-alpine AS runtime
 ARG SERVICE
 WORKDIR /app
-COPY --from=build-all "/jars/${SERVICE}.jar" /app/app.jar
+COPY --from=build-all /jars/${SERVICE}.jar /app/app.jar
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
