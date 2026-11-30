@@ -152,8 +152,29 @@ services:
       timeout: 10s
       retries: 10
 
+  # Internal automation (ADR-0021), with the "n8n" profile: docker compose --profile n8n up -d n8n
+  # It keeps its workflows and credentials in the n8n-data volume. In AWS it uses PostgreSQL:
+  # see infra/terraform/compositions/65-n8n.
+  n8n:
+    profiles: [n8n]
+    image: n8nio/n8n:2.49.8
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+    ports:
+      # Only reachable from this machine.
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./gitops/n8n-flujos:/workflows:ro
+
 volumes:
   identity-postgres-data:
   keycloak-postgres-data:
   postgres-data:
   kafka-data:
+  n8n-data:
