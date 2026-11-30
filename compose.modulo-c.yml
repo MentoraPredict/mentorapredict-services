@@ -36,6 +36,9 @@ x-modulo-c-environment: &modulo-c-environment
   AWS_DEFAULT_REGION: us-east-1
   AWS_EC2_METADATA_DISABLED: "true"
   ANTIVIRUS_URL: http://antivirus-stub:8080
+  # Empty by default. On a small machine, cap every service JVM from .env, for example:
+  # MODULO_C_JAVA_TOOL_OPTIONS=-Xmx128m -XX:MaxMetaspaceSize=96m
+  JAVA_TOOL_OPTIONS: ${MODULO_C_JAVA_TOOL_OPTIONS:-}
 
 x-modulo-c-healthcheck: &modulo-c-healthcheck
   test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]

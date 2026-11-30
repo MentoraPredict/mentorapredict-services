@@ -66,12 +66,20 @@ Small-machine note
 ------------------
 
 The host has 4 vCPU and 1.6 GB of RAM. The full ten-service stack is heavy for that amount of
-memory; use the `SERVICES` variable to validate a subset when needed:
+memory. There are two options.
+
+Start a subset with the `SERVICES` variable:
 
     make up-c SERVICES=classroom-service
 
-The default is still all ten services. The seeds and the shared dependencies (PostgreSQL, Kafka,
-Valkey, LocalStack and the antivirus stub) do not depend on the number of services.
+Or cap the JVM of every service in a local `.env` (the file is ignored by git and stays on the
+host):
+
+    MODULO_C_JAVA_TOOL_OPTIONS=-Xmx128m -XX:MaxMetaspaceSize=96m
+
+The default is still all ten services with the JVM defaults. The seeds and the shared dependencies
+(PostgreSQL, Kafka, Valkey, LocalStack and the antivirus stub) do not depend on the number of
+services.
 
 Security
 --------
