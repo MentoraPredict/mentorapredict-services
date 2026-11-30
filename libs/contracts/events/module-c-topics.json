@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "sourceDocument": "DOC-C-ARQ-05 section 3",
+  "topics": [
+    {
+      "topic": "mp.aul.aula.v1",
+      "producer": "aul",
+      "aggregate": "aula",
+      "partitionKey": "aulaId",
+      "partitions": 12,
+      "retentionDays": 7
+    },
+    {
+      "topic": "mp.aul.unidad.v1",
+      "producer": "aul",
+      "aggregate": "unidad",
+      "partitionKey": "aulaId",
+      "partitions": 12,
+      "retentionDays": 7
+    },
+    {
+      "topic": "mp.aul.anuncio.v1",
+      "producer": "aul",
+      "aggregate": "anuncio",
+      "partitionKey": "aulaId",
+      "partitions": 6,
+      "retentionDays": 7
+    },
+    {
+      "topic": "mp.aul.actividad.v1",
+      "producer": "aul",
+      "aggregate": "actividad",
+      "partitionKey": "aulaId",
+      "partitions": 24,
+      "retentionDays": 30
+    },
+    {
+      "topic": "mp.cnt.contenido.v1",
+      "producer": "cnt",
+      "aggregate": "contenido",
+      "partitionKey": "contenidoId",
+      "partitions": 6,
+      "retentionDays": 7
+    },
+    {
+      "topic": "mp.asg.tarea.v1",
+      "producer": "asg",
+      "aggregate": "tarea",
+      "partitionKey": "aulaId",
+      "partitions": 12,
+      "retentionDays": 7
+    },
+    {
+      "topic": "mp.asg.entrega.v1",
+      "producer": "asg",
+      "aggregate": "entrega",
+      "partitionKey": "entregaId",
+      "partitions": 24,
+      "retentionDays": 30
+    },
+    {
+      "topic": "mp.cue.cuestionario.v1",
+      "producer": "cue",
+      "aggregate": "cuestionario",
+      "partitionKey": "cuestionarioId",
+      "partitions": 6,
+      "retentionDays": 7
+    },
+    {
+      "topic": "mp.cue.intento.v1",
+      "producer": "cue",
+      "aggregate": "intento",
+      "partitionKey": "intentoId",
+      "partitions": 12,
+      "retentionDays": 30
+    },
+    {
+      "topic": "mp.grd.nota.v1",
+      "producer": "grd",
+      "aggregate": "nota",
+      "partitionKey": "estudianteId",
+      "partitions": 12,
+      "retentionDays": 90
+    },
+    {
+      "topic": "mp.grd.periodo.v1",
+      "producer": "grd",
+      "aggregate": "periodo",
+      "partitionKey": "aulaId",
+      "partitions": 6,
+      "retentionDays": 90
+    },
+    {
+      "topic": "mp.att.asistencia.v1",
+      "producer": "att",
+      "aggregate": "asistencia",
+      "partitionKey": "sesionId",
+      "partitions": 24,
+      "retentionDays": 30
+    },
+    {
+      "topic": "mp.att.justificacion.v1",
+      "producer": "att",
+      "aggregate": "justificacion",
+      "partitionKey": "justificacionId",
+      "partitions": 6,
+      "retentionDays": 30
+    },
+    {
+      "topic": "mp.atc.cumplimiento.v1",
+      "producer": "atc",
+      "aggregate": "cumplimiento",
+      "partitionKey": "estudianteId",
+      "partitions": 12,
+      "retentionDays": 30
+    },
+    {
+      "topic": "mp.anl.tablero.v1",
+      "producer": "anl",
+      "aggregate": "tablero",
+      "partitionKey": "tableroId",
+      "partitions": 6,
+      "retentionDays": 7
+    },
+    {
+      "topic": "mp.rpt.reporte.v1",
+      "producer": "rpt",
+      "aggregate": "reporte",
+      "partitionKey": "reporteId",
+      "partitions": 6,
+      "retentionDays": 30
+    },
+    {
+      "topic": "mp.rsk.riesgo.v1",
+      "producer": "rsk",
+      "aggregate": "riesgo",
+      "partitionKey": "casoId",
+      "partitions": 6,
+      "retentionDays": 90
+    }
+  ]
+}
