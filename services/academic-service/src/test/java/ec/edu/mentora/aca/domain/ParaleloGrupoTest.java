@@ -1,0 +1,41 @@
+package ec.edu.mentora.aca.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class ParaleloGrupoTest {
+  @Test
+  void conservaLasRelacionesDeclaradas() {
+    UUID periodoId = UUID.fromString("018f0000-0000-7000-8000-000000000003");
+    UUID cursoId = UUID.fromString("018f0000-0000-7000-8000-000000000004");
+    ParaleloGrupo grupo =
+        new ParaleloGrupo(
+            UUID.fromString("018f0000-0000-7000-8000-000000000005"),
+            periodoId,
+            cursoId,
+            new CodigoInstitucional("A"),
+            new CupoAcademico(30, 0),
+            EstadoGrupo.PLANIFICADO);
+
+    assertThat(grupo.periodoAcademicoId()).isEqualTo(periodoId);
+    assertThat(grupo.gradoCursoId()).isEqualTo(cursoId);
+  }
+
+  @Test
+  @SuppressWarnings("NullAway")
+  void exigeCupoAcademico() {
+    assertThatThrownBy(
+            () ->
+                new ParaleloGrupo(
+                    UUID.fromString("018f0000-0000-7000-8000-000000000005"),
+                    UUID.fromString("018f0000-0000-7000-8000-000000000003"),
+                    UUID.fromString("018f0000-0000-7000-8000-000000000004"),
+                    new CodigoInstitucional("A"),
+                    null,
+                    EstadoGrupo.PLANIFICADO))
+        .isInstanceOf(NullPointerException.class);
+  }
+}

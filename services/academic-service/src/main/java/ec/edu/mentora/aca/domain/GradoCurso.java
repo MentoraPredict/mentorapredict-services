@@ -1,0 +1,28 @@
+package ec.edu.mentora.aca.domain;
+
+import java.util.Objects;
+import java.util.UUID;
+
+/** Grade/course belonging to an education level. */
+public record GradoCurso(
+    UUID id,
+    UUID nivelEducativoId,
+    CodigoInstitucional codigo,
+    String nombre,
+    int orden,
+    EstadoCurso estado) {
+  public GradoCurso {
+    Objects.requireNonNull(id, "Grade/course id is required");
+    Objects.requireNonNull(nivelEducativoId, "Education level id is required");
+    Objects.requireNonNull(codigo, "Grade/course code is required");
+    Objects.requireNonNull(nombre, "Grade/course name is required");
+    nombre = nombre.strip();
+    if (nombre.isBlank()) {
+      throw new ExcepcionDominioAcademico("Grade/course name is required");
+    }
+    if (orden < 1) {
+      throw new ExcepcionDominioAcademico("Grade/course order must be positive");
+    }
+    Objects.requireNonNull(estado, "Grade/course state is required");
+  }
+}
