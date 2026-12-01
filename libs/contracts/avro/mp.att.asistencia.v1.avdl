@@ -8,6 +8,7 @@ protocol AsistenciaEvents {
     string sesionId;
     string aulaId;
     string fecha;
+    timestamp_ms abiertaEn;
   }
 
   /** An explicit attendance state was recorded for one student. */
@@ -16,6 +17,7 @@ protocol AsistenciaEvents {
     string registroId;
     string estudianteId;
     string estado;
+    timestamp_ms registradaEn;
   }
 
   /** The attendance session was closed. */
