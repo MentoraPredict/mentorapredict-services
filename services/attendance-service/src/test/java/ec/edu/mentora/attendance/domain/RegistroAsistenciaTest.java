@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 class RegistroAsistenciaTest {
 
   @Test
+  @SuppressWarnings("NullAway")
   void rejectsRecordsWithoutAttendanceState() {
     assertThatIllegalArgumentException()
         .isThrownBy(
