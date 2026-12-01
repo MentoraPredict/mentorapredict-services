@@ -14,6 +14,25 @@ TOPIC_PATTERN = re.compile(
     r"^mp\.(?P<producer>aul|cnt|asg|cue|grd|att|atc|anl|rpt|rsk)"
     r"\.(?P<aggregate>[a-z][a-z0-9]*)\.v(?P<version>[1-9][0-9]*)$"
 )
+EXPECTED_TOPICS = {
+    "mp.aul.aula.v1",
+    "mp.aul.unidad.v1",
+    "mp.aul.anuncio.v1",
+    "mp.aul.actividad.v1",
+    "mp.cnt.contenido.v1",
+    "mp.asg.tarea.v1",
+    "mp.asg.entrega.v1",
+    "mp.cue.cuestionario.v1",
+    "mp.cue.intento.v1",
+    "mp.grd.nota.v1",
+    "mp.grd.periodo.v1",
+    "mp.att.asistencia.v1",
+    "mp.att.justificacion.v1",
+    "mp.atc.cumplimiento.v1",
+    "mp.anl.tablero.v1",
+    "mp.rpt.reporte.v1",
+    "mp.rsk.riesgo.v1",
+}
 
 
 def parse_topic_name(topic: str) -> re.Match[str]:
@@ -30,9 +49,12 @@ def parse_topic_name(topic: str) -> re.Match[str]:
 
 
 def validate_catalog(catalog: dict[str, Any]) -> int:
-    """Validate names, ownership, partition keys and operational metadata."""
+    """Validate the expected topic set, names, ownership and partition metadata."""
     if not isinstance(catalog, dict):
         raise ValueError("catalogue root must be a JSON object")
+
+    if catalog.get("sourceDocument") != "DOC-C-ARQ-05 section 3":
+        raise ValueError("catalogue sourceDocument must reference DOC-C-ARQ-05 section 3")
 
     topics = catalog.get("topics")
     if not isinstance(topics, list) or not topics:
@@ -82,6 +104,16 @@ def validate_catalog(catalog: dict[str, Any]) -> int:
             value = entry[field]
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"{location}.{field} must be a positive integer")
+
+    missing_topics = EXPECTED_TOPICS.difference(seen)
+    unexpected_topics = seen.difference(EXPECTED_TOPICS)
+    if missing_topics or unexpected_topics:
+        details = []
+        if missing_topics:
+            details.append(f"missing: {', '.join(sorted(missing_topics))}")
+        if unexpected_topics:
+            details.append(f"unexpected: {', '.join(sorted(unexpected_topics))}")
+        raise ValueError("catalogue does not match the 17 documented topics (" + "; ".join(details) + ")")
 
     return len(topics)
 
