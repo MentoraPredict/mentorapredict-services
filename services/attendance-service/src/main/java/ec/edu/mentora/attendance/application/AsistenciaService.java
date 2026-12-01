@@ -5,8 +5,8 @@ import ec.edu.mentora.attendance.application.port.out.EventoOutboxPort;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
 import ec.edu.mentora.attendance.domain.RegistroAsistencia;
 import ec.edu.mentora.attendance.domain.SesionAsistencia;
-import ec.edu.mentora.attendance.domain.UuidV7;
-import java.time.Clock;
+import ec.edu.mentora.platform.id.IdGenerator;
+import ec.edu.mentora.platform.time.ClockProvider;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -20,22 +20,27 @@ public class AsistenciaService {
 
   private final AsistenciaRepositoryPort repositorio;
   private final EventoOutboxPort outbox;
-  private final Clock reloj;
+  private final ClockProvider reloj;
+  private final IdGenerator ids;
 
   public AsistenciaService(
-      AsistenciaRepositoryPort repositorio, EventoOutboxPort outbox, Clock reloj) {
+      AsistenciaRepositoryPort repositorio,
+      EventoOutboxPort outbox,
+      ClockProvider reloj,
+      IdGenerator ids) {
     this.repositorio = repositorio;
     this.outbox = outbox;
     this.reloj = reloj;
+    this.ids = ids;
   }
 
   @Transactional
   public SesionAsistencia abrirSesion(UUID tenantId, UUID aulaId, LocalDate fecha) {
     repositorio.establecerTenant(tenantId);
-    Instant ahora = reloj.instant();
+    Instant ahora = reloj.clock().instant();
     SesionAsistencia sesion =
         new SesionAsistencia(
-            UuidV7.generar(ahora.toEpochMilli()),
+            ids.newId(),
             tenantId,
             aulaId,
             fecha,
@@ -45,7 +50,7 @@ public class AsistenciaService {
     SesionAsistencia creada = repositorio.abrirSesion(sesion);
     outbox.guardar(
         tenantId,
-        UuidV7.generar(ahora.toEpochMilli()),
+        ids.newId(),
         "SesionAsistencia",
         creada.id(),
         "SesionAbierta",
@@ -65,19 +70,13 @@ public class AsistenciaService {
       UUID tenantId, UUID sesionId, UUID estudianteId, EstadoAsistencia estado) {
     repositorio.establecerTenant(tenantId);
     repositorio.bloquearSesionAbierta(sesionId);
-    Instant ahora = reloj.instant();
+    Instant ahora = reloj.clock().instant();
     RegistroAsistencia registro =
-        new RegistroAsistencia(
-            UuidV7.generar(ahora.toEpochMilli()),
-            tenantId,
-            sesionId,
-            estudianteId,
-            estado,
-            ahora);
+        new RegistroAsistencia(ids.newId(), tenantId, sesionId, estudianteId, estado, ahora);
     RegistroAsistencia creado = repositorio.registrar(registro);
     outbox.guardar(
         tenantId,
-        UuidV7.generar(ahora.toEpochMilli()),
+        ids.newId(),
         "SesionAsistencia",
         sesionId,
         "AsistenciaRegistrada",
@@ -93,13 +92,13 @@ public class AsistenciaService {
   @Transactional
   public SesionAsistencia cerrarSesion(UUID tenantId, UUID sesionId) {
     repositorio.establecerTenant(tenantId);
-    Instant ahora = reloj.instant();
+    Instant ahora = reloj.clock().instant();
     boolean cerradaAhora = repositorio.cerrarSesion(sesionId, ahora);
     SesionAsistencia sesion = repositorio.obtenerSesion(sesionId);
     if (cerradaAhora) {
       outbox.guardar(
           tenantId,
-          UuidV7.generar(ahora.toEpochMilli()),
+          ids.newId(),
           "SesionAsistencia",
           sesionId,
           "SesionCerrada",
