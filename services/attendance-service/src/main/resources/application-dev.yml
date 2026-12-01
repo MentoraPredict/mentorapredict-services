@@ -1,7 +1,7 @@
 mentora:
   environment: dev
 
-DB_URL: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/attendance
+DB_URL: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/asistencia_db
 DB_USER: svc_app
 DB_PASSWORD: svc_app
 DB_MIGRATION_USER: svc_migrator
