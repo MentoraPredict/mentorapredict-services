@@ -1,7 +1,7 @@
 package ec.edu.mentora.attendance.infrastructure.outbox;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import ec.edu.mentora.attendance.application.port.out.EventoOutboxPort;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -52,7 +52,7 @@ public class OutboxJooqAdapter implements EventoOutboxPort {
           eventType,
           objectMapper.writeValueAsString(envelope),
           occurredAt);
-    } catch (JsonProcessingException exception) {
+    } catch (JacksonException exception) {
       throw new IllegalStateException("Could not serialize the attendance event", exception);
     }
   }
