@@ -16,6 +16,4 @@ dependencies {
 
     testImplementation(project(":libs:arch-rules"))
     testImplementation(project(":libs:testing"))
-    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
-    "integrationTestImplementation"("org.springframework.boot:spring-boot-starter-kafka")
 }
