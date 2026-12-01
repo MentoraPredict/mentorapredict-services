@@ -10,6 +10,10 @@ public record PerfilEstudiante(UUID personaId, String codigoInstitucional, Estad
     Objects.requireNonNull(estado, "state is required");
   }
 
+  public static PerfilEstudiante registrar(UUID personaId, String codigoInstitucional) {
+    return new PerfilEstudiante(personaId, codigoInstitucional, EstadoPerfil.ACTIVO);
+  }
+
   private static String requerido(String valor, String campo) {
     if (valor == null || valor.isBlank()) {
       throw new IllegalArgumentException(campo + " is required");

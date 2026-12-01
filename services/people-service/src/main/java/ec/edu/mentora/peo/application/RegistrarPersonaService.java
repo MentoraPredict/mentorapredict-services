@@ -3,11 +3,8 @@ package ec.edu.mentora.peo.application;
 import ec.edu.mentora.peo.application.evento.PublicadorEventosPeo;
 import ec.edu.mentora.peo.application.port.in.RegistrarPersonaUseCase;
 import ec.edu.mentora.peo.application.port.out.PersonaCommandsPort;
-import ec.edu.mentora.peo.domain.DatosPersonalesCifrados;
-import ec.edu.mentora.peo.domain.EstadoPersona;
 import ec.edu.mentora.peo.domain.Persona;
 import ec.edu.mentora.platform.id.IdGenerator;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,9 +25,9 @@ public class RegistrarPersonaService implements RegistrarPersonaUseCase {
   @Transactional
   public PersonaResumen crear(byte[] datosCifrados) {
     UUID id = ids.newId();
-    personas.crear(
-        new Persona(id, new DatosPersonalesCifrados(datosCifrados), EstadoPersona.ACTIVA));
-    eventos.personaRegistrada(id, EstadoPersona.ACTIVA.name());
-    return new PersonaResumen(id, EstadoPersona.ACTIVA, Set.of());
+    Persona persona = Persona.registrar(id, datosCifrados);
+    personas.crear(persona);
+    eventos.personaRegistrada(id, persona.estado().name());
+    return PersonaResumen.registrada(persona);
   }
 }

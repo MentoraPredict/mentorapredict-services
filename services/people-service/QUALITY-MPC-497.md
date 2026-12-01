@@ -1,5 +1,11 @@
 # People service quality assessment (MPC-497)
 
+## Production Checkstyle continuation
+
+Starting from `6b55891`, the 12 main-source violations were reproduced using `checkstyleMain`. Cohesive changes introduced domain registration factories, separated authenticated JWT tenant resolution from the servlet filter and separated paginated queries from individual lookup while retaining the caller's transaction. The result is **11 remaining violations**; `TenantContextFilter` no longer appears. `RegistrarPersonaService` fell from 10 to 9 and `PersonaQueriesJdbcAdapter` from 9 to 8; the profile services remain at 9. The other eight original findings are unchanged. No checkstyle rule or suppression was changed. This is an incomplete result, not a successful `checkstyleMain`.
+
+The tests were run in the isolated copy after these changes: 38 `test` and 10 `integrationTest` cases passed, none skipped. A combined invocation failed `spotlessCheck` on formatting of the two new helpers; those exact formatting differences were subsequently corrected in the working tree but `spotlessCheck` was not rerun. Kafka emitted connection warnings during integration-test shutdown. No full build, SpotBugs, Docker or unrelated service changes were attempted in this continuation. Further cohesive work on the 11 classes remains necessary; no claim is made that these remaining refactors are impossible.
+
 ## Continuation: local results
 
 The follow-up on base commit `742cb57` remains **incomplete**: the service build still fails. Two cohesive refactors remove two of the 18 previously reported Checkstyle findings. JWT claim validation and JWT decoder configuration now have separate responsibilities from servlet filter and security-chain registration; `SeguridadPeoConfig` no longer appears in the main report. Creation and update tests were separated by behavior; `CasosDeUsoPersonasTest` no longer appears in the test report and the original checks, including the encrypted bytes and active state, remain. The new classes do not add Checkstyle findings. The current totals are **12 main, 1 test and 3 integration**, all still `ClassFanOutComplexity` > 7. The previous table below remains historical; its remaining entries still apply except those two resolved entries.

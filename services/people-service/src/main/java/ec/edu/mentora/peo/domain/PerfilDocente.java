@@ -12,4 +12,8 @@ public record PerfilDocente(UUID personaId, String codigoInstitucional, EstadoPe
     codigoInstitucional = codigoInstitucional.strip();
     Objects.requireNonNull(estado, "state is required");
   }
+
+  public static PerfilDocente registrar(UUID personaId, String codigoInstitucional) {
+    return new PerfilDocente(personaId, codigoInstitucional, EstadoPerfil.ACTIVO);
+  }
 }

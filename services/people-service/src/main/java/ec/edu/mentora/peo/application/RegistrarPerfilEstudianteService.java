@@ -4,7 +4,6 @@ import ec.edu.mentora.peo.application.evento.PublicadorEventosPeo;
 import ec.edu.mentora.peo.application.port.in.RegistrarPerfilEstudianteUseCase;
 import ec.edu.mentora.peo.application.port.out.PerfilesRepositoryPort;
 import ec.edu.mentora.peo.application.port.out.PersonaQueriesPort;
-import ec.edu.mentora.peo.domain.EstadoPerfil;
 import ec.edu.mentora.peo.domain.PerfilEstudiante;
 import ec.edu.mentora.peo.domain.PersonaNoEncontradaException;
 import java.util.UUID;
@@ -28,7 +27,8 @@ public class RegistrarPerfilEstudianteService implements RegistrarPerfilEstudian
   public void registrar(UUID personaId, String codigoInstitucional) {
     var persona =
         personas.buscar(personaId).orElseThrow(() -> new PersonaNoEncontradaException(personaId));
-    perfiles.guardar(new PerfilEstudiante(persona.id(), codigoInstitucional, EstadoPerfil.ACTIVO));
-    eventos.perfilEstudianteRegistrado(persona.id(), EstadoPerfil.ACTIVO.name());
+    PerfilEstudiante perfil = PerfilEstudiante.registrar(persona.id(), codigoInstitucional);
+    perfiles.guardar(perfil);
+    eventos.perfilEstudianteRegistrado(persona.id(), perfil.estado().name());
   }
 }

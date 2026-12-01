@@ -6,11 +6,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 public class TenantContextFilter extends OncePerRequestFilter {
@@ -18,25 +13,17 @@ public class TenantContextFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)
-        || !authentication.isAuthenticated()) {
+    boolean authenticated;
+    try {
+      authenticated = TenantJwtContext.begin();
+    } catch (IllegalArgumentException invalidTenant) {
+      response.sendError(HttpServletResponse.SC_FORBIDDEN, invalidTenant.getMessage());
+      return;
+    }
+    if (!authenticated) {
       chain.doFilter(request, response);
       return;
     }
-    @Nullable String tenantClaim = jwtAuthentication.getToken().getClaimAsString("tid");
-    if (tenantClaim == null || tenantClaim.isBlank()) {
-      response.sendError(HttpServletResponse.SC_FORBIDDEN, "Institution context is required");
-      return;
-    }
-    UUID tenantId;
-    try {
-      tenantId = UUID.fromString(tenantClaim);
-    } catch (IllegalArgumentException invalidTenant) {
-      response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid institution context");
-      return;
-    }
-    TenantContext.set(tenantId);
     try {
       chain.doFilter(request, response);
     } finally {

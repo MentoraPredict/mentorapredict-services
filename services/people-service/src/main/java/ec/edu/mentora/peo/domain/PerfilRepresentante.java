@@ -8,4 +8,8 @@ public record PerfilRepresentante(UUID personaId, EstadoPerfil estado) {
     Objects.requireNonNull(personaId, "person id is required");
     Objects.requireNonNull(estado, "state is required");
   }
+
+  public static PerfilRepresentante registrar(UUID personaId) {
+    return new PerfilRepresentante(personaId, EstadoPerfil.ACTIVO);
+  }
 }

@@ -14,4 +14,8 @@ public record Persona(UUID id, DatosPersonalesCifrados datos, EstadoPersona esta
   public Persona actualizarDatos(DatosPersonalesCifrados nuevosDatos) {
     return new Persona(id, nuevosDatos, estado);
   }
+
+  public static Persona registrar(UUID id, byte[] datosCifrados) {
+    return new Persona(id, new DatosPersonalesCifrados(datosCifrados), EstadoPersona.ACTIVA);
+  }
 }
