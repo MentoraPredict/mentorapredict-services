@@ -1,11 +1,13 @@
-"""Validate the Module C Avro contract catalogue without external dependencies."""
+"""Validate Module C Avro contracts with the Apache Avro parser."""
 
 from __future__ import annotations
 
-import avro.schema
 import json
 import sys
 from pathlib import Path
+
+import avro.errors
+import avro.schema
 
 ROOT = Path(__file__).resolve().parent
 EXPECTED = {
