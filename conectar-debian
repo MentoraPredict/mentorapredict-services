@@ -1,0 +1,91 @@
+Docker host for the local Module C validation (`debian-remoto`)
+==============================================================
+
+Use this host when Docker Desktop is not available on the development machine. The Module C
+environment is started from a checkout on the Debian host, not from Windows.
+
+Connection
+----------
+
+    ssh debian-remoto
+
+The alias is defined in the local `~/.ssh/config`:
+
+    Host debian-remoto
+        HostName 100.93.194.100
+        User mate
+        IdentityFile ~/.ssh/id_ed25519
+        IdentitiesOnly yes
+
+The host runs Debian 13 with Docker 26.1.5. The user `mate` belongs to the `docker` group, so
+Docker commands do not need `sudo`.
+
+One-time setup (user scope, no sudo)
+------------------------------------
+
+The host image ships Docker but not the Compose plugin or `make`. Both are installed in the home
+directory, so no administrator password is needed:
+
+    mkdir -p "$HOME/.docker/cli-plugins" "$HOME/.local/bin"
+    curl -fsSL https://github.com/docker/compose/releases/download/v2.30.3/docker-compose-linux-x86_64 \
+      -o "$HOME/.docker/cli-plugins/docker-compose"
+    chmod +x "$HOME/.docker/cli-plugins/docker-compose"
+    docker compose version
+
+    mkdir -p "$HOME/.cache/deb" && cd "$HOME/.cache/deb"
+    apt-get download make
+    dpkg-deb -x make_*.deb "$HOME/.local"
+    ln -sf "$HOME/.local/usr/bin/make" "$HOME/.local/bin/make"
+
+Add the user bin directory to `PATH` in `~/.bashrc`:
+
+    export PATH="$HOME/.local/bin:$PATH"
+
+Check the prerequisites:
+
+    docker info
+    docker compose version
+    make --version
+
+Run the environment
+-------------------
+
+    git clone --branch feat/MPC-397-local-module-c-environment \
+      https://github.com/MentoraPredict/mentorapredict-services.git
+    cd mentorapredict-services
+
+    make seed     # creates the modulo_c database and applies the seeds (safe to repeat)
+    make up-c     # builds and starts the ten services and their dependencies
+    make ps       # shows the containers and their health
+    make down     # stops and removes the containers
+
+The first build downloads Gradle and the dependencies inside Docker. The shared BuildKit cache in
+`infra/local/modulo-c/Dockerfile` makes the next service builds much faster.
+
+Small-machine note
+------------------
+
+The host has 4 vCPU and 1.6 GB of RAM. The full ten-service stack is heavy for that amount of
+memory. There are two options.
+
+Start a subset with the `SERVICES` variable:
+
+    make up-c SERVICES=classroom-service
+
+Or cap the JVM of every service in a local `.env` (the file is ignored by git and stays on the
+host):
+
+    MODULO_C_JAVA_TOOL_OPTIONS=-Xmx128m -XX:MaxMetaspaceSize=96m
+
+The default is still all ten services with the JVM defaults. The seeds and the shared dependencies
+(PostgreSQL, Kafka, Valkey, LocalStack and the antivirus stub) do not depend on the number of
+services.
+
+Security
+--------
+
+- The repository is public; the host holds no AWS credentials and no real passwords.
+- The database passwords in the Compose files are local development values, not secrets.
+- Do not copy a `.env` file to the host. The defaults in `compose.yml` and `compose.modulo-c.yml`
+  are enough for the local environment.
+- The antivirus stub always answers `clean`; never expose it outside the local environment.
