@@ -1,0 +1,62 @@
+[
+  {
+    "type": "record",
+    "name": "ActividadRegistrada",
+    "namespace": "ec.mentora.modulec.aul.v1",
+    "doc": "Aggregated classroom activity counters only. Never add text, IP addresses, device identifiers or individual browsing history.",
+    "fields": [
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier and partition key."
+      },
+      {
+        "name": "tenantId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Institution identifier."
+      },
+      {
+        "name": "ventanaDesde",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Start of the aggregation window in UTC."
+      },
+      {
+        "name": "ventanaHasta",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "End of the aggregation window in UTC."
+      },
+      {
+        "name": "vistasMaterial",
+        "type": "long",
+        "doc": "Aggregated material views."
+      },
+      {
+        "name": "entregasIniciadas",
+        "type": "long",
+        "doc": "Aggregated assignment starts."
+      },
+      {
+        "name": "anunciosConsultados",
+        "type": "long",
+        "doc": "Aggregated announcement views."
+      },
+      {
+        "name": "recursosCompletados",
+        "type": "long",
+        "doc": "Aggregated completed learning resources."
+      }
+    ]
+  }
+]
