@@ -14,8 +14,6 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -37,6 +35,8 @@ class AsistenciaConcurrenciaIT {
     var session =
         service.abrirSesion(tenantId, classroomId, LocalDate.parse("2026-11-30"));
 
+    assertThat(service.listar(tenantId, session.id())).isEmpty();
+
     CountDownLatch ready = new CountDownLatch(2);
     CountDownLatch start = new CountDownLatch(1);
     try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
@@ -57,7 +57,10 @@ class AsistenciaConcurrenciaIT {
     service.cerrarSesion(tenantId, session.id());
 
     Long attendanceCount =
-        enTenant(tenantId, "select count(*) from registro_asistencia where sesion_id = ?", session.id());
+        enTenant(
+            tenantId,
+            "select count(*) from registro_asistencia where sesion_id = ?",
+            session.id());
     Long closeEvents =
         enTenant(
             tenantId,
