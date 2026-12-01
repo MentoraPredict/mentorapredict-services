@@ -30,7 +30,7 @@ Attendance states: `PRESENTE`, `ATRASO`, `FALTA_JUSTIFICADA`, `FALTA_INJUSTIFICA
 
 Flyway creates `sesion_asistencia`, `registro_asistencia`, `outbox` and `inbox`. Unique constraints prevent duplicate sessions for the same aula/date and duplicate student records in one session. A row update locks the session while a record is inserted, serializing attendance writes against session closure.
 
-The following events are stored in the same database transaction as their business change:
+The payload schemas are defined in `libs/contracts/avro/mp.att.asistencia.v1.avdl`. The following events are stored in the same database transaction as their business change:
 
 - `SesionAbierta`
 - `AsistenciaRegistrada`
@@ -57,6 +57,9 @@ The local profile uses development-only credentials matching the repository's lo
 ```bash
 ./gradlew :services:attendance-service:test
 ./gradlew :services:attendance-service:integrationTest
+
+# Optional load check: 40 simultaneous students; requires k6 and a fresh AULA_ID UUID
+BASE_URL=http://localhost:8080 TENANT_ID=<tenant-uuid> AULA_ID=<fresh-aula-uuid> k6 run services/attendance-service/perf/k6/attendance-session.js
 ```
 
 No real student data is included in source code or tests.
