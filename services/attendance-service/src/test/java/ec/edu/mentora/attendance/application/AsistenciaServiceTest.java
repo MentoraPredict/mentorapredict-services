@@ -22,11 +22,8 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.Mockito;
 
-@ExtendWith(MockitoExtension.class)
 class AsistenciaServiceTest {
 
   private static final Instant SERVER_NOW = Instant.parse("2026-11-30T18:30:00Z");
@@ -35,9 +32,9 @@ class AsistenciaServiceTest {
   private static final UUID CLASSROOM_ID = UUID.fromString("00000000-0000-4000-8000-000000000003");
   private static final UUID STUDENT_ID = UUID.fromString("00000000-0000-4000-8000-000000000004");
 
-  @Mock private AsistenciaRepositoryPort repository;
-  @Mock private EventoOutboxPort outbox;
-  @Mock private IdGenerator ids;
+  private final AsistenciaRepositoryPort repository = Mockito.mock(AsistenciaRepositoryPort.class);
+  private final EventoOutboxPort outbox = Mockito.mock(EventoOutboxPort.class);
+  private final IdGenerator ids = Mockito.mock(IdGenerator.class);
 
   private AsistenciaService service;
 
