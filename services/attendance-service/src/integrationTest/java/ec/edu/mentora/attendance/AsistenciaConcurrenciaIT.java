@@ -6,6 +6,7 @@ import ec.edu.mentora.attendance.application.AsistenciaService;
 import ec.edu.mentora.attendance.application.ConflictoAsistenciaException;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -86,7 +87,8 @@ class AsistenciaConcurrenciaIT {
         status -> {
           jdbc.queryForObject(
               "select set_config('app.tenant_id', ?, true)", String.class, tenantId.toString());
-          return jdbc.queryForObject(query, Long.class, sessionId);
+          return Objects.requireNonNull(
+              jdbc.queryForObject(query, Long.class, sessionId), "Expected a count result");
         });
   }
 }
