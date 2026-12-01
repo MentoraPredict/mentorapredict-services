@@ -25,6 +25,13 @@ final class RouteRules
         .permitAll()
         .requestMatchers(HttpMethod.POST, "/v1/accounts")
         .hasRole("ADM")
+        .requestMatchers(HttpMethod.GET, "/v1/access-methods")
+        .hasRole("ADM")
+        .requestMatchers(HttpMethod.PUT, "/v1/access-methods")
+        .hasRole("ADM")
+        // The login screen asks before anybody is identified, so it carries no token.
+        .requestMatchers(HttpMethod.GET, "/v1/institutions/*/login-methods")
+        .permitAll()
         .anyRequest()
         .denyAll();
   }
