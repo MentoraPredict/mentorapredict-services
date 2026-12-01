@@ -4,7 +4,33 @@ spring:
   threads:
     virtual:
       enabled: true
-
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    url: ${DB_MIGRATION_URL:${DB_URL}}
+    user: ${DB_MIGRATION_USER}
+    password: ${DB_MIGRATION_PASSWORD}
+    clean-disabled: true
+    validate-migration-naming: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:9000}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:9000/oauth2/jwks}
+mentora:
+  security:
+    jwt:
+      audience: ${JWT_AUDIENCE:attendance-service}
+  attendance:
+    evidence:
+      bucket: ${ATTENDANCE_EVIDENCE_BUCKET:mentora-attendance-evidence}
+      region: ${AWS_REGION:us-east-1}
 management:
   endpoints:
     web:
@@ -20,4 +46,4 @@ management:
         liveness:
           include: livenessState
         readiness:
-          include: readinessState
+          include: readinessState,db

@@ -4,6 +4,22 @@ spring:
   threads:
     virtual:
       enabled: true
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    url: ${DB_MIGRATION_URL:${DB_URL}}
+    user: ${DB_MIGRATION_USER}
+    password: ${DB_MIGRATION_PASSWORD}
+    # One history table per service: all Module C services share the modulo_c database, and each
+    # one owns its schema. Flyway creates the schema (svc_migrator has CREATE on the database).
+    schemas: aul
+    default-schema: aul
+    table: flyway_schema_history
+    locations: classpath:db/migration
+    clean-disabled: true
+    validate-migration-naming: true
 
 management:
   endpoints:
