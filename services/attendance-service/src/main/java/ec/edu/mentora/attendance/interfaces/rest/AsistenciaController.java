@@ -6,6 +6,7 @@ import ec.edu.mentora.attendance.domain.RegistroAsistencia;
 import ec.edu.mentora.attendance.domain.SesionAsistencia;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -75,8 +76,8 @@ public class AsistenciaController {
       UUID aulaId,
       LocalDate fecha,
       String estado,
-      java.time.Instant abiertaEn,
-      java.time.Instant cerradaEn) {
+      Instant abiertaEn,
+      Instant cerradaEn) {
     static SesionResponse from(SesionAsistencia sesion) {
       return new SesionResponse(
           sesion.id(),
@@ -93,7 +94,7 @@ public class AsistenciaController {
       UUID sesionId,
       UUID estudianteId,
       EstadoAsistencia estado,
-      java.time.Instant registradaEn) {
+      Instant registradaEn) {
     static AsistenciaResponse from(RegistroAsistencia registro) {
       return new AsistenciaResponse(
           registro.id(),
