@@ -13,8 +13,7 @@ class PostgresPorRoles implements ApplicationContextInitializer<ConfigurableAppl
   private static final PostgreSQLContainer POSTGRES =
       new PostgreSQLContainer("postgres:16-alpine")
           .withCopyFileToContainer(
-              MountableFile.forHostPath(
-                  Path.of("../../infra/local/sample-postgres/01-roles.sql")),
+              MountableFile.forHostPath(Path.of("../../infra/local/sample-postgres/01-roles.sql")),
               "/docker-entrypoint-initdb.d/01-roles.sql");
 
   @Override
