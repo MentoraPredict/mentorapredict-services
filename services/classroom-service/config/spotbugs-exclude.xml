@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  jOOQ generates the table, record and pojo classes from the database. They are not hand-written
+  code and are excluded from SpotBugs, like Error Prone and Checkstyle exclude them.
+-->
+<FindBugsFilter>
+    <Match>
+        <Package name="~ec\.edu\.mentora\.classroom\.infrastructure\.persistence\.jooq(\..*)?"/>
+    </Match>
+    <!-- The jOOQ DSLContext is a shared, thread-safe Spring bean; storing it is the adapter's job. -->
+    <Match>
+        <Class name="ec.edu.mentora.classroom.infrastructure.persistence.aul.JooqAulaRepository"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>
