@@ -1,0 +1,82 @@
+openapi: 3.1.0
+info:
+  title: Servicio de identidad
+  version: 1.0.0
+servers:
+  - url: /
+tags:
+  - name: accounts
+    description: Cuentas institucionales
+paths:
+  /v1/accounts:
+    post:
+      tags: [accounts]
+      operationId: createAccount
+      summary: Crea una cuenta y registra una solicitud de invitación
+      description: |
+        Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
+        Una solicitud repetida con la misma persona y el mismo correo recupera la cuenta
+        existente. La solicitud de invitación se publica de forma asíncrona; la
+        publicación no confirma la entrega de un correo.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+      responses:
+        "201":
+          description: Cuenta creada y solicitud de invitación registrada para publicación
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "200":
+          description: Cuenta previamente creada con la misma solicitud
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la creación en una institución
+        "404":
+          description: No se encontró la persona en la institución
+        "409":
+          description: La solicitud entra en conflicto con una cuenta existente
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateAccountRequest:
+      type: object
+      required: [personId, email]
+      properties:
+        personId:
+          type: string
+          format: uuid
+          description: Identificador de la persona existente
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+          description: Correo electrónico que recibirá la invitación
+    AccountResponse:
+      type: object
+      required: [accountId]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          description: Identificador de la cuenta institucional

@@ -8,8 +8,14 @@ Example of the service template, without business logic. It is an optional start
 - A controller that implements the interface generated from the OpenAPI contract.
 - A migration with `tenant_id` and row-level security, run by a different database role than the service.
 - Health checks and per-environment configuration.
+- Separate input/output ports, an immutable domain model and a domain event in
+  its own file. The in-memory adapter records the creation event once alongside
+  the sample; replacing the same sample does not create another registration event.
 
-The samples are kept **in memory**: no repository uses the database table yet.
+The samples and pending example events are kept **in memory**: no repository
+uses the database table yet and the events are not sent to Kafka. They disappear
+on restart. A real service needs a transactional database outbox, a relay,
+idempotent consumers and the agreed event envelope and schema before publishing.
 
 ## Run it
 
@@ -41,7 +47,12 @@ curl http://localhost:8080/actuator/health
 ## Contracts
 
 - API: [`sample-service.yaml`](../../libs/contracts/openapi/sample-service.yaml).
-- Example event, not published by the service: [`mp.smp.muestra.v1.avdl`](../../libs/contracts/avro/mp.smp.muestra.v1.avdl).
+- Example event payload, not published by the service: [`mp.smp.muestra.v1.avdl`](../../libs/contracts/avro/mp.smp.muestra.v1.avdl).
+
+`Muestra` and `MuestraRegistrada` are Java records: `id()`, `nombre()` and
+`registradaEn()` read their fields. They have no setters, so their values and
+domain invariants cannot be changed after creation. Mutable persistence entities
+may use explicit getters and setters when needed; do not expose them as domain objects.
 
 ## Tests
 

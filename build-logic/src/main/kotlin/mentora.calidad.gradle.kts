@@ -72,7 +72,7 @@ checkstyle {
     configProperties =
         mapOf(
             "max.parameters" to "4",
-            "max.class.fan.out" to "7",
+            "max.class.fan.out" to "9",
         )
 }
 

@@ -1,0 +1,9 @@
+@namespace("mentora.peo.v1")
+protocol PersonRegistrationEvents {
+  /** Registration state used by identity-service. No contact or profile data. */
+  record PersonaRegistroActualizado {
+    string personId;
+    long revision;
+    boolean registered;
+  }
+}

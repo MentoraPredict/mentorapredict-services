@@ -4,6 +4,18 @@ spring:
   threads:
     virtual:
       enabled: true
+  kafka:
+    bootstrap-servers: ${IDN_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        max.block.ms: 5000
   mvc:
     problemdetails:
       enabled: true
@@ -34,6 +46,23 @@ management:
           include: livenessState
         readiness:
           include: readinessState,db
+
+# Access tokens of Keycloak. Without an issuer the service starts and rejects every token, so the
+# business routes cannot be used. The JWKS address is optional: set it when the service reaches
+# Keycloak through another address than the one in the tokens.
+mentora:
+  keycloak:
+    base-url: ${IDN_KEYCLOAK_BASE_URL:http://localhost:8180}
+    realm: ${IDN_KEYCLOAK_REALM:mentora}
+    client-id: ${IDN_KEYCLOAK_CLIENT_ID:identity-service}
+    client-secret: ${IDN_KEYCLOAK_CLIENT_SECRET:}
+  events:
+    enabled: ${IDN_EVENTS_ENABLED:false}
+    tenant-id: ${IDN_INSTITUTION_ID:}
+  security:
+    access-token:
+      issuer: ${IDN_TOKEN_ISSUER:}
+      jwks-uri: ${IDN_TOKEN_JWKS_URI:}
 
 # The local documentation interface is enabled only by the dev profile.
 springdoc:

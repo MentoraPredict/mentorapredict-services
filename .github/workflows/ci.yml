@@ -76,6 +76,10 @@ jobs:
           else
             ./gradlew ":services:$PROYECTO:build" ":services:$PROYECTO:integrationTest" --no-daemon
           fi
+      - name: Verificar puertas de arquitectura y cobertura
+        env:
+          PROYECTO: ${{ matrix.proyecto }}
+        run: python3 .github/scripts/verify-quality-gates.py
       - name: Guardar reportes si falla el trabajo
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

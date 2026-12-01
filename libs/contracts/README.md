@@ -28,6 +28,8 @@ The sample is simplified: it does not use UUID v7 identifiers or `ETag`/`If-Matc
 
 `avro/mp.smp.muestra.v1.avdl` is the example event. Topics are named `mp.<svc>.<aggregate>.v<N>`. The template does not generate Java classes from it, so the schema has not been compiled yet. The common event envelope belongs to MPC-133, and the compatibility checks in CI to MPC-135.
 
+[Account provisioning events v1](identity/account-events-v1.md) defines the registration snapshot consumed by Identity and the account creation event.
+
 ## Identity and institution contracts (MPC-101)
 
 The following files are available in this repository for review. They are not
