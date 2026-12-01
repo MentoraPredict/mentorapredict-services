@@ -54,7 +54,9 @@ def validate_catalog(catalog: dict[str, Any]) -> int:
         raise ValueError("catalogue root must be a JSON object")
 
     if catalog.get("sourceDocument") != "DOC-C-ARQ-05 section 3":
-        raise ValueError("catalogue sourceDocument must reference DOC-C-ARQ-05 section 3")
+        raise ValueError(
+            "catalogue sourceDocument must reference DOC-C-ARQ-05 section 3"
+        )
 
     topics = catalog.get("topics")
     if not isinstance(topics, list) or not topics:
@@ -113,7 +115,8 @@ def validate_catalog(catalog: dict[str, Any]) -> int:
             details.append(f"missing: {', '.join(sorted(missing_topics))}")
         if unexpected_topics:
             details.append(f"unexpected: {', '.join(sorted(unexpected_topics))}")
-        raise ValueError("catalogue does not match the 17 documented topics (" + "; ".join(details) + ")")
+        message = "; ".join(details)
+        raise ValueError(f"catalogue does not match the 17 documented topics ({message})")
 
     return len(topics)
 
