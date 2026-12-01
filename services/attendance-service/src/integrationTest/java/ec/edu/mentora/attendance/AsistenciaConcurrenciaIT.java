@@ -32,8 +32,7 @@ class AsistenciaConcurrenciaIT {
     UUID tenantId = UUID.randomUUID();
     UUID classroomId = UUID.randomUUID();
     UUID studentId = UUID.randomUUID();
-    var session =
-        service.abrirSesion(tenantId, classroomId, LocalDate.parse("2026-11-30"));
+    var session = service.abrirSesion(tenantId, classroomId, LocalDate.parse("2026-11-30"));
 
     assertThat(service.listar(tenantId, session.id())).isEmpty();
 
@@ -41,11 +40,9 @@ class AsistenciaConcurrenciaIT {
     CountDownLatch start = new CountDownLatch(1);
     try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
       Future<Boolean> first =
-          executor.submit(
-              () -> registrarUnaVez(tenantId, session.id(), studentId, ready, start));
+          executor.submit(() -> registrarUnaVez(tenantId, session.id(), studentId, ready, start));
       Future<Boolean> second =
-          executor.submit(
-              () -> registrarUnaVez(tenantId, session.id(), studentId, ready, start));
+          executor.submit(() -> registrarUnaVez(tenantId, session.id(), studentId, ready, start));
 
       ready.await();
       start.countDown();
@@ -58,9 +55,7 @@ class AsistenciaConcurrenciaIT {
 
     Long attendanceCount =
         enTenant(
-            tenantId,
-            "select count(*) from registro_asistencia where sesion_id = ?",
-            session.id());
+            tenantId, "select count(*) from registro_asistencia where sesion_id = ?", session.id());
     Long closeEvents =
         enTenant(
             tenantId,
