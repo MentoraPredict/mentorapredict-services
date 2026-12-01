@@ -14,10 +14,15 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -62,9 +67,8 @@ class AulPostgresIT {
   @Test
   @Order(1)
   void migratesACleanDatabase() {
-    assertThat(flyway.info().applied())
-        .extracting(migration -> migration.getVersion().getVersion())
-        .contains("1");
+    // Flyway records the schema creation with a null version; only versioned migrations count.
+    assertThat(appliedVersions()).containsExactly("1");
     assertThat(flyway.info().pending()).isEmpty();
     assertThat(jdbc.queryForObject("select to_regnamespace('aul') is not null", Boolean.class))
         .isTrue();
@@ -126,6 +130,8 @@ class AulPostgresIT {
                     connection ->
                         insertAulaRow(connection, TENANT_A, UUID.randomUUID(), "CROSS-TENANT")))
         .isInstanceOf(DataAccessException.class)
+        .rootCause()
+        .isInstanceOf(SQLException.class)
         .hasMessageContaining("row-level security");
   }
 
@@ -184,6 +190,15 @@ class AulPostgresIT {
     assertThat(jdbc.queryForObject("select to_regnamespace('aul') is not null", Boolean.class))
         .isTrue();
     assertThat(flyway.info().pending()).isEmpty();
+  }
+
+  /** Versioned migrations applied to the schema, without Flyway's schema-creation marker. */
+  private List<String> appliedVersions() {
+    return Arrays.stream(flyway.info().applied())
+        .map(MigrationInfo::getVersion)
+        .filter(Objects::nonNull)
+        .map(MigrationVersion::getVersion)
+        .toList();
   }
 
   private void insertAula(UUID tenant, UUID id, String codigo, UUID paralelo, UUID asignatura) {
