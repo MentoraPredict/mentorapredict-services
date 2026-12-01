@@ -70,9 +70,9 @@ class SesionAsistenciaTest {
                     UUID.randomUUID(),
                     UUID.randomUUID(),
                     UUID.randomUUID(),
-                    LocalDate.now(),
+                    LocalDate.parse("2026-11-30"),
                     SesionAsistencia.EstadoSesion.ABIERTA,
-                    Instant.now(),
-                    Instant.now()));
+                    Instant.parse("2026-11-30T12:00:00Z"),
+                    Instant.parse("2026-11-30T12:45:00Z")));
   }
 }
