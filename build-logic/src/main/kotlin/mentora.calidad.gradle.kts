@@ -67,6 +67,13 @@ checkstyle {
     configFile = rootProject.file("config/checkstyle/checkstyle.xml")
     isIgnoreFailures = false
     maxWarnings = 0
+    // Production code keeps the strict limits. Integration tests may raise them because they
+    // legitimately touch many framework types; doing it through properties avoids a second config.
+    configProperties =
+        mapOf(
+            "max.parameters" to "4",
+            "max.class.fan.out" to "7",
+        )
 }
 
 spotbugs {
