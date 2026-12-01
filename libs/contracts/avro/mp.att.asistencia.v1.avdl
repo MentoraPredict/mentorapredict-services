@@ -1,0 +1,26 @@
+// Attendance event payloads for topic mp.att.asistencia.v1.
+// Event metadata (id, type, tenantId and occurredAt) belongs to the common envelope.
+@namespace("mentora.att.v1")
+protocol AsistenciaEvents {
+
+  /** A teacher opened the attendance session for a classroom and date. */
+  record SesionAbierta {
+    string sesionId;
+    string aulaId;
+    string fecha;
+  }
+
+  /** An explicit attendance state was recorded for one student. */
+  record AsistenciaRegistrada {
+    string sesionId;
+    string registroId;
+    string estudianteId;
+    string estado;
+  }
+
+  /** The attendance session was closed. */
+  record SesionCerrada {
+    string sesionId;
+    timestamp_ms cerradaEn;
+  }
+}
