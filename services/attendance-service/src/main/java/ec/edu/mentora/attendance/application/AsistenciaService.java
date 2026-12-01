@@ -55,7 +55,15 @@ public class AsistenciaService {
         creada.id(),
         "SesionAbierta",
         ahora,
-        Map.of("sesionId", creada.id(), "aulaId", creada.aulaId(), "fecha", creada.fecha(), "abiertaEn", ahora.toEpochMilli()));
+        Map.of(
+            "sesionId",
+            creada.id(),
+            "aulaId",
+            creada.aulaId(),
+            "fecha",
+            creada.fecha(),
+            "abiertaEn",
+            ahora.toEpochMilli()));
     return creada;
   }
 
