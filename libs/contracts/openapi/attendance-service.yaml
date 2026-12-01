@@ -1,0 +1,224 @@
+openapi: 3.1.0
+info:
+  title: Servicio de asistencia
+  version: 1.0.0
+  description: API para abrir sesiones de asistencia, registrar estados por estudiante y cerrar sesiones.
+servers:
+  - url: /
+tags:
+  - name: sesiones
+    description: Apertura, consulta y cierre de sesiones de asistencia
+  - name: asistencias
+    description: Registro y consulta de asistencia por estudiante
+paths:
+  /v1/sesiones:
+    post:
+      tags: [sesiones]
+      operationId: abrirSesion
+      summary: Abre una sesión para un aula y una fecha
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AbrirSesionRequest'
+      responses:
+        '201':
+          description: Sesión abierta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/sesiones/{sesionId}:
+    get:
+      tags: [sesiones]
+      operationId: obtenerSesion
+      summary: Consulta una sesión de asistencia
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: sesionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Sesión encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/sesiones/{sesionId}/cierre:
+    post:
+      tags: [sesiones]
+      operationId: cerrarSesion
+      summary: Cierra una sesión; la operación es idempotente
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: sesionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Sesión cerrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/asistencias:
+    post:
+      tags: [asistencias]
+      operationId: registrarAsistencia
+      summary: Registra el estado de un estudiante en una sesión abierta
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrarAsistenciaRequest'
+      responses:
+        '201':
+          description: Asistencia registrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsistenciaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/sesiones/{sesionId}/asistencias:
+    get:
+      tags: [asistencias]
+      operationId: listarAsistencias
+      summary: Lista los registros explícitos de una sesión
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: sesionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Registros explícitos de asistencia; la ausencia de una fila no implica inasistencia
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AsistenciaResponse'
+components:
+  parameters:
+    TenantId:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      description: Identificador de institución establecido por el gateway autenticado
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    EstadoAsistencia:
+      type: string
+      enum: [PRESENTE, ATRASO, FALTA_JUSTIFICADA, FALTA_INJUSTIFICADA, PERMISO]
+    AbrirSesionRequest:
+      type: object
+      additionalProperties: false
+      required: [aulaId, fecha]
+      properties:
+        aulaId:
+          type: string
+          format: uuid
+        fecha:
+          type: string
+          format: date
+    RegistrarAsistenciaRequest:
+      type: object
+      additionalProperties: false
+      required: [sesionId, estudianteId, estado]
+      properties:
+        sesionId:
+          type: string
+          format: uuid
+        estudianteId:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoAsistencia'
+    SesionResponse:
+      type: object
+      additionalProperties: false
+      required: [id, aulaId, fecha, estado, abiertaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        fecha:
+          type: string
+          format: date
+        estado:
+          type: string
+          enum: [ABIERTA, CERRADA]
+        abiertaEn:
+          type: string
+          format: date-time
+        cerradaEn:
+          type: [string, 'null']
+          format: date-time
+    AsistenciaResponse:
+      type: object
+      additionalProperties: false
+      required: [id, sesionId, estudianteId, estado, registradaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sesionId:
+          type: string
+          format: uuid
+        estudianteId:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoAsistencia'
+        registradaEn:
+          type: string
+          format: date-time
+    Problema:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+  responses:
+    Problem:
+      description: Error en formato RFC 9457
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'

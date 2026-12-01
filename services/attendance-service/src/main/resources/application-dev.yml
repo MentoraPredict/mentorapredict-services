@@ -1,0 +1,12 @@
+mentora:
+  environment: dev
+
+DB_URL: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/asistencia_db
+DB_USER: svc_app
+DB_PASSWORD: svc_app
+DB_MIGRATION_USER: svc_migrator
+DB_MIGRATION_PASSWORD: svc_migrator
+
+logging:
+  level:
+    ec.edu.mentora: DEBUG
