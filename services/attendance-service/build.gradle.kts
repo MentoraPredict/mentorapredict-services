@@ -27,7 +27,7 @@ val contract = rootProject.file("libs/contracts/openapi/attendance-service.yaml"
 openApiGenerate {
     generatorName = "spring"
     remoteInputSpec = contract.toURI().toString()
-    outputDir = generatedOpenApi.get().asFile.absolutePath
+    outputDir = generatedOpenApi
     apiPackage = "ec.edu.mentora.attendance.interfaces.rest"
     modelPackage = "ec.edu.mentora.attendance.interfaces.rest.model"
     cleanupOutput = true
