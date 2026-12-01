@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import avro.schema
 import json
 import sys
 from pathlib import Path
@@ -44,9 +45,11 @@ def main() -> None:
             fail(f"Duplicate topic schema: {topic}")
 
         try:
-            schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as error:
-            fail(f"Cannot parse {schema_path}: {error}")
+            raw_schema = schema_path.read_text(encoding="utf-8")
+            schema = json.loads(raw_schema)
+            avro.schema.parse(raw_schema)
+        except (OSError, json.JSONDecodeError, avro.errors.AvroException) as error:
+            fail(f"Cannot parse {schema_path} as JSON and Avro: {error}")
 
         if not isinstance(schema, list) or not schema:
             fail(f"{schema_path} must contain a non-empty top-level Avro union")
