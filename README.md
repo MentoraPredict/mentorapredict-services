@@ -391,19 +391,18 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 | SpotBugs | Bug patterns in the compiled code |
 | JUnit 5 and JaCoCo | Tests run on the JUnit platform; JaCoCo writes XML and HTML reports after them |
 
-### Module C CI workflow
+### Service CI workflow
 
-Pull requests targeting `dev` run `.github/workflows/module-c-ci.yml` when they change one of the ten Module C service folders or shared Gradle, architecture-rule or testing components. The workflow verifies all ten services in parallel with Java 21:
+One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It does not run the tests of a pull request that targets `dev`: run them locally. In pull requests that target `qa` or `main` it checks only the services that changed, or all of them (except `sample-service`) when the change touches `libs/`, `build-logic/`, `gradle/`, `config/` or the build files. For each selected service, with Java 21:
 
-1. Runs the Gradle service build and its static quality checks.
-2. Runs unit tests, including the service's ArchUnit H1-H10 suite.
-3. Confirms that the architecture test suite produced a JUnit report.
-4. Runs the `integrationTest` source set with Testcontainers.
-5. Enforces at least 80% JaCoCo line coverage for executable classes in the `domain` package.
+1. Runs `build` (the static quality checks above and the unit tests, including the service's ArchUnit H1-H10 suite) and `integrationTest` with Testcontainers.
+2. Runs `.github/scripts/verify-quality-gates.py`, which reads the reports left by Gradle and requires:
+   - A JUnit report of `ArquitecturaHexagonalTest` with at least one executed test, so the architecture gate cannot disappear unnoticed.
+   - At least 80% JaCoCo line coverage for executable classes in the `domain` package.
 
-A service with no executable domain lines yet is reported as not applicable; once domain code exists, the 80% threshold is enforced. Any build, test, architecture, integration or coverage failure blocks the workflow.
+A service with no executable domain lines yet is reported as not applicable; once domain code exists, the 80% threshold is enforced. The script reports every service that fails, not only the first one. Any build, test, architecture, integration or coverage failure blocks the workflow.
 
-This workflow is a CI verification gate only. It does not publish images or deploy services. The current `gitops/` directory has no deployment manifests, so a GitOps deployment trigger must be integrated only after its owning deployment repository and manifest contract are available.
+The workflow is a CI verification gate only. It does not publish images or deploy services. The current `gitops/` directory has no deployment manifests, so a GitOps deployment trigger must be integrated only after its owning deployment repository and manifest contract are available.
 
 ### Rule H4: services never depend on services
 

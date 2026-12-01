@@ -2,8 +2,9 @@
 
 The module A identity service will orchestrate institutional access methods,
 roles and identity policies. Keycloak is responsible for authentication and
-issuing tokens. This initial foundation exposes only operational health endpoints;
-it does not implement login, authorization, domain persistence or Keycloak integration.
+issuing tokens. The service exposes account creation to institutional
+administrators, validates access tokens and denies routes without a rule (see
+[Access control](#access-control)).
 
 ## Run locally
 
@@ -22,7 +23,8 @@ from the existing development PostgreSQL and from Keycloak. Its host port is
 
 Flyway connects as `idn_migrator` and prepares the `idn` schema; the application
 connects as `idn_app` and cannot create schema objects or bypass row security.
-No business tables are created yet. The local passwords are only for development.
+The account-person link table is scoped by institution with row-level security.
+The local passwords are only for development.
 QA and production must supply `DB_URL`, `DB_USER`, `DB_PASSWORD`,
 `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD` through their environment;
 `DB_MIGRATION_URL` is optional. Do not commit real credentials.
@@ -54,16 +56,95 @@ application as a non-root user.
 .\gradlew.bat :services:identity-service:integrationTest
 ```
 
+The integration tests need Docker. They start throwaway PostgreSQL and Keycloak
+containers; Keycloak uses the same image as `compose.yml` and imports
+`infra/local/keycloak/mentora-realm.json`, so they need neither your `.env` nor the
+local Keycloak. Starting Keycloak adds a few minutes.
+
 The shared identity contracts are indexed in [libs/contracts](../../libs/contracts/README.md).
-They are not implemented by this foundation. Federated login, identity policies,
-Keycloak and deployment to AWS are covered by separate tasks.
+Federated login, identity policies and deployment to AWS are covered by separate tasks.
+
+MPC-87 provides an account creation API that requires a confirmed person in the
+local people projection. Identity creates or recovers a Keycloak account and
+stores the link, user-created event and invitation request in one database
+transaction. The producer of the proposed people event is still to be implemented
+by the people module. The invitation request is published asynchronously; its
+consumer, activation link and delivery confirmation are pending the n8n
+integration. Publishing to Kafka does not confirm email delivery.
+
+Set `IDN_EVENTS_ENABLED=true`, `IDN_INSTITUTION_ID` and
+`IDN_KAFKA_BOOTSTRAP_SERVERS` to enable the people consumer and event relay for
+the installation. Configure Keycloak through `IDN_KEYCLOAK_BASE_URL`,
+`IDN_KEYCLOAK_REALM`, `IDN_KEYCLOAK_CLIENT_ID` and
+`IDN_KEYCLOAK_CLIENT_SECRET`. The event format and replay requirements are in
+[account-events-v1](../../libs/contracts/identity/account-events-v1.md).
+
+The use case exposes an input port under `application.port.in`; the person,
+account and repository dependencies are separate output ports under
+`application.port.out`. `AccountLink` is an immutable Java record: its accessors
+read the identifiers and no setter can mutate a validated link. Event delivery
+is at least once and consumers must deduplicate by event ID.
+
+### Keycloak account lookup
+
+`KeycloakAccountLookup` (`infrastructure.keycloak`) confirms that an account
+belongs to an institution. It signs in as the `identity-service` client with
+client credentials and reads the user through the Admin API.
+
+- It confirms the account only if its `tid` attribute has exactly one value and it
+  is the institution. This is provisional: choosing between several institutions
+  is not designed yet.
+- It answers "not confirmed" for an account of another institution, without `tid`
+  or that does not exist.
+- It throws an exception, so nothing is linked, when Keycloak rejects the client,
+  fails, redirects, answers something else or cannot be reached. It waits at most
+  2 seconds to connect and 5 seconds for each answer. It does not retry.
+- It does not check whether the account is enabled.
+
+This lookup adapter is separate from the provisioning flow. Keycloak settings
+come from the environment; never commit the secret.
+
+## Access control
+
+The service is a stateless OAuth 2 resource server (`interfaces.security`). It
+follows the proposed [token contract](../../libs/contracts/identity-tenant-proposal.md).
+
+A bearer access token is accepted only with a valid RS256 signature, the
+configured issuer, `mentora-api` in `aud`, a `sub` and an `exp` that has not
+passed (with Spring's default tolerance of 60 seconds).
+
+| Route | Rule |
+| --- | --- |
+| `/actuator/health`, its probes and `/actuator/info` | Open |
+| `/v3/api-docs` and Swagger UI | Open; served only with the `dev` profile |
+| `POST /v1/accounts` | Role `ADM` and an institution in the validated token |
+| Anything else | Denied |
+
+Without valid credentials a protected route answers `401`; with a valid token that
+is not allowed, `403`.
+
+- The institution comes only from the `tid` claim of the validated token, which
+  must be a single UUID. Headers and parameters such as `X-Tenant-Id` are
+  ignored. It is set in `TenantContext` for the request and cleared afterwards.
+- Institution roles count only together with a valid `tid`. Platform roles
+  (`PLT_*`) grant nothing in this service.
+- A token stays valid until it expires: revoked sessions are not detected here.
+
+| Variable | Meaning |
+| --- | --- |
+| `IDN_TOKEN_ISSUER` | Expected issuer, for example `https://<keycloak>/realms/mentora`. When it is empty, as in QA and prod today, the service starts and rejects every token |
+| `IDN_TOKEN_JWKS_URI` | Optional address of the public keys. By default, `<issuer>/protocol/openid-connect/certs` |
+
+The `dev` profile and `compose.yml` point to the local Keycloak. It does not need
+to be running for the service to start: the keys are read when the first token
+arrives.
 
 ## Local Swagger UI
 
 With the `dev` profile, open `http://localhost:8081/swagger-ui.html` when using
 Compose, or `http://localhost:8080/swagger-ui.html` when running Gradle locally.
-The generated OpenAPI document is available at `/v3/api-docs` and currently
-describes operational Actuator routes only; the service has no business API yet.
+The generated OpenAPI document is available at `/v3/api-docs` and includes the
+account creation route.
 The UI and generated documents are disabled by default, including QA and prod.
 The module A public REST contract belongs to the `tenant-service` facade; this
 local operational documentation is not that public contract.

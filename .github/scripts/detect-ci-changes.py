@@ -14,6 +14,7 @@ def select(paths: list[str], root: Path) -> list[str]:
         "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
         "gradlew", "gradlew.bat", ".github/workflows/ci.yml",
         ".github/scripts/detect-ci-changes.py",
+        ".github/scripts/verify-quality-gates.py",
     }
     selected: set[str] = set()
     for path in paths:

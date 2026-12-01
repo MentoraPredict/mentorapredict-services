@@ -4,6 +4,7 @@ import ec.edu.mentora.sample.application.port.in.RegistrarMuestraCommand;
 import ec.edu.mentora.sample.application.port.in.RegistrarMuestraUseCase;
 import ec.edu.mentora.sample.application.port.out.MuestraRepositoryPort;
 import ec.edu.mentora.sample.domain.Muestra;
+import ec.edu.mentora.sample.domain.event.MuestraRegistrada;
 import java.time.Clock;
 
 /** Use case: register a sample. */
@@ -21,7 +22,8 @@ public final class RegistrarMuestraService implements RegistrarMuestraUseCase {
   @Override
   public Muestra ejecutar(RegistrarMuestraCommand comando) {
     Muestra muestra = Muestra.registrar(comando.id(), comando.nombre(), reloj);
-    repositorio.guardar(muestra);
+    repositorio.guardar(
+        muestra, new MuestraRegistrada(muestra.id(), muestra.nombre(), muestra.registradaEn()));
     return muestra;
   }
 }
