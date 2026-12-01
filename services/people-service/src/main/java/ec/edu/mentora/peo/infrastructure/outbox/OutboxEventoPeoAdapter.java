@@ -6,15 +6,16 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 
 @Repository
 public class OutboxEventoPeoAdapter implements OutboxEventPort {
   private final JdbcTemplate jdbc;
-  private final ObjectMapper json;
+  private final ObjectWriter json;
 
   public OutboxEventoPeoAdapter(JdbcTemplate jdbc, ObjectMapper json) {
     this.jdbc = jdbc;
-    this.json = json;
+    this.json = json.writer();
   }
 
   @Override
