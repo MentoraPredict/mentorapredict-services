@@ -186,9 +186,8 @@ components:
           type: string
           format: date-time
         cerradaEn:
-          type: string
+          type: [string, 'null']
           format: date-time
-          nullable: true
     AsistenciaResponse:
       type: object
       additionalProperties: false
