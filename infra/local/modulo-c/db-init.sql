@@ -15,5 +15,9 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'modulo_c')
 ALTER SCHEMA public OWNER TO svc_migrator;
 GRANT USAGE, CREATE ON SCHEMA public TO svc_migrator;
 
+-- Each Module C service owns a schema (for example "aul" in classroom-service) and Flyway
+-- creates it. Creating a schema needs CREATE on the database, not only on the public schema.
+GRANT CREATE ON DATABASE modulo_c TO svc_migrator;
+
 -- The running services use svc_app. They can read the schema but cannot create objects in it.
 GRANT USAGE ON SCHEMA public TO svc_app;
