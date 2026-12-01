@@ -97,7 +97,9 @@ class TopicCatalogueTests(unittest.TestCase):
     def test_rejects_missing_documented_topic(self):
         catalog = self.valid_catalog()
         catalog["topics"].pop()
-        with self.assertRaisesRegex(ValueError, "does not match the 17 documented topics"):
+        with self.assertRaisesRegex(
+            ValueError, "does not match the 17 documented topics"
+        ):
             validate_catalog(catalog)
 
 
