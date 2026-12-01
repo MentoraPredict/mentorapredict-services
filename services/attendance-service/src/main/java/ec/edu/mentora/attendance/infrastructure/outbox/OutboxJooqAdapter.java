@@ -36,7 +36,7 @@ public class OutboxJooqAdapter implements EventoOutboxPort {
     envelope.put("tenantId", tenantId);
     envelope.put("aggregateType", aggregateType);
     envelope.put("aggregateId", aggregateId);
-    envelope.put("occurredAt", occurredAt);
+    envelope.put("occurredAt", occurredAt.toEpochMilli());
     envelope.put("data", data);
     try {
       sql.execute(
