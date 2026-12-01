@@ -1,0 +1,57 @@
+# People service quality assessment (MPC-497)
+
+Status: **build blocked**. Validation used a clean `git archive` of `06dc6e1` with the two test fixture changes applied, in an isolated directory. It did not disable any check. The earlier commit `3c5ad0a` was separately checked to distinguish existing violations from changes introduced by `06dc6e1`. The refactor extracts synthetic JWT construction and cleanup from `TenantContextFilterTest` into `TenantFilterJwt`; the four test cases and their assertions remain in place. The filter, security configuration, JDBC, migrations and Outbox implementation are unchanged.
+
+## Checkstyle
+
+`ClassFanOutComplexity` limit is **7**, per `config/checkstyle/checkstyle.xml`; the reported values below are coupling metrics, not proof that a dependency is unnecessary. For each row the proposed next step is to examine the stated responsibility and extract cohesive collaborators or shared fixtures only where they reduce real coupling; do not hide dependencies or alter rules. Values are `3c5ad0a` → `06dc6e1` → current. Line numbers are from the current report.
+
+| Class / line | Before → filter fix → current | Cause / candidate review |
+| --- | --- | --- |
+| `ActualizarPersonaService:12` | 10 → 10 → 10 | Commands, queries, encrypted data and events in an atomic operation; review cohesive update orchestration. |
+| `AsociarRepresentanteService:12` | 10 → 10 → 10 | Relationship rules and ports; review validation boundaries. |
+| `ConsultarPersonasService:8` | 8 → 8 → 8 | Query DTOs, port and missing-person error; review query error boundary. |
+| `PerfilesService:10` | 8 → 8 → 8 | Aggregates three profile use cases and queries; review profile orchestration. |
+| `PersonasService:9` | 9 → 9 → 9 | Aggregates create, query, update and list ports; review interface boundaries. |
+| `RegistrarPerfilDocenteService:13` | 9 → 9 → 9 | Profile validation, port and events; review cohesive collaborator. |
+| `RegistrarPerfilEstudianteService:13` | 9 → 9 → 9 | Profile validation, port and events; review cohesive collaborator. |
+| `RegistrarPerfilRepresentanteService:13` | 9 → 9 → 9 | Profile validation, port and events; review cohesive collaborator. |
+| `RegistrarPersonaService:14` | 10 → 10 → 10 | Domain creation, identifiers, port and events; preserve same transaction. |
+| `PersonaQueriesJdbcAdapter:15` | 9 → 9 → 9 | Query mapping, filter and paging types; review SQL/paging composition. |
+| `PersonasController:14` | 9 → 9 → 9 | REST models, mapping and application port; review DTO mapping boundary. |
+| `SeguridadPeoConfig:27` | 14 → 15 → 15 | JWT decoder, security chain and filter registration; consider separating cohesive configuration responsibilities without changing ordering or bean registration. |
+| `TenantContextFilter:16` | 10 → 10 → 10 | Servlet, authentication, claim parsing and context; review claim validation as a cohesive unit. |
+| `CasosDeUsoPersonasTest:22` | 11 → 11 → 11 | Multiple application/domain collaborators; review behavior-based test fixtures. |
+| `PersonasApiTest:27` | 11 → 11 → 11 | MVC, security and mocked use cases; review focused fixtures. |
+| `TenantContextFilterTest:14` | absent → 10 → **passes** | Synthetic JWT setup moved to fixture; no assertions removed. |
+| `AislamientoRlsIT:27` | 17 → 17 → 17 | Multiple real repositories and transactions; review behavior-based integration fixtures. |
+| `OutboxEventosIT:23` | 13 → 13 → 13 | DB, Kafka and transaction assertions; preserve rollback coverage if splitting fixtures. |
+| `PersonasApiIT:28` | 8 → 13 → 13 | API and filter registration tests; consider distinct security-chain integration fixture. |
+
+At `3c5ad0a`, `PersonasApiIT` additionally failed `VisibilityModifier` for `mvc`; that was fixed in `06dc6e1`. The checkstyle totals at `06dc6e1` were 13 main, 3 test and 3 integration; now they are 13, 2 and 3. None of the remaining violations has been declared resolved.
+
+## SpotBugs
+
+All four `EI_EXPOSE_REP2` (`EI2`) remain, with no suppressions added:
+
+| Constructor / line | Stored reference | Assessment and proposed treatment |
+| --- | --- | --- |
+| `TenantJdbc:20` | `JdbcTemplate` | Injected Spring JDBC collaborator is intentionally shared but mutable configuration exists; evaluate a precise project-approved treatment, preserving transaction-bound DataSource behavior. |
+| `OutboxEventoPeoAdapter:16` | `JdbcTemplate` | Same transaction-sensitive shared collaborator; copying or replacing it without transaction proof is inappropriate. |
+| `OutboxEventoPeoAdapter:17` | `ObjectMapper` | Injected serialization collaborator shared with application configuration; assess mutability/lifecycle and narrowly document any accepted exception. |
+| `RelayKafkaPeo:23` | `KafkaTemplate` | Managed producer collaborator; preserve producer configuration and lifecycle. |
+
+These are possible false positives for intentional dependency injection, not a proof that mutations are impossible. The repository's existing `config/spotbugs/generated-exclude.xml` only excludes generated REST code; it is not a general policy approving these exceptions. No broad exception, threshold change or defensive copy was introduced. Agree a narrowly justified project treatment and test it, including `OutboxEventosIT` rollback, before claiming SpotBugs success. MPC-577 concerns the separate shared Outbox atomicity issue.
+
+## Executed validation
+
+Run against the isolated copy with Java 21 and Gradle Wrapper, Docker available for Testcontainers:
+
+```powershell
+$env:GRADLE_USER_HOME = Join-Path $env:USERPROFILE '.gradle'
+.\gradlew.bat :services:people-service:checkstyleMain :services:people-service:checkstyleTest :services:people-service:checkstyleIntegrationTest :services:people-service:spotbugsMain :services:people-service:spotbugsTest :services:people-service:spotbugsIntegrationTest :services:people-service:spotlessCheck :services:people-service:test :services:people-service:integrationTest :services:people-service:build --continue --rerun-tasks --no-daemon --max-workers=2
+```
+
+Actual result: **BUILD FAILED** on the three Checkstyle tasks and `spotbugsMain`. `spotbugsTest`, `spotbugsIntegrationTest` and `spotlessCheck` passed. Compilation with Error Prone and NullAway succeeded. The rerun executed 38 `test` and 10 `integrationTest` cases with zero failures or skips; ArchUnit is included in `test`. JaCoCo's test report records 53 covered and 4 missed domain lines (92.98%); this exceeds the 80% domain-line threshold described by the repository CI, but the CI workflow itself was not executed. The report reflects the Gradle test report, not end-to-end coverage.
+
+Per the requested sequence, no new Docker image or health run was performed because the service build did not pass. Earlier Docker success belongs to the prior functional correction, not this quality run. Keycloak/IDN integration and shared Outbox atomicity remain unverified. Do not merge on the basis of this partial result.
