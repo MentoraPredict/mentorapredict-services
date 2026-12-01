@@ -1,6 +1,6 @@
 # Module B local image validation (MPC-571)
 
-This is an image-build assessment, not a Compose environment. No application code or shared Dockerfile is changed. The services are in separate, unmerged branches; a build of one isolated branch is not an integration of the branches.
+This section records the MPC-571 image-build assessment. MPC-572 adds the separate Compose configuration described below. No application code or shared Dockerfile is changed. The services are in separate, unmerged branches; a build of one isolated branch is not an integration of the branches.
 
 ## Existing image patterns and CI
 
@@ -88,3 +88,65 @@ python -m unittest discover -s .github/scripts/tests -v
 The last command passed 42 script tests, including the missing-Dockerfile selector cases; it did not run the actual image workflow. The initial Docker calls within the restricted sandbox returned access denied to the Docker configuration and pipe; the authorized host access succeeded.
 
 Future MPC-572/573 work must supply isolated databases, reachable broker and identity endpoints, local credentials, networking and health checks without weakening authentication. The PEO–IDN event conflict is unrelated to an individual image build and remains outside this task.
+
+## Module B Compose (MPC-572)
+
+[`compose.modulo-b.yml`](../../../compose.modulo-b.yml) is an independent Compose project connecting its services to the existing external `mentora-local_default` network. Override its name with `B_SHARED_NETWORK` when the actual shared network differs. Unlike the Module C overlay, this file is not merged with `compose.yml`: it cannot automatically start or wait for the other project's dependencies. Start and verify those dependencies separately. No database, role, volume, broker or Keycloak is created here. Existing databases and application/migration roles must be provisioned independently per service in MPC-573, including Flyway and RLS permissions. Do not use the PostgreSQL administrator as an application role.
+
+The default `postgres:5432` DNS name is the shared Compose PostgreSQL service. PEO additionally uses `kafka:29092` and Keycloak's internal JWK endpoint. **The base `compose.yml` Kafka advertises `localhost:9092`, which does not work for a container client.** The existing Module C overlay configures the internal `kafka:29092` listener; coordinate with its owner before applying that overlay or changing an already-running broker. Merely changing the bootstrap address without a correctly advertised listener is insufficient. The default issuer `http://localhost:8180/realms/mentora` must match the issuer in real tokens; the default JWK URI uses container DNS. Confirm Keycloak's reachable hostname and issuer before testing authentication. Kafka delivery, JWT authorization and cross-service communication have not been verified.
+
+Compose profiles are independent of the Spring profile (`B_SPRING_PROFILE`, default `dev`):
+
+| Compose profile | Selected services | Published host port |
+| --- | --- | --- |
+| `peo` | people-service | `127.0.0.1:${PEO_PORT:-8082}` → 8080 |
+| `aca` | academic-service | none |
+| `modulo-b-core` | PEO and ACA | PEO only |
+| `modulo-b-skeletons` | ADM, ENR, SCH, MSG, FAM, WEL, CNV and DOC | none |
+
+All applications listen on their image's internal port 8080. Only PEO is published by this configuration; other services are reachable on the shared Docker network, not publicly exposed on the host. Port 8082 was free in the local check and does not match the defaults in the inspected A/C Compose files, but another process can claim it later; set `PEO_PORT` as needed. The readiness health check uses BusyBox `wget` and `grep`, verified in the MPC-571 runtime images. A healthy skeleton is not proof of business functionality. PEO/ACA readiness includes their database.
+
+`PEO_DB_NAME`, `PEO_DB_USER`, `PEO_DB_PASSWORD`, `PEO_DB_MIGRATION_USER` and `PEO_DB_MIGRATION_PASSWORD` configure PEO; corresponding `ACA_` variables configure ACA. Defaults use different database and role names but empty passwords; these names do not create roles or grant rights. Supply local credentials privately through the environment, not source control. `B_KAFKA_BOOTSTRAP_SERVERS`, `B_OIDC_ISSUER_URI`, `B_OIDC_JWK_SET_URI`, `B_OIDC_AUDIENCE` and `B_JAVA_TOOL_OPTIONS` configure PEO integration or JVM operation. The ten `*_IMAGE` variables can select alternative images; default tags are the ten MPC-571 tags documented above. Those tags are mutable: verify each local image against its recorded source before use. Spring profile, image overrides and network settings apply only to this local configuration.
+
+After the prerequisites and verified images exist, from the repository root:
+
+```powershell
+docker compose -f compose.modulo-b.yml config --quiet
+docker compose -f compose.modulo-b.yml --profile peo up -d --pull never
+docker compose -f compose.modulo-b.yml --profile aca up -d --pull never
+# Alternatively, select both without starting the skeletons:
+docker compose -f compose.modulo-b.yml --profile modulo-b-core up -d --pull never
+docker compose -f compose.modulo-b.yml --profile modulo-b-skeletons up -d --pull never
+docker compose -f compose.modulo-b.yml --profile modulo-b-core --profile modulo-b-skeletons ps -a
+docker compose -f compose.modulo-b.yml --profile peo logs --tail 100 people-service
+Invoke-RestMethod http://127.0.0.1:8082/actuator/health/readiness
+docker compose -f compose.modulo-b.yml --profile modulo-b-core --profile modulo-b-skeletons stop
+```
+
+If `PEO_PORT` is overridden, use its value in the URL. Select one internal service explicitly for diagnosis with `docker compose ... exec <service> wget -qO- http://127.0.0.1:8080/actuator/health`; use `/liveness` or `/readiness` below `/actuator/health`. Stopping this project does not remove volumes. Do not run the commands above expecting PEO/ACA readiness before databases, separate roles and credentials exist.
+
+### MPC-572 execution evidence
+
+On the inspected machine Docker Engine 29.8.2 and Compose 5.6.0 were available; `docker ps` initially listed no running containers. The network `mentora-local_default` was absent. The Compose config resolved successfully and a JSON assertion confirmed ten services, only one loopback host port, one external network and no volumes. Profile resolution selected exactly PEO, ACA, both, or the eight skeletons respectively.
+
+The MPC-571 images were reused: source commits PEO `3c5ad0aafc4c7e4b0e3c0c0ae7e14ecb22d08ac5`, ACA `72f5fd148701ea1c2dbb19cb22b344e17fc9c1a5`, skeletons `8b7c04ef12c26918a199b7ece0fc57f41573e03e`; PEO and ACA local image IDs were `sha256:d52ad97e1fc40e8efbd81975242d767f1745906a009f2628dbcef41a975fc1a2` and `sha256:59f8a0f5f716c6a84ed9c9c7dd0022580a0db6b0a5fa253eea34ecf6241ed933`. Images and source branches have not been integrated into dev.
+
+For the actual tests, an isolated `mpc572-validation` network and Compose project were used, with `B_JAVA_TOOL_OPTIONS=-Xmx128m`. All eight skeleton containers became healthy and each returned `UP` from health, liveness and readiness. PEO and ACA were selected and started individually, then each exited 1 when Flyway could not resolve `postgres` on the intentionally isolated network (`UnknownHostException: postgres`). This proves selection and exposes the missing dependency, not a database connectivity, security or integration success. All test containers were stopped; the stopped containers and test network remain. No volume was removed. MPC-573 must provision and verify the independent databases/roles; authentication and inter-service integration remain pending their owners' work, including MPC-557 where applicable.
+
+The test sequence used the following commands, with no PostgreSQL or other service attached to that network:
+
+```powershell
+docker network create mpc572-validation
+$env:B_SHARED_NETWORK = 'mpc572-validation'
+$env:B_JAVA_TOOL_OPTIONS = '-Xmx128m'
+docker compose -p mpc572-validation -f compose.modulo-b.yml --profile modulo-b-skeletons up -d --pull never --no-deps
+docker compose -p mpc572-validation -f compose.modulo-b.yml --profile peo up -d --pull never --no-deps people-service
+docker compose -p mpc572-validation -f compose.modulo-b.yml --profile aca up -d --pull never --no-deps academic-service
+docker ps -a --filter label=com.docker.compose.project=mpc572-validation
+docker logs mpc572-validation-people-service-1
+docker logs mpc572-validation-academic-service-1
+docker exec mpc572-validation-admissions-service-1 wget -qO- http://127.0.0.1:8080/actuator/health/readiness
+docker compose -p mpc572-validation -f compose.modulo-b.yml --profile peo --profile aca --profile modulo-b-skeletons stop
+```
+
+The `docker exec` check was repeated for all eight skeletons and all three health paths. Choose a fresh project and network name for another isolated run, and ensure the chosen host port is free. The `docker network create` command fails if the test network already exists; it does not replace it.
