@@ -1,0 +1,162 @@
+[
+  {
+    "type": "record",
+    "name": "CasoCreado",
+    "namespace": "ec.mentora.modulec.rsk.v1",
+    "doc": "Initial contract skeleton for CasoCreado. Complete its business payload with the owning Module C service before producer implementation.",
+    "fields": [
+      {
+        "name": "aggregateId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Opaque aggregate identifier; replace with the domain-specific identifier when this contract is completed."
+      },
+      {
+        "name": "tenantId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Institution identifier. This is metadata for tenant isolation, never the Kafka partition key."
+      },
+      {
+        "name": "occurredAt",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Event occurrence timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "CasoRevisado",
+    "namespace": "ec.mentora.modulec.rsk.v1",
+    "doc": "Initial contract skeleton for CasoRevisado. Complete its business payload with the owning Module C service before producer implementation.",
+    "fields": [
+      {
+        "name": "aggregateId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Opaque aggregate identifier; replace with the domain-specific identifier when this contract is completed."
+      },
+      {
+        "name": "tenantId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Institution identifier. This is metadata for tenant isolation, never the Kafka partition key."
+      },
+      {
+        "name": "occurredAt",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Event occurrence timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "IntervencionRegistrada",
+    "namespace": "ec.mentora.modulec.rsk.v1",
+    "doc": "Initial contract skeleton for IntervencionRegistrada. Complete its business payload with the owning Module C service before producer implementation.",
+    "fields": [
+      {
+        "name": "aggregateId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Opaque aggregate identifier; replace with the domain-specific identifier when this contract is completed."
+      },
+      {
+        "name": "tenantId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Institution identifier. This is metadata for tenant isolation, never the Kafka partition key."
+      },
+      {
+        "name": "occurredAt",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Event occurrence timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "CasoEscalado",
+    "namespace": "ec.mentora.modulec.rsk.v1",
+    "doc": "Initial contract skeleton for CasoEscalado. Complete its business payload with the owning Module C service before producer implementation.",
+    "fields": [
+      {
+        "name": "aggregateId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Opaque aggregate identifier; replace with the domain-specific identifier when this contract is completed."
+      },
+      {
+        "name": "tenantId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Institution identifier. This is metadata for tenant isolation, never the Kafka partition key."
+      },
+      {
+        "name": "occurredAt",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Event occurrence timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "CasoCerrado",
+    "namespace": "ec.mentora.modulec.rsk.v1",
+    "doc": "Initial contract skeleton for CasoCerrado. Complete its business payload with the owning Module C service before producer implementation.",
+    "fields": [
+      {
+        "name": "aggregateId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Opaque aggregate identifier; replace with the domain-specific identifier when this contract is completed."
+      },
+      {
+        "name": "tenantId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Institution identifier. This is metadata for tenant isolation, never the Kafka partition key."
+      },
+      {
+        "name": "occurredAt",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Event occurrence timestamp in UTC."
+      }
+    ]
+  }
+]
