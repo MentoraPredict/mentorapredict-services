@@ -25,4 +25,27 @@ protocol AsistenciaEvents {
     string sesionId;
     timestamp_ms cerradaEn;
   }
+  /** A representative submitted a justification with an evidence object reference. */
+  record JustificacionSolicitada {
+    string justificationId;
+    string attendanceRecordId;
+    string representativeId;
+    string evidenceObjectKey;
+    timestamp_ms requestedAt;
+  }
+  /** A teacher or tutor approved a pending justification. */
+  record JustificacionAprobada {
+    string justificationId;
+    string attendanceRecordId;
+    string reviewerId;
+    timestamp_ms reviewedAt;
+  }
+  /** A teacher or tutor rejected a pending justification. */
+  record JustificacionRechazada {
+    string justificationId;
+    string attendanceRecordId;
+    string reviewerId;
+    string rejectionReason;
+    timestamp_ms reviewedAt;
+  }
 }

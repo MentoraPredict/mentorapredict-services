@@ -20,6 +20,11 @@ class AsistenciaExceptionHandler {
     return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
   }
 
+  @ExceptionHandler(SecurityException.class)
+  ProblemDetail forbidden(SecurityException exception) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, exception.getMessage());
+  }
+
   @ExceptionHandler(IllegalArgumentException.class)
   ProblemDetail solicitudInvalida(IllegalArgumentException exception) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());

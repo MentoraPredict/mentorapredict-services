@@ -4,8 +4,11 @@ import ec.edu.mentora.attendance.application.ConflictoAsistenciaException;
 import ec.edu.mentora.attendance.application.RecursoNoEncontradoException;
 import ec.edu.mentora.attendance.application.port.out.AsistenciaRepositoryPort;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
+import ec.edu.mentora.attendance.domain.Justification;
+import ec.edu.mentora.attendance.domain.JustificationDecision;
 import ec.edu.mentora.attendance.domain.RegistroAsistencia;
 import ec.edu.mentora.attendance.domain.SesionAsistencia;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -13,14 +16,19 @@ import java.util.List;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Repository;
 
+@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @Repository
 public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
 
   private final DSLContext sql;
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      justification = "DSLContext is an injected query service, not mutable domain state.")
   public AsistenciaJooqRepository(DSLContext sql) {
     this.sql = sql;
   }
@@ -123,6 +131,100 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
   }
 
   @Override
+  public RegistroAsistencia obtenerRegistro(UUID registroId) {
+    Record row =
+        sql.fetchOne(
+            """
+        select id, tenant_id, sesion_id, estudiante_id, estado, registrada_en
+        from registro_asistencia where id = ?
+        """,
+            registroId);
+    if (row == null) {
+      throw new RecursoNoEncontradoException("Attendance record not found");
+    }
+    return mapAttendance(row);
+  }
+
+  @Override
+  public boolean markAsJustified(UUID registroId) {
+    Record updated =
+        sql.fetchOne(
+            """
+        update registro_asistencia set estado = 'FALTA_JUSTIFICADA'
+        where id = ? and estado = 'FALTA_INJUSTIFICADA'
+        returning id
+        """,
+            registroId);
+    return updated != null;
+  }
+
+  @Override
+  public Justification createJustification(Justification item) {
+    try {
+      Record row =
+          sql.fetchOne(
+              """
+          insert into attendance_justification
+            (tenant_id, id, attendance_record_id, representative_id, reason,
+             evidence_object_key, status, requested_at)
+          values (?, ?, ?, ?, ?, ?, 'REQUESTED', ?)
+          returning tenant_id, id, attendance_record_id, representative_id, reason,
+            evidence_object_key, status, requested_at, reviewer_id, reviewed_at, rejection_reason
+          """,
+              item.tenantId(),
+              item.id(),
+              item.attendanceRecordId(),
+              item.representativeId(),
+              item.reason(),
+              item.evidenceObjectKey(),
+              item.requestedAt());
+      if (row == null) {
+        throw new IllegalStateException("The justification insert returned no row");
+      }
+      return mapJustification(row);
+    } catch (DataAccessException exception) {
+      if (isUniqueViolation(exception)) {
+        throw new ConflictoAsistenciaException(
+            "An attendance record already has a justification request");
+      }
+      throw exception;
+    }
+  }
+
+  @Override
+  public Justification findJustificationById(UUID justificationId) {
+    Record row =
+        sql.fetchOne(
+            """
+        select tenant_id, id, attendance_record_id, representative_id, reason,
+          evidence_object_key, status, requested_at, reviewer_id, reviewed_at, rejection_reason
+        from attendance_justification where id = ?
+        """,
+            justificationId);
+    if (row == null) {
+      throw new RecursoNoEncontradoException("Attendance justification not found");
+    }
+    return mapJustification(row);
+  }
+
+  @Override
+  public boolean decideJustificationIfRequested(UUID id, JustificationDecision decision) {
+    return sql.fetchOne(
+            """
+        update attendance_justification
+        set status = ?, reviewer_id = ?, reviewed_at = ?, rejection_reason = nullif(?, '')
+        where id = ? and status = 'REQUESTED'
+        returning id
+        """,
+            decision.status().name(),
+            decision.reviewerId(),
+            decision.reviewedAt(),
+            decision.rejectionReason().orElse(""),
+            id)
+        != null;
+  }
+
+  @Override
   public boolean cerrarSesion(UUID sesionId, Instant instanteServidor) {
     Record updated =
         sql.fetchOne(
@@ -177,6 +279,24 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
         row.get("estudiante_id", UUID.class),
         EstadoAsistencia.valueOf(row.get("estado", String.class)),
         row.get("registrada_en", Instant.class));
+  }
+
+  private static Justification mapJustification(Record row) {
+    @Nullable UUID reviewer = row.get("reviewer_id", UUID.class);
+    @Nullable Instant reviewed = row.get("reviewed_at", Instant.class);
+    @Nullable String rejection = row.get("rejection_reason", String.class);
+    return new Justification(
+        row.get("id", UUID.class),
+        row.get("tenant_id", UUID.class),
+        row.get("attendance_record_id", UUID.class),
+        row.get("representative_id", UUID.class),
+        row.get("reason", String.class),
+        row.get("evidence_object_key", String.class),
+        Justification.Status.valueOf(row.get("status", String.class)),
+        row.get("requested_at", Instant.class),
+        reviewer,
+        reviewed,
+        rejection);
   }
 
   private static boolean isUniqueViolation(Throwable exception) {

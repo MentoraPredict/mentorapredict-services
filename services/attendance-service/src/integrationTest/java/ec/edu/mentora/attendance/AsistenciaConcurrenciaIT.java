@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "spring.datasource.hikari.maximum-pool-size=8")
 @ContextConfiguration(initializers = PostgresPorRoles.class)
+@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class AsistenciaConcurrenciaIT {
 
   @Autowired private AsistenciaService service;
@@ -41,9 +42,15 @@ class AsistenciaConcurrenciaIT {
     CountDownLatch start = new CountDownLatch(1);
     try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
       Future<Boolean> first =
-          executor.submit(() -> registrarUnaVez(tenantId, session.id(), studentId, ready, start));
+          executor.submit(
+              () ->
+                  registrarUnaVez(
+                      new ConcurrentAttempt(tenantId, session.id(), studentId, ready, start)));
       Future<Boolean> second =
-          executor.submit(() -> registrarUnaVez(tenantId, session.id(), studentId, ready, start));
+          executor.submit(
+              () ->
+                  registrarUnaVez(
+                      new ConcurrentAttempt(tenantId, session.id(), studentId, ready, start)));
 
       ready.await();
       start.countDown();
@@ -66,12 +73,27 @@ class AsistenciaConcurrenciaIT {
     assertThat(closeEvents).isEqualTo(1L);
   }
 
-  private boolean registrarUnaVez(
-      UUID tenantId, UUID sessionId, UUID studentId, CountDownLatch ready, CountDownLatch start) {
-    ready.countDown();
+  @Test
+  void justificationAndAuditTablesEnforceTenantIsolation() {
+    assertThat(rlsIsForced("attendance_justification")).isTrue();
+    assertThat(rlsIsForced("justification_audit")).isTrue();
+  }
+
+  private boolean rlsIsForced(String tableName) {
+    return Objects.requireNonNull(
+        jdbc.queryForObject(
+            "select relrowsecurity and relforcerowsecurity from pg_class where relname = ?",
+            Boolean.class,
+            tableName),
+        "Expected the migrated table to exist");
+  }
+
+  private boolean registrarUnaVez(ConcurrentAttempt attempt) {
+    attempt.ready().countDown();
     try {
-      start.await();
-      service.registrar(tenantId, sessionId, studentId, EstadoAsistencia.PRESENTE);
+      attempt.start().await();
+      service.registrar(
+          attempt.tenantId(), attempt.sessionId(), attempt.studentId(), EstadoAsistencia.PRESENTE);
       return true;
     } catch (ConflictoAsistenciaException exception) {
       return false;
@@ -80,6 +102,9 @@ class AsistenciaConcurrenciaIT {
       throw new IllegalStateException("Concurrent attendance test was interrupted", exception);
     }
   }
+
+  private record ConcurrentAttempt(
+      UUID tenantId, UUID sessionId, UUID studentId, CountDownLatch ready, CountDownLatch start) {}
 
   private Long enTenant(UUID tenantId, String query, UUID sessionId) {
     TransactionTemplate transaction = new TransactionTemplate(transactionManager);

@@ -2,6 +2,7 @@ package ec.edu.mentora.attendance.application;
 
 import ec.edu.mentora.attendance.application.port.out.AsistenciaRepositoryPort;
 import ec.edu.mentora.attendance.application.port.out.EventoOutboxPort;
+import ec.edu.mentora.attendance.application.port.out.OutboxEvent;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
 import ec.edu.mentora.attendance.domain.RegistroAsistencia;
 import ec.edu.mentora.attendance.domain.SesionAsistencia;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @Service
 public class AsistenciaService {
 
@@ -49,21 +51,22 @@ public class AsistenciaService {
             null);
     SesionAsistencia creada = repositorio.abrirSesion(sesion);
     outbox.guardar(
-        tenantId,
-        ids.newId(),
-        "SesionAsistencia",
-        creada.id(),
-        "SesionAbierta",
-        ahora,
-        Map.of(
-            "sesionId",
+        new OutboxEvent(
+            tenantId,
+            ids.newId(),
+            "SesionAsistencia",
             creada.id(),
-            "aulaId",
-            creada.aulaId(),
-            "fecha",
-            creada.fecha(),
-            "abiertaEn",
-            ahora.toEpochMilli()));
+            "SesionAbierta",
+            ahora,
+            Map.of(
+                "sesionId",
+                creada.id(),
+                "aulaId",
+                creada.aulaId(),
+                "fecha",
+                creada.fecha(),
+                "abiertaEn",
+                ahora.toEpochMilli())));
     return creada;
   }
 
@@ -83,18 +86,24 @@ public class AsistenciaService {
         new RegistroAsistencia(ids.newId(), tenantId, sesionId, estudianteId, estado, ahora);
     RegistroAsistencia creado = repositorio.registrar(registro);
     outbox.guardar(
-        tenantId,
-        ids.newId(),
-        "SesionAsistencia",
-        sesionId,
-        "AsistenciaRegistrada",
-        ahora,
-        Map.of(
-            "sesionId", sesionId,
-            "registroId", creado.id(),
-            "estudianteId", estudianteId,
-            "estado", estado.name(),
-            "registradaEn", ahora.toEpochMilli()));
+        new OutboxEvent(
+            tenantId,
+            ids.newId(),
+            "SesionAsistencia",
+            sesionId,
+            "AsistenciaRegistrada",
+            ahora,
+            Map.of(
+                "sesionId",
+                sesionId,
+                "registroId",
+                creado.id(),
+                "estudianteId",
+                estudianteId,
+                "estado",
+                estado.name(),
+                "registradaEn",
+                ahora.toEpochMilli())));
     return creado;
   }
 
@@ -106,13 +115,14 @@ public class AsistenciaService {
     SesionAsistencia sesion = repositorio.obtenerSesion(sesionId);
     if (cerradaAhora) {
       outbox.guardar(
-          tenantId,
-          ids.newId(),
-          "SesionAsistencia",
-          sesionId,
-          "SesionCerrada",
-          ahora,
-          Map.of("sesionId", sesionId, "cerradaEn", ahora.toEpochMilli()));
+          new OutboxEvent(
+              tenantId,
+              ids.newId(),
+              "SesionAsistencia",
+              sesionId,
+              "SesionCerrada",
+              ahora,
+              Map.of("sesionId", sesionId, "cerradaEn", ahora.toEpochMilli())));
     }
     return sesion;
   }

@@ -17,7 +17,20 @@ spring:
     password: ${DB_MIGRATION_PASSWORD}
     clean-disabled: true
     validate-migration-naming: true
-
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:9000}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:9000/oauth2/jwks}
+mentora:
+  security:
+    jwt:
+      audience: ${JWT_AUDIENCE:attendance-service}
+  attendance:
+    evidence:
+      bucket: ${ATTENDANCE_EVIDENCE_BUCKET:mentora-attendance-evidence}
+      region: ${AWS_REGION:us-east-1}
 management:
   endpoints:
     web:

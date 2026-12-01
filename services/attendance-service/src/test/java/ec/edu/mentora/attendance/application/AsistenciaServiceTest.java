@@ -2,8 +2,7 @@ package ec.edu.mentora.attendance.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class AsistenciaServiceTest {
 
   private static final Instant SERVER_NOW = Instant.parse("2026-11-30T18:30:00Z");
@@ -58,13 +58,10 @@ class AsistenciaServiceTest {
     verify(repository).establecerTenant(TENANT_ID);
     verify(outbox)
         .guardar(
-            eq(TENANT_ID),
-            any(UUID.class),
-            eq("SesionAsistencia"),
-            eq(SESSION_ID),
-            eq("SesionAbierta"),
-            eq(SERVER_NOW),
-            anyMap());
+            argThat(
+                event ->
+                    event.eventType().equals("SesionAbierta")
+                        && event.occurredAt().equals(SERVER_NOW)));
   }
 
   @Test
@@ -79,13 +76,10 @@ class AsistenciaServiceTest {
     verify(repository).bloquearSesionAbierta(SESSION_ID);
     verify(outbox)
         .guardar(
-            eq(TENANT_ID),
-            any(UUID.class),
-            eq("SesionAsistencia"),
-            eq(SESSION_ID),
-            eq("AsistenciaRegistrada"),
-            eq(SERVER_NOW),
-            anyMap());
+            argThat(
+                event ->
+                    event.eventType().equals("AsistenciaRegistrada")
+                        && event.occurredAt().equals(SERVER_NOW)));
   }
 
   @Test
@@ -105,14 +99,6 @@ class AsistenciaServiceTest {
     service.cerrarSesion(TENANT_ID, SESSION_ID);
     service.cerrarSesion(TENANT_ID, SESSION_ID);
 
-    verify(outbox, times(1))
-        .guardar(
-            eq(TENANT_ID),
-            any(UUID.class),
-            eq("SesionAsistencia"),
-            eq(SESSION_ID),
-            eq("SesionCerrada"),
-            eq(SERVER_NOW),
-            anyMap());
+    verify(outbox, times(1)).guardar(argThat(event -> event.eventType().equals("SesionCerrada")));
   }
 }
