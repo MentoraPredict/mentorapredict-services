@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package mentora.academic.v1;
+
+option java_package = "ec.edu.mentora.contracts.academic.v1";
+option java_multiple_files = true;
+option java_outer_classname = "AcademicServiceProto";
+
+// Institutional scope is derived from authenticated context, never from a request field.
+service AcademicService {
+  rpc CreatePeriod(CreatePeriodRequest) returns (Period);
+  rpc GetPeriod(IdRequest) returns (Period);
+  rpc ListPeriods(EmptyRequest) returns (ListPeriodsResponse);
+  rpc UpdatePeriod(UpdatePeriodRequest) returns (Period);
+  rpc ActivatePeriod(IdRequest) returns (Period);
+  rpc CreateLevel(CreateLevelRequest) returns (EducationLevel);
+  rpc ListLevels(EmptyRequest) returns (ListLevelsResponse);
+  rpc UpdateLevel(UpdateLevelRequest) returns (EducationLevel);
+  rpc CreateCourse(CreateCourseRequest) returns (Course);
+  rpc GetCourse(IdRequest) returns (Course);
+  rpc ListCourses(ListCoursesRequest) returns (ListCoursesResponse);
+  rpc UpdateCourse(UpdateCourseRequest) returns (Course);
+  rpc CreateGroup(CreateGroupRequest) returns (Group);
+  rpc GetGroup(IdRequest) returns (Group);
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
+  rpc UpdateCapacity(UpdateCapacityRequest) returns (Group);
+  rpc GetAcademicStructure(EmptyRequest) returns (AcademicStructure);
+}
+
+// UUIDs are canonical strings; creation IDs are assigned by the service.
+message EmptyRequest {}
+message IdRequest { string id = 1; }
+
+// Dates use ISO 8601 calendar dates (YYYY-MM-DD) without a time zone.
+message Period {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  string start_date = 4;
+  string end_date = 5;
+  PeriodState state = 6;
+}
+enum PeriodState {
+  PERIOD_STATE_UNSPECIFIED = 0;
+  PERIOD_STATE_PLANNED = 1;
+  PERIOD_STATE_ACTIVE = 2;
+  PERIOD_STATE_CLOSED = 3;
+  PERIOD_STATE_CANCELLED = 4;
+}
+message CreatePeriodRequest {
+  string code = 1;
+  string name = 2;
+  string start_date = 3;
+  string end_date = 4;
+}
+message UpdatePeriodRequest {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  string start_date = 4;
+  string end_date = 5;
+}
+message ListPeriodsResponse { repeated Period periods = 1; }
+
+enum LevelState {
+  LEVEL_STATE_UNSPECIFIED = 0;
+  LEVEL_STATE_ACTIVE = 1;
+  LEVEL_STATE_INACTIVE = 2;
+}
+message EducationLevel {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  int32 order = 4;
+  LevelState state = 5;
+}
+message CreateLevelRequest {
+  string code = 1;
+  string name = 2;
+  int32 order = 3;
+}
+message UpdateLevelRequest {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  int32 order = 4;
+  LevelState state = 5;
+}
+message ListLevelsResponse { repeated EducationLevel levels = 1; }
+
+enum CourseState {
+  COURSE_STATE_UNSPECIFIED = 0;
+  COURSE_STATE_ACTIVE = 1;
+  COURSE_STATE_INACTIVE = 2;
+}
+message Course {
+  string id = 1;
+  string level_id = 2;
+  string code = 3;
+  string name = 4;
+  int32 order = 5;
+  CourseState state = 6;
+}
+message CreateCourseRequest {
+  string level_id = 1;
+  string code = 2;
+  string name = 3;
+  int32 order = 4;
+}
+message UpdateCourseRequest {
+  string id = 1;
+  string level_id = 2;
+  string code = 3;
+  string name = 4;
+  int32 order = 5;
+  CourseState state = 6;
+}
+// Absent level_id requests all courses; a supplied value must be a valid UUID.
+message ListCoursesRequest { optional string level_id = 1; }
+message ListCoursesResponse { repeated Course courses = 1; }
+
+enum GroupState {
+  GROUP_STATE_UNSPECIFIED = 0;
+  GROUP_STATE_PLANNED = 1;
+  GROUP_STATE_OPEN = 2;
+  GROUP_STATE_CLOSED = 3;
+}
+message Capacity {
+  int32 total = 1;
+  int32 occupied = 2;
+}
+message Group {
+  string id = 1;
+  string period_id = 2;
+  string course_id = 3;
+  string code = 4;
+  Capacity capacity = 5;
+  GroupState state = 6;
+  int64 version = 7;
+}
+message CreateGroupRequest {
+  string period_id = 1;
+  string course_id = 2;
+  string code = 3;
+  int32 capacity = 4;
+}
+// Absent period_id requests all groups; a supplied value must be a valid UUID.
+message ListGroupsRequest { optional string period_id = 1; }
+message ListGroupsResponse { repeated Group groups = 1; }
+message UpdateCapacityRequest {
+  string group_id = 1;
+  int32 capacity = 2;
+  // Presence is required, including when the expected version is zero.
+  optional int64 expected_version = 3;
+}
+message AcademicStructure {
+  repeated Period periods = 1;
+  repeated EducationLevel levels = 2;
+  repeated Course courses = 3;
+  repeated Group groups = 4;
+}
