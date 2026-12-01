@@ -70,12 +70,13 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
 
   @Override
   public void bloquearSesionAbierta(UUID sesionId) {
+    // Shared row locks allow concurrent roll calls but block a session-closing UPDATE.
     Record locked =
         sql.fetchOne(
             """
-            update sesion_asistencia set estado = estado
+            select id from sesion_asistencia
             where id = ? and estado = 'ABIERTA'
-            returning id
+            for share
             """,
             sesionId);
     if (locked != null) {
