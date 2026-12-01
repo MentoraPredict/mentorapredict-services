@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -77,7 +78,7 @@ public class AsistenciaController {
       LocalDate fecha,
       String estado,
       Instant abiertaEn,
-      Instant cerradaEn) {
+      @Nullable Instant cerradaEn) {
     static SesionResponse from(SesionAsistencia sesion) {
       return new SesionResponse(
           sesion.id(),
