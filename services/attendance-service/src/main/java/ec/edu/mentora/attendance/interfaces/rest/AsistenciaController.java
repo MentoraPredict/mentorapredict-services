@@ -34,8 +34,7 @@ public class AsistenciaController {
   @PostMapping("/sesiones")
   public ResponseEntity<SesionResponse> abrirSesion(
       @RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody AbrirSesionRequest request) {
-    SesionAsistencia sesion =
-        servicio.abrirSesion(tenantId, request.aulaId(), request.fecha());
+    SesionAsistencia sesion = servicio.abrirSesion(tenantId, request.aulaId(), request.fecha());
     return ResponseEntity.status(HttpStatus.CREATED).body(SesionResponse.from(sesion));
   }
 
@@ -56,8 +55,7 @@ public class AsistenciaController {
       @RequestHeader("X-Tenant-Id") UUID tenantId,
       @Valid @RequestBody RegistrarAsistenciaRequest request) {
     RegistroAsistencia registro =
-        servicio.registrar(
-            tenantId, request.sesionId(), request.estudianteId(), request.estado());
+        servicio.registrar(tenantId, request.sesionId(), request.estudianteId(), request.estado());
     return ResponseEntity.status(HttpStatus.CREATED).body(AsistenciaResponse.from(registro));
   }
 
@@ -91,11 +89,7 @@ public class AsistenciaController {
   }
 
   public record AsistenciaResponse(
-      UUID id,
-      UUID sesionId,
-      UUID estudianteId,
-      EstadoAsistencia estado,
-      Instant registradaEn) {
+      UUID id, UUID sesionId, UUID estudianteId, EstadoAsistencia estado, Instant registradaEn) {
     static AsistenciaResponse from(RegistroAsistencia registro) {
       return new AsistenciaResponse(
           registro.id(),
