@@ -88,6 +88,12 @@ class TopicCatalogueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive integer"):
             validate_catalog(catalog)
 
+    def test_rejects_malformed_topic_in_catalogue(self):
+        catalog = self.valid_catalog()
+        catalog["topics"][0]["topic"] = "mp.AUL.aula.v1"
+        with self.assertRaisesRegex(ValueError, "invalid topic name"):
+            validate_catalog(catalog)
+
     def test_rejects_missing_documented_topic(self):
         catalog = self.valid_catalog()
         catalog["topics"].pop()
