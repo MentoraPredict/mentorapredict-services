@@ -2,6 +2,7 @@ package ec.edu.mentora.peo.interfaces;
 
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -27,6 +28,20 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 @EnableWebSecurity
 public class SeguridadPeoConfig {
+  @Bean
+  TenantContextFilter tenantContextFilter() {
+    return new TenantContextFilter();
+  }
+
+  @Bean
+  FilterRegistrationBean<TenantContextFilter> tenantContextFilterRegistration(
+      TenantContextFilter tenantContextFilter) {
+    FilterRegistrationBean<TenantContextFilter> registration =
+        new FilterRegistrationBean<>(tenantContextFilter);
+    registration.setEnabled(false);
+    return registration;
+  }
+
   @Bean
   JwtDecoder jwtDecoder(
       @Value("${mentora.security.issuer-uri}") String issuer,

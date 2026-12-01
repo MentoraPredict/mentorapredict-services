@@ -31,7 +31,8 @@ public class PersonaQueriesJdbcAdapter implements PersonaQueriesPort {
   @Override
   @Transactional(readOnly = true)
   public Optional<PersonaResumen> buscar(UUID personaId) {
-    List<PersonaResumen> resultado = jdbc.query(PERSONA_SELECT + "p.id = ?", mapper, personaId);
+    List<PersonaResumen> resultado =
+        jdbc.query(PERSONA_SELECT + "p.tenant_id = ? and p.id = ?", mapper, personaId);
     return resultado.stream().findFirst();
   }
 

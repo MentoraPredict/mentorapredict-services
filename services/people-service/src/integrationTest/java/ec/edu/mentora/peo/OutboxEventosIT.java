@@ -7,6 +7,7 @@ import ec.edu.mentora.peo.infrastructure.outbox.OutboxEventoPeoAdapter;
 import ec.edu.mentora.peo.infrastructure.outbox.RelayKafkaPeo;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -58,7 +59,7 @@ class OutboxEventosIT {
     relay.publicarPendientes();
     TenantContext.clear();
 
-    var properties = kafkaAdmin.getConfigurationProperties();
+    var properties = new HashMap<>(kafkaAdmin.getConfigurationProperties());
     properties.put(ConsumerConfig.GROUP_ID_CONFIG, "peo-contract-test-" + UUID.randomUUID());
     properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
     try (KafkaConsumer<String, String> consumer =

@@ -12,7 +12,6 @@ import ec.edu.mentora.peo.application.port.in.PersonasUseCase;
 import ec.edu.mentora.peo.domain.EstadoPersona;
 import ec.edu.mentora.peo.interfaces.ManejadorErroresPeo;
 import ec.edu.mentora.peo.interfaces.SeguridadPeoConfig;
-import ec.edu.mentora.peo.interfaces.TenantContextFilter;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -36,7 +35,7 @@ import org.springframework.test.web.servlet.MockMvc;
       "peo.events.relay-enabled=false"
     })
 @AutoConfigureMockMvc
-@Import({SeguridadPeoConfig.class, TenantContextFilter.class, ManejadorErroresPeo.class})
+@Import({SeguridadPeoConfig.class, ManejadorErroresPeo.class})
 class PersonasApiTest {
   @Autowired private MockMvc mvc;
   @MockitoBean private PersonasUseCase gestion;
@@ -50,6 +49,18 @@ class PersonasApiTest {
   @Test
   void exigeToken() throws Exception {
     mvc.perform(get("/v1/personas")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void rechazaTokenMalformado() throws Exception {
+    mvc.perform(get("/v1/personas").header("Authorization", "Bearer invalid"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void rechazaTokenSinInstitucion() throws Exception {
+    mvc.perform(get("/v1/personas").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADM"))))
+        .andExpect(status().isForbidden());
   }
 
   @Test

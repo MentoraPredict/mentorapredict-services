@@ -19,7 +19,8 @@ public class TenantContextFilter extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
+    if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)
+        || !authentication.isAuthenticated()) {
       chain.doFilter(request, response);
       return;
     }
