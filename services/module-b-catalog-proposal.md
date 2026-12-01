@@ -57,17 +57,17 @@ The merged [Module C PR #24](https://github.com/MentoraPredict/mentorapredict-se
 
 The eight services in this branch are executable skeletons. PEO and ACA remain in their own development branches and have not been integrated here. On 2026-11-30 each existing executable JAR started on a separate local port and `/actuator/health`, `/actuator/health/liveness`, and `/actuator/health/readiness` returned `UP`. Processes started for this check were stopped afterward.
 
-The MPC-565 Gradle run produced reports with 12 architecture checks, zero failures and zero skipped checks per service. That run passed all eight service builds and `:libs:arch-rules:test`. The MPC-566 reruns failed earlier, compiling the shared `build-logic` Kotlin accessors, so the existing reports and JARs are evidence from MPC-565, not a fresh build. The latest global build was therefore not verified. The earlier global `spotlessCheck` attempt in MPC-563 reached a pre-existing formatting violation in `sample-service`.
+A complementary validation on 2026-11-30 used a clean temporary copy at `C:\Users\DeegonXD\AppData\Local\Temp\mentora-mpc566-diagnostic`, Java 21, Gradle 9.2.1 and the existing dependency cache. All eight service builds and `:libs:arch-rules:test` passed. Each service report contains 12 architecture checks with zero failures and zero skipped. The original checkout still failed while generating or removing build-logic Kotlin files. A clean copy with shorter paths and separate build outputs succeeded, which isolates the failure to the local checkout environment but does not identify whether path length, stale outputs or locks are the sole cause. Global `spotlessCheck` and `build` failed on the pre-existing formatting violation in `sample-service/src/integrationTest/java/ec/edu/mentora/sample/PostgresPorRoles.java`.
 
 | Service | Gradle registration | Build / quality | H1–H10 | Startup | Health probes | Documentation |
 | --- | --- | --- | --- | --- | --- | --- |
-| ADM `admissions-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
-| ENR `enrollment-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
-| SCH `schedule-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
-| MSG `messaging-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
-| FAM `family-engagement-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
-| WEL `wellbeing-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
-| CNV `coexistence-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
-| DOC `official-document-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+| ADM `admissions-service` | PASSED in isolated copy | PASSED in isolated copy | PASSED in isolated copy | PASSED | PASSED | PASSED |
+| ENR `enrollment-service` | PASSED in isolated copy | PASSED in isolated copy | PASSED in isolated copy | PASSED | PASSED | PASSED |
+| SCH `schedule-service` | PASSED in isolated copy | PASSED in isolated copy | PASSED in isolated copy | PASSED | PASSED | PASSED |
+| MSG `messaging-service` | PASSED in isolated copy | PASSED in isolated copy | PASSED in isolated copy | PASSED | PASSED | PASSED |
+| FAM `family-engagement-service` | PASSED in isolated copy | PASSED in isolated copy | PASSED in isolated copy | PASSED | PASSED | PASSED |
+| WEL `wellbeing-service` | PASSED in isolated copy | PASSED in isolated copy | PASSED in isolated copy | PASSED | PASSED | PASSED |
+| CNV `coexistence-service` | PASSED in isolated copy | PASSED in isolated copy | PASSED in isolated copy | PASSED | PASSED | PASSED |
+| DOC `official-document-service` | PASSED in isolated copy | PASSED in isolated copy | PASSED in isolated copy | PASSED | PASSED | PASSED |
 
-The Gradle project list was verified in MPC-564, and each service build in MPC-565 implies registration. H1–H10 examine the classes available in these skeletons. Domain behavior, SQL tenant isolation and messaging paths have no functional implementation to exercise. Functional integration tests and executable domain coverage are NOT APPLICABLE at this stage. Per-service reports are in `services/<service>/build/reports/tests/test/` and JaCoCo reports in `services/<service>/build/reports/jacoco/test/` after the test run.
+The Gradle project list and all eight service builds were verified again in the isolated copy. H1–H10 examine the classes available in these skeletons. Domain behavior, SQL tenant isolation and messaging paths have no functional implementation to exercise. Functional integration tests and executable domain coverage are NOT APPLICABLE at this stage. Per-service reports are in `services/<service>/build/reports/tests/test/` and JaCoCo reports in `services/<service>/build/reports/jacoco/test/` after the test run.
