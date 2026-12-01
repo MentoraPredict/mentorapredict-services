@@ -1,61 +1,69 @@
-# attendance-service (ATT)
+# Attendance Service (ATT)
 
 ## Responsibility
 
-Attendance sessions, records, justifications and session closing. It records attendance; it does not compute thresholds or emit alerts.
+Owns attendance sessions, explicit attendance records and the absence-justification workflow. A missing attendance record is never interpreted as an absence. Evidence bytes are stored in a private S3 bucket and never pass through this service.
 
-It does not do: Thresholds, alerts or notifications.
+## HTTP API
 
-## Module C position
+The OpenAPI 3.1 contract is libs/contracts/openapi/attendance-service.yaml.
 
-- Code: ATT
-- Level: 1
-- Implementation order: 2
-- Database: asistencia_db (db-att)
+| Method | Route | Purpose |
+| --- | --- | --- |
+| POST | /v1/sesiones | Open an attendance session |
+| GET | /v1/sesiones/{sesionId} | Read a session |
+| POST | /v1/sesiones/{sesionId}/cierre | Close a session idempotently |
+| POST | /v1/asistencias | Record attendance |
+| GET | /v1/sesiones/{sesionId}/asistencias | List explicit attendance records |
+| POST | /v1/justificaciones/evidencias/upload-url | Create a short-lived S3 upload URL |
+| POST | /v1/justificaciones | Submit an absence justification |
+| GET | /v1/justificaciones/{id} | Read a justification |
+| POST | /v1/justificaciones/{id}/approval | Approve a justification |
+| POST | /v1/justificaciones/{id}/rejection | Reject a justification |
+| GET | /v1/justificaciones/{id}/evidence | Create an audited S3 download URL |
 
-## Published topics
+## Authentication and authorization
 
-| Topic | Events |
+Business routes require a valid bearer JWT and X-Tenant-Id. The shared identity contract defines sub as the actor identifier, tid as the active institution identifier, and REP/DOC as representative/teacher role codes. A tutor is a DOC with a separate assignment, not a separate TUT role. The current representative-membership adapter still expects a trusted represented_student_ids relationship extension; this extension is not part of access-token-v1 and must be agreed and supplied by the relationship authority tracked as MPC-402 before production deployment. Clients cannot provide identity or relationship claims.
+
+The gateway injects or overwrites X-Tenant-Id from the verified tenant claim. PostgreSQL applies forced row-level security using transaction-local app.tenant_id.
+
+## Justification and evidence workflow
+
+1. A representative requests an upload URL for an attendance record explicitly marked FALTA_INJUSTIFICADA.
+2. The client uploads the file directly to private S3. The service never receives or proxies file bytes.
+3. The representative submits a non-empty reason and the returned object key. The service validates the object using S3 HeadObject before saving the request.
+4. A teacher or tutor approves or rejects the pending request. Approval atomically changes the attendance record to FALTA_JUSTIFICADA.
+5. State transitions, audit rows and transactional outbox events are committed in the same database transaction.
+6. An authorized representative, teacher or tutor can obtain a short-lived download URL. Issuing the URL creates an audit row. The service cannot observe whether the client subsequently downloads the object from S3.
+
+Allowed evidence types are PDF, JPEG and PNG. Maximum size is 10 MiB. Signed URLs expire after 10 minutes. The bucket must block public access, enforce encryption at rest and TLS, and use workload identity or an instance role for AWS credentials. Object keys are tenant- and attendance-record-scoped.
+
+## Events
+
+JustificacionSolicitada, JustificacionAprobada and JustificacionRechazada are stored atomically in the transactional outbox. Evidence download-URL issuance is recorded in the audit table. The service does not emit a download-completed event because S3 serves the bytes directly and the service cannot observe the transfer. A shared outbox dispatcher publishes the justification lifecycle events to Kafka.
+
+## Configuration
+
+| Variable | Purpose |
 | --- | --- |
-| `mp.att.asistencia.v1` | SesionAbierta, AsistenciaRegistrada, SesionCerrada |
-| `mp.att.justificacion.v1` | JustificacionSolicitada, JustificacionAprobada, JustificacionRechazada |
+| DB_URL, DB_USER, DB_PASSWORD | Application database |
+| DB_MIGRATION_URL, DB_MIGRATION_USER, DB_MIGRATION_PASSWORD | Flyway database role |
+| JWT_ISSUER_URI | Trusted JWT issuer |
+| JWT_JWK_SET_URI | Trusted issuer JWK set endpoint |
+| JWT_AUDIENCE | Expected API audience in the access token |
+| AWS_REGION | S3 bucket region |
+| ATTENDANCE_EVIDENCE_BUCKET | Private evidence bucket |
 
-## Consumed topics
+AWS credentials are resolved through the AWS SDK default provider chain. Use workload identity or an instance role in deployed environments. Never store credentials in repository files.
 
-| Topic | Purpose |
-| --- | --- |
-| `mp.aul.aula.v1` | Keeps the classroom and its members projected. |
-| `mp.b.persona.v1` | Keeps the student data used in a session. |
-| `mp.b.archivo.v1` | Receives the verdict of the evidence attached to a justification. |
+## Verification
 
-## Structure
+Run the service checks with:
 
-```text
-ec.edu.mentora.attendance/
-├── AttendanceApplication.java
-├── ConfiguracionBeans.java
-├── domain/                  entities, value objects, domain services and errors
-├── application/             use cases
-│   └── port/
-│       ├── in/              input ports and commands
-│       └── out/             output ports
-├── infrastructure/          output adapters
-│   └── outbox/              transactional outbox adapter
-└── interfaces/              input adapters
-    └── events/              event consumers
-```
+- ./gradlew :services:attendance-service:spotlessApply
+- ./gradlew :services:attendance-service:test
+- ./gradlew :services:attendance-service:integrationTest
+- ./gradlew :services:attendance-service:build
 
-## Build
-
-```bash
-./gradlew :services:attendance-service:build
-./gradlew :services:attendance-service:test
-```
-
-## Contracts
-
-API and event contracts live in `libs/contracts` and are added when the service is implemented. The service never publishes directly to Kafka: it writes to the transactional outbox in the same transaction as the business change.
-
-## Owner
-
-Module C team.
+No real student data, evidence files or credentials belong in source code or tests.
