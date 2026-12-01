@@ -1,43 +1,24 @@
 package ec.edu.mentora.attendance.infrastructure.outbox;
 
 import ec.edu.mentora.attendance.application.port.out.EventoOutboxPort;
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.UUID;
+import ec.edu.mentora.attendance.application.port.out.OutboxEvent;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
-public class OutboxJooqAdapter implements EventoOutboxPort {
-
+class OutboxJooqAdapter implements EventoOutboxPort {
   private final DSLContext sql;
-  private final ObjectMapper objectMapper;
+  private final ObjectMapper mapper;
 
-  public OutboxJooqAdapter(DSLContext sql, ObjectMapper objectMapper) {
+  OutboxJooqAdapter(DSLContext sql, ObjectMapper mapper) {
     this.sql = sql;
-    this.objectMapper = objectMapper;
+    this.mapper = mapper;
   }
 
   @Override
-  public void guardar(
-      UUID tenantId,
-      UUID eventId,
-      String aggregateType,
-      UUID aggregateId,
-      String eventType,
-      Instant occurredAt,
-      Map<String, Object> data) {
-    Map<String, Object> envelope = new LinkedHashMap<>();
-    envelope.put("eventId", eventId);
-    envelope.put("eventType", eventType);
-    envelope.put("tenantId", tenantId);
-    envelope.put("aggregateType", aggregateType);
-    envelope.put("aggregateId", aggregateId);
-    envelope.put("occurredAt", occurredAt.toEpochMilli());
-    envelope.put("data", data);
+  public void guardar(OutboxEvent event) {
     try {
       sql.execute(
           """
@@ -45,15 +26,15 @@ public class OutboxJooqAdapter implements EventoOutboxPort {
             (tenant_id, id, aggregate_type, aggregate_id, event_type, payload, occurred_at)
           values (?, ?, ?, ?, ?, cast(? as jsonb), ?)
           """,
-          tenantId,
-          eventId,
-          aggregateType,
-          aggregateId,
-          eventType,
-          objectMapper.writeValueAsString(envelope),
-          occurredAt);
+          event.tenantId(),
+          event.eventId(),
+          event.aggregateType(),
+          event.aggregateId(),
+          event.eventType(),
+          mapper.writeValueAsString(event.payload()),
+          event.occurredAt());
     } catch (JacksonException exception) {
-      throw new IllegalStateException("Could not serialize the attendance event", exception);
+      throw new IllegalStateException("Could not serialize the outbox event", exception);
     }
   }
 }

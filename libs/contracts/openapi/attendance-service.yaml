@@ -1,21 +1,23 @@
 openapi: 3.1.0
 info:
-  title: Servicio de asistencia
+  title: Attendance Service
   version: 1.0.0
-  description: API para abrir sesiones de asistencia, registrar estados por estudiante y cerrar sesiones.
+  description: API for opening attendance sessions, recording student attendance states and closing sessions.
 servers:
   - url: /
 tags:
+  - name: justifications
+    description: Evidence-backed absence justification requests and decisions
   - name: sesiones
-    description: Apertura, consulta y cierre de sesiones de asistencia
+    description: Open, read and close attendance sessions
   - name: asistencias
-    description: Registro y consulta de asistencia por estudiante
+    description: Record and read attendance by student
 paths:
   /v1/sesiones:
     post:
       tags: [sesiones]
       operationId: abrirSesion
-      summary: Abre una sesión para un aula y una fecha
+      summary: Open an attendance session for a classroom and date
       parameters:
         - $ref: '#/components/parameters/TenantId'
       requestBody:
@@ -26,7 +28,7 @@ paths:
               $ref: '#/components/schemas/AbrirSesionRequest'
       responses:
         '201':
-          description: Sesión abierta
+          description: Attendance session opened
           content:
             application/json:
               schema:
@@ -39,7 +41,7 @@ paths:
     get:
       tags: [sesiones]
       operationId: obtenerSesion
-      summary: Consulta una sesión de asistencia
+      summary: Read an attendance session
       parameters:
         - $ref: '#/components/parameters/TenantId'
         - name: sesionId
@@ -50,7 +52,7 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Sesión encontrada
+          description: Attendance session found
           content:
             application/json:
               schema:
@@ -61,7 +63,7 @@ paths:
     post:
       tags: [sesiones]
       operationId: cerrarSesion
-      summary: Cierra una sesión; la operación es idempotente
+      summary: Close an attendance session; the operation is idempotent
       parameters:
         - $ref: '#/components/parameters/TenantId'
         - name: sesionId
@@ -83,7 +85,7 @@ paths:
     post:
       tags: [asistencias]
       operationId: registrarAsistencia
-      summary: Registra el estado de un estudiante en una sesión abierta
+      summary: Record a student's attendance state in an open session
       parameters:
         - $ref: '#/components/parameters/TenantId'
       requestBody:
@@ -94,7 +96,7 @@ paths:
               $ref: '#/components/schemas/RegistrarAsistenciaRequest'
       responses:
         '201':
-          description: Asistencia registrada
+          description: Attendance recorded
           content:
             application/json:
               schema:
@@ -109,7 +111,7 @@ paths:
     get:
       tags: [asistencias]
       operationId: listarAsistencias
-      summary: Lista los registros explícitos de una sesión
+      summary: List explicit attendance records for a session
       parameters:
         - $ref: '#/components/parameters/TenantId'
         - name: sesionId
@@ -120,24 +122,204 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Registros explícitos de asistencia; la ausencia de una fila no implica inasistencia
+          description: Explicit attendance records; a missing row does not imply an absence
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/AsistenciaResponse'
+  /v1/justificaciones/evidencias/upload-url:
+    post:
+      tags: [justifications]
+      operationId: createEvidenceUploadUrl
+      summary: Create a direct-to-S3 evidence upload URL
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEvidenceUploadUrlRequest' }
+      responses:
+        '201':
+          description: Signed URL; clients upload file bytes directly to S3
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceUploadUrlResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /v1/justificaciones:
+    post:
+      tags: [justifications]
+      operationId: requestJustification
+      summary: Submit an absence justification with uploaded evidence
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateJustificationRequest' }
+      responses:
+        '201':
+          description: Justification submitted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JustificationResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/justificaciones/{id}:
+    get:
+      tags: [justifications]
+      operationId: getJustification
+      summary: Read a justification
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Justification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JustificationResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/justificaciones/{id}/approval:
+    post:
+      tags: [justifications]
+      operationId: approveJustification
+      summary: Approve a pending justification as a teacher or tutor
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Approved justification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JustificationResponse' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/justificaciones/{id}/rejection:
+    post:
+      tags: [justifications]
+      operationId: rejectJustification
+      summary: Reject a pending justification as a teacher or tutor
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200':
+          description: Rejected justification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JustificationResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/justificaciones/{id}/evidence:
+    get:
+      tags: [justifications]
+      operationId: createEvidenceDownloadUrl
+      summary: Create an audited signed evidence download URL
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Signed URL; S3 serves the evidence bytes directly
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [downloadUrl, expiresAt]
+                properties:
+                  downloadUrl: { type: string, format: uri }
+                  expiresAt: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+security:
+  - bearerAuth: []
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     TenantId:
       name: X-Tenant-Id
       in: header
       required: true
-      description: Identificador de institución establecido por el gateway autenticado
+      description: Institution identifier injected by the authenticated gateway
       schema:
         type: string
         format: uuid
   schemas:
+    CreateEvidenceUploadUrlRequest:
+      type: object
+      required: [attendanceRecordId, contentType, contentLength]
+      properties:
+        attendanceRecordId: { type: string, format: uuid }
+        contentType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        contentLength: { type: integer, minimum: 1, maximum: 10485760 }
+    EvidenceUploadUrlResponse:
+      type: object
+      required: [objectKey, uploadUrl, requiredContentType, expiresAt]
+      properties:
+        objectKey: { type: string }
+        uploadUrl: { type: string, format: uri }
+        requiredContentType: { type: string }
+        expiresAt: { type: string, format: date-time }
+    CreateJustificationRequest:
+      type: object
+      required: [attendanceRecordId, reason, evidenceObjectKey]
+      properties:
+        attendanceRecordId: { type: string, format: uuid }
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+        evidenceObjectKey: { type: string, minLength: 1 }
+    JustificationResponse:
+      type: object
+      required: [id, attendanceRecordId, representativeId, reason, status, requestedAt]
+      properties:
+        id: { type: string, format: uuid }
+        attendanceRecordId: { type: string, format: uuid }
+        representativeId: { type: string, format: uuid }
+        reason: { type: string }
+        status: { type: string, enum: [REQUESTED, APPROVED, REJECTED] }
+        requestedAt: { type: string, format: date-time }
+        reviewerId: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        rejectionReason: { type: [string, 'null'] }
     EstadoAsistencia:
       type: string
       enum: [PRESENTE, ATRASO, FALTA_JUSTIFICADA, FALTA_INJUSTIFICADA, PERMISO]
@@ -217,7 +399,7 @@ components:
         instance: { type: string }
   responses:
     Problem:
-      description: Error en formato RFC 9457
+      description: Error response using RFC 9457 Problem Details
       content:
         application/problem+json:
           schema:

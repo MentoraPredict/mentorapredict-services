@@ -1,75 +1,69 @@
-# attendance-service (ATT)
+# Attendance Service (ATT)
 
 ## Responsibility
 
-Attendance sessions and explicit attendance records. A missing record means **no attendance decision has been recorded**; it is never interpreted as an absence. Justification workflows are owned by MPC-424. Thresholds, alerts and reports are outside this service.
-
-## Module C position
-
-- Code: ATT
-- Database: `asistencia_db` (`db-att`)
-- Classroom ownership: the `aulaId` is an external identifier owned by AUL; this service does not create a cross-service database foreign key.
+Owns attendance sessions, explicit attendance records and the absence-justification workflow. A missing attendance record is never interpreted as an absence. Evidence bytes are stored in a private S3 bucket and never pass through this service.
 
 ## HTTP API
 
-The OpenAPI 3.1 contract is `libs/contracts/openapi/attendance-service.yaml`.
+The OpenAPI 3.1 contract is libs/contracts/openapi/attendance-service.yaml.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| POST | `/v1/sesiones` | Open a session for an aula and date |
-| GET | `/v1/sesiones/{sesionId}` | Read a session |
-| POST | `/v1/sesiones/{sesionId}/cierre` | Close a session idempotently |
-| POST | `/v1/asistencias` | Record one student's attendance |
-| GET | `/v1/sesiones/{sesionId}/asistencias` | List only explicitly recorded students |
+| POST | /v1/sesiones | Open an attendance session |
+| GET | /v1/sesiones/{sesionId} | Read a session |
+| POST | /v1/sesiones/{sesionId}/cierre | Close a session idempotently |
+| POST | /v1/asistencias | Record attendance |
+| GET | /v1/sesiones/{sesionId}/asistencias | List explicit attendance records |
+| POST | /v1/justificaciones/evidencias/upload-url | Create a short-lived S3 upload URL |
+| POST | /v1/justificaciones | Submit an absence justification |
+| GET | /v1/justificaciones/{id} | Read a justification |
+| POST | /v1/justificaciones/{id}/approval | Approve a justification |
+| POST | /v1/justificaciones/{id}/rejection | Reject a justification |
+| GET | /v1/justificaciones/{id}/evidence | Create an audited S3 download URL |
 
-Business routes require `X-Tenant-Id`. In deployed environments this value must be injected or overwritten by the authenticated platform gateway from the verified institution claim; clients must not be trusted to choose another tenant. The service applies PostgreSQL row-level security in every transaction using transaction-local `app.tenant_id`.
+## Authentication and authorization
 
-Attendance states: `PRESENTE`, `ATRASO`, `FALTA_JUSTIFICADA`, `FALTA_INJUSTIFICADA` and `PERMISO`. The request cannot supply timestamps: all business timestamps come from the injected server clock.
+Business routes require a valid bearer JWT and X-Tenant-Id. The shared identity contract defines sub as the actor identifier, tid as the active institution identifier, and REP/DOC as representative/teacher role codes. A tutor is a DOC with a separate assignment, not a separate TUT role. The current representative-membership adapter still expects a trusted represented_student_ids relationship extension; this extension is not part of access-token-v1 and must be agreed and supplied by the relationship authority tracked as MPC-402 before production deployment. Clients cannot provide identity or relationship claims.
 
-## Persistence and events
+The gateway injects or overwrites X-Tenant-Id from the verified tenant claim. PostgreSQL applies forced row-level security using transaction-local app.tenant_id.
 
-Flyway creates `sesion_asistencia`, `registro_asistencia`, `outbox` and `inbox`. Unique constraints prevent duplicate sessions for the same aula/date and duplicate student records in one session. A row update locks the session while a record is inserted, serializing attendance writes against session closure.
+## Justification and evidence workflow
 
-The payload schemas are defined in `libs/contracts/avro/mp.att.asistencia.v1.avdl`. The following events are stored in the same database transaction as their business change:
+1. A representative requests an upload URL for an attendance record explicitly marked FALTA_INJUSTIFICADA.
+2. The client uploads the file directly to private S3. The service never receives or proxies file bytes.
+3. The representative submits a non-empty reason and the returned object key. The service validates the object using S3 HeadObject before saving the request.
+4. A teacher or tutor approves or rejects the pending request. Approval atomically changes the attendance record to FALTA_JUSTIFICADA.
+5. State transitions, audit rows and transactional outbox events are committed in the same database transaction.
+6. An authorized representative, teacher or tutor can obtain a short-lived download URL. Issuing the URL creates an audit row. The service cannot observe whether the client subsequently downloads the object from S3.
 
-- `SesionAbierta`
-- `AsistenciaRegistrada`
-- `SesionCerrada`
+Allowed evidence types are PDF, JPEG and PNG. Maximum size is 10 MiB. Signed URLs expire after 10 minutes. The bucket must block public access, enforce encryption at rest and TLS, and use workload identity or an instance role for AWS credentials. Object keys are tenant- and attendance-record-scoped.
 
-The service writes to the transactional outbox; it does not publish directly to Kafka from the request thread. A shared outbox dispatcher is an infrastructure dependency and must be enabled in the deployment to deliver these rows to the topic `mp.att.asistencia.v1`. Closing an already closed session does not add another `SesionCerrada` row.
+## Events
 
-The inbox table is provisioned for idempotent consumption; consumer wiring is outside MPC-423.
+JustificacionSolicitada, JustificacionAprobada and JustificacionRechazada are stored atomically in the transactional outbox. Evidence download-URL issuance is recorded in the audit table. The service does not emit a download-completed event because S3 serves the bytes directly and the service cannot observe the transfer. A shared outbox dispatcher publishes the justification lifecycle events to Kafka.
 
-## Run locally
+## Configuration
 
-Create the service database and grant the shared local roles:
+| Variable | Purpose |
+| --- | --- |
+| DB_URL, DB_USER, DB_PASSWORD | Application database |
+| DB_MIGRATION_URL, DB_MIGRATION_USER, DB_MIGRATION_PASSWORD | Flyway database role |
+| JWT_ISSUER_URI | Trusted JWT issuer |
+| JWT_JWK_SET_URI | Trusted issuer JWK set endpoint |
+| JWT_AUDIENCE | Expected API audience in the access token |
+| AWS_REGION | S3 bucket region |
+| ATTENDANCE_EVIDENCE_BUCKET | Private evidence bucket |
 
-```bash
-docker compose up -d
-docker exec mentora-postgres psql -U mentora -d mentora -c "CREATE DATABASE asistencia_db"
-docker exec mentora-postgres psql -U mentora -d asistencia_db \\
-  -c "GRANT USAGE, CREATE ON SCHEMA public TO svc_migrator" \\
-  -c "GRANT USAGE ON SCHEMA public TO svc_app"
-```
+AWS credentials are resolved through the AWS SDK default provider chain. Use workload identity or an instance role in deployed environments. Never store credentials in repository files.
 
-If your local PostgreSQL container uses a different administrator, replace `mentora` with that local role.
+## Verification
 
-```bash
-docker compose up -d
-./gradlew :services:attendance-service:spotlessApply :services:attendance-service:build
-./gradlew :services:attendance-service:bootRun --args="--spring.profiles.active=dev"
-```
+Run the service checks with:
 
-The local profile uses development-only credentials matching the repository's local PostgreSQL roles. Never reuse them in QA or production.
+- ./gradlew :services:attendance-service:spotlessApply
+- ./gradlew :services:attendance-service:test
+- ./gradlew :services:attendance-service:integrationTest
+- ./gradlew :services:attendance-service:build
 
-## Tests
-
-```bash
-./gradlew :services:attendance-service:test
-./gradlew :services:attendance-service:integrationTest
-
-# Optional load check: 40 simultaneous students; requires k6 and a fresh AULA_ID UUID
-BASE_URL=http://localhost:8080 TENANT_ID=00000000-0000-4000-8000-000000000001 AULA_ID=00000000-0000-4000-8000-000000000099 k6 run services/attendance-service/perf/k6/attendance-session.js
-```
-
-No real student data is included in source code or tests.
+No real student data, evidence files or credentials belong in source code or tests.
