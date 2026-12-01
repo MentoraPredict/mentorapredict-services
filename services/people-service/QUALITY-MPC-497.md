@@ -1,5 +1,20 @@
 # People service quality assessment (MPC-497)
 
+## Profile registration continuation
+
+On base commit `9b25131`, the three `RegistrarPerfil*Service` classes were refactored from fan-out **9 to 7** each, without changing the Checkstyle limit of 7 or adding suppressions. `ConsultarPersonasUseCase` now provides the existing person lookup and missing-person behavior. The new `RegistroPerfiles` application component owns the cohesive operation of persisting a specific institutional profile and recording its corresponding event, in that order, inside the calling use case's existing transaction. Each input use case still selects and creates its own domain profile. The component is not a general dependency container.
+
+The isolated final `checkstyleMain` run reports **8 errors**, down from 11; none are in the three profile services or the new component. Thus the profile-group objective passes, while the overall task still fails because of eight other classes outside this intervention. For an exact metric, a separate temporary Checkstyle diagnostic configuration with the same package exclusions and `max=0` reported 7 for each profile service; that expected diagnostic failure did not change the project's rules.
+
+`spotlessCheck` passed. `test` recorded **42 passed, 0 failed, 0 skipped**; `integrationTest` recorded **11 passed, 0 failed, 0 skipped**. The extra four unit cases check all profile kinds, person-not-found behavior, event order and persistence failure. The extra PostgreSQL integration case verifies rollback of both the student profile and its event. The 38 previous unit/component cases and 10 prior integration cases remain. ArchUnit is included in `test`. Gradle was run from an isolated archive using:
+
+```powershell
+$env:GRADLE_USER_HOME = Join-Path $env:USERPROFILE '.gradle'
+.\gradlew.bat :services:people-service:checkstyleMain :services:people-service:spotlessCheck :services:people-service:test :services:people-service:integrationTest --continue --no-daemon --max-workers=2
+```
+
+The combined command exits nonzero solely because `checkstyleMain` still reports the eight unrelated findings. An initial new integration test failed NullAway compilation; the nullable query result was corrected before the final successful test run. No SpotBugs or image build was run in this profile-only intervention. The older tables below are historical.
+
 ## Production Checkstyle continuation
 
 Starting from `6b55891`, the 12 main-source violations were reproduced using `checkstyleMain`. Cohesive changes introduced domain registration factories, separated authenticated JWT tenant resolution from the servlet filter and separated paginated queries from individual lookup while retaining the caller's transaction. The result is **11 remaining violations**; `TenantContextFilter` no longer appears. `RegistrarPersonaService` fell from 10 to 9 and `PersonaQueriesJdbcAdapter` from 9 to 8; the profile services remain at 9. The other eight original findings are unchanged. No checkstyle rule or suppression was changed. This is an incomplete result, not a successful `checkstyleMain`.
