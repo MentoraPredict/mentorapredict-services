@@ -37,7 +37,7 @@ The platform catalog (DOC-ARQ-04 section 4.1) defines one REST facade per module
 
 ## Module B: people, enrollment and support
 
-[MPC-562 proposes a ten-service catalog](module-b-catalog-proposal.md). The proposal compares Jira, the Module B design and the platform baseline. The seven-service table below reflects that baseline while the proposal is under review.
+[MPC-562 records the ten-service Module B catalog](module-b-catalog-proposal.md), approved by the Module B owner. The seven-service table below reflects the global baseline, whose reconciliation remains pending. This branch contains eight new skeletons; PEO and ACA remain in their own development branches.
 
 | Service | Code | Level | What it does | Particularities |
 | --- | --- | --- | --- | --- |

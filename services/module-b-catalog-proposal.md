@@ -1,6 +1,6 @@
 # Module B service catalog proposal (MPC-562)
 
-**Pending architecture review.** [DOC-ARQ-04](https://axel-alex.atlassian.net/wiki/spaces/DMPC/pages/9830598) v1.4.0 is the reference for the platform baseline of 29 services (12 A, 7 B, 10 C). [DOC-B-ARQ-04](https://axel-alex.atlassian.net/wiki/spaces/DMPC/pages/16515073) v1.1.1 describes ten services as a proposal pending formal reconciliation. [DOC-B-REQ-01](https://axel-alex.atlassian.net/wiki/spaces/DMPC/pages/15794179) also calls for reconciliation or a general ADR. [MPC-554](https://axel-alex.atlassian.net/browse/MPC-554) and [MPC-562](https://axel-alex.atlassian.net/browse/MPC-562) require the responsible owner's approval. No approval was recorded in the issues or their comments at the time of review. Adopting this proposal would bring the platform total to 32.
+**Approved for Module B; global architecture reconciliation pending.** The Module B owner approved the ten service names and the ADM/ENR, SCH/ACA and FAM/MSG boundaries in a comment on [MPC-562](https://axel-alex.atlassian.net/browse/MPC-562) on 2026-11-30, authorizing [MPC-563](https://axel-alex.atlassian.net/browse/MPC-563) under [MPC-554](https://axel-alex.atlassian.net/browse/MPC-554). The target catalog contains 12 services in A, 10 in B and 10 in C, totaling 32. [DOC-ARQ-04](https://axel-alex.atlassian.net/wiki/spaces/DMPC/pages/9830598) v1.4.0 still describes the baseline of 29. Global catalog reconciliation, criticality, contracts, topics, consumers and the DOC/GRD/RPT boundary require coordination with the general architecture team. The Module B approval does not represent approval by other owners. [DOC-B-ARQ-04](https://axel-alex.atlassian.net/wiki/spaces/DMPC/pages/16515073) and [DOC-B-REQ-01](https://axel-alex.atlassian.net/wiki/spaces/DMPC/pages/15794179) record the design and the need for reconciliation.
 
 ## From seven services to ten
 
@@ -52,3 +52,22 @@ The current branch's [contract registry](../libs/contracts/README.md) carries th
 PEO is the sole REST facade. Internal synchronous business calls use approved gRPC contracts. Exchanges with A and C use asynchronous events or commands. Each service owns its logical database and access credentials. Functional dependencies on other services do not become Gradle project dependencies.
 
 The merged [Module C PR #24](https://github.com/MentoraPredict/mentorapredict-services/pull/24) and its [MPC-394 issue](https://axel-alex.atlassian.net/browse/MPC-394) establish the implementation precedent. Each service has its own subproject, responsibility and topic inventory, four hexagonal packages, composition root, health probes and H1–H10 tests. Shared conventions include `mentora.servicio`, Java 21 and Spring Boot from the [version catalog](../gradle/libs.versions.toml), and the shared `libs/platform`, `libs/testing` and `libs/arch-rules`. The template is documented in [Creating a new service](CREATING-A-SERVICE.md). The current [Gradle settings](../settings.gradle.kts) discover folders with `build.gradle.kts` and also explicitly list the ten C services. Module C's [infrastructure catalog](../infra/terraform/modules/modulo-c-catalog/README.md) centralizes deployment metadata. That deployment metadata and the [n8n GitOps exports](../gitops/n8n-flujos/README.md) serve different purposes from this catalog review.
+
+## MPC-566 verification snapshot
+
+The eight services in this branch are executable skeletons. PEO and ACA remain in their own development branches and have not been integrated here. On 2026-11-30 each existing executable JAR started on a separate local port and `/actuator/health`, `/actuator/health/liveness`, and `/actuator/health/readiness` returned `UP`. Processes started for this check were stopped afterward.
+
+The MPC-565 Gradle run produced reports with 12 architecture checks, zero failures and zero skipped checks per service. That run passed all eight service builds and `:libs:arch-rules:test`. The MPC-566 reruns failed earlier, compiling the shared `build-logic` Kotlin accessors, so the existing reports and JARs are evidence from MPC-565, not a fresh build. The latest global build was therefore not verified. The earlier global `spotlessCheck` attempt in MPC-563 reached a pre-existing formatting violation in `sample-service`.
+
+| Service | Gradle registration | Build / quality | H1–H10 | Startup | Health probes | Documentation |
+| --- | --- | --- | --- | --- | --- | --- |
+| ADM `admissions-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+| ENR `enrollment-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+| SCH `schedule-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+| MSG `messaging-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+| FAM `family-engagement-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+| WEL `wellbeing-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+| CNV `coexistence-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+| DOC `official-document-service` | PASSED in MPC-565 | PENDING current rerun; PASSED in MPC-565 | PASSED in MPC-565 | PASSED | PASSED | PASSED |
+
+The Gradle project list was verified in MPC-564, and each service build in MPC-565 implies registration. H1–H10 examine the classes available in these skeletons. Domain behavior, SQL tenant isolation and messaging paths have no functional implementation to exercise. Functional integration tests and executable domain coverage are NOT APPLICABLE at this stage. Per-service reports are in `services/<service>/build/reports/tests/test/` and JaCoCo reports in `services/<service>/build/reports/jacoco/test/` after the test run.

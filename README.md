@@ -39,7 +39,7 @@ Digitalize the full academic cycle of an institution and use its data to detect 
 
 ## Architecture Overview
 
-The server side is a set of **29 microservices** (Java 21 and Spring Boot) organized as a Gradle multiproject monorepo. The services are split into three work modules (A, B and C) that are developed separately and integrate only through events and asynchronous commands.
+The server side has a global baseline of **29 microservices** (Java 21 and Spring Boot) organized as a Gradle multiproject monorepo. The Module B owner has approved a target catalog of 32 (12 A, 10 B, 10 C), pending reconciliation with the global architecture. The services are split into three work modules (A, B and C) that are developed separately and integrate only through events and asynchronous commands. See the [Module B catalog review](services/module-b-catalog-proposal.md).
 
 - **Service design:** hexagonal structure (`domain`, `application`, `infrastructure`, `interfaces`), verified with ArchUnit. A service depends only on `libs/*`, never on another service.
 - **Communication:** each module exposes one REST facade (`tenant-service`, `people-service` and `classroom-service`) and talks to its own services with gRPC. Between modules there are no synchronous calls: only Kafka, RabbitMQ and MQTT messages.
