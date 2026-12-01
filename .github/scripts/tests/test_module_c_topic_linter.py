@@ -6,7 +6,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lint_module_c_topics import parse_topic_name, validate_catalog  # noqa: E402
+from lint_module_c_topics import (  # noqa: E402
+    EXPECTED_TOPICS,
+    parse_topic_name,
+    validate_catalog,
+)
 
 
 class TopicNameTests(unittest.TestCase):
@@ -38,41 +42,57 @@ class TopicNameTests(unittest.TestCase):
 
 
 class TopicCatalogueTests(unittest.TestCase):
-    def valid_entry(self):
+    def valid_catalog(self):
+        topics = []
+        for topic in sorted(EXPECTED_TOPICS):
+            match = parse_topic_name(topic)
+            topics.append(
+                {
+                    "topic": topic,
+                    "producer": match.group("producer"),
+                    "aggregate": match.group("aggregate"),
+                    "partitionKey": f"{match.group('aggregate')}Id",
+                    "partitions": 6,
+                    "retentionDays": 7,
+                }
+            )
         return {
-            "topic": "mp.aul.aula.v1",
-            "producer": "aul",
-            "aggregate": "aula",
-            "partitionKey": "aulaId",
-            "partitions": 12,
-            "retentionDays": 7,
+            "sourceDocument": "DOC-C-ARQ-05 section 3",
+            "topics": topics,
         }
 
-    def test_accepts_valid_catalogue(self):
-        self.assertEqual(1, validate_catalog({"topics": [self.valid_entry()]}))
+    def test_accepts_all_seventeen_documented_topics(self):
+        self.assertEqual(17, validate_catalog(self.valid_catalog()))
 
     def test_rejects_tenant_id_as_partition_key(self):
-        entry = self.valid_entry()
-        entry["partitionKey"] = "tenantId"
+        catalog = self.valid_catalog()
+        catalog["topics"][0]["partitionKey"] = "tenantId"
         with self.assertRaisesRegex(ValueError, "cannot be tenantId"):
-            validate_catalog({"topics": [entry]})
+            validate_catalog(catalog)
 
     def test_rejects_duplicate_topic_names(self):
-        entry = self.valid_entry()
+        catalog = self.valid_catalog()
+        catalog["topics"].append(catalog["topics"][0].copy())
         with self.assertRaisesRegex(ValueError, "duplicate topic"):
-            validate_catalog({"topics": [entry, entry.copy()]})
+            validate_catalog(catalog)
 
     def test_rejects_owner_mismatch(self):
-        entry = self.valid_entry()
-        entry["producer"] = "cnt"
+        catalog = self.valid_catalog()
+        catalog["topics"][0]["producer"] = "cnt"
         with self.assertRaisesRegex(ValueError, "does not match"):
-            validate_catalog({"topics": [entry]})
+            validate_catalog(catalog)
 
     def test_rejects_non_positive_partition_count(self):
-        entry = self.valid_entry()
-        entry["partitions"] = 0
+        catalog = self.valid_catalog()
+        catalog["topics"][0]["partitions"] = 0
         with self.assertRaisesRegex(ValueError, "positive integer"):
-            validate_catalog({"topics": [entry]})
+            validate_catalog(catalog)
+
+    def test_rejects_missing_documented_topic(self):
+        catalog = self.valid_catalog()
+        catalog["topics"].pop()
+        with self.assertRaisesRegex(ValueError, "does not match the 17 documented topics"):
+            validate_catalog(catalog)
 
 
 if __name__ == "__main__":
