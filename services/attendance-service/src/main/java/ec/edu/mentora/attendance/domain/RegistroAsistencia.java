@@ -12,8 +12,12 @@ public record RegistroAsistencia(
     Instant registradaEn) {
 
   public RegistroAsistencia {
-    if (id == null || tenantId == null || sesionId == null || estudianteId == null
-        || estado == null || registradaEn == null) {
+    if (id == null
+        || tenantId == null
+        || sesionId == null
+        || estudianteId == null
+        || estado == null
+        || registradaEn == null) {
       throw new IllegalArgumentException("An attendance record requires all fields");
     }
   }
