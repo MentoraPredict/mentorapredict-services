@@ -178,6 +178,22 @@ class AulPostgresIT {
 
   @Test
   @Order(6)
+  void demoSeedIsIdempotentAndStaysInItsTenant() throws SQLException {
+    DataSource migrationDataSource = flyway.getConfiguration().getDataSource();
+    ClassPathResource seed = new ClassPathResource("db/seed/R__aul_demo_data.sql");
+    // The seed is a repeatable migration: running it twice must not fail or duplicate its rows.
+    try (Connection connection = migrationDataSource.getConnection()) {
+      ScriptUtils.executeSqlScript(connection, seed);
+      ScriptUtils.executeSqlScript(connection, seed);
+    }
+
+    UUID demo = UUID.fromString("0190f2b4-0000-7000-8000-000000000001");
+    assertThat(countAulas(demo)).isEqualTo(2);
+    assertThat(countAulas(TENANT_B)).isZero();
+  }
+
+  @Test
+  @Order(7)
   void rollbackLeavesTheSchemaAsItWas() throws SQLException {
     DataSource migrationDataSource = flyway.getConfiguration().getDataSource();
     try (Connection connection = migrationDataSource.getConnection()) {

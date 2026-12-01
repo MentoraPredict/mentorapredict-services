@@ -234,4 +234,5 @@ Flyway locations. It contains no real people.
 | `rowLevelSecurityHidesAnotherTenant` | Another tenant reads zero rows and cannot insert foreign rows. |
 | `queriesByAulaIdUseAnIndexWithoutSequentialScan` | The `aula_id` plan uses an index and has no sequential scan. |
 | `repositoryWritesAndReadsOnlyTheCurrentTenant` | The jOOQ repository round-trips a classroom and hides it from another tenant. |
+| `demoSeedIsIdempotentAndStaysInItsTenant` | The demo seed runs twice without error or duplicates and is only visible to its own tenant. |
 | `rollbackLeavesTheSchemaAsItWas` | The explicit rollback removes the schema and Flyway can migrate it again. |
