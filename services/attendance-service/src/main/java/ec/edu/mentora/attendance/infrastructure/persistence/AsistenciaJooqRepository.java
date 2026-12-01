@@ -27,7 +27,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
 
   @Override
   public void establecerTenant(UUID tenantId) {
-    sql.execute("select set_config('app.tenant_id', ?, true)", tenantId.toString());
+    sql.fetchValue("select set_config('app.tenant_id', ?, true)", String.class, tenantId.toString());
   }
 
   @Override
