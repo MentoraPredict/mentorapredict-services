@@ -42,7 +42,17 @@ The inbox table is provisioned for idempotent consumption; consumer wiring is ou
 
 ## Run locally
 
-Create the service database and grant the shared local roles, following [Creating a new service](../CREATING-A-SERVICE.md#3-create-its-local-database). Use database name `asistencia_db`.
+Create the service database and grant the shared local roles:
+
+```bash
+docker compose up -d
+docker exec mentora-postgres psql -U mentora -d mentora -c "CREATE DATABASE asistencia_db"
+docker exec mentora-postgres psql -U mentora -d asistencia_db \\
+  -c "GRANT USAGE, CREATE ON SCHEMA public TO svc_migrator" \\
+  -c "GRANT USAGE ON SCHEMA public TO svc_app"
+```
+
+If your local PostgreSQL container uses a different administrator, replace `mentora` with that local role.
 
 ```bash
 docker compose up -d
@@ -59,7 +69,7 @@ The local profile uses development-only credentials matching the repository's lo
 ./gradlew :services:attendance-service:integrationTest
 
 # Optional load check: 40 simultaneous students; requires k6 and a fresh AULA_ID UUID
-BASE_URL=http://localhost:8080 TENANT_ID=<tenant-uuid> AULA_ID=<fresh-aula-uuid> k6 run services/attendance-service/perf/k6/attendance-session.js
+BASE_URL=http://localhost:8080 TENANT_ID=00000000-0000-4000-8000-000000000001 AULA_ID=00000000-0000-4000-8000-000000000099 k6 run services/attendance-service/perf/k6/attendance-session.js
 ```
 
 No real student data is included in source code or tests.
