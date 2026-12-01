@@ -19,9 +19,14 @@ public record SesionAsistencia(
   }
 
   public SesionAsistencia {
-    if (id == null || tenantId == null || aulaId == null || fecha == null || estado == null
+    if (id == null
+        || tenantId == null
+        || aulaId == null
+        || fecha == null
+        || estado == null
         || abiertaEn == null) {
-      throw new IllegalArgumentException("A session requires its identifiers, date and opening time");
+      throw new IllegalArgumentException(
+          "A session requires its identifiers, date and opening time");
     }
     if (estado == EstadoSesion.ABIERTA && cerradaEn != null) {
       throw new IllegalArgumentException("An open session cannot have a closing time");
