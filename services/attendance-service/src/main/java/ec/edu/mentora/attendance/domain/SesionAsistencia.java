@@ -3,6 +3,7 @@ package ec.edu.mentora.attendance.domain;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 public record SesionAsistencia(
     UUID id,
@@ -11,7 +12,7 @@ public record SesionAsistencia(
     LocalDate fecha,
     EstadoSesion estado,
     Instant abiertaEn,
-    Instant cerradaEn) {
+    @Nullable Instant cerradaEn) {
 
   public enum EstadoSesion {
     ABIERTA,
