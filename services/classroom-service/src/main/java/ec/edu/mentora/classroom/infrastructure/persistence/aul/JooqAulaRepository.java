@@ -21,9 +21,12 @@ import org.springframework.stereotype.Repository;
  *
  * <p>Every transaction sets {@code app.tenant_id} before touching a table. The RLS policy of the
  * schema compares that value with {@code tenant_id}, so a query can never see another institution.
+ *
+ * <p>The class is not final on purpose: {@code @Repository} makes Spring wrap it in a CGLIB proxy
+ * for exception translation, and CGLIB cannot subclass a final class.
  */
 @Repository
-public final class JooqAulaRepository implements AulaRepository {
+public class JooqAulaRepository implements AulaRepository {
 
   private final DSLContext dsl;
 
