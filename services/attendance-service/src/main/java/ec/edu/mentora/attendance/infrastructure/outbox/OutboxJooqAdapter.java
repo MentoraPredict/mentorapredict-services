@@ -1,7 +1,5 @@
 package ec.edu.mentora.attendance.infrastructure.outbox;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import ec.edu.mentora.attendance.application.port.out.EventoOutboxPort;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -9,6 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Repository
 public class OutboxJooqAdapter implements EventoOutboxPort {
