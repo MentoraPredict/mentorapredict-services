@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Validate the Module C Avro contract catalogue without external dependencies."""
 
 from __future__ import annotations
@@ -35,8 +34,9 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    found = {}
-    full_names = set()
+    found: dict[str, Path] = {}
+    full_names: set[str] = set()
+    record_count = 0
 
     for schema_path in ROOT.glob("*/*.avsc"):
         topic = schema_path.stem
@@ -54,16 +54,30 @@ def main() -> None:
         for branch in schema:
             if branch.get("type") != "record":
                 fail(f"{schema_path} contains a non-record union branch")
+
             namespace = branch.get("namespace")
             name = branch.get("name")
+            if not namespace or not name:
+                fail(f"{schema_path} contains an unnamed Avro record")
+
             full_name = f"{namespace}.{name}"
             if full_name in full_names:
                 fail(f"Duplicate Avro record name: {full_name}")
             full_names.add(full_name)
 
-            fields = {field.get("name"): field for field in branch.get("fields", [])}
-            if not {"tenantId", "occurredAt"}.issubset(fields):
-                fail(f"{full_name} must include tenantId and occurredAt payload metadata")
+            fields = {item.get("name"): item for item in branch.get("fields", [])}
+            if "tenantId" not in fields:
+                fail(f"{full_name} is missing tenantId")
+
+            has_timestamp = any(
+                isinstance(item.get("type"), dict)
+                and item["type"].get("logicalType") == "timestamp-millis"
+                for item in fields.values()
+            )
+            if not has_timestamp:
+                fail(f"{full_name} is missing a UTC timestamp-millis field")
+
+            record_count += 1
 
         found[topic] = schema_path
 
@@ -79,14 +93,19 @@ def main() -> None:
         if partition_key == "tenantId":
             fail(f"{topic} must not use tenantId as its partition key")
 
-    activity = json.loads((ROOT / "aul" / "mp.aul.actividad.v1.avsc").read_text(encoding="utf-8"))
-    forbidden = {"ip", "ipAddress", "device", "deviceId", "text", "body", "message"}
+    activity = json.loads(
+        (ROOT / "aul" / "mp.aul.actividad.v1.avsc").read_text(encoding="utf-8")
+    )
+    forbidden = {"ip", "ipaddress", "device", "deviceid", "text", "body", "message"}
     for branch in activity:
-        names = {field.get("name", "").lower() for field in branch.get("fields", [])}
+        names = {item.get("name", "").lower() for item in branch.get("fields", [])}
         if names & forbidden:
             fail(f"Activity schema contains forbidden fields: {sorted(names & forbidden)}")
 
-    print(f"Validated {len(found)} Module C topic files and {len(full_names)} event records.")
+    print(
+        f"Validated {len(found)} Module C topic files "
+        f"and {record_count} event records."
+    )
 
 
 if __name__ == "__main__":
