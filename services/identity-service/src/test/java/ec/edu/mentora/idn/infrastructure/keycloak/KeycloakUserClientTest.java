@@ -3,15 +3,15 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class KeycloakAccountLookupTest {
+class KeycloakUserClientTest {
   private final StubKeycloak keycloak = new StubKeycloak();
-  private final UUID institution = UUID.randomUUID();
   private final UUID account = UUID.randomUUID();
 
   @AfterEach
@@ -20,10 +20,13 @@ class KeycloakAccountLookupTest {
   }
 
   @Test
-  void confirmsTheAccountOfTheInstitutionWithTheServiceAccount() {
-    answerUserWithInstitutions("\"" + institution + "\"");
+  void readsTheAccountWithTheServiceAccount() {
+    String institution = UUID.randomUUID().toString();
+    keycloak.answerUser(
+        200, "{\"id\":\"" + account + "\",\"attributes\":{\"tid\":[\"" + institution + "\"]}}");
 
-    assertThat(lookup()).isTrue();
+    assertThat(find())
+        .hasValueSatisfying(user -> assertThat(user.attribute("tid")).containsExactly(institution));
     assertThat(keycloak.requests()).hasSize(2);
     assertThat(keycloak.requests().get(0))
         .startsWith("POST /realms/mentora/protocol/openid-connect/token")
@@ -34,29 +37,15 @@ class KeycloakAccountLookupTest {
   }
 
   @Test
-  void rejectsAnAccountOfAnotherInstitution() {
-    answerUserWithInstitutions("\"" + UUID.randomUUID() + "\"");
-
-    assertThat(lookup()).isFalse();
-  }
-
-  @Test
-  void rejectsAnAccountWithMoreThanOneInstitution() {
-    answerUserWithInstitutions("\"" + institution + "\",\"" + UUID.randomUUID() + "\"");
-
-    assertThat(lookup()).isFalse();
-  }
-
-  @Test
-  void rejectsAnAccountWithoutInstitution() {
+  void hasNoValuesForAnAttributeTheAccountLacks() {
     keycloak.answerUser(200, "{\"id\":\"" + account + "\"}");
 
-    assertThat(lookup()).isFalse();
+    assertThat(find()).hasValueSatisfying(user -> assertThat(user.attribute("tid")).isEmpty());
   }
 
   @Test
-  void rejectsAnAccountThatDoesNotExist() {
-    assertThat(lookup()).isFalse();
+  void isEmptyForAnAccountThatDoesNotExist() {
+    assertThat(find()).isEmpty();
   }
 
   @ParameterizedTest
@@ -64,7 +53,7 @@ class KeycloakAccountLookupTest {
   void failsWhenTheServiceAccountCannotGetAToken(int status) {
     keycloak.answerToken(status, "{}");
 
-    assertThatThrownBy(this::lookup).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(this::find).isInstanceOf(IllegalStateException.class);
     assertThat(keycloak.requests()).hasSize(1);
   }
 
@@ -73,7 +62,7 @@ class KeycloakAccountLookupTest {
   void failsWhenKeycloakCannotAnswerAboutTheAccount(int status) {
     keycloak.answerUser(status, "{}");
 
-    assertThatThrownBy(this::lookup).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(this::find).isInstanceOf(IllegalStateException.class);
   }
 
   @ParameterizedTest
@@ -81,16 +70,15 @@ class KeycloakAccountLookupTest {
   void failsWhenTheAnswerIsNotTheRequestedAccount(String body) {
     keycloak.answerUser(200, body);
 
-    assertThatThrownBy(this::lookup).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(this::find).isInstanceOf(IllegalStateException.class);
   }
 
   @Test
   void failsWhenKeycloakIsDown() {
-    KeycloakAccountLookup lookup = new KeycloakAccountLookup(keycloak.settings());
+    KeycloakUserClient users = new KeycloakUserClient(keycloak.settings());
     keycloak.close();
 
-    assertThatThrownBy(() -> lookup.existsInInstitution(institution, account))
-        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> users.find(account)).isInstanceOf(IllegalStateException.class);
   }
 
   @Test
@@ -98,12 +86,7 @@ class KeycloakAccountLookupTest {
     assertThat(keycloak.settings().toString()).doesNotContain(StubKeycloak.SECRET);
   }
 
-  private boolean lookup() {
-    return new KeycloakAccountLookup(keycloak.settings()).existsInInstitution(institution, account);
-  }
-
-  private void answerUserWithInstitutions(String values) {
-    keycloak.answerUser(
-        200, "{\"id\":\"" + account + "\",\"attributes\":{\"tid\":[" + values + "]}}");
+  private Optional<KeycloakUser> find() {
+    return new KeycloakUserClient(keycloak.settings()).find(account);
   }
 }
