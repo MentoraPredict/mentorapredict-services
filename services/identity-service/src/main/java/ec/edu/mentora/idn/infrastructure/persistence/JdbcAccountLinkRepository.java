@@ -1,6 +1,5 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
-import ec.edu.mentora.idn.application.port.out.account.AccountLinkRepositoryPort;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.account.AccountLink;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -11,7 +10,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Writes a link using the caller's transaction and an explicitly scoped tenant. */
-public final class JdbcAccountLinkRepository implements AccountLinkRepositoryPort {
+public final class JdbcAccountLinkRepository {
   private final JdbcTemplate jdbc;
   private final TransactionTemplate transaction;
 
@@ -22,7 +21,7 @@ public final class JdbcAccountLinkRepository implements AccountLinkRepositoryPor
     this.transaction = new TransactionTemplate(Objects.requireNonNull(transactionManager));
   }
 
-  @Override
+  /** Saves atomically, enforcing one link per person and account within an institution. */
   public boolean saveIfAbsent(AccountLink link) {
     Objects.requireNonNull(link);
     if (!TenantContext.require().equals(link.institutionId())) {

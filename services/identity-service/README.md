@@ -80,29 +80,28 @@ the installation. Configure Keycloak through `IDN_KEYCLOAK_BASE_URL`,
 [account-events-v1](../../libs/contracts/identity/account-events-v1.md).
 
 The use case exposes an input port under `application.port.in`; the person,
-account and repository dependencies are separate output ports under
+account and store dependencies are separate output ports under
 `application.port.out`. `AccountLink` is an immutable Java record: its accessors
 read the identifiers and no setter can mutate a validated link. Event delivery
 is at least once and consumers must deduplicate by event ID.
 
-### Keycloak account lookup
+### Keycloak accounts
 
-`KeycloakAccountLookup` (`infrastructure.keycloak`) confirms that an account
-belongs to an institution. It signs in as the `identity-service` client with
-client credentials and reads the user through the Admin API.
+`KeycloakAccountProvisioning` (`infrastructure.keycloak`) creates or recovers the
+account of a person and checks that an existing one still belongs to them. It
+signs in as the `identity-service` client with client credentials and uses the
+Admin API.
 
-- It confirms the account only if its `tid` attribute has exactly one value and it
-  is the institution. This is provisional: choosing between several institutions
-  is not designed yet.
-- It answers "not confirmed" for an account of another institution, without `tid`
-  or that does not exist.
-- It throws an exception, so nothing is linked, when Keycloak rejects the client,
-  fails, redirects, answers something else or cannot be reached. It waits at most
-  2 seconds to connect and 5 seconds for each answer. It does not retry.
+- An account matches only if it has the expected username and email, and its
+  `tid` attribute has exactly one value: the institution. A single institution is
+  provisional: choosing between several is not designed yet.
+- Reading an account throws an exception, so nothing is recorded, when Keycloak
+  rejects the client, fails, redirects, answers something else or cannot be
+  reached. It waits at most 2 seconds to connect and 5 seconds for each answer.
+  It does not retry.
 - It does not check whether the account is enabled.
 
-This lookup adapter is separate from the provisioning flow. Keycloak settings
-come from the environment; never commit the secret.
+Keycloak settings come from the environment; never commit the secret.
 
 ## Access control
 

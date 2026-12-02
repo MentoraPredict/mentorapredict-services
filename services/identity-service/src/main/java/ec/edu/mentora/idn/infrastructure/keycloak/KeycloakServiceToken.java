@@ -17,7 +17,7 @@ final class KeycloakServiceToken {
     this.settings = settings;
   }
 
-  /** A new token for each call: account lookups are rare, so nothing is cached. */
+  /** A new token for each call: these calls are rare, so nothing is cached. */
   String request() {
     if (settings.clientSecret().isBlank()) {
       throw new IllegalStateException("Keycloak service account is not configured");
