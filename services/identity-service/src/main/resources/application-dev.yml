@@ -11,6 +11,7 @@ springdoc:
   show-actuator: true
 
 # Local development values only. Override with environment variables when needed.
+IDN_TOKEN_ISSUER: http://localhost:${KEYCLOAK_PORT:8180}/realms/mentora
 DB_URL: jdbc:postgresql://localhost:${IDENTITY_DB_PORT:5433}/identity
 DB_USER: idn_app
 DB_PASSWORD: idn_app

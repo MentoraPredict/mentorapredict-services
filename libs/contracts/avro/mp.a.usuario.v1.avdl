@@ -1,0 +1,14 @@
+@namespace("mentora.idn.v1")
+protocol UserAccountEvents {
+  /** The account was provisioned and linked to its person in the institution. */
+  record UsuarioCreado {
+    string personId;
+    string accountId;
+  }
+
+  /** An invitation has been requested for the linked institutional account. */
+  record InvitacionSolicitada {
+    string personId;
+    string accountId;
+  }
+}

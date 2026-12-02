@@ -39,7 +39,7 @@ Digitalize the full academic cycle of an institution and use its data to detect 
 
 ## Architecture Overview
 
-The server side is a set of **29 microservices** (Java 21 and Spring Boot) organized as a Gradle multiproject monorepo. The services are split into three work modules (A, B and C) that are developed separately and integrate only through events and asynchronous commands.
+The server side has a global baseline of **29 microservices** (Java 21 and Spring Boot) organized as a Gradle multiproject monorepo. The Module B owner has approved a target catalog of 32 (12 A, 10 B, 10 C), pending reconciliation with the global architecture. The services are split into three work modules (A, B and C) that are developed separately and integrate only through events and asynchronous commands. See the [Module B catalog review](services/module-b-catalog-proposal.md).
 
 - **Service design:** hexagonal structure (`domain`, `application`, `infrastructure`, `interfaces`), verified with ArchUnit. A service depends only on `libs/*`, never on another service.
 - **Communication:** each module exposes one REST facade (`tenant-service`, `people-service` and `classroom-service`) and talks to its own services with gRPC. Between modules there are no synchronous calls: only Kafka, RabbitMQ and MQTT messages.
@@ -270,6 +270,41 @@ Unit and component tests run with `./gradlew build` and do not need Docker. Test
 
 [Testcontainers](https://testcontainers.com) starts a throwaway PostgreSQL and Kafka from the test itself, on random ports, and removes them when it finishes. There is nothing to configure and they do not clash with the containers of `compose.yml`: Kafka uses `@ServiceConnection`, and PostgreSQL gets the same roles as `compose.yml`, so the tests run with the restricted role of the service. The `mentora.servicio` plugin sets up the `integrationTest` source set and the Testcontainers dependencies; `services/sample-service` shows how to use them (`PruebaDeIntegracion`, `PostgresPorRoles`, `ContenedoresConfig` and the `*IT` classes). They are not part of `./gradlew build` on purpose, so a clone with only JDK 21 still builds. The CI pipeline will need to run `integrationTest` too (the G1 gate is a separate task).
 
+### Module C local environment
+
+Module C extends this environment with the ten Module C services and the dependencies Module A does not provide. It uses the `modulo-c` profile in [`compose.modulo-c.yml`](compose.modulo-c.yml), so `compose.yml` is not modified. The details are in [`infra/local/modulo-c/README.md`](infra/local/modulo-c/README.md).
+
+```bash
+make up-c      # build and start the ten services and their dependencies
+make ps        # show the containers and their health
+make seed      # apply the seeds (safe to run more than once)
+make logs      # follow the logs
+make down      # stop and remove the containers
+```
+
+Without `make`, use `docker compose -f compose.yml -f compose.modulo-c.yml --profile modulo-c` with the same arguments.
+
+| Service | Host port | Local dependencies |
+| --- | ---: | --- |
+| `classroom-service` | 8090 | PostgreSQL, Kafka, Valkey |
+| `content-service` | 8091 | PostgreSQL, Kafka, Valkey, S3, antivirus stub |
+| `assignment-service` | 8092 | PostgreSQL, Kafka, S3, antivirus stub |
+| `quiz-service` | 8093 | PostgreSQL, Kafka |
+| `grading-service` | 8094 | PostgreSQL, Kafka |
+| `attendance-service` | 8095 | PostgreSQL, Kafka, antivirus stub |
+| `attendance-compliance-service` | 8096 | PostgreSQL, Kafka |
+| `analytics-service` | 8097 | PostgreSQL, Kafka, S3 |
+| `reporting-service` | 8098 | PostgreSQL, Kafka, S3 |
+| `risk-service` | 8099 | PostgreSQL, Kafka |
+
+The profile adds Valkey, LocalStack S3, an antivirus stub, a `db-init` job and a `seed` job. PostgreSQL and Kafka stay the Module A containers; the overlay only adds an internal Kafka listener (`kafka:29092`) for the containers and keeps `localhost:9092` for the host. Every long-running container has a healthcheck, and the startup order is explicit: PostgreSQL and Kafka must be healthy; `db-init` and `s3-init` run in parallel; `seed` waits for `db-init`; and each service waits for the jobs and dependencies it needs.
+
+`make seed` creates the `modulo_c` database inside the Module A PostgreSQL instance and applies two Flyway migrations. The data is fictitious and deterministic: one institution, three classrooms, forty students and one teacher, with the students split 14 / 13 / 13. The Flyway history table and `ON CONFLICT DO NOTHING` make a second run a no-op.
+
+The S3 credentials are the dummy values `test` / `test` that LocalStack accepts, and the database passwords are the local `svc_migrator` / `svc_app` values from Module A. There is no AWS account, no real password and no real student data. The antivirus stub always answers `clean`: never use it outside local development.
+
+The ten services are still skeletons. The profile gives them a place to run and the dependencies they will use; their own migrations and endpoints come with their implementation stories.
+
 ## Configuration and health checks
 
 `services/sample-service` shows how every service is configured. `src/main/resources/application.yml` holds what is common to all environments (including Java 21 virtual threads), and `application-dev.yml`, `application-qa.yml` and `application-prod.yml` add or replace values for each one. Choose the environment with the Spring profile, either with the `SPRING_PROFILES_ACTIVE` variable or like this:
@@ -356,19 +391,18 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 | SpotBugs | Bug patterns in the compiled code |
 | JUnit 5 and JaCoCo | Tests run on the JUnit platform; JaCoCo writes XML and HTML reports after them |
 
-### Module C CI workflow
+### Service CI workflow
 
-Pull requests targeting `dev` run `.github/workflows/module-c-ci.yml` when they change one of the ten Module C service folders or shared Gradle, architecture-rule or testing components. The workflow verifies all ten services in parallel with Java 21:
+One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It does not run the tests of a pull request that targets `dev`: run them locally. In pull requests that target `qa` or `main` it checks only the services that changed, or all of them (except `sample-service`) when the change touches `libs/`, `build-logic/`, `gradle/`, `config/` or the build files. For each selected service, with Java 21:
 
-1. Runs the Gradle service build and its static quality checks.
-2. Runs unit tests, including the service's ArchUnit H1-H10 suite.
-3. Confirms that the architecture test suite produced a JUnit report.
-4. Runs the `integrationTest` source set with Testcontainers.
-5. Enforces at least 80% JaCoCo line coverage for executable classes in the `domain` package.
+1. Runs `build` (the static quality checks above and the unit tests, including the service's ArchUnit H1-H10 suite) and `integrationTest` with Testcontainers.
+2. Runs `.github/scripts/verify-quality-gates.py`, which reads the reports left by Gradle and requires:
+   - A JUnit report of `ArquitecturaHexagonalTest` with at least one executed test, so the architecture gate cannot disappear unnoticed.
+   - At least 80% JaCoCo line coverage for executable classes in the `domain` package.
 
-A service with no executable domain lines yet is reported as not applicable; once domain code exists, the 80% threshold is enforced. Any build, test, architecture, integration or coverage failure blocks the workflow.
+A service with no executable domain lines yet is reported as not applicable; once domain code exists, the 80% threshold is enforced. The script reports every service that fails, not only the first one. Any build, test, architecture, integration or coverage failure blocks the workflow.
 
-This workflow is a CI verification gate only. It does not publish images or deploy services. The current `gitops/` directory has no deployment manifests, so a GitOps deployment trigger must be integrated only after its owning deployment repository and manifest contract are available.
+The workflow is a CI verification gate only. It does not publish images or deploy services. The current `gitops/` directory has no deployment manifests, so a GitOps deployment trigger must be integrated only after its owning deployment repository and manifest contract are available.
 
 ### Rule H4: services never depend on services
 

@@ -33,6 +33,14 @@ class CasosDeUsoTest {
     registrar.ejecutar(new RegistrarMuestraCommand("m-1", "Segunda"));
 
     assertThat(obtener.ejecutar("m-1").nombre()).isEqualTo("Segunda");
+    assertThat(repositorio.eventosPendientes())
+        .singleElement()
+        .satisfies(
+            evento -> {
+              assertThat(evento.id()).isEqualTo("m-1");
+              assertThat(evento.nombre()).isEqualTo("Primera");
+              assertThat(evento.registradaEn()).isEqualTo(Instant.parse("2026-11-25T10:00:00Z"));
+            });
   }
 
   @Test

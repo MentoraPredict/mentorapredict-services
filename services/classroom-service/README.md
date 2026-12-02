@@ -54,6 +54,19 @@ ec.edu.mentora.classroom/
 ```bash
 ./gradlew :services:classroom-service:build
 ./gradlew :services:classroom-service:test
+./gradlew :services:classroom-service:integrationTest   # needs Docker (Testcontainers)
+```
+
+## Data
+
+The service owns the `aul` schema: classrooms, members, units, announcements, calendar and
+classroom activities, video-call links and the outbox/inbox tables. Flyway migrates it and every
+table has forced row-level security by institution. The complete model, its indexes, the rollback
+script, the jOOQ regeneration command and the acceptance tests are described in
+[docs/aul-data-model.md](docs/aul-data-model.md).
+
+```bash
+./gradlew :services:classroom-service:generateJooq   # only after changing V1__aul.sql
 ```
 
 ## Contracts

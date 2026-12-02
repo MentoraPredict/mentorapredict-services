@@ -1,0 +1,231 @@
+openapi: 3.1.0
+info:
+  title: Servicio de identidad
+  version: 1.0.0
+servers:
+  - url: /
+tags:
+  - name: accounts
+    description: Cuentas institucionales
+  - name: access-methods
+    description: Métodos de acceso de una institución y su orden
+  - name: login-methods
+    description: Métodos que ofrece la pantalla de ingreso
+paths:
+  /v1/access-methods:
+    get:
+      tags: [access-methods]
+      operationId: getAccessMethods
+      summary: Consulta los métodos de acceso de la institución y su orden
+      description: |
+        Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
+        Una institución que nunca configuró sus métodos solo tiene activas las cuentas propias.
+        `available` indica si el método puede activarse hoy; las cuentas propias siempre lo están.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Métodos en el orden en que se ofrecen al ingresar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessMethodsResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en una institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [access-methods]
+      operationId: configureAccessMethods
+      summary: Activa o desactiva los métodos de acceso y fija su orden
+      description: |
+        Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
+        Reemplaza la configuración completa: cada método aparece una sola vez y el orden de la
+        lista es el orden en que se ofrecen. Siempre debe quedar al menos un método activo y
+        solo pueden activarse los métodos disponibles. Desactivar un método no elimina ninguna
+        cuenta existente.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessMethodsRequest"
+      responses:
+        "200":
+          description: Configuración guardada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessMethodsResponse"
+        "400":
+          description: La lista repite un método o no incluye todos
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza el cambio en una institución
+        "409":
+          description: |
+            Se rechaza el cambio porque no quedaría ningún método activo o porque activa un
+            método que no está disponible. El detalle indica el motivo.
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/institutions/{institutionId}/login-methods:
+    get:
+      tags: [login-methods]
+      operationId: getLoginMethods
+      summary: Lista los métodos que ofrece la pantalla de ingreso de una institución
+      description: |
+        Ruta pública, sin token: la consulta la hace la pantalla de ingreso antes de que la
+        persona se identifique. Devuelve solo los métodos activos, en el orden configurado. Una
+        institución desconocida o sin configuración responde igual que una que solo tiene
+        cuentas propias, para no revelar qué instituciones existen.
+      security: []
+      parameters:
+        - name: institutionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Identificador de la institución
+      responses:
+        "200":
+          description: Métodos activos en el orden en que se ofrecen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginMethodsResponse"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/accounts:
+    post:
+      tags: [accounts]
+      operationId: createAccount
+      summary: Crea una cuenta y registra una solicitud de invitación
+      description: |
+        Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
+        Una solicitud repetida con la misma persona y el mismo correo recupera la cuenta
+        existente. La solicitud de invitación se publica de forma asíncrona; la
+        publicación no confirma la entrega de un correo.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+      responses:
+        "201":
+          description: Cuenta creada y solicitud de invitación registrada para publicación
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "200":
+          description: Cuenta previamente creada con la misma solicitud
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la creación en una institución
+        "404":
+          description: No se encontró la persona en la institución
+        "409":
+          description: La solicitud entra en conflicto con una cuenta existente
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateAccountRequest:
+      type: object
+      required: [personId, email]
+      properties:
+        personId:
+          type: string
+          format: uuid
+          description: Identificador de la persona existente
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+          description: Correo electrónico que recibirá la invitación
+    AccountResponse:
+      type: object
+      required: [accountId]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          description: Identificador de la cuenta institucional
+    AccessMethod:
+      type: string
+      enum: [OWN_ACCOUNTS, FEDERATION, ACTIVE_DIRECTORY]
+      description: |
+        Forma de ingresar: cuentas propias de la institución, federación con su sistema de
+        identidad o Active Directory.
+    AccessMethodSetting:
+      type: object
+      required: [method, enabled]
+      properties:
+        method:
+          $ref: "#/components/schemas/AccessMethod"
+        enabled:
+          type: boolean
+          description: Indica si la pantalla de ingreso ofrece el método
+    AccessMethodsRequest:
+      type: object
+      required: [methods]
+      properties:
+        methods:
+          type: array
+          minItems: 3
+          maxItems: 3
+          description: Todos los métodos, una sola vez cada uno, en el orden en que se ofrecen
+          items:
+            $ref: "#/components/schemas/AccessMethodSetting"
+    AccessMethodStatus:
+      type: object
+      required: [method, enabled, available]
+      properties:
+        method:
+          $ref: "#/components/schemas/AccessMethod"
+        enabled:
+          type: boolean
+          description: Indica si la pantalla de ingreso ofrece el método
+        available:
+          type: boolean
+          description: Indica si el método puede activarse hoy
+    AccessMethodsResponse:
+      type: object
+      required: [methods]
+      properties:
+        methods:
+          type: array
+          description: Todos los métodos, en el orden en que se ofrecen
+          items:
+            $ref: "#/components/schemas/AccessMethodStatus"
+    LoginMethodsResponse:
+      type: object
+      required: [methods]
+      properties:
+        methods:
+          type: array
+          description: Métodos activos, en el orden en que se ofrecen
+          items:
+            $ref: "#/components/schemas/AccessMethod"
