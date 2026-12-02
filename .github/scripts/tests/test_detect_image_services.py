@@ -45,6 +45,12 @@ class ImageSelectionTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(DETECT.select([path]), ["identity-service", "other-service"])
 
+    def test_readme_changes_select_nothing(self):
+        self.assertEqual(DETECT.select(["libs/contracts/README.md",
+                                        "services/identity-service/README.md"]), [])
+        self.assertEqual(DETECT.select(["libs/contracts/identity/roles-v1.md"]),
+                         ["identity-service", "other-service"])
+
     def test_missing_dockerfile_is_reported_for_all_and_specific_service(self):
         for selection in ("ALL-SERVICES", "other-service"):
             with self.subTest(selection=selection):
