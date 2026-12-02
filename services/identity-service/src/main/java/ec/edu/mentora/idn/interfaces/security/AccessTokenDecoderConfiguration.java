@@ -27,6 +27,7 @@ class AccessTokenDecoderConfiguration {
         NimbusJwtDecoder.withJwkSetUri(settings.keysAddress())
             .jwsAlgorithm(SignatureAlgorithm.RS256)
             .build();
+    decoder.setClaimSetConverter(new IssuedAtRequiredClaims());
     decoder.setJwtValidator(AccessTokenValidators.of(settings));
     return decoder;
   }

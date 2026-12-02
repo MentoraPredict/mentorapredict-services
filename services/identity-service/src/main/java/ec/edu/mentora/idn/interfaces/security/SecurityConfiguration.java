@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
+import ec.edu.mentora.idn.application.port.in.CheckSessionUseCase;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -13,18 +14,19 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 class SecurityConfiguration {
 
   @Bean
-  SecurityFilterChain apiSecurity(HttpSecurity http) {
+  SecurityFilterChain apiSecurity(HttpSecurity http, CheckSessionUseCase sessions) {
     JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
     authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles());
     return http
         // No cookies and no sessions: a browser cannot send the credentials by itself.
         .csrf(csrf -> csrf.disable())
         .sessionManagement(
-            sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(new RouteRules())
         .oauth2ResourceServer(
             server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
         .addFilterAfter(new TenantContextFilter(), AuthorizationFilter.class)
+        .addFilterAfter(new RevokedSessionFilter(sessions), TenantContextFilter.class)
         .build();
   }
 }
