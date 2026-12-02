@@ -1,4 +1,4 @@
-# AUL data model (MPC-419, T-S1-01)
+# AUL data model (MPC-419, T-S1-01 / MPC-420, T-S1-02)
 
 The classroom service owns the `aul` schema of the Module C PostgreSQL database. This document is
 the reference for the schema, its isolation rules, its indexes and the way it is migrated and
@@ -10,12 +10,14 @@ Included:
 
 - Tables `aula`, `miembro_aula`, `unidad`, `anuncio`, `actividad_calendario`, `actividad_aula`,
   `enlace_videollamada`, `outbox` and `inbox`.
+- Local projections fed by Module A/B events: `persona_local`, `estudiante_paralelo_local`,
+  `docente_aula`, `periodo_local`, `paralelo_local`, `representante_estudiante` and
+  `horario_local`.
 - Keys, foreign keys, check constraints, unique constraints, indexes and row-level security.
-- Flyway migration, explicit rollback script, jOOQ classes, local demo seeds, tests and this
-  entity-relationship diagram.
+- Flyway migrations (`V1__aul.sql`, `V2__aul_proyecciones.sql`), explicit rollback scripts, jOOQ
+  classes, local demo seeds, tests and this entity-relationship diagram.
 
-Not included (later stories): REST endpoints (MPC-420), event consumers (MPC-421), content,
-assignments, grades or attendance.
+Not included (later stories): content, assignments, grades or attendance.
 
 ## Entity-relationship diagram
 
@@ -129,6 +131,32 @@ erDiagram
 `outbox` and `inbox` do not have a foreign key to `aula`: they are technical tables that may carry
 events of any aggregate. They keep `tenant_id` and the same RLS policy as the rest.
 
+## Local projections (MPC-420)
+
+`V2__aul_proyecciones.sql` adds the projections fed by the Module A/B events. They are copies of
+the minimum data a classroom shows, never a second source of truth: Module B keeps the people,
+the enrollment and the academic structure.
+
+| Table | Fed by | Key and ordering rule |
+| --- | --- | --- |
+| `persona_local` | `PersonaActualizada` | `(tenant_id, persona_id)`; keeps the highest `version`. |
+| `estudiante_paralelo_local` | `MatriculaConfirmada`, `MatriculaAnulada`, `TrasladoCompletado` | `(tenant_id, estudiante_id, paralelo_id)`; keeps the newest `ocurrido_en`. |
+| `docente_aula` | `DistributivoPublicado` | `(tenant_id, aula_id, docente_id)`; one active titular per classroom. |
+| `periodo_local` | `PeriodoAbierto`, `PeriodoCerrado` | `(tenant_id, periodo_id)`; opens or archives its classrooms. |
+| `paralelo_local` | `ParaleloCreado` | `(tenant_id, paralelo_id)`; names the classrooms of the section. |
+| `representante_estudiante` | `VinculoRepresentanteCreado`, `VinculoRepresentanteRevocado` | `(tenant_id, vinculo_id)`; `vigente` follows the newest link event. |
+| `horario_local` | `HorarioPublicado` | `(tenant_id, paralelo_id, version)`; one row per published version. |
+
+`miembro_aula` also gains `nombre_visible`: the short display name the classroom needs, never
+identification or contact data. `estudiante_paralelo_local` exists before the classroom, so an
+enrollment that arrives first is applied automatically when the distributivo creates the
+classrooms.
+
+The inbox in `V1__aul.sql` makes every consumer idempotent: `(tenant_id, mensaje_id, consumidor)`
+is the primary key, and the projection writes share the transaction that inserts the row. The
+`aul-replay` Actuator endpoint re-reads an offset range through the same consumers, so a replay
+never duplicates state.
+
 ## Main constraints
 
 | Constraint | Purpose |
@@ -146,7 +174,7 @@ different institution even if the application makes a mistake.
 
 ## Row-level security
 
-All nine tables enable and **force** row-level security:
+All sixteen tables enable and **force** row-level security:
 
 ```sql
 ALTER TABLE aul.aula ENABLE ROW LEVEL SECURITY;
@@ -175,6 +203,9 @@ always filters by tenant:
 | `ix_actividad_calendario_aula (tenant_id, aula_id, inicio_en)` | `actividad_calendario` |
 | `ix_actividad_aula_aula (tenant_id, aula_id, fecha_entrega)` | `actividad_aula` |
 | `ix_enlace_videollamada_aula (tenant_id, aula_id)` | `enlace_videollamada` |
+| `ix_docente_aula_docente (tenant_id, docente_id)` | `docente_aula` |
+| `ix_periodo_local_anio (tenant_id, anio_id)` | `periodo_local` |
+| `ix_representante_estudiante_estudiante (tenant_id, estudiante_id) WHERE vigente` | `representante_estudiante` |
 
 `AulPostgresIT` loads 10,000 announcements, runs `ANALYZE` and checks the JSON plan of
 `where aula_id = ?`: it must contain an index and no `Seq Scan`.
@@ -184,12 +215,14 @@ always filters by tenant:
 | Step | Command |
 | --- | --- |
 | Apply | `./gradlew :services:classroom-service:bootRun` (Flyway runs on startup) or `flyway migrate` with `DB_MIGRATION_*`. |
-| Rollback | `psql "$DB_MIGRATION_URL" -U svc_migrator -f services/classroom-service/src/main/resources/db/rollback/U1__aul.sql` |
+| Rollback V2 | `psql "$DB_MIGRATION_URL" -U svc_migrator -f services/classroom-service/src/main/resources/db/rollback/U2__aul_proyecciones.sql` |
+| Rollback V1 | `psql "$DB_MIGRATION_URL" -U svc_migrator -f services/classroom-service/src/main/resources/db/rollback/U1__aul.sql` |
 | Re-apply | Run the service again; Flyway recreates the schema because its history table lived in `aul`. |
 
-`V1__aul.sql` is applied by `svc_migrator`; it creates the schema, enables RLS and grants table
-privileges to `svc_app`. `U1__aul.sql` is not in a Flyway location: a startup must never run it.
-Flyway Community has no undo migrations, so the rollback is explicit and manual.
+`V1__aul.sql` and `V2__aul_proyecciones.sql` are applied by `svc_migrator`; they create the schema,
+enable RLS and grant table privileges to `svc_app`. `U1__aul.sql` and `U2__aul_proyecciones.sql`
+are not in a Flyway location: a startup must never run them. Flyway Community has no undo
+migrations, so the rollback is explicit and manual.
 
 The local Module C database creates `svc_migrator`/`svc_app` in
 `infra/local/sample-postgres/01-roles.sql`; `infra/local/modulo-c/db-init.sql` grants
@@ -205,18 +238,22 @@ database or Docker:
 ./gradlew :services:classroom-service:generateJooq
 ```
 
-The task starts PostgreSQL 16 with Testcontainers, applies `V1__aul.sql` with Flyway and runs jOOQ
-3.21 into `ec.edu.mentora.classroom.infrastructure.persistence.jooq`. Run it only after changing
-the migration, and commit the result. Generated sources are excluded from Spotless, Checkstyle,
-SpotBugs and Error Prone.
+The task starts PostgreSQL 16 with Testcontainers, applies `V1__aul.sql` and
+`V2__aul_proyecciones.sql` with Flyway and runs jOOQ 3.21 into
+`ec.edu.mentora.classroom.infrastructure.persistence.jooq`. Run it only after changing a
+migration, and commit the result. Generated sources are excluded from Spotless, Checkstyle,
+SpotBugs and Error Prone. The MPC-420 projection adapters use plain jOOQ SQL, so they compile
+before the generated classes include the new tables; rerun `generateJooq` when the schema
+stabilises.
 
 ## Demo seeds
 
 `src/main/resources/db/seed/R__aul_demo_data.sql` creates two classrooms, one teacher, two
-students, one unit, one announcement, one calendar entry, one activity and one video-call link for
-the demo tenant `0190f2b4-0000-7000-8000-000000000001`. It is repeatable (`ON CONFLICT DO NOTHING`)
-and only active with the `dev` profile: `application-dev.yml` adds `classpath:db/seed` to the
-Flyway locations. It contains no real people.
+students, one unit, one announcement, one calendar entry, one activity, one video-call link and
+the matching projection rows (with short display names) for the demo tenant
+`0190f2b4-0000-7000-8000-000000000001`. It is repeatable (`ON CONFLICT DO NOTHING`) and only
+active with the `dev` profile: `application-dev.yml` adds `classpath:db/seed` to the Flyway
+locations. It contains no real people.
 
 ## Tests
 
@@ -236,3 +273,18 @@ Flyway locations. It contains no real people.
 | `repositoryWritesAndReadsOnlyTheCurrentTenant` | The jOOQ repository round-trips a classroom and hides it from another tenant. |
 | `demoSeedIsIdempotentAndStaysInItsTenant` | The demo seed runs twice without error or duplicates and is only visible to its own tenant. |
 | `rollbackLeavesTheSchemaAsItWas` | The explicit rollback removes the schema and Flyway can migrate it again. |
+
+`AulEventosIT` covers the MPC-420 acceptance criteria against the real RLS policies:
+
+| Test | Criterion |
+| --- | --- |
+| `aDuplicatePersonEventCreatesNoSecondRow` | A redelivered event is a no-op in the inbox and creates no second projection row. |
+| `anEnrollmentThatArrivesBeforeItsClassroomIsAppliedWhenItExists` | An enrollment stored before its classroom is applied once the distributivo creates it; a distributivo with three subjects creates three classrooms with their titular teacher. |
+| `aCancelledEnrollmentLeavesTheStudentList` | A cancelled enrollment removes the student from the active list. |
+| `aTransferRemovesTheStudentFromTheOldSectionAndAddsItToTheNewOne` | A transfer leaves the old section and joins the new one. |
+| `aLateCancellationNeverUndoesANewerConfirmation` | Out-of-order enrollment events keep the newest state. |
+| `aPeriodOpensAndClosesItsClassroomsAndAScheduleKeepsItsVersions` | The period opens/archives its classrooms and a schedule keeps its newest version. |
+| `aRevokedRepresentativeLinkStopsBeingCurrent` | A revoked link stops being current without duplicating the row. |
+
+`AulReplayIT` replays one hundred events twice through `aul-replay` and asserts the same state
+with zero duplicates.

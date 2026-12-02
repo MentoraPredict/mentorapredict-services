@@ -21,11 +21,46 @@ spring:
     clean-disabled: true
     validate-migration-naming: true
 
+  # Module A/B events are JSON messages on their topics. The Avro contracts live in
+  # libs/contracts/avro; the common envelope and the binary Avro serializer are MPC-133/MPC-135,
+  # so the listeners use the JSON representation until that envelope is wired.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+      auto-startup: ${AUL_KAFKA_LISTENERS_ENABLED:true}
+
+# Consumed topics and the consumer group of each one. They are configuration because the module
+# that owns the topic decides its final name; the defaults follow DOC-B-ARQ-05.
+aul:
+  eventos:
+    topicos:
+      persona: ${AUL_TOPIC_PERSONA:mp.peo.persona.v1}
+      matricula: ${AUL_TOPIC_MATRICULA:mp.enr.matricula.v1}
+      paralelo: ${AUL_TOPIC_PARALELO:mp.aca.paralelo.v1}
+      distributivo: ${AUL_TOPIC_DISTRIBUTIVO:mp.aca.distributivo.v1}
+      periodo: ${AUL_TOPIC_PERIODO:mp.aca.periodo.v1}
+      horario: ${AUL_TOPIC_HORARIO:mp.aca.horario.v1}
+    grupos:
+      persona: ${AUL_GROUP_PERSONA:modulo-c.classroom-service.consumidor.mp.peo.persona.v1}
+      matricula: ${AUL_GROUP_MATRICULA:modulo-c.classroom-service.consumidor.mp.enr.matricula.v1}
+      paralelo: ${AUL_GROUP_PARALELO:modulo-c.classroom-service.consumidor.mp.aca.paralelo.v1}
+      distributivo: ${AUL_GROUP_DISTRIBUTIVO:modulo-c.classroom-service.consumidor.mp.aca.distributivo.v1}
+      periodo: ${AUL_GROUP_PERIODO:modulo-c.classroom-service.consumidor.mp.aca.periodo.v1}
+      horario: ${AUL_GROUP_HORARIO:modulo-c.classroom-service.consumidor.mp.aca.horario.v1}
+  replay:
+    # The replay endpoint is an operational command; exposing it is an explicit decision.
+    habilitado: ${AUL_REPLAY_ENABLED:false}
+
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,aul-replay
   endpoint:
     health:
       probes:

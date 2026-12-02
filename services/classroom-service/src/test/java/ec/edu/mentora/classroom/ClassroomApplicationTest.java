@@ -14,7 +14,8 @@ import org.springframework.context.ApplicationContext;
       "DB_PASSWORD=test",
       "DB_MIGRATION_USER=test",
       "DB_MIGRATION_PASSWORD=test",
-      "spring.flyway.enabled=false"
+      "spring.flyway.enabled=false",
+      "spring.kafka.listener.auto-startup=false"
     })
 class ClassroomApplicationTest {
 
