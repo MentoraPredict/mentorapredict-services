@@ -84,7 +84,7 @@ The prediction supports people, it never replaces them: every alert is explainab
 mentorapredict-services/
 ├── settings.gradle.kts        includes every subproject
 ├── gradle/libs.versions.toml  single version catalog
-├── build-logic/               Gradle convention plugins (mentora.calidad, mentora.servicio, mentora.biblioteca)
+├── build-logic/               Gradle convention plugins (mentora.calidad, mentora.servicio, mentora.biblioteca, mentora.openapi)
 ├── config/checkstyle/         shared Checkstyle rules
 ├── libs/
 │   ├── contracts/             OpenAPI, Avro and gRPC (contracts between services)
@@ -372,6 +372,7 @@ plugins {
 | Plugin | Use it in | What it adds |
 | --- | --- | --- |
 | `mentora.servicio` | `services/<svc>-service` | `mentora.calidad`, the Spring Boot plugin and BOM (executable jar), `spring-boot-starter-test`, ArchUnit and the Testcontainers BOM |
+| `mentora.openapi` | services with an HTTP API | Generates the server interfaces and DTOs from `libs/contracts/openapi/<service>.yaml`; the service only names its packages |
 | `mentora.biblioteca` | `libs/*` | `mentora.calidad` and `java-library` (no Spring Boot executable, no business logic: rule H5), JUnit 5, AssertJ and ArchUnit |
 | `mentora.calidad` | applied by the two above; do not use it directly | The shared Java and quality setup described below |
 
@@ -393,7 +394,15 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 
 ### Service CI workflow
 
-One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It does not run the tests of a pull request that targets `dev`: run them locally. In pull requests that target `qa` or `main` it checks only the services that changed, or all of them (except `sample-service`) when the change touches `libs/`, `build-logic/`, `gradle/`, `config/` or the build files. For each selected service, with Java 21:
+One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It checks only the services that changed, or all of them when the change touches `libs/`, `build-logic/`, `gradle/`, `config/` or the build files. A `README.md` change selects nothing.
+
+In a pull request that targets `dev` it only compiles every source set (integration tests included) and checks the format, in a single job, to save runner minutes. It does not run tests, Checkstyle or SpotBugs: run `build` and `integrationTest` locally. To repeat the check of the CI for one service:
+
+```bash
+./gradlew :services:<service>:testClasses :services:<service>:integrationTestClasses :services:<service>:spotlessCheck
+```
+
+In pull requests that target `qa` or `main`, for each selected service (all of them except `sample-service` for a shared change), with Java 21:
 
 1. Runs `build` (the static quality checks above and the unit tests, including the service's ArchUnit H1-H10 suite) and `integrationTest` with Testcontainers.
 2. Runs `.github/scripts/verify-quality-gates.py`, which reads the reports left by Gradle and requires:

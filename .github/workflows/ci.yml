@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       proyectos: ${{ steps.detectar.outputs.proyectos }}
+      tareas: ${{ steps.detectar.outputs.tareas }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +44,35 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           SERVICIO: ${{ inputs.servicio }}
         run: python3 .github/scripts/detect-ci-changes.py >> "$GITHUB_OUTPUT"
+
+  # Cheap gate for pull requests to dev: one job and one Gradle run for every affected service,
+  # to spend as few runner minutes as possible. Tests wait for the promotion to qa.
+  compilacion:
+    name: Compilación y formato
+    needs: cambios
+    if: >-
+      needs.cambios.outputs.proyectos != '[]' &&
+      github.event_name == 'pull_request' && github.base_ref == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          # By default only the default branch writes the cache. Writing it here lets the next
+          # push to the same pull request reuse it.
+          cache-read-only: false
+      - name: Compilar y revisar el formato
+        env:
+          TAREAS: ${{ needs.cambios.outputs.tareas }}
+        # Unquoted on purpose: one argument per task. The detection script validates the names.
+        run: ./gradlew $TAREAS --continue --no-daemon
 
   pruebas:
     name: Pruebas (${{ matrix.proyecto }})
@@ -127,13 +157,14 @@ jobs:
   resultado:
     name: Resultado de CI
     if: always()
-    needs: [cambios, pruebas, secretos]
+    needs: [cambios, compilacion, pruebas, secretos]
     runs-on: ubuntu-latest
     steps:
       - name: Resumir los proyectos seleccionados
         env:
           PROYECTOS: ${{ needs.cambios.outputs.proyectos }}
           CAMBIOS: ${{ needs.cambios.result }}
+          COMPILACION: ${{ needs.compilacion.result }}
           PRUEBAS: ${{ needs.pruebas.result }}
           SECRETOS: ${{ needs.secretos.result }}
           EVENTO: ${{ github.event_name }}
@@ -143,16 +174,18 @@ jobs:
             echo '## Resumen de CI'
             printf -- '- Proyectos seleccionados: `%s`\n' "${PROYECTOS:-no disponibles}"
             printf -- '- Detección de cambios: `%s`\n' "$CAMBIOS"
+            printf -- '- Compilación y formato (PR hacia dev): `%s`\n' "$COMPILACION"
             printf -- '- Resultado global de pruebas: `%s`\n' "$PRUEBAS"
             printf -- '- Escaneo de secretos: `%s`\n' "$SECRETOS"
             if [ "$EVENTO" = pull_request ] && [ "$RAMA_BASE" = dev ]; then
-              echo '- Las pruebas se omiten en PR hacia dev; ejecútalas en local.'
+              echo '- En PR hacia dev solo se compila y se revisa el formato; ejecuta las pruebas en local.'
             fi
             echo '- Cada trabajo de la matriz muestra el resultado de su proyecto.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Verificar el resultado
         env:
           CAMBIOS: ${{ needs.cambios.result }}
+          COMPILACION: ${{ needs.compilacion.result }}
           PRUEBAS: ${{ needs.pruebas.result }}
           SECRETOS: ${{ needs.secretos.result }}
           PROYECTOS: ${{ needs.cambios.outputs.proyectos }}
@@ -162,8 +195,13 @@ jobs:
           test "$SECRETOS" = success
           test "$CAMBIOS" = success
           test -n "$PROYECTOS"
-          if { [ "$EVENTO" = pull_request ] && [ "$RAMA_BASE" = dev ]; } || [ "$PROYECTOS" = '[]' ]; then
+          if [ "$PROYECTOS" = '[]' ]; then
+            test "$COMPILACION" = skipped
+            test "$PRUEBAS" = skipped
+          elif [ "$EVENTO" = pull_request ] && [ "$RAMA_BASE" = dev ]; then
+            test "$COMPILACION" = success
             test "$PRUEBAS" = skipped
           else
+            test "$COMPILACION" = skipped
             test "$PRUEBAS" = success
           fi

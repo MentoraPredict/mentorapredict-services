@@ -18,6 +18,9 @@ def select(paths: list[str], root: Path) -> list[str]:
     }
     selected: set[str] = set()
     for path in paths:
+        # A README is not part of any build. Other Markdown files can be contracts that tests read.
+        if path.rsplit("/", 1)[-1] == "README.md":
+            continue
         if path.startswith(shared) or path in shared_files:
             return ["ALL-SERVICES"]
         parts = path.split("/")
@@ -31,6 +34,14 @@ def select(paths: list[str], root: Path) -> list[str]:
                 return ["ALL-SERVICES"]
             selected.add(name)
     return sorted(selected)
+
+
+def compile_tasks(projects: list[str]) -> list[str]:
+    """Gradle tasks that compile every source set and check the format, without running tests."""
+    tasks = ("testClasses", "integrationTestClasses", "spotlessCheck")
+    if projects == ["ALL-SERVICES"]:
+        return list(tasks)
+    return [f":services:{name}:{task}" for name in projects for task in tasks]
 
 
 def main() -> None:
@@ -55,6 +66,7 @@ def main() -> None:
     else:
         projects = ["ALL-SERVICES"]
     print("proyectos=" + json.dumps(projects, separators=(",", ":")))
+    print("tareas=" + " ".join(compile_tasks(projects)))
 
 
 if __name__ == "__main__":
