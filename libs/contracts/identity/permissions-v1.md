@@ -31,9 +31,9 @@ never a platform permission (`PLT_*` roles do not use this catalogue).
 ## How it relates to roles
 
 The base roles of [roles-v1.md](roles-v1.md) keep their own rules. This
-catalogue only feeds the custom roles (`CUSTOM:<uuid>`). Granting a custom role
-to a person and evaluating its permissions in each service are separate work;
-until then a custom role is defined but grants nothing by itself.
+catalogue only feeds the custom roles (`CUSTOM:<uuid>`). A custom role can be
+assigned to a person; putting it in the tokens and evaluating its permissions in
+each service are separate work, so until then it grants nothing by itself.
 
 ## Open points for review
 

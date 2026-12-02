@@ -301,6 +301,126 @@ paths:
           description: La institución no tiene ese usuario
         "503":
           description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/users/{userId}/roles:
+    get:
+      tags: [user-roles]
+      operationId: readUserRoles
+      summary: Consulta los roles asignados a un usuario
+      description: |
+        Requiere el rol ADM. Devuelve los roles asignados en identity-service. Mientras
+        Keycloak emita los tokens, estas asignaciones todavía no cambian su declaración roles.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Roles del usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/users/{userId}/roles/{role}:
+    put:
+      tags: [user-role-assignments]
+      operationId: assignUserRole
+      summary: Asigna un rol a un usuario
+      description: |
+        Requiere el rol ADM. Admite roles base de institución y roles personalizados de la
+        institución; nunca roles de plataforma. Repetir la solicitud es seguro.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: role
+          in: path
+          required: true
+          description: Código de un rol base o CUSTOM:<uuid>
+          schema:
+            type: string
+            maxLength: 43
+      responses:
+        "200":
+          description: Rol asignado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: La institución no tiene ese rol
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+    delete:
+      tags: [user-role-assignments]
+      operationId: removeUserRole
+      summary: Retira un rol a un usuario
+      description: |
+        Requiere el rol ADM. Antes de retirar el rol revoca las sesiones y los tokens del
+        usuario. Si la revocación no se puede completar, responde 503 y el rol se conserva:
+        repita la solicitud. Retirar un rol que el usuario no tiene no revoca nada.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: role
+          in: path
+          required: true
+          description: Código de un rol base o CUSTOM:<uuid>
+          schema:
+            type: string
+            maxLength: 43
+      responses:
+        "200":
+          description: Rol retirado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: La institución no tiene ese rol
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
 components:
   securitySchemes:
     bearerAuth:
@@ -399,6 +519,18 @@ components:
           type: string
           format: date-time
           description: Los tokens emitidos hasta este momento se rechazan
+    UserRolesResponse:
+      type: object
+      required: [userId, roles]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        roles:
+          type: array
+          description: Roles asignados, en orden alfabético
+          items:
+            type: string
     AccessProviderKind:
       type: string
       enum: [KEYCLOAK, OIDC, SAML, ACTIVE_DIRECTORY]

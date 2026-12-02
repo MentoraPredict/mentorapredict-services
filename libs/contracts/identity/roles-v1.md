@@ -24,6 +24,14 @@ These are role identifiers, not the actor identifiers or a permission matrix.
 Tutor is `DOC` plus a parallel-scoped assignment, not `TUT`. Commission
 membership is also an assignment; there is no active auditor role.
 
+## Assignment
+
+An administrator (`ADM`) assigns base institution roles and custom roles of the
+institution to a user, and removes them, through `identity-service`
+(`/v1/users/{userId}/roles`). Platform roles cannot be assigned. Removing a role
+revokes the sessions of the user. While Keycloak issues the tokens, these
+assignments do not change the `roles` claim yet.
+
 ## Custom roles
 
 An institution-defined role is represented in `roles` as `CUSTOM:<uuid>`,
