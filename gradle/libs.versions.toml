@@ -18,6 +18,7 @@ nullaway = "0.12.10"
 spotless-plugin = "7.2.1"
 google-java-format = "1.28.0"
 jspecify = "1.0.0"
+bouncycastle = "1.87"
 
 [libraries]
 # Gradle plugins used by build-logic (convention plugins)
@@ -31,6 +32,9 @@ errorprone-core = { module = "com.google.errorprone:error_prone_core", version.r
 nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 springdoc-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+
+# Argon2id for the passwords of the emergency accounts of identity-service
+bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 # Architecture and integration tests
 archunit = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
