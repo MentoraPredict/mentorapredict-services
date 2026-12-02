@@ -29,11 +29,47 @@ final class AccountOutboxRelay {
   public void publishPending() {
     TenantContext.set(institutionId);
     try {
+      // Revocations first: a failure with the other events must not delay them.
+      db.run(institutionId, this::publishRevocation);
       db.run(institutionId, this::publishOne);
       db.run(institutionId, this::publishInvitation);
     } finally {
       TenantContext.clear();
     }
+  }
+
+  private Boolean publishRevocation() {
+    List<Pending> pending =
+        db.jdbc()
+            .query(
+                """
+                select event_id, person_id, account_id, revoked_before
+                from idn.session_revocation_outbox
+                where tenant_id = ? and published_at is null
+                order by revoked_before, event_id
+                limit 1 for update skip locked
+                """,
+                (row, index) ->
+                    new Pending(
+                        row.getObject(1, UUID.class),
+                        row.getObject(2, UUID.class),
+                        row.getObject(3, UUID.class),
+                        row.getTimestamp(4).toInstant().toString()),
+                institutionId);
+    if (pending.isEmpty()) {
+      return false;
+    }
+    Pending event = pending.getFirst();
+    send(event, "EVT-IDN-SesionesRevocadas", event.revocation());
+    db.jdbc()
+        .update(
+            """
+            update idn.session_revocation_outbox set published_at = CURRENT_TIMESTAMP
+            where tenant_id = ? and event_id = ?
+            """,
+            institutionId,
+            event.eventId());
+    return true;
   }
 
   private Boolean publishOne() {
@@ -58,7 +94,7 @@ final class AccountOutboxRelay {
       return false;
     }
     Pending event = pending.getFirst();
-    send(event, "EVT-IDN-UsuarioCreado");
+    send(event, "EVT-IDN-UsuarioCreado", event.account());
     db.jdbc()
         .update(
             """
@@ -99,7 +135,7 @@ final class AccountOutboxRelay {
       return false;
     }
     Pending event = pending.getFirst();
-    send(event, "EVT-IDN-InvitacionSolicitada");
+    send(event, "EVT-IDN-InvitacionSolicitada", event.account());
     db.jdbc()
         .update(
             """
@@ -111,7 +147,7 @@ final class AccountOutboxRelay {
     return true;
   }
 
-  private void send(Pending event, String eventType) {
+  private void send(Pending event, String eventType, Map<String, Object> data) {
     String payload =
         json.writeValueAsString(
             Map.of(
@@ -128,7 +164,7 @@ final class AccountOutboxRelay {
                 "time",
                 event.occurredAt(),
                 "data",
-                Map.of("personId", event.personId(), "accountId", event.accountId())));
+                data));
     try {
       kafka.send(TOPIC, institutionId + ":" + event.personId(), payload).get(5, TimeUnit.SECONDS);
     } catch (InterruptedException interrupted) {
@@ -139,5 +175,14 @@ final class AccountOutboxRelay {
     }
   }
 
-  private record Pending(UUID eventId, UUID personId, UUID accountId, String occurredAt) {}
+  private record Pending(UUID eventId, UUID personId, UUID accountId, String occurredAt) {
+    Map<String, Object> account() {
+      return Map.of("personId", personId, "accountId", accountId);
+    }
+
+    /** The data of a revocation, which happened at the moment up to which tokens are rejected. */
+    Map<String, Object> revocation() {
+      return Map.of("personId", personId, "accountId", accountId, "revokedBefore", occurredAt);
+    }
+  }
 }

@@ -17,7 +17,7 @@ class AccessTokenValidationTest {
   private final Map<String, Object> claims = TestAuthority.claims(UUID.randomUUID());
 
   @ParameterizedTest
-  @ValueSource(strings = {"iss", "aud", "exp", "sub"})
+  @ValueSource(strings = {"iss", "aud", "exp", "iat", "sub"})
   void aRequiredClaimCannotBeMissing(String claim) {
     claims.remove(claim);
 

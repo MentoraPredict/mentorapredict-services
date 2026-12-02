@@ -29,6 +29,8 @@ final class RouteRules
         .hasRole("ADM")
         .requestMatchers(HttpMethod.POST, "/v1/roles")
         .hasRole("ADM")
+        .requestMatchers(HttpMethod.POST, "/v1/users/{userId}/session-revocations")
+        .hasRole("ADM")
         .anyRequest()
         .denyAll();
   }

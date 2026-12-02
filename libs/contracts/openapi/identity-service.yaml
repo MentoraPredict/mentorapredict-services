@@ -138,6 +138,43 @@ paths:
                 $ref: "#/components/schemas/UnknownPermissionsResponse"
         "503":
           description: No se pudo completar la operación
+  /v1/users/{userId}/session-revocations:
+    post:
+      tags: [sessions]
+      operationId: revokeUserSessions
+      summary: Revoca las sesiones y los tokens de un usuario
+      description: |
+        Requiere el rol ADM. userId es el identificador de la cuenta, el mismo valor que la
+        declaración sub de sus tokens. Los tokens emitidos hasta ese momento dejan de
+        aceptarse y sus sesiones se cierran en el proveedor de identidad, de modo que no se
+        pueden renovar. Repetir la solicitud es seguro. Una respuesta 503 puede dejar los
+        tokens ya rechazados sin confirmar el cierre de las sesiones: repita la solicitud.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Sesiones revocadas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionRevocationResponse"
+        "400":
+          description: Identificador inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la revocación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
 components:
   securitySchemes:
     bearerAuth:
@@ -225,3 +262,14 @@ components:
           type: array
           items:
             type: string
+    SessionRevocationResponse:
+      type: object
+      required: [userId, revokedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        revokedAt:
+          type: string
+          format: date-time
+          description: Los tokens emitidos hasta este momento se rechazan
