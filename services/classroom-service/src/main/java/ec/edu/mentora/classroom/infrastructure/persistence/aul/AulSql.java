@@ -38,6 +38,14 @@ final class AulSql {
         });
   }
 
+  /**
+   * Business time of an event, ready to bind as a parameter.
+   *
+   * <p>jOOQ's {@code execute(String, Object...)} renders an {@link OffsetDateTime} as text, so a
+   * plain {@code ?} parameter would reach PostgreSQL as {@code varchar}. The SQL that binds this
+   * value must cast the placeholder: {@code cast(? as timestamptz)}. The rendered value keeps its
+   * offset, so the cast preserves the instant regardless of the session time zone.
+   */
   static OffsetDateTime hora(Instant instante) {
     return OffsetDateTime.ofInstant(instante, ZoneOffset.UTC);
   }

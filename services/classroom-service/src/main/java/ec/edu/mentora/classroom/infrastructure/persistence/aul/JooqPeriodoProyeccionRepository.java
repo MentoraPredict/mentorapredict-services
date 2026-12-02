@@ -15,7 +15,7 @@ public class JooqPeriodoProyeccionRepository implements PeriodoProyeccion {
       "insert into aul.periodo_local"
           + " (tenant_id, periodo_id, anio_id, anio_lectivo, tipo, inicia_en, termina_en,"
           + "  estado, ocurrido_en)"
-          + " values (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          + " values (?, ?, ?, ?, ?, ?, ?, ?, cast(? as timestamptz))"
           + " on conflict (tenant_id, periodo_id) do update"
           + " set anio_id = excluded.anio_id, anio_lectivo = excluded.anio_lectivo,"
           + "     tipo = coalesce(excluded.tipo, aul.periodo_local.tipo),"

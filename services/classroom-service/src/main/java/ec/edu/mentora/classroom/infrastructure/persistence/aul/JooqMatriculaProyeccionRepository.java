@@ -18,7 +18,7 @@ public class JooqMatriculaProyeccionRepository implements MatriculaProyeccion {
   private static final String UPSERT =
       "insert into aul.estudiante_paralelo_local"
           + " (tenant_id, estudiante_id, paralelo_id, estado, nombre_visible, ocurrido_en)"
-          + " values (?, ?, ?, ?, ?, ?)"
+          + " values (?, ?, ?, ?, ?, cast(? as timestamptz))"
           + " on conflict (tenant_id, estudiante_id, paralelo_id) do update"
           + " set estado = excluded.estado,"
           + "     nombre_visible = coalesce(excluded.nombre_visible,"

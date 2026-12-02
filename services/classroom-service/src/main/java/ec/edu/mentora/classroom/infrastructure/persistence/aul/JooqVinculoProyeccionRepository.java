@@ -15,7 +15,7 @@ public class JooqVinculoProyeccionRepository implements VinculoProyeccion {
       "insert into aul.representante_estudiante"
           + " (tenant_id, vinculo_id, representante_id, estudiante_id, tipo_relacion, vigente,"
           + "  ocurrido_en)"
-          + " values (?, ?, ?, ?, ?, ?, ?)"
+          + " values (?, ?, ?, ?, ?, ?, cast(? as timestamptz))"
           + " on conflict (tenant_id, vinculo_id) do update"
           + " set representante_id = excluded.representante_id,"
           + "     estudiante_id = excluded.estudiante_id,"
