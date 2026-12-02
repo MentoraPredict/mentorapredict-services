@@ -314,9 +314,7 @@ public class JustificationService {
 
   private Actor requireAnyRole(UUID tenantId) {
     Actor actor = authenticatedActor(tenantId);
-    if (!actor.hasRole(Role.REPRESENTATIVE)
-        && !actor.hasRole(Role.TEACHER)
-        && !actor.hasRole(Role.TUTOR)) {
+    if (!actor.hasRole(Role.REPRESENTATIVE) && !actor.hasRole(Role.TEACHER)) {
       throw new SecurityException("Role is not authorized");
     }
     return actor;
