@@ -1,20 +1,20 @@
 package ec.edu.mentora.idn.infrastructure;
 
-import ec.edu.mentora.idn.application.port.out.AccessMethodStore;
-import ec.edu.mentora.idn.domain.AccessMethods;
+import ec.edu.mentora.idn.application.port.out.AccessProviderStore;
+import ec.edu.mentora.idn.domain.AccessProviders;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 /** Store used when the service starts without a database: every operation reports it is down. */
-final class UnavailableAccessMethodStore implements AccessMethodStore {
+final class UnavailableAccessProviderStore implements AccessProviderStore {
   @Override
-  public Optional<AccessMethods> find(UUID institutionId) {
+  public Optional<AccessProviders> find(UUID institutionId) {
     throw unavailable();
   }
 
   @Override
-  public void save(UUID institutionId, AccessMethods methods) {
+  public void save(UUID institutionId, AccessProviders providers) {
     throw unavailable();
   }
 

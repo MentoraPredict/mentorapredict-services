@@ -31,9 +31,11 @@ final class RouteRules
         .hasRole("ADM")
         .requestMatchers(HttpMethod.POST, "/v1/users/{userId}/session-revocations")
         .hasRole("ADM")
-        .requestMatchers(HttpMethod.GET, "/v1/access-methods")
+        .requestMatchers(HttpMethod.GET, "/v1/access-providers")
         .hasRole("ADM")
-        .requestMatchers(HttpMethod.PUT, "/v1/access-methods")
+        .requestMatchers(HttpMethod.POST, "/v1/access-providers")
+        .hasRole("ADM")
+        .requestMatchers(HttpMethod.PUT, "/v1/access-providers")
         .hasRole("ADM")
         // The login screen asks before anybody is identified, so it carries no token.
         .requestMatchers(HttpMethod.GET, "/v1/institutions/*/login-methods")

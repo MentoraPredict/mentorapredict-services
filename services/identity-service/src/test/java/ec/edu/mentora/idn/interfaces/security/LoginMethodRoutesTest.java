@@ -1,13 +1,13 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import static ec.edu.mentora.idn.domain.AccessMethodType.ACTIVE_DIRECTORY;
-import static ec.edu.mentora.idn.domain.AccessMethodType.OWN_ACCOUNTS;
+import static ec.edu.mentora.idn.domain.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.port.in.ListLoginMethodsUseCase;
+import ec.edu.mentora.idn.domain.AccessProvider;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.List;
 import java.util.Map;
@@ -30,13 +30,17 @@ class LoginMethodRoutesTest {
   @Test
   void theLoginScreenReadsTheMethodsWithoutAToken() {
     UUID chosen = UUID.randomUUID();
-    when(loginMethods.execute(chosen)).thenReturn(List.of(ACTIVE_DIRECTORY, OWN_ACCOUNTS));
+    UUID provider = UUID.randomUUID();
+    when(loginMethods.execute(chosen))
+        .thenReturn(List.of(new AccessProvider(provider, OIDC, "Google", true)));
 
     TestApi.Reply reply =
         api.call("GET", "/v1/institutions/" + chosen + "/login-methods?tid=" + institution, "");
 
     assertThat(reply.status()).isEqualTo(200);
-    assertThat(reply.body()).isEqualTo("{\"methods\":[\"ACTIVE_DIRECTORY\",\"OWN_ACCOUNTS\"]}");
+    assertThat(reply.body())
+        .isEqualTo(
+            "{\"methods\":[{\"id\":\"" + provider + "\",\"kind\":\"OIDC\",\"name\":\"Google\"}]}");
     verify(loginMethods).execute(chosen);
     assertThat(TenantContext.current()).isEmpty();
   }
@@ -44,7 +48,7 @@ class LoginMethodRoutesTest {
   @Test
   void theLoginScreenDoesNotNeedAnAdministratorEvenWithAnotherRole() {
     claims.put("roles", List.of("EST"));
-    when(loginMethods.execute(institution)).thenReturn(List.of(OWN_ACCOUNTS));
+    when(loginMethods.execute(institution)).thenReturn(List.of());
 
     TestApi.Reply reply =
         api.call(
