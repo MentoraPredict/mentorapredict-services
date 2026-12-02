@@ -20,12 +20,14 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-jooq")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation(project(":libs:platform"))
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation(project(":libs:arch-rules"))
     testImplementation(project(":libs:testing"))
+    testImplementation("org.awaitility:awaitility")
 }
 
 // Code generation is not part of the build: it needs Docker and only runs when the schema
@@ -54,6 +56,16 @@ tasks.register<JavaExec>("generateJooq") {
 // Generated code is not ours to format, lint or analyse.
 tasks.withType<Checkstyle>().configureEach {
     exclude("**/jooq/**", "**/jooqGen/**")
+}
+
+// Tests legitimately wire many collaborators and event payloads; production code keeps the strict
+// limits. The integration test widens them further because it also drives Flyway and JDBC.
+tasks.named<Checkstyle>("checkstyleTest") {
+    configProperties =
+        mapOf(
+            "max.parameters" to "6",
+            "max.class.fan.out" to "24",
+        )
 }
 
 // The integration test drives Flyway, Spring, Testcontainers and JDBC at once. Its fan-out and

@@ -32,6 +32,13 @@ class TestApi {
         headers);
   }
 
+  Reply put(String path, String token, Map<String, String> headers, String body) {
+    return call(
+        MockMvcRequestBuilders.put(path).contentType("application/json").content(body),
+        token,
+        headers);
+  }
+
   private Reply call(
       MockHttpServletRequestBuilder request, String token, Map<String, String> headers) {
     headers.forEach(request::header);

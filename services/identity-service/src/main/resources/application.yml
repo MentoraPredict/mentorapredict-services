@@ -56,6 +56,11 @@ mentora:
     realm: ${IDN_KEYCLOAK_REALM:mentora}
     client-id: ${IDN_KEYCLOAK_CLIENT_ID:identity-service}
     client-secret: ${IDN_KEYCLOAK_CLIENT_SECRET:}
+  # Access methods an institution may enable, besides its own accounts, which are always available.
+  # Federation and Active Directory stay off until their stories (HU-IDN-001, HU-IDN-013) provide
+  # them; list them here, separated by commas, once they work.
+  access-methods:
+    available: ${IDN_ACCESS_METHODS_AVAILABLE:OWN_ACCOUNTS}
   events:
     enabled: ${IDN_EVENTS_ENABLED:false}
     tenant-id: ${IDN_INSTITUTION_ID:}

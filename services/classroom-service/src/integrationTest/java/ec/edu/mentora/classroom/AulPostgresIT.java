@@ -44,7 +44,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 /** Integration checks of the AUL schema against PostgreSQL 16 with the real roles and RLS. */
-@SpringBootTest
+@SpringBootTest(properties = "spring.kafka.listener.auto-startup=false")
 @ContextConfiguration(initializers = AulPostgresIT.PostgresInitializer.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AulPostgresIT {
@@ -54,6 +54,24 @@ class AulPostgresIT {
   private static final UUID DOCENTE = UUID.fromString("0190f2b4-0000-7000-8000-00000000dd01");
   private static final UUID PARALELO = UUID.fromString("0190f2b4-0000-7000-8000-00000000cc01");
   private static final UUID ASIGNATURA = UUID.fromString("0190f2b4-0000-7000-8000-00000000ee01");
+  private static final List<String> TABLAS =
+      List.of(
+          "aula",
+          "miembro_aula",
+          "unidad",
+          "anuncio",
+          "actividad_calendario",
+          "actividad_aula",
+          "enlace_videollamada",
+          "outbox",
+          "inbox",
+          "persona_local",
+          "estudiante_paralelo_local",
+          "docente_aula",
+          "periodo_local",
+          "paralelo_local",
+          "representante_estudiante",
+          "horario_local");
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private Flyway flyway;
@@ -68,27 +86,18 @@ class AulPostgresIT {
   @Order(1)
   void migratesACleanDatabase() {
     // Flyway records the schema creation with a null version; only versioned migrations count.
-    assertThat(appliedVersions()).containsExactly("1");
+    assertThat(appliedVersions()).containsExactly("1", "2");
     assertThat(flyway.info().pending()).isEmpty();
     assertThat(jdbc.queryForObject("select to_regnamespace('aul') is not null", Boolean.class))
         .isTrue();
     assertThat(
             jdbc.queryForList(
                 "select tablename from pg_tables where schemaname = 'aul'", String.class))
-        .contains(
-            "aula",
-            "miembro_aula",
-            "unidad",
-            "anuncio",
-            "actividad_calendario",
-            "actividad_aula",
-            "enlace_videollamada",
-            "outbox",
-            "inbox");
+        .containsAll(TABLAS);
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from pg_policies where schemaname = 'aul'", Integer.class))
-        .isEqualTo(9);
+        .isEqualTo(16);
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from pg_indexes"
