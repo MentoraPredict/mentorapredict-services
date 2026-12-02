@@ -13,6 +13,20 @@ CREATE TABLE idn.access_providers (
 
 CREATE UNIQUE INDEX access_providers_name ON idn.access_providers (tenant_id, lower(name));
 
+-- The Keycloak accounts of an institution are a provider whose identifier depends only on the
+-- institution, so accounts can refer to it whether or not the institution saved its providers.
+-- Same value as AccessProviders.ownAccountsId (a name-based UUID, version 3).
+CREATE FUNCTION idn.own_accounts_provider_id(institution uuid) RETURNS uuid
+    LANGUAGE sql IMMUTABLE
+    AS $$
+        SELECT encode(
+                   set_byte(
+                       set_byte(digest, 6, (get_byte(digest, 6) & 15) | 48),
+                       8, (get_byte(digest, 8) & 63) | 128),
+                   'hex')::uuid
+        FROM (SELECT decode(md5('mentora:keycloak:' || institution::text), 'hex') AS digest) AS name
+    $$;
+
 -- What institutions had saved is kept. Row-level security is forced on the old table and the role
 -- running this migration works for no institution, so it would copy nothing without an error. The
 -- force is lifted only while copying; the migration runs in one transaction.
@@ -20,7 +34,10 @@ ALTER TABLE idn.institution_access_methods NO FORCE ROW LEVEL SECURITY;
 
 INSERT INTO idn.access_providers (tenant_id, provider_id, kind, name, enabled, sort_order)
 SELECT tenant_id,
-       gen_random_uuid(),
+       CASE method
+           WHEN 'OWN_ACCOUNTS' THEN idn.own_accounts_provider_id(tenant_id)
+           ELSE gen_random_uuid()
+       END,
        CASE method
            WHEN 'OWN_ACCOUNTS' THEN 'KEYCLOAK'
            WHEN 'FEDERATION' THEN 'OIDC'

@@ -41,6 +41,8 @@ class AccessProviderMigrationIT {
             tuple(ACTIVE_DIRECTORY, "Active Directory", true),
             tuple(KEYCLOAK, "Cuentas propias", true),
             tuple(OIDC, "Federación", false));
+    assertThat(providersOf(institution).providers().get(1).id())
+        .isEqualTo(AccessProviders.ownAccountsId(institution));
   }
 
   /** Writes the rows as the previous version did, under the institution they belong to. */

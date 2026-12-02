@@ -38,11 +38,15 @@ public record AccessProviders(List<AccessProvider> providers) {
    * only on the institution, so it stays the same until it is saved.
    */
   public static AccessProviders initial(UUID institutionId) {
-    UUID id =
-        UUID.nameUUIDFromBytes(
-            ("mentora:keycloak:" + institutionId).getBytes(StandardCharsets.UTF_8));
+    UUID id = ownAccountsId(institutionId);
     return new AccessProviders(
         List.of(new AccessProvider(id, ProviderKind.KEYCLOAK, "Cuentas propias", true)));
+  }
+
+  /** The identifier of the provider that holds the Keycloak accounts of an institution. */
+  public static UUID ownAccountsId(UUID institutionId) {
+    return UUID.nameUUIDFromBytes(
+        ("mentora:keycloak:" + institutionId).getBytes(StandardCharsets.UTF_8));
   }
 
   /** Tells whether at least one provider is offered, which every institution must keep. */

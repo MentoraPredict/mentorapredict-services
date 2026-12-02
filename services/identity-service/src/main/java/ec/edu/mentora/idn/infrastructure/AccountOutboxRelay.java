@@ -111,7 +111,7 @@ final class AccountOutboxRelay {
         db.jdbc()
             .query(
                 """
-                select i.event_id, i.person_id, u.keycloak_user_id, i.requested_at
+                select i.event_id, i.person_id, u.user_id, i.requested_at
                 from idn.account_invitations i
                 join idn.institution_users u
                   on u.tenant_id = i.tenant_id and u.person_id = i.person_id
