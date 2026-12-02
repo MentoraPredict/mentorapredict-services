@@ -1,6 +1,5 @@
 package ec.edu.mentora.aca;
 
-import java.nio.file.Path;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -21,8 +20,7 @@ class PostgresPorRoles implements ApplicationContextInitializer<ConfigurableAppl
   private static final PostgreSQLContainer POSTGRES =
       new PostgreSQLContainer("postgres:17-alpine")
           .withCopyFileToContainer(
-              // Relative to the folder of the service, where Gradle runs the tests.
-              MountableFile.forHostPath(Path.of("../../infra/local/sample-postgres/01-roles.sql")),
+              MountableFile.forClasspathResource("aca-roles.sql"),
               "/docker-entrypoint-initdb.d/01-roles.sql");
 
   @Override
@@ -30,10 +28,11 @@ class PostgresPorRoles implements ApplicationContextInitializer<ConfigurableAppl
     POSTGRES.start(); // does nothing if it is already running
     TestPropertyValues.of(
             "DB_URL=" + POSTGRES.getJdbcUrl(),
-            "DB_USER=svc_app",
-            "DB_PASSWORD=svc_app",
-            "DB_MIGRATION_USER=svc_migrator",
-            "DB_MIGRATION_PASSWORD=svc_migrator")
+            "DB_USER=aca_app",
+            "DB_PASSWORD=aca_app",
+            "DB_MIGRATION_USER=aca_migrator",
+            "DB_MIGRATION_PASSWORD=aca_migrator",
+            "spring.flyway.locations=classpath:db/aca-fresh")
         .applyTo(contexto);
   }
 }

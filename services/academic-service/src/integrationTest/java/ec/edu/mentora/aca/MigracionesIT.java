@@ -27,6 +27,7 @@ class MigracionesIT {
                     + "and column_name = 'version'",
                 String.class))
         .contains("0");
+    assertThat(flyway.migrate().migrationsExecuted).isZero();
   }
 
   @Test
@@ -53,15 +54,20 @@ class MigracionesIT {
 
   @Test
   void elServicioUsaUnRolQueNoPuedeSaltarseRlsNiEsPropietario() {
-    assertThat(jdbc.queryForObject("select current_user", String.class)).isEqualTo("svc_app");
+    assertThat(jdbc.queryForObject("select current_user", String.class)).isEqualTo("aca_app");
     assertThat(
             jdbc.queryForObject(
-                "select rolsuper or rolbypassrls from pg_roles where rolname = current_user",
+                "select rolsuper or rolbypassrls or rolcreatedb or rolcreaterole "
+                    + "from pg_roles where rolname = current_user",
                 Boolean.class))
         .isFalse();
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from pg_tables where tableowner = current_user", Integer.class))
         .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "select has_schema_privilege(current_user, 'public', 'CREATE')", Boolean.class))
+        .isFalse();
   }
 }

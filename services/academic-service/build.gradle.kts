@@ -8,7 +8,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation(project(":libs:platform"))
-    compileOnly(libs.spotbugs.annotations)
+    compileOnly("com.github.spotbugs:spotbugs-annotations:4.9.4")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 

@@ -22,10 +22,9 @@ Spring or persistence. IDs enter the model from the application boundary; domain
 generate random identifiers or read clocks.
 
 PostgreSQL stores all four aggregates with tenant-scoped primary/foreign keys, institutional
-uniqueness, indexes, forced RLS, and `svc_app` least-privilege grants. The JDBC adapter requires the
+uniqueness, indexes, forced RLS, and grants to the legacy `svc_app` role. The JDBC adapter requires the
 shared `TenantContext` and sets `app.tenant_id` transaction-locally before each operation. Each
-institution uses a dedicated database named `academic`; the local cluster can be the shared
-`mentora-postgres` from the root Compose file.
+service uses its own database named `academic`, with institution data isolated by `tenant_id`.
 
 Multi-step operations such as group creation and period activation run in a transaction. Capacity
 changes use an optimistic version check; the database also enforces a single active period per
@@ -34,6 +33,22 @@ adapter. No role/identity contract for ACA is present in `libs/contracts`, so no
 claims are invented here.
 
 ## Local development
+
+**Role compatibility is unresolved.** V1 grants `svc_app` and fails on a fresh database without
+that role. The independent Module B local infrastructure instead provisions `aca_app` and
+`aca_migrator`; V1 does not grant `aca_app`. Do not create or modify `svc_app` on a shared cluster
+as a workaround. V1 has already been applied in an isolated validation, so changing it requires a
+Flyway checksum and upgrade strategy. Coordinate the migration and least-privilege grants before
+running ACA against the Module B environment.
+
+An isolated candidate for a **new, empty database only** is available at
+`classpath:db/aca-fresh`. Select it explicitly with
+`SPRING_FLYWAY_LOCATIONS=classpath:db/aca-fresh` and provision `aca_app` and `aca_migrator`
+before startup. Its V1 grants DML to `aca_app`; V2 is the historical V2. The default historical
+location is unchanged. The two V1 files have different checksums: never switch an existing
+database between locations. Existing installations need a separately reviewed upgrade that
+preserves their history and coordinates the transfer of grants. The alternative is a candidate,
+not authorization to deploy or change shared infrastructure.
 
 Start the shared PostgreSQL container and create ACA's independent database. Do this once; the
 `svc_app` and `svc_migrator` roles are initialized by the shared local PostgreSQL configuration:
@@ -80,13 +95,13 @@ tenant isolation, and composite relationship constraints. Docker must be running
 | --- | --- | --- |
 | Period date invariants, activation state, and group capacity invariants | Implemented; unit checked | Domain tests, `:services:academic-service:test` |
 | Optimistic group capacity version | Implemented; unit checked | `ParaleloGrupo.actualizarCupo` and its version/invariant tests; database race check remains in integration tests |
-| Tenant-scoped persistence and cross-tenant relationship constraints | Implemented; integration scenario present, runtime unverified here | `AislamientoRlsIT` and `RelacionesTenantIT`; Testcontainers could not start without Docker |
-| Flyway schema, composite keys, forced RLS, app-role restrictions | Implemented; integration scenario present, runtime unverified here | V1/V2 and `MigracionesIT`; Testcontainers could not start without Docker |
+| Tenant-scoped persistence and cross-tenant relationship constraints | Integration tests passed with legacy roles | `AislamientoRlsIT` and `RelacionesTenantIT`; independent ACA-role setup remains blocked |
+| Flyway schema, composite keys, forced RLS, app-role restrictions | Partial | V1/V2 tests passed with legacy roles; V1 fails on a new database with only `aca_app` and `aca_migrator` |
 | ArchUnit H1–H10, Checkstyle, SpotBugs, compilation, unit tests | Passed | `:services:academic-service:build` |
 | Health probes and actuator exposure | Test present; passed as part of `build` | `SaludApiTest` |
 | ACA REST/gRPC contract and endpoint authorization | Pending | No ACA contract exists in `libs/contracts`; the service is intentionally not a public REST facade |
 | ACA event contracts, Kafka publication, and transactional Outbox | Pending | No approved ACA Avro schema, topic/consumer matrix, or common event envelope exists. The current shared `OutboxStore` implementation opens its own JDBC connections and cannot join the business transaction. |
-| Production-like application startup against PostgreSQL | Not verified in this environment | Requires local PostgreSQL/Docker; Testcontainers startup failed before test execution |
+| Application startup against PostgreSQL with independent ACA roles | Blocked | Flyway V1 fails because `svc_app` does not exist; readiness cannot be verified |
 
 The contract and Outbox gaps are recorded rather than filled with guessed topic names, payloads,
 authorization rules, or transaction behavior. The requested event and security contract tests cannot
