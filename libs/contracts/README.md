@@ -10,7 +10,7 @@ libs/contracts/
 
 ## HTTP API
 
-Each service generates its server interfaces and DTOs **only from its own file**, at build time, with openapi-generator. The generated code lives in `build/generated` and is never edited or committed. `services/sample-service/build.gradle.kts` shows the setup, and its `MuestraController` implements the generated `MuestrasApi`.
+Each service generates its server interfaces and DTOs **only from its own file**, at build time, with openapi-generator. The generated code lives in `build/generated` and is never edited or committed. The `mentora.openapi` plugin holds the generator settings; `services/sample-service/build.gradle.kts` shows how a service applies it, and its `MuestraController` implements the generated `MuestrasApi`.
 
 To change the API, edit the YAML first and then build: if the interface changed, the code stops compiling until it follows the contract. The major version goes in the path (`/v1`); compatible changes do not change it.
 

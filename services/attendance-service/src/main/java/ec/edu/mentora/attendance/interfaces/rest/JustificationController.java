@@ -88,8 +88,7 @@ class JustificationController {
 
   @GetMapping("/{id}/evidence")
   @PreAuthorize("hasAnyRole('REP', 'DOC')")
-  DownloadUrlResponse evidence(
-      @RequestHeader("X-Tenant-Id") UUID tenantId, @PathVariable UUID id) {
+  DownloadUrlResponse evidence(@RequestHeader("X-Tenant-Id") UUID tenantId, @PathVariable UUID id) {
     DownloadGrant grant = service.createEvidenceDownloadGrant(tenantId, id);
     return new DownloadUrlResponse(grant.url(), grant.expiresAt());
   }

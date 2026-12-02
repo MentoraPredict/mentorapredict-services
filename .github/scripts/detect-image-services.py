@@ -32,6 +32,8 @@ def select(paths: list[str]) -> list[str]:
         ".github/scripts/detect-image-services.py",
         ".github/scripts/tests/test_detect_image_services.py",
     }
+    # A README is not part of any build. Other Markdown files can be contracts that tests read.
+    paths = [path for path in paths if path.rsplit("/", 1)[-1] != "README.md"]
     if any(path.startswith(shared_prefixes) or path in shared_files for path in paths):
         return all_services
     return sorted({
