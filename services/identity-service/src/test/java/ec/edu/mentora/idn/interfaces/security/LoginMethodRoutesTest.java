@@ -1,13 +1,13 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import static ec.edu.mentora.idn.domain.ProviderKind.OIDC;
+import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.ListLoginMethodsUseCase;
-import ec.edu.mentora.idn.domain.AccessProvider;
+import ec.edu.mentora.idn.application.port.in.access.ListLoginMethodsUseCase;
+import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.List;
 import java.util.Map;

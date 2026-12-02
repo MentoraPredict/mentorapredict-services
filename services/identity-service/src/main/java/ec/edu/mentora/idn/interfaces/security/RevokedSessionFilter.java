@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import ec.edu.mentora.idn.application.port.in.CheckSessionUseCase;
+import ec.edu.mentora.idn.application.port.in.session.CheckSessionUseCase;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

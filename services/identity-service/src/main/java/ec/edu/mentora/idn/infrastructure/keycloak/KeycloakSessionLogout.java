@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
-import ec.edu.mentora.idn.application.port.out.SessionLogoutPort;
+import ec.edu.mentora.idn.application.port.out.session.SessionLogoutPort;
 import java.util.UUID;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;

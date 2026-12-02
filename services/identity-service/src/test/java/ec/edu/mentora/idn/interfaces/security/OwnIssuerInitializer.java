@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import ec.edu.mentora.idn.infrastructure.token.PemFiles;
+import ec.edu.mentora.idn.infrastructure.crypto.PemFiles;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
