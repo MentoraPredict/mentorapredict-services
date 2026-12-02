@@ -57,8 +57,7 @@ final class JdbcSessionRevocationStore implements SessionRevocationStore {
     return db
         .jdbc()
         .query(
-            "select person_id from idn.institution_users"
-                + " where tenant_id = ? and keycloak_user_id = ?",
+            "select person_id from idn.institution_users" + " where tenant_id = ? and user_id = ?",
             (row, index) -> row.getObject(1, UUID.class),
             institutionId,
             userId)

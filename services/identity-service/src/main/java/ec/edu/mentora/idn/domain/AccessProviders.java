@@ -1,0 +1,91 @@
+package ec.edu.mentora.idn.domain;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The access providers of one institution, in the order the login screen offers them. Providers
+ * that are not offered stay in the list, so their position is kept.
+ */
+public record AccessProviders(List<AccessProvider> providers) {
+  /** Most providers one institution can keep. */
+  public static final int MAX_PROVIDERS = 20;
+
+  public AccessProviders {
+    providers = List.copyOf(providers);
+    if (providers.isEmpty() || providers.size() > MAX_PROVIDERS) {
+      throw new IllegalArgumentException("An institution keeps from 1 to 20 providers");
+    }
+    Set<UUID> ids = new HashSet<>();
+    Set<String> names = new HashSet<>();
+    for (AccessProvider provider : providers) {
+      if (!ids.add(provider.id()) || !names.add(comparable(provider.name()))) {
+        throw new IllegalArgumentException("Two providers share an identifier or a name");
+      }
+    }
+  }
+
+  /**
+   * What an institution has before it saves anything: its Keycloak accounts. The identifier depends
+   * only on the institution, so it stays the same until it is saved.
+   */
+  public static AccessProviders initial(UUID institutionId) {
+    UUID id = ownAccountsId(institutionId);
+    return new AccessProviders(
+        List.of(new AccessProvider(id, ProviderKind.KEYCLOAK, "Cuentas propias", true)));
+  }
+
+  /** The identifier of the provider that holds the Keycloak accounts of an institution. */
+  public static UUID ownAccountsId(UUID institutionId) {
+    return UUID.nameUUIDFromBytes(
+        ("mentora:keycloak:" + institutionId).getBytes(StandardCharsets.UTF_8));
+  }
+
+  /** Tells whether at least one provider is offered, which every institution must keep. */
+  public boolean hasEnabledProvider() {
+    return providers.stream().anyMatch(AccessProvider::enabled);
+  }
+
+  /** Tells whether a provider already has that name, ignoring case. */
+  public boolean hasName(String name) {
+    String wanted = comparable(name.strip());
+    return providers.stream().anyMatch(provider -> comparable(provider.name()).equals(wanted));
+  }
+
+  /** The same providers followed by a new one. */
+  public AccessProviders with(AccessProvider added) {
+    List<AccessProvider> all = new ArrayList<>(providers);
+    all.add(added);
+    return new AccessProviders(all);
+  }
+
+  /**
+   * The providers in the order of the settings and offered as they say, or empty when the settings
+   * do not name every provider exactly once.
+   */
+  public Optional<AccessProviders> arrange(List<ProviderSetting> settings) {
+    Map<UUID, AccessProvider> pending = new HashMap<>();
+    providers.forEach(provider -> pending.put(provider.id(), provider));
+    List<AccessProvider> arranged = new ArrayList<>();
+    for (ProviderSetting setting : settings) {
+      AccessProvider provider = pending.remove(setting.providerId());
+      if (provider == null) {
+        return Optional.empty();
+      }
+      arranged.add(provider.withEnabled(setting.enabled()));
+    }
+    return pending.isEmpty() ? Optional.of(new AccessProviders(arranged)) : Optional.empty();
+  }
+
+  private static String comparable(String name) {
+    return name.toLowerCase(Locale.ROOT);
+  }
+}

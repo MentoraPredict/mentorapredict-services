@@ -25,10 +25,9 @@ public class LoginMethodController implements LoginMethodsApi {
   public ResponseEntity<LoginMethodsResponse> getLoginMethods(UUID institutionId) {
     TenantContext.set(institutionId);
     try {
-      return ResponseEntity.ok(
-          AccessMethodMapper.loginMethods(loginMethods.execute(institutionId)));
+      return ResponseEntity.ok(LoginMethodMapper.response(loginMethods.execute(institutionId)));
     } catch (IllegalStateException unavailable) {
-      throw AccessMethodErrors.unavailable();
+      throw AccessProviderErrors.unavailable();
     } finally {
       TenantContext.clear();
     }

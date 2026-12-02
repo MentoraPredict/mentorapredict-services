@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.infrastructure;
 
 import ec.edu.mentora.idn.application.port.out.AccountLinkRepositoryPort;
+import ec.edu.mentora.idn.domain.AccessProviders;
 import ec.edu.mentora.idn.domain.AccountLink;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Objects;
@@ -41,16 +42,35 @@ public final class JdbcAccountLinkRepository implements AccountLinkRepositoryPor
                   "select set_config('app.tenant_id', ?, true)",
                   String.class,
                   link.institutionId().toString());
-              return jdbc.update(
-                      """
-          INSERT INTO idn.institution_users (tenant_id, person_id, keycloak_user_id)
-          VALUES (?, ?, ?) ON CONFLICT DO NOTHING
-          """,
-                      link.institutionId(),
-                      link.personId(),
-                      link.keycloakUserId())
-                  == 1;
+              return insert(link);
             });
     return Boolean.TRUE.equals(inserted);
+  }
+
+  /** The user and the identity Keycloak knows it by are written together. */
+  private boolean insert(AccountLink link) {
+    int users =
+        jdbc.update(
+            """
+            INSERT INTO idn.institution_users (tenant_id, person_id, keycloak_user_id, user_id)
+            VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING
+            """,
+            link.institutionId(),
+            link.personId(),
+            link.keycloakUserId(),
+            link.keycloakUserId());
+    if (users != 1) {
+      return false;
+    }
+    jdbc.update(
+        """
+        INSERT INTO idn.external_identities (tenant_id, provider_id, subject, user_id)
+        VALUES (?, ?, ?, ?)
+        """,
+        link.institutionId(),
+        AccessProviders.ownAccountsId(link.institutionId()),
+        link.keycloakUserId().toString(),
+        link.keycloakUserId());
+    return true;
   }
 }

@@ -1,65 +1,60 @@
 package ec.edu.mentora.idn.application;
 
-import static ec.edu.mentora.idn.domain.AccessMethodType.ACTIVE_DIRECTORY;
-import static ec.edu.mentora.idn.domain.AccessMethodType.FEDERATION;
-import static ec.edu.mentora.idn.domain.AccessMethodType.OWN_ACCOUNTS;
+import static ec.edu.mentora.idn.domain.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.AccessMethodView;
-import ec.edu.mentora.idn.application.port.in.ReadAccessMethodsUseCase;
+import ec.edu.mentora.idn.domain.AccessProvider;
+import ec.edu.mentora.idn.domain.AccessProviders;
+import ec.edu.mentora.idn.domain.ProviderKind;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class ListLoginMethodsTest {
   private final UUID institution = UUID.randomUUID();
-  private final ReadAccessMethodsUseCase methods = mock(ReadAccessMethodsUseCase.class);
-  private final ListLoginMethods useCase = new ListLoginMethods(methods);
+  private final InMemoryProviderStore store = new InMemoryProviderStore();
+  private final AccessProvider keycloak =
+      AccessProviders.initial(institution).providers().getFirst();
+  private final AccessProvider google = new AccessProvider(UUID.randomUUID(), OIDC, "Google", true);
+  private boolean oidcAvailable = true;
+  private final ListLoginMethods list =
+      new ListLoginMethods(
+          new ReadAccessProviders(
+              store, (id, kind) -> kind == ProviderKind.KEYCLOAK || oidcAvailable));
 
   @Test
-  void offersBothActiveMethodsInTheConfiguredOrder() {
-    when(methods.execute(institution))
-        .thenReturn(
-            List.of(
-                new AccessMethodView(ACTIVE_DIRECTORY, true, true),
-                new AccessMethodView(OWN_ACCOUNTS, true, true),
-                new AccessMethodView(FEDERATION, false, true)));
+  void offersTheEnabledProvidersInTheConfiguredOrder() {
+    store.save(institution, new AccessProviders(List.of(google, keycloak)));
 
-    assertThat(useCase.execute(institution)).containsExactly(ACTIVE_DIRECTORY, OWN_ACCOUNTS);
+    assertThat(list.execute(institution)).containsExactly(google, keycloak);
   }
 
   @Test
-  void leavesOutAnEnabledMethodThatNoLongerWorks() {
-    when(methods.execute(institution))
-        .thenReturn(
-            List.of(
-                new AccessMethodView(ACTIVE_DIRECTORY, true, false),
-                new AccessMethodView(OWN_ACCOUNTS, true, true),
-                new AccessMethodView(FEDERATION, false, true)));
+  void leavesOutWhatIsDisabledOrNoLongerWorks() {
+    oidcAvailable = false;
+    store.save(institution, new AccessProviders(List.of(google, keycloak)));
 
-    assertThat(useCase.execute(institution)).containsExactly(OWN_ACCOUNTS);
+    assertThat(list.execute(institution)).containsExactly(keycloak);
   }
 
   @Test
-  void fallsBackToTheOwnAccountsWhenNothingWorks() {
-    when(methods.execute(institution))
-        .thenReturn(
-            List.of(
-                new AccessMethodView(ACTIVE_DIRECTORY, true, false),
-                new AccessMethodView(OWN_ACCOUNTS, false, true),
-                new AccessMethodView(FEDERATION, false, true)));
+  void fallsBackToTheKeycloakAccountsWhenNothingWorks() {
+    oidcAvailable = false;
+    store.save(institution, new AccessProviders(List.of(google, keycloak.withEnabled(false))));
 
-    assertThat(useCase.execute(institution)).containsExactly(OWN_ACCOUNTS);
+    assertThat(list.execute(institution)).containsExactly(keycloak.withEnabled(false));
+  }
+
+  @Test
+  void anInstitutionThatNeverSavedOffersItsKeycloakAccounts() {
+    assertThat(list.execute(institution)).containsExactly(keycloak);
   }
 
   @Test
   void aStorageFailureIsNotHidden() {
-    when(methods.execute(institution)).thenThrow(new IllegalStateException());
+    store.goDown();
 
-    assertThatThrownBy(() -> useCase.execute(institution))
-        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> list.execute(institution)).isInstanceOf(IllegalStateException.class);
   }
 }

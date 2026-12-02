@@ -21,10 +21,20 @@ final class InvitationDatabase implements AutoCloseable {
               "/docker-entrypoint-initdb.d/01-roles.sql");
 
   void start() {
+    startAt("latest");
+  }
+
+  /** Starts the database with the schema as it was at that migration. */
+  void startAt(String version) {
     postgres.start();
+    migrateTo(version);
+  }
+
+  void migrateTo(String version) {
     Flyway.configure()
         .dataSource(postgres.getJdbcUrl(), "idn_migrator", "idn_migrator")
         .locations("classpath:db/migration")
+        .target(version)
         .load()
         .migrate();
   }
