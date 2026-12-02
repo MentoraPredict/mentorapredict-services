@@ -33,23 +33,100 @@ VALUES ('0190f2b4-0000-7000-8000-000000000001',
         'ACTIVA')
 ON CONFLICT DO NOTHING;
 
-INSERT INTO aul.miembro_aula (tenant_id, aula_id, usuario_id, rol, estado)
+INSERT INTO aul.persona_local (tenant_id, persona_id, nombre_visible, version)
+VALUES ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000101',
+        'Docente demo',
+        1),
+       ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000201',
+        'Estudiante demo 1',
+        1),
+       ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000202',
+        'Estudiante demo 2',
+        1)
+ON CONFLICT (tenant_id, persona_id) DO UPDATE
+    SET nombre_visible = EXCLUDED.nombre_visible,
+        version        = EXCLUDED.version,
+        actualizado_en = now();
+
+INSERT INTO aul.paralelo_local (tenant_id, paralelo_id, anio_id, anio_lectivo, nombre, tutor_id)
+VALUES ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000301',
+        '0190f2b4-0000-7000-8000-000000000a01',
+        2026,
+        '1ro A',
+        '0190f2b4-0000-7000-8000-000000000101'),
+       ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000302',
+        '0190f2b4-0000-7000-8000-000000000a01',
+        2026,
+        '1ro B',
+        '0190f2b4-0000-7000-8000-000000000101')
+ON CONFLICT (tenant_id, paralelo_id) DO UPDATE
+    SET nombre   = EXCLUDED.nombre,
+        tutor_id = EXCLUDED.tutor_id;
+
+INSERT INTO aul.periodo_local (tenant_id, periodo_id, anio_id, anio_lectivo, tipo, inicia_en,
+                               termina_en, estado, ocurrido_en)
+VALUES ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000b01',
+        '0190f2b4-0000-7000-8000-000000000a01',
+        2026,
+        'QUIMESTRE',
+        DATE '2026-09-01',
+        DATE '2027-02-28',
+        'ABIERTO',
+        now())
+ON CONFLICT (tenant_id, periodo_id) DO NOTHING;
+
+INSERT INTO aul.estudiante_paralelo_local (tenant_id, estudiante_id, paralelo_id, estado, ocurrido_en)
+VALUES ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000201',
+        '0190f2b4-0000-7000-8000-000000000301',
+        'CONFIRMADA',
+        now()),
+       ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000202',
+        '0190f2b4-0000-7000-8000-000000000301',
+        'CONFIRMADA',
+        now())
+ON CONFLICT (tenant_id, estudiante_id, paralelo_id) DO NOTHING;
+
+INSERT INTO aul.docente_aula (tenant_id, aula_id, docente_id, titular)
+VALUES ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000501',
+        '0190f2b4-0000-7000-8000-000000000101',
+        true),
+       ('0190f2b4-0000-7000-8000-000000000001',
+        '0190f2b4-0000-7000-8000-000000000502',
+        '0190f2b4-0000-7000-8000-000000000101',
+        true)
+ON CONFLICT (tenant_id, aula_id, docente_id) DO UPDATE
+    SET titular = true;
+
+INSERT INTO aul.miembro_aula (tenant_id, aula_id, usuario_id, rol, estado, nombre_visible)
 VALUES ('0190f2b4-0000-7000-8000-000000000001',
         '0190f2b4-0000-7000-8000-000000000501',
         '0190f2b4-0000-7000-8000-000000000101',
         'DOCENTE',
-        'ACTIVO'),
+        'ACTIVO',
+        'Docente demo'),
        ('0190f2b4-0000-7000-8000-000000000001',
         '0190f2b4-0000-7000-8000-000000000501',
         '0190f2b4-0000-7000-8000-000000000201',
         'ESTUDIANTE',
-        'ACTIVO'),
+        'ACTIVO',
+        'Estudiante demo 1'),
        ('0190f2b4-0000-7000-8000-000000000001',
         '0190f2b4-0000-7000-8000-000000000501',
         '0190f2b4-0000-7000-8000-000000000202',
         'ESTUDIANTE',
-        'ACTIVO')
-ON CONFLICT DO NOTHING;
+        'ACTIVO',
+        'Estudiante demo 2')
+ON CONFLICT (tenant_id, aula_id, usuario_id) DO UPDATE
+    SET nombre_visible = EXCLUDED.nombre_visible;
 
 INSERT INTO aul.unidad (tenant_id, id, aula_id, titulo, descripcion, orden, inicia_en, termina_en)
 VALUES ('0190f2b4-0000-7000-8000-000000000001',
