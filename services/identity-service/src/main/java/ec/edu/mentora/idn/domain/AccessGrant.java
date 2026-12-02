@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.domain;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -9,6 +10,13 @@ import java.util.UUID;
  * carries no personal data, and an institution token never carries platform roles.
  */
 public record AccessGrant(UUID institutionId, UUID userId, Set<String> roles, SignIn signIn) {
+
+  /** An emergency administrator administers its institution, and the token says how it got in. */
+  public static AccessGrant emergency(UUID institutionId, UUID accountId, UUID sessionId) {
+    SignIn signIn = new SignIn(sessionId, "emergency", List.of("pwd", "otp"), "emergency");
+    return new AccessGrant(institutionId, accountId, Set.of("ADM"), signIn);
+  }
+
   public AccessGrant {
     Objects.requireNonNull(institutionId, "institutionId");
     Objects.requireNonNull(userId, "userId");

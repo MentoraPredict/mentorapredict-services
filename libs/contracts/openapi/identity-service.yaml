@@ -437,6 +437,110 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/JsonWebKeySet"
+  /v1/institutions/{institutionId}/emergency-activations:
+    post:
+      tags: [emergency-activation]
+      operationId: beginEmergencyActivation
+      summary: Inicia el primer administrador de emergencia de una institución
+      description: |
+        Pública. Exige el secreto de instalación y solo funciona mientras la institución no
+        tenga una cuenta de emergencia activa. La contraseña necesita de 14 a 128 caracteres.
+        Devuelve una sola vez el secreto del segundo factor.
+      security: []
+      parameters:
+        - name: institutionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyActivationRequest"
+      responses:
+        "201":
+          description: Segundo factor creado, pendiente de confirmar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencyEnrollmentResponse"
+        "422":
+          description: El usuario o la contraseña no cumplen las reglas
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
+  /v1/institutions/{institutionId}/emergency-activations/confirmation:
+    post:
+      tags: [emergency-confirmation]
+      operationId: confirmEmergencyActivation
+      summary: Activa la cuenta de emergencia con un código del segundo factor
+      description: |
+        Pública. Cinco fallos seguidos bloquean la cuenta quince minutos.
+      security: []
+      parameters:
+        - name: institutionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyCredentialsRequest"
+      responses:
+        "204":
+          description: Cuenta activa
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
+  /v1/institutions/{institutionId}/emergency-sessions:
+    post:
+      tags: [emergency-sessions]
+      operationId: createEmergencySession
+      summary: Ingresa con una cuenta de emergencia
+      description: |
+        Pública. No depende de ningún método de acceso externo. Exige contraseña y un código
+        no usado. Cada intento queda registrado; cinco fallos seguidos bloquean la cuenta quince
+        minutos.
+      security: []
+      parameters:
+        - name: institutionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyCredentialsRequest"
+      responses:
+        "200":
+          description: Token de acceso de cinco minutos con el rol ADM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencySessionResponse"
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
 components:
   securitySchemes:
     bearerAuth:
@@ -547,6 +651,52 @@ components:
           description: Roles asignados, en orden alfabético
           items:
             type: string
+    EmergencyActivationRequest:
+      type: object
+      required: [username, activationSecret, password]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+        activationSecret:
+          type: string
+        password:
+          type: string
+          format: password
+    EmergencyCredentialsRequest:
+      type: object
+      required: [username, password, code]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+        password:
+          type: string
+          format: password
+        code:
+          type: string
+          maxLength: 6
+    EmergencyEnrollmentResponse:
+      type: object
+      required: [secret, provisioningUri]
+      properties:
+        secret:
+          type: string
+          description: Secreto en base32 para la aplicación autenticadora
+        provisioningUri:
+          type: string
+          description: Dirección otpauth con el mismo secreto
+    EmergencySessionResponse:
+      type: object
+      required: [accessToken, tokenType, expiresAt]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
     JsonWebKey:
       type: object
       required: [kty, kid, n, e]

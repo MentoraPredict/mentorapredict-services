@@ -143,7 +143,7 @@ arrives.
 
 identity-service can sign its own access tokens (RS256, five minutes). It trusts
 them alongside the Keycloak tokens, and publishes the public keys at
-`/oauth2/jwks`. Nothing issues a token to a person yet.
+`/oauth2/jwks`. Today only the emergency sign-in issues a token to a person.
 
 | Variable | Value |
 | --- | --- |
@@ -163,6 +163,33 @@ To rotate without rejecting valid tokens: add the public part of the new key to
 `IDN_PUBLISHED_KEY_FILES` and restart; once the consumers have read it, make the
 new key the signing one and move the old public key to the list; after the last
 old token expires, remove it.
+
+## Emergency administrators
+
+Each institution can keep emergency administrators who sign in without Keycloak
+or any other external method. They need a password of 14 to 128 characters and a
+code of an authenticator application. Five failures in a row lock the account for
+fifteen minutes, and every attempt is recorded. It does not help when
+identity-service or its database is down.
+
+| Variable | Value |
+| --- | --- |
+| `IDN_EMERGENCY_KEY_FILE` | File with a base64 key of 32 bytes that encrypts the second factors. |
+| `IDN_EMERGENCY_BOOTSTRAP_INSTITUTION` | Institution whose first emergency account may be created. |
+| `IDN_EMERGENCY_BOOTSTRAP_SECRET` | Random secret of at least 32 characters for that creation. |
+
+Signing keys (above) are needed too. To create the secrets locally:
+
+```bash
+openssl rand -base64 32 > identity-emergency.key
+openssl rand -base64 48
+```
+
+To create the first account: `POST /v1/institutions/{id}/emergency-activations`
+with the username, the bootstrap secret and a new password; add the returned
+secret to an authenticator application; confirm with a code at
+`.../emergency-activations/confirmation`. Then remove the bootstrap variables.
+Sign in at `/v1/institutions/{id}/emergency-sessions`.
 
 ## Local Swagger UI
 
