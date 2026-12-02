@@ -21,7 +21,7 @@ class KeycloakAccessTokenIT {
     KeycloakTestRealm realm = KeycloakTestRealm.shared();
     // No JWKS address: the default one, under the issuer, must work with Keycloak.
     var settings = new AccessTokenSettings(realm.issuer(), "", "mentora-api");
-    decoder = new AccessTokenDecoderConfiguration().accessTokenDecoder(settings);
+    decoder = ExternalTokenDecoder.of(settings);
     tokens = realm.signIn(INSTITUTION, "ADM");
   }
 

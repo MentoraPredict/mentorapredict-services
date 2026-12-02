@@ -41,8 +41,9 @@ final class RouteRules
         .hasRole("ADM")
         .requestMatchers(HttpMethod.PUT, "/v1/access-providers")
         .hasRole("ADM")
-        // The login screen asks before anybody is identified, so it carries no token.
-        .requestMatchers(HttpMethod.GET, "/v1/institutions/*/login-methods")
+        // The login screen asks before anybody is identified, and the keys that verify tokens
+        // are public: neither carries a token.
+        .requestMatchers(HttpMethod.GET, "/v1/institutions/*/login-methods", "/oauth2/jwks")
         .permitAll()
         .anyRequest()
         .denyAll();

@@ -68,6 +68,13 @@ mentora:
     access-token:
       issuer: ${IDN_TOKEN_ISSUER:}
       jwks-uri: ${IDN_TOKEN_JWKS_URI:}
+  # Tokens signed by identity-service. Set the issuer and the signing key together, or neither.
+  # Keys are PEM files outside the database and the repository; published-keys lists public keys
+  # to publish besides the signing one while keys are rotated.
+  token-issuer:
+    issuer: ${IDN_ISSUER:}
+    signing-key: ${IDN_SIGNING_KEY_FILE:}
+    published-keys: ${IDN_PUBLISHED_KEY_FILES:}
 
 # The local documentation interface is enabled only by the dev profile.
 springdoc:

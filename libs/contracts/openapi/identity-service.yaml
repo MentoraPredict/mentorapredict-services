@@ -421,6 +421,22 @@ paths:
           description: La institución no tiene ese rol
         "503":
           description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /oauth2/jwks:
+    get:
+      tags: [signing-keys]
+      operationId: readSigningKeys
+      summary: Publica las llaves que verifican los tokens de identity-service
+      description: |
+        Pública. Devuelve solo llaves públicas: la que firma y, durante una rotación, las
+        demás que aún deben aceptarse. La lista está vacía si la instalación no emite tokens.
+      security: []
+      responses:
+        "200":
+          description: Conjunto de llaves
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonWebKeySet"
 components:
   securitySchemes:
     bearerAuth:
@@ -531,6 +547,30 @@ components:
           description: Roles asignados, en orden alfabético
           items:
             type: string
+    JsonWebKey:
+      type: object
+      required: [kty, kid, n, e]
+      properties:
+        kty:
+          type: string
+        kid:
+          type: string
+        n:
+          type: string
+        e:
+          type: string
+        use:
+          type: string
+        alg:
+          type: string
+    JsonWebKeySet:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/JsonWebKey"
     AccessProviderKind:
       type: string
       enum: [KEYCLOAK, OIDC, SAML, ACTIVE_DIRECTORY]

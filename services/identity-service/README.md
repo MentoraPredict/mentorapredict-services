@@ -139,6 +139,31 @@ The `dev` profile and `compose.yml` point to the local Keycloak. It does not nee
 to be running for the service to start: the keys are read when the first token
 arrives.
 
+## Signing keys
+
+identity-service can sign its own access tokens (RS256, five minutes). It trusts
+them alongside the Keycloak tokens, and publishes the public keys at
+`/oauth2/jwks`. Nothing issues a token to a person yet.
+
+| Variable | Value |
+| --- | --- |
+| `IDN_ISSUER` | `iss` of the tokens identity-service signs. |
+| `IDN_SIGNING_KEY_FILE` | RSA private key, PKCS#8 PEM, at least 2048 bits. |
+| `IDN_PUBLISHED_KEY_FILES` | Optional, comma separated: other public keys (PEM) to publish. |
+
+Set the first two together, or neither. Keys never go into the repository or the
+database. To create a local one:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out identity-signing.pem
+openssl pkey -in identity-signing.pem -pubout -out identity-signing.pub.pem
+```
+
+To rotate without rejecting valid tokens: add the public part of the new key to
+`IDN_PUBLISHED_KEY_FILES` and restart; once the consumers have read it, make the
+new key the signing one and move the old public key to the list; after the last
+old token expires, remove it.
+
 ## Local Swagger UI
 
 With the `dev` profile, open `http://localhost:8081/swagger-ui.html` when using
