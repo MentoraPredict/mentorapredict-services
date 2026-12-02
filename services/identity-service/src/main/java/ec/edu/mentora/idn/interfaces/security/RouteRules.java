@@ -25,6 +25,10 @@ final class RouteRules
         .permitAll()
         .requestMatchers(HttpMethod.POST, "/v1/accounts")
         .hasRole("ADM")
+        .requestMatchers(HttpMethod.GET, "/v1/permissions", "/v1/roles")
+        .hasRole("ADM")
+        .requestMatchers(HttpMethod.POST, "/v1/roles")
+        .hasRole("ADM")
         .anyRequest()
         .denyAll();
   }
