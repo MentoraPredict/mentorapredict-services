@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
-import ec.edu.mentora.idn.application.port.out.AccountLookupPort;
+import ec.edu.mentora.idn.application.port.out.account.AccountLookupPort;
 import java.util.List;
 import java.util.UUID;
 

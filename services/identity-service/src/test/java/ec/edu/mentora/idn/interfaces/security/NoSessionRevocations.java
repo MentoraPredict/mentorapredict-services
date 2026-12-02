@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import ec.edu.mentora.idn.application.port.out.SessionRevocationStore;
-import ec.edu.mentora.idn.domain.SessionRevocation;
+import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
+import ec.edu.mentora.idn.domain.session.SessionRevocation;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,8 +18,8 @@ class NoSessionRevocations {
 
   @Bean
   @Primary
-  SessionRevocationStore emptySessionRevocationStore() {
-    return new SessionRevocationStore() {
+  SessionRevocationStorePort emptySessionRevocationStore() {
+    return new SessionRevocationStorePort() {
       @Override
       public Optional<SessionRevocation> revoke(
           UUID institutionId, UUID userId, Instant revokedBefore) {

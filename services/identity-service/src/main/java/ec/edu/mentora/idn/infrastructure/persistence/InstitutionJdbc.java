@@ -1,0 +1,55 @@
+package ec.edu.mentora.idn.infrastructure.persistence;
+
+import ec.edu.mentora.platform.tenant.TenantContext;
+import java.util.UUID;
+import java.util.function.Supplier;
+import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
+import org.springframework.core.NestedRuntimeException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Joins a JDBC transaction and establishes the same tenant for every statement in it. */
+public final class InstitutionJdbc {
+  private final JdbcTemplate jdbc;
+  private final TransactionTemplate transactions;
+
+  public InstitutionJdbc(DataSource dataSource, PlatformTransactionManager transactionManager) {
+    jdbc = new JdbcTemplate(dataSource);
+    transactions = new TransactionTemplate(transactionManager);
+  }
+
+  JdbcTemplate jdbc() {
+    return jdbc;
+  }
+
+  <T> T run(UUID institutionId, Supplier<T> operation) {
+    if (!TenantContext.require().equals(institutionId)) {
+      throw new IllegalArgumentException("Institution does not match the tenant context");
+    }
+    try {
+      @Nullable T result =
+          transactions.execute(
+              status -> {
+                String previous =
+                    jdbc.queryForObject(
+                        "select nullif(current_setting('app.tenant_id', true), '')", String.class);
+                if (previous != null && !previous.equals(institutionId.toString())) {
+                  throw new IllegalStateException("Transaction already belongs to another tenant");
+                }
+                jdbc.queryForObject(
+                    "select set_config('app.tenant_id', ?, true)",
+                    String.class,
+                    institutionId.toString());
+                return operation.get();
+              });
+      if (result == null) {
+        throw new IllegalStateException("Transaction returned no result");
+      }
+      return result;
+    } catch (NestedRuntimeException unavailable) {
+      throw new IllegalStateException("Institution storage is unavailable");
+    }
+  }
+}

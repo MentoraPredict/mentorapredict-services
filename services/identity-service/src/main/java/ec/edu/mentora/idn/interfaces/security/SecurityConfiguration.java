@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import ec.edu.mentora.idn.application.port.in.CheckSessionUseCase;
+import ec.edu.mentora.idn.application.port.in.session.CheckSessionUseCase;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;

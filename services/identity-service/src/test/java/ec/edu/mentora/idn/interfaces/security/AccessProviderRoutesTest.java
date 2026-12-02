@@ -1,19 +1,19 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import static ec.edu.mentora.idn.domain.ProviderKind.OIDC;
+import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.AccessProviderView;
-import ec.edu.mentora.idn.application.port.in.ConfigureAccessProvidersResult;
-import ec.edu.mentora.idn.application.port.in.ConfigureAccessProvidersResult.Status;
-import ec.edu.mentora.idn.application.port.in.ConfigureAccessProvidersUseCase;
-import ec.edu.mentora.idn.application.port.in.ReadAccessProvidersUseCase;
-import ec.edu.mentora.idn.domain.AccessProvider;
-import ec.edu.mentora.idn.domain.ProviderSetting;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
+import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersResult;
+import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersResult.Status;
+import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUseCase;
+import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
+import ec.edu.mentora.idn.domain.access.AccessProvider;
+import ec.edu.mentora.idn.domain.access.ProviderSetting;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

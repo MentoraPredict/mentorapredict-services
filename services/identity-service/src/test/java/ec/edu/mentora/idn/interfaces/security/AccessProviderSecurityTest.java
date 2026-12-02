@@ -3,9 +3,9 @@ package ec.edu.mentora.idn.interfaces.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import ec.edu.mentora.idn.application.port.in.AddAccessProviderUseCase;
-import ec.edu.mentora.idn.application.port.in.ConfigureAccessProvidersUseCase;
-import ec.edu.mentora.idn.application.port.in.ReadAccessProvidersUseCase;
+import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderUseCase;
+import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUseCase;
+import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

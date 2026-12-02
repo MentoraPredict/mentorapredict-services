@@ -6,11 +6,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.CreateCustomRoleResult;
-import ec.edu.mentora.idn.application.port.in.CreateCustomRoleResult.Status;
-import ec.edu.mentora.idn.application.port.in.CreateCustomRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.ListCustomRolesUseCase;
-import ec.edu.mentora.idn.domain.CustomRole;
+import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult;
+import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status;
+import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleUseCase;
+import ec.edu.mentora.idn.application.port.in.role.ListCustomRolesUseCase;
+import ec.edu.mentora.idn.domain.role.CustomRole;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.List;
 import java.util.Map;

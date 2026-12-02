@@ -6,10 +6,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.AssignUserRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.RemoveUserRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.UserRolesResult;
-import ec.edu.mentora.idn.application.port.in.UserRolesResult.Status;
+import ec.edu.mentora.idn.application.port.in.role.AssignUserRoleUseCase;
+import ec.edu.mentora.idn.application.port.in.role.RemoveUserRoleUseCase;
+import ec.edu.mentora.idn.application.port.in.role.UserRolesResult;
+import ec.edu.mentora.idn.application.port.in.role.UserRolesResult.Status;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

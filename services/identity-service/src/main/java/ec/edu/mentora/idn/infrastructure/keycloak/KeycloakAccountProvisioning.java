@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
-import ec.edu.mentora.idn.application.port.out.AccountProvisioningPort;
+import ec.edu.mentora.idn.application.port.out.account.AccountProvisioningPort;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

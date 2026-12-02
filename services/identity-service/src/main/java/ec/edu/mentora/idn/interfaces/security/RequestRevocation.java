@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import ec.edu.mentora.idn.application.port.in.CheckSessionUseCase;
+import ec.edu.mentora.idn.application.port.in.session.CheckSessionUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Optional;
 import java.util.UUID;

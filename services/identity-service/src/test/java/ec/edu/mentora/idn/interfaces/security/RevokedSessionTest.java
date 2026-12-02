@@ -5,8 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.out.SessionRevocationStore;
-import ec.edu.mentora.idn.domain.SessionRevocation;
+import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
+import ec.edu.mentora.idn.domain.session.SessionRevocation;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.time.Instant;
 import java.util.Map;
@@ -23,7 +23,7 @@ class RevokedSessionTest {
   private static final String ROUTE = "/v1/permissions";
 
   @Autowired private TestApi api;
-  @MockitoBean private SessionRevocationStore store;
+  @MockitoBean private SessionRevocationStorePort store;
 
   private final UUID institution = UUID.randomUUID();
   private final UUID user = UUID.randomUUID();
