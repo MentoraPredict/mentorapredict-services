@@ -199,7 +199,7 @@ Check the setup with `./gradlew build`. Work branches start from `dev`. Before o
 
 ## Local environment
 
-`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft) and, when you ask for it, [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its containers `mentora-postgres` and `mentora-kafka`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
+`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft) and, when you ask for them, [RabbitMQ](#rabbitmq), [Eureka](#eureka) and [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its shared containers `mentora-postgres`, `mentora-kafka` and `mentora-rabbitmq`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
 
 ```bash
 docker compose up -d                          # PostgreSQL on localhost:5432 and Kafka on localhost:9092
@@ -208,6 +208,40 @@ docker compose down                           # stop them (add -v to delete the 
 ```
 
 `sample-service` needs the database to start, so run it with the `dev` profile (see below). The values in `compose.yml` are for local development only and are not secrets (administrator, password and database are all `mentora`; the roles of the service are in [Database migrations](#database-migrations)). To change a port or a value, copy `.env.example` to `.env`; `.env` is ignored by git. Never commit real passwords: **this repository is public**.
+
+### Kafka
+
+Kafka starts with `docker compose up -d`. To start only the broker, wait until it is healthy and list its topics:
+
+```bash
+docker compose up -d --wait kafka
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+```
+
+An empty list is normal on a new broker. It has no authentication and is for local development only.
+
+### RabbitMQ
+
+RabbitMQ is optional: it has the `rabbitmq` Compose profile and its own volume. No service uses it yet.
+
+```bash
+docker compose --profile rabbitmq up -d --wait rabbitmq
+docker compose --profile rabbitmq exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity
+docker compose --profile rabbitmq stop rabbitmq
+```
+
+AMQP listens on `localhost:5672` and the management interface on <http://localhost:15672>, both reachable only from your machine. The user and password are `mentora` unless your `.env` says otherwise, and are applied only when the data volume is new. Users per module, permissions, exchanges and queues are not configured yet.
+
+### Eureka
+
+The service registry is optional: it is [`eureka-server`](services/eureka-server/README.md), with the `eureka` Compose profile. No service registers yet. The first start builds its image, which downloads Gradle and the dependencies.
+
+```bash
+docker compose --profile eureka up -d --wait eureka-server
+docker compose --profile eureka stop eureka-server
+```
+
+The dashboard is on <http://localhost:8761>, reachable only from your machine. It has no authentication.
 
 ### Keycloak
 
