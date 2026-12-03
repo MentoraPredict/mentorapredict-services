@@ -434,15 +434,15 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 
 | Job | What it does | Pull request to `dev` | Pull request to `qa` or `main` |
 | --- | --- | --- | --- |
-| Detectar cambios | Selects the affected projects and images | Yes | Yes |
-| Análisis estático | Spotless, compilation (Error Prone, NullAway) and Checkstyle; SpotBugs and contract checks in the full run | Without SpotBugs and contract checks | Full |
-| Pruebas unitarias | `test`, including the ArchUnit suite, and the quality gates | Off | Yes |
-| Pruebas funcionales | `integrationTest` with Testcontainers | Off | Yes |
-| Imagen | Builds the image and starts it until it is ready; nothing is published | Only when its Dockerfile or the build files change | `qa`: also when the service or a library changes. `main`: no |
-| Escaneo de secretos | Secrets in the tracked files | Yes | Yes |
+| 1. Detectar cambios | Selects the affected projects and images | Yes | Yes |
+| 2. Análisis estático | Spotless, compilation (Error Prone, NullAway) and Checkstyle; SpotBugs and contract checks in the full run | Without SpotBugs and contract checks | Full |
+| 3. Pruebas unitarias | `test`, including the ArchUnit suite, and the quality gates | Off | Yes |
+| 4. Pruebas funcionales | `integrationTest` with Testcontainers | Off | Yes |
+| 5. Comprobar imagen | Builds the image and starts it until it is ready; nothing is published | Off; when on, only if its Dockerfile or the build files change | `qa`: also when the service or a library changes. `main`: no |
+| 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 
-Tests are off in pull requests to `dev` to save runner minutes. To turn them on, set the repository variables `CI_UNITARIAS_EN_DEV` or `CI_FUNCIONALES_EN_DEV` to `true` (**Settings > Secrets and variables > Actions > Variables**). While they are off, run `build` and `integrationTest` locally.
+Tests and the image check are off in pull requests to `dev` to keep them short. To turn them on, set the repository variables `CI_UNITARIAS_EN_DEV`, `CI_FUNCIONALES_EN_DEV` or `CI_IMAGENES_EN_DEV` to `true` (**Settings > Secrets and variables > Actions > Variables**). While they are off, run `build` and `integrationTest` locally and, after changing how an image is built, `docker compose build <service>`; the pull request to `qa` checks the images again.
 
 A new push to a pull request cancels the runs it replaces (`concurrency`), both here and in the commit check.
 
