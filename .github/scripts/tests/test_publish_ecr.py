@@ -165,6 +165,13 @@ class PublicationTest(unittest.TestCase):
                         self.call()
         self.assertFalse(self.evidence.exists())
 
+    def test_access_denied_names_a_missing_permission_as_a_possible_cause(self):
+        responses = [json.dumps({"Account": "000000000000"}),
+                     PUBLISH.PublishError("denied", "AccessDeniedException")]
+        with patch.object(PUBLISH, "aws", side_effect=responses):
+            with self.assertRaisesRegex(PUBLISH.LabUnavailable, "lacks ECR permissions"):
+                self.call()
+
     def test_missing_repository_in_an_active_lab_is_an_error(self):
         responses = [json.dumps({"Account": "000000000000"}),
                      PUBLISH.PublishError("not found", "RepositoryNotFoundException")]

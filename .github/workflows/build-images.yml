@@ -2,7 +2,7 @@ name: CD · Imágenes
 
 # Builds, scans and starts the images of the services changed in qa, and publishes them to ECR in
 # every laboratory (A, B and C) whose session is active. See .github/BUILD-IMAGES.md.
-# publish-image-manual.yml looks for the job "Construir (<service>)": keep both names in step.
+# publish-image-manual.yml looks for the job "3. Construir (<service>)": keep both names in step.
 # Runs are not cancelled when a new push arrives: each one builds only what its own push changed.
 
 on:
@@ -34,7 +34,7 @@ permissions:
 
 jobs:
   changes:
-    name: Seleccionar servicios
+    name: 1. Seleccionar servicios
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.select.outputs.servicios }}
@@ -80,7 +80,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   tests:
-    name: Pruebas previas
+    name: 2. Pruebas previas
     needs: changes
     if: needs.changes.outputs.test_targets != '[]'
     strategy:
@@ -90,9 +90,11 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       servicio: ${{ matrix.service }}
+      # The job "changes" has already run them, once for the whole run.
+      omitir_pruebas_scripts: true
 
   build:
-    name: Construir (${{ matrix.service }})
+    name: 3. Construir (${{ matrix.service }})
     needs: [changes, tests]
     if: needs.tests.result == 'success' && needs.changes.outputs.services != '[]'
     strategy:
@@ -160,7 +162,7 @@ jobs:
           compression-level: 0
 
   publish:
-    name: Publicar ${{ matrix.service }} en ${{ matrix.lab }}
+    name: 4. Publicar ${{ matrix.service }} en ${{ matrix.lab }}
     needs: [changes, tests, build]
     if: >-
       needs.build.result == 'success' &&
@@ -225,7 +227,7 @@ jobs:
           retention-days: 14
 
   result:
-    name: Resultado de imágenes
+    name: 5. Resultado de imágenes
     if: always()
     needs: [changes, tests, build, publish]
     runs-on: ubuntu-latest

@@ -1,10 +1,10 @@
 name: CI
 
-# Jobs, in order:
-#   Detectar cambios -> Análisis estático -> Pruebas unitarias   -> Imagen
-#                                         -> Pruebas funcionales ->
-#   Escaneo de secretos
-#   Resultado de CI (the check that the branch rules require: do not rename it)
+# Jobs, numbered in the order of the table in the README:
+#   1. Detectar cambios -> 2. Análisis estático -> 3. Pruebas unitarias   -> 5. Comprobar imagen
+#                                               -> 4. Pruebas funcionales ->
+#   6. Escaneo de secretos (runs in parallel from the start)
+#   Resultado de CI (the check that the branch rules require: do not rename or number it)
 #
 # Pull request to dev: static analysis, plus an image check when the way an image is built changes.
 # Tests are off to save runner minutes; the repository variables CI_UNITARIAS_EN_DEV and
@@ -29,6 +29,11 @@ on:
         required: false
         type: string
         default: ALL-SERVICES
+      omitir_pruebas_scripts:
+        description: No repetir las pruebas de los scripts del pipeline
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,7 +45,7 @@ concurrency:
 
 jobs:
   cambios:
-    name: Detectar cambios
+    name: 1. Detectar cambios
     runs-on: ubuntu-latest
     outputs:
       proyectos: ${{ steps.detectar.outputs.proyectos }}
@@ -55,8 +60,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # These are the tests of the scripts of the pipeline, not of the services.
+      # These are the tests of the scripts of the pipeline, not of the services. A caller that has
+      # already run them, as build-images.yml does, skips them here.
       - name: Probar los scripts del pipeline
+        if: ${{ !inputs.omitir_pruebas_scripts }}
         run: python3 -m unittest discover -s .github/scripts/tests
       - name: Seleccionar proyectos e imágenes afectados
         id: detectar
@@ -72,7 +79,7 @@ jobs:
   # The task lists are unquoted on purpose: one argument per task. The detection script validates
   # the project names.
   estatico:
-    name: Análisis estático
+    name: 2. Análisis estático
     needs: cambios
     if: needs.cambios.outputs.proyectos != '[]'
     runs-on: ubuntu-latest
@@ -133,7 +140,7 @@ jobs:
   unitarias:
     # GitHub adds the matrix value to the name. Writing it here would show the raw expression when
     # the job is skipped.
-    name: Pruebas unitarias
+    name: 3. Pruebas unitarias
     needs: [cambios, estatico]
     if: >-
       needs.cambios.outputs.proyectos != '[]' &&
@@ -183,7 +190,7 @@ jobs:
 
   # Functional and integration tests (src/integrationTest), with Testcontainers.
   funcionales:
-    name: Pruebas funcionales
+    name: 4. Pruebas funcionales
     needs: [cambios, estatico]
     if: >-
       needs.cambios.outputs.proyectos != '[]' &&
@@ -233,7 +240,7 @@ jobs:
   # It goes last: no image is built when an earlier job fails. A skipped job does not stop it, as
   # tests are off towards dev and some image changes select no project.
   imagen:
-    name: Imagen
+    name: 5. Comprobar imagen
     needs: [cambios, estatico, unitarias, funcionales]
     if: >-
       !cancelled() &&
@@ -270,7 +277,7 @@ jobs:
         run: python3 .github/scripts/smoke-test-image.py "$PROYECTO"
 
   secretos:
-    name: Escaneo de secretos
+    name: 6. Escaneo de secretos
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -317,12 +324,12 @@ jobs:
             printf -- '- Imágenes a comprobar: `%s`\n\n' "${IMAGENES:-no disponibles}"
             echo '| Trabajo | Resultado |'
             echo '| --- | --- |'
-            printf '| Detectar cambios | %s |\n' "$CAMBIOS"
-            printf '| Análisis estático | %s |\n' "$ESTATICO"
-            printf '| Pruebas unitarias | %s |\n' "$UNITARIAS"
-            printf '| Pruebas funcionales | %s |\n' "$FUNCIONALES"
-            printf '| Imagen | %s |\n' "$IMAGEN"
-            printf '| Escaneo de secretos | %s |\n' "$SECRETOS"
+            printf '| 1. Detectar cambios | %s |\n' "$CAMBIOS"
+            printf '| 2. Análisis estático | %s |\n' "$ESTATICO"
+            printf '| 3. Pruebas unitarias | %s |\n' "$UNITARIAS"
+            printf '| 4. Pruebas funcionales | %s |\n' "$FUNCIONALES"
+            printf '| 5. Comprobar imagen | %s |\n' "$IMAGEN"
+            printf '| 6. Escaneo de secretos | %s |\n' "$SECRETOS"
             if [ "$RAPIDO" = true ] && { [ "$UNITARIAS_EN_DEV" != true ] || [ "$FUNCIONALES_EN_DEV" != true ]; }; then
               printf '\nEn PR hacia dev hay pruebas desactivadas; ejecútalas en local.\n'
             fi

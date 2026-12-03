@@ -121,9 +121,15 @@ def publish(archive: Path, report: Path, service: str, commit: str,
         response = json.loads(aws(region, "ecr", "describe-repositories", "--repository-names",
                                   service, "--output", "json"))
     except PublishError as error:
-        if error.code in SESSION_ERRORS:
-            raise LabUnavailable(str(error), error.code) from error
-        raise
+        if error.code not in SESSION_ERRORS:
+            raise
+        message = str(error)
+        if error.code.startswith("AccessDenied"):
+            # An ended session can answer this too, so the laboratory is still skipped. Name both
+            # causes: a missing permission must not look like a laboratory that is switched off.
+            message += (" The session of the laboratory ended or its role lacks ECR permissions:"
+                        " check the role if the laboratory is on.")
+        raise LabUnavailable(message, error.code) from error
     repos = response.get("repositories", [])
     if len(repos) != 1 or repos[0].get("imageTagMutability") != "IMMUTABLE":
         raise PublishError("The destination repository must exist and use immutable tags.")

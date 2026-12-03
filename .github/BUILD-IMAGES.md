@@ -97,6 +97,7 @@ The publication tries the three laboratories for every image:
 | --- | --- |
 | Switched off (`PERMITIR_DESPLIEGUE_AWS` is not `true`) | Skipped with a warning |
 | No credentials, expired credentials or session ended | Skipped with a warning |
+| ECR answers `AccessDenied` | Skipped with a warning that names both causes: the session ended or the role lacks ECR permissions. If the laboratory is on, check the role |
 | Switched on and active | The image is published |
 | Switched on and active, but the publication fails (wrong account, missing or mutable repository, another image under the tag) | That job fails |
 | No laboratory received an image | The run fails |
@@ -245,7 +246,8 @@ for non-Gradle services need their own selection contract before being added.
 Each service owner must also verify that its Dockerfile meets the documented
 security and `linux/amd64` requirements.
 
-`ci.yml` runs the script tests in every run. Run them locally:
+`ci.yml` runs the script tests in every run, except when `build-images.yml` calls
+it: that workflow has already run them once in its first job. Run them locally:
 
 ```sh
 python -m unittest discover -s .github/scripts/tests -v
