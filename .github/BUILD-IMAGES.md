@@ -12,10 +12,12 @@ static analysis, unit tests and functional tests of the selected services. A
 shared change selects `ALL-SERVICES`; otherwise, only affected service
 directories are selected.
 
-Pull requests also build and start images before the merge, without publishing
-them. Towards `dev` this happens when a Dockerfile or a build file changes.
-Towards `qa` it also covers every image that `build-images.yml` will build after
-the merge. Pull requests targeting `main` build no image.
+Pull requests can also build and start images before the merge, without
+publishing them. Towards `dev` this is off unless the repository variable
+`CI_IMAGENES_EN_DEV` is `true`, and then it happens only when a Dockerfile or a
+build file changes. Towards `qa` it always runs, and also covers every image that
+`build-images.yml` will build after the merge. Pull requests targeting `main`
+build no image.
 
 To run checks manually, open **Actions > CI > Run workflow**, select the branch,
 and enter a service name or `ALL-SERVICES`. To build and scan an image manually,

@@ -6,9 +6,9 @@ name: CI
 #   6. Escaneo de secretos (runs in parallel from the start)
 #   Resultado de CI (the check that the branch rules require: do not rename or number it)
 #
-# Pull request to dev: static analysis, plus an image check when the way an image is built changes.
-# Tests are off to save runner minutes; the repository variables CI_UNITARIAS_EN_DEV and
-# CI_FUNCIONALES_EN_DEV turn them on when set to "true".
+# Pull request to dev: static analysis. Tests and the image check are off to keep it short; the
+# repository variables CI_UNITARIAS_EN_DEV, CI_FUNCIONALES_EN_DEV and CI_IMAGENES_EN_DEV turn them
+# on when set to "true". The image check then runs only if the way an image is built changes.
 # Pull request to qa or main, manual and reusable runs: full static analysis and both kinds of tests.
 # Pull request to qa: also an image check of the services that will be built after the merge.
 
@@ -236,7 +236,7 @@ jobs:
 
   # Builds and starts images before a merge, so a broken one is found early. The detection script
   # selects them: towards dev when their Dockerfile or the build files change, towards qa also when
-  # their service changes. Nothing is published here.
+  # their service changes. Towards dev it runs only with CI_IMAGENES_EN_DEV. Nothing is published.
   # It goes last: no image is built when an earlier job fails. A skipped job does not stop it, as
   # tests are off towards dev and some image changes select no project.
   imagen:
@@ -245,7 +245,9 @@ jobs:
     if: >-
       !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
-      needs.cambios.outputs.imagenes != '[]'
+      needs.cambios.outputs.imagenes != '[]' &&
+      (github.event_name != 'pull_request' || github.base_ref != 'dev' ||
+      vars.CI_IMAGENES_EN_DEV == 'true')
     strategy:
       fail-fast: false
       matrix:
@@ -315,6 +317,7 @@ jobs:
       RAPIDO: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
       UNITARIAS_EN_DEV: ${{ vars.CI_UNITARIAS_EN_DEV == 'true' }}
       FUNCIONALES_EN_DEV: ${{ vars.CI_FUNCIONALES_EN_DEV == 'true' }}
+      IMAGENES_EN_DEV: ${{ vars.CI_IMAGENES_EN_DEV == 'true' }}
     steps:
       - name: Resumir el resultado
         run: |
@@ -332,6 +335,9 @@ jobs:
             printf '| 6. Escaneo de secretos | %s |\n' "$SECRETOS"
             if [ "$RAPIDO" = true ] && { [ "$UNITARIAS_EN_DEV" != true ] || [ "$FUNCIONALES_EN_DEV" != true ]; }; then
               printf '\nEn PR hacia dev hay pruebas desactivadas; ejecútalas en local.\n'
+            fi
+            if [ "$RAPIDO" = true ] && [ "$IMAGENES_EN_DEV" != true ] && [ "$IMAGENES" != '[]' ]; then
+              printf '\nImágenes no comprobadas: se activa con la variable `CI_IMAGENES_EN_DEV`.\n'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Verificar el resultado
@@ -353,6 +359,7 @@ jobs:
           fi
           imagen=skipped
           if [ "$IMAGENES" != '[]' ]; then imagen=success; fi
+          if [ "$RAPIDO" = true ] && [ "$IMAGENES_EN_DEV" != true ]; then imagen=skipped; fi
 
           test "$ESTATICO" = "$estatico"
           test "$UNITARIAS" = "$unitarias"
