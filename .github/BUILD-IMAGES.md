@@ -60,9 +60,9 @@ including shared libraries; other changes test only selected services. If no
 services are selected, both tests and builds are skipped. Images are built
 for `linux/amd64` (ECS `X86_64`); each image that passes the security scan is
 uploaded as an OCI archive named `image-<service>-<commit SHA>`, retained for
-one day. On an authorized push or manual run on `qa`, a separate job downloads
-this archive and its scan identity, checks both, and publishes to the existing
-ECR repository named after the service. It requires immutable tags and uses
+seven days. On an authorized push or manual run on `qa`, separate jobs download
+this archive and its scan identity, check both, and publish to the existing
+ECR repository named after the service in each active laboratory. It requires immutable tags and uses
 `sha-<7 characters>`; an existing tag is accepted only if it already points
 to the same digest. The copy must preserve the scanned build's digest, which
 is then checked in ECR. Image signing is tracked separately in MPC-180; a
@@ -70,58 +70,78 @@ published image is not automatically signed.
 
 ### QA publication configuration
 
-Create separate GitHub environments named `qa` and `production`. Store each
-environment's AWS secrets and variables in that environment, and configure its
-branch or tag restrictions according to the repository's release policy. Do not
-put production credentials in `qa` or use repository-level AWS secrets as a
-substitute for environment isolation. Availability of environment restrictions
-and approvals depends on the GitHub plan and repository visibility.
+There is one QA per laboratory, A, B and C, each one with the services of every
+module. Whoever wants the images turns their laboratory on: nobody waits for
+another person's session, and nothing is sent to a laboratory whose owner did
+not ask for it. Configure the GitHub environments `MOD-A-QA`,
+`MOD-B-QA` and `MOD-C-QA`, each limited to the `qa` branch, with the same names:
 
-The publication workflows implemented here explicitly reference `qa`; they do
-not publish to `production`. Creating the production environment and storing
-its credentials does not by itself enable production publication. A separate
-production workflow must explicitly reference `production` before it can use
-those credentials.
+| Name | Kind | Value |
+| --- | --- | --- |
+| `AWS_ACCESS_KEY_ID` | Secret | From the credentials of the lab session |
+| `AWS_SECRET_ACCESS_KEY` | Secret | From the credentials of the lab session |
+| `AWS_SESSION_TOKEN` | Secret | From the credentials of the lab session |
+| `AWS_ACCOUNT_ID` | Secret | The 12 digits of the account; a secret so that logs hide it |
+| `AWS_REGION` | Variable | `us-east-1` or `us-west-2` |
+| `PERMITIR_DESPLIEGUE_AWS` | Variable | `true` to let the workflows change the account; any other value, or none, to leave it untouched |
 
-Configure the GitHub environment `qa` with three sets of temporary lab secrets:
-`A_AWS_ACCESS_KEY_ID`, `A_AWS_SECRET_ACCESS_KEY`, `A_AWS_SESSION_TOKEN`, and
-the equivalent names beginning `B_` and `C_`. Configure variables
-`A_AWS_REGION`, `A_AWS_ACCOUNT_ID`, and the corresponding `B_` and `C_` names.
-Restrict the environment to the authorized `qa` branch and update each set
-when its session changes or expires. Never commit or log credential values.
-These are shared environment secrets available to jobs referencing `qa`;
+`PERMITIR_DESPLIEGUE_AWS` is the permission of each owner over their account,
+for every workflow that changes it. It is read when the job starts, so change it
+before the merge. Today the only such workflows publish images, automatically or
+by hand. A job that runs Terraform or deploys must read the same variable and
+change nothing unless it is `true`.
+
+The publication tries the three laboratories for every image:
+
+| State of a laboratory | Result |
+| --- | --- |
+| Switched off (`PERMITIR_DESPLIEGUE_AWS` is not `true`) | Skipped with a warning |
+| No credentials, expired credentials or session ended | Skipped with a warning |
+| Switched on and active | The image is published |
+| Switched on and active, but the publication fails (wrong account, missing or mutable repository, another image under the tag) | That job fails |
+| No laboratory received an image | The run fails |
+
+Each laboratory that receives images needs an existing immutable ECR repository with the same
+name as the service. The three credentials expire with the lab session: update
+those of your environment before a merge into `qa`. Never commit or log their
+values. They are available to any job that references the environment, so
 repository administrators must restrict who can change workflows and run them.
-The publisher confirms the effective account, permits the lab regions
-`us-east-1` and `us-west-2`, and requires an existing immutable ECR repository
-with the same name as the service. Access to ECR and the right to use the lab
-credentials in GitHub Actions still require confirmation in the lab. Automatic
-publication tries A, then B, then C until one succeeds; each failure is reported
-in the job log. If all attempts fail, the job fails. A failed copy can have
-already uploaded blobs or a manifest before failing verification; retrying the
-same immutable tag succeeds only when its digest matches.
+Access to ECR and the right to use the lab credentials in GitHub Actions still
+require confirmation in the lab. A failed copy can have already uploaded blobs
+or a manifest before failing verification; retrying the same immutable tag
+succeeds only when its digest matches.
+
+These workflows publish images; they do not deploy them. The production
+environments (`MOD-*-PROD`) are not referenced by any workflow yet, and storing
+credentials there does not enable a production publication.
 
 Publication and manual recovery have been tested locally with mocked AWS
 responses; execution against GitHub Actions and real ECR accounts still needs
 verification. Promotion of the same digest to production is not implemented.
 
-To retry without rebuilding, open **Actions → CD · Republicar imagen →
-Run workflow**, choose the `qa` branch, provide the original build run ID and
-service name, and select A, B, or C. The workflow verifies that the original
-run belongs to `build-images.yml`, ran on `qa`, and that the service's build
-job completed successfully, then downloads its image and scan identity and
-checks the digests again. It can recover the image only while the original
-one-day artifact is retained; otherwise run a new build and scan. GitHub makes
-manual workflows available only when the workflow file exists on the default
-branch. Each target account needs its own existing ECR repository and permission
-to push.
+### A laboratory started later
 
-The `publication-<service>-<commit SHA>` artifact contains the commit, tag,
-region, selected account label, ECR image digest and scanned manifest digest,
-without the account ID.
-The ECS deployment can reconstruct the image URI using its own configured
-account and the recorded digest. Non-`qa` manual runs build and scan but do
-not publish. ECR images use only the immutable commit SHA tag; GitHub Releases
-maintains its version tags separately and runs independently.
+| Need | How |
+| --- | --- |
+| One image of a run of the last seven days | **Actions → CD · Republicar imagen**: branch `qa`, run ID, service and your laboratory. It copies the same scanned image |
+| Every service | **Actions → CD · Imágenes**: branch `qa`, `ALL-SERVICES` and your laboratory. It builds and scans again |
+| No laboratory received the images of a merge | Switch yours on, update your credentials and use **Re-run all jobs** on that run |
+
+A rebuild of a commit has another digest, so a laboratory that already holds the
+tag of that commit rejects it: tags are never overwritten. GitHub shows the
+manual workflows only when their files exist on the default branch.
+
+`CD · Republicar imagen` verifies that the original run belongs to
+`build-images.yml`, ran on `qa`, and that the service's build job completed
+successfully, then downloads its image and scan identity and checks the digests
+again.
+
+Each `publication-<service>-<laboratory>-<commit SHA>` artifact contains the
+commit, tag, laboratory, region, ECR image digest and scanned manifest digest,
+without the account ID. The ECS deployment can reconstruct the image URI using
+its own configured account and the recorded digest. Non-`qa` manual runs build
+and scan but do not publish. ECR images use only the immutable commit SHA tag;
+GitHub Releases maintains its version tags separately and runs independently.
 
 ## Start test
 
@@ -225,7 +245,7 @@ for non-Gradle services need their own selection contract before being added.
 Each service owner must also verify that its Dockerfile meets the documented
 security and `linux/amd64` requirements.
 
-Run the script tests locally:
+`ci.yml` runs the script tests in every run. Run them locally:
 
 ```sh
 python -m unittest discover -s .github/scripts/tests -v

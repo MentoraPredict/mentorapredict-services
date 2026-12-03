@@ -42,7 +42,7 @@ class PublicationTest(unittest.TestCase):
                                f"scanned linux/amd64 manifest {self.digest}\n")
         self.evidence = self.root / "evidence.json"
         self.environment = {"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test",
-                            "AWS_SESSION_TOKEN": "test"}
+                            "AWS_SESSION_TOKEN": "test", "PERMITIR_DESPLIEGUE_AWS": "true"}
 
     def blob(self, content, media_type="application/octet-stream"):
         data = content if isinstance(content, bytes) else json.dumps(content).encode()
@@ -143,6 +143,47 @@ class PublicationTest(unittest.TestCase):
             with self.assertRaisesRegex(PUBLISH.PublishError, "temporary AWS credentials"):
                 self.call()
             aws.assert_not_called()
+
+    def test_nothing_is_sent_to_a_lab_that_did_not_ask_for_it(self):
+        for value in (None, "", "false", "si"):
+            with self.subTest(value=value):
+                self.environment.pop("PERMITIR_DESPLIEGUE_AWS", None)
+                if value is not None:
+                    self.environment["PERMITIR_DESPLIEGUE_AWS"] = value
+                with patch.object(PUBLISH, "aws") as aws:
+                    with self.assertRaisesRegex(PUBLISH.LabUnavailable, "PERMITIR_DESPLIEGUE_AWS"):
+                        self.call()
+                    aws.assert_not_called()
+
+    def test_lab_that_is_off_is_reported_as_unavailable(self):
+        identity = json.dumps({"Account": "000000000000"})
+        for responses in ([PUBLISH.PublishError("expired", "ExpiredToken")],
+                          [identity, PUBLISH.PublishError("denied", "AccessDeniedException")]):
+            with self.subTest(responses=responses):
+                with patch.object(PUBLISH, "aws", side_effect=responses):
+                    with self.assertRaises(PUBLISH.LabUnavailable):
+                        self.call()
+        self.assertFalse(self.evidence.exists())
+
+    def test_missing_repository_in_an_active_lab_is_an_error(self):
+        responses = [json.dumps({"Account": "000000000000"}),
+                     PUBLISH.PublishError("not found", "RepositoryNotFoundException")]
+        with patch.object(PUBLISH, "aws", side_effect=responses):
+            with self.assertRaises(PUBLISH.PublishError) as caught:
+                self.call()
+        self.assertNotIsInstance(caught.exception, PUBLISH.LabUnavailable)
+
+    def test_command_skips_an_unavailable_lab_but_fails_on_other_errors(self):
+        arguments = ["publish-ecr.py", "--archive", str(self.archive), "--identity",
+                     str(self.report), "--service", "identity-service", "--commit", "a" * 40,
+                     "--region", "us-east-1", "--account", "000000000000",
+                     "--evidence", str(self.evidence), "--lab", "B"]
+        for error, expected in ((PUBLISH.LabUnavailable("off"), 0),
+                                (PUBLISH.PublishError("broken"), 1)):
+            with self.subTest(error=error):
+                with patch("sys.argv", arguments), patch.dict(os.environ, {}, clear=True):
+                    with patch.object(PUBLISH, "publish", side_effect=error):
+                        self.assertEqual(PUBLISH.main(), expected)
 
     def test_wrong_account_fails_before_registry_operations(self):
         with patch.object(PUBLISH, "aws", return_value=json.dumps({"Account": "999999999999"})) as aws:
