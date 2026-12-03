@@ -65,7 +65,9 @@ def load_archive(archive: Path, image: str) -> None:
 
 
 def smoke_test(service: str, archive: Path | None, timeout: float) -> None:
-    compose = ["docker", "compose", "--project-name", f"smoke-{service}", "--file", "compose.yml"]
+    # Every profile: an optional service must be found, and also removed at the end.
+    compose = ["docker", "compose", "--project-name", f"smoke-{service}", "--file", "compose.yml",
+               "--profile", "*"]
     image, port = compose_service(json.loads(output(*compose, "config", "--format", "json")),
                                   service)
     if archive:
