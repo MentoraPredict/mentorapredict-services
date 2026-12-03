@@ -1,5 +1,6 @@
-"""Select Gradle services affected by a pull request or reusable workflow call."""
+"""Select the Gradle services and images affected by a pull request or workflow call."""
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -36,17 +37,77 @@ def select(paths: list[str], root: Path) -> list[str]:
     return sorted(selected)
 
 
-def compile_tasks(projects: list[str]) -> list[str]:
-    """Gradle tasks that compile every source set and check the format, without running tests."""
-    tasks = ("testClasses", "integrationTestClasses", "spotlessCheck")
+# Gradle tasks of the static analysis, one group per step. The first three are the quick checks of
+# a pull request to dev; "completo" is run with the unit tests excluded.
+CHECKS = {
+    "formato": ("spotlessCheck",),
+    "compilacion": ("testClasses", "integrationTestClasses"),
+    "lint": ("checkstyleMain", "checkstyleTest", "checkstyleIntegrationTest"),
+    "completo": ("check", "testClasses", "integrationTestClasses"),
+}
+
+
+def check_tasks(projects: list[str], check: str) -> list[str]:
+    """Gradle tasks of one check for the selected projects."""
+    tasks = CHECKS[check]
     if projects == ["ALL-SERVICES"]:
         return list(tasks)
     return [f":services:{name}:{task}" for name in projects for task in tasks]
 
 
+def select_images(paths: list[str], root: Path) -> list[str]:
+    """Services whose image must be built and started because the way it is built changed."""
+    with_image = sorted(path.parent.name for path in root.glob("services/*/Dockerfile"))
+    shared = ("build-logic/", "gradle/")
+    shared_files = {
+        "settings.gradle.kts", "build.gradle.kts", "gradle.properties", "gradlew",
+        ".dockerignore", "compose.yml", ".github/workflows/ci.yml",
+        ".github/scripts/detect-ci-changes.py", ".github/scripts/smoke-test-image.py",
+    }
+    own_files = ("Dockerfile", "Dockerfile.dockerignore", "build.gradle.kts")
+    selected: set[str] = set()
+    for path in paths:
+        if path.rsplit("/", 1)[-1] == "README.md":
+            continue
+        library_build = path.startswith("libs/") and path.endswith("/build.gradle.kts")
+        if path.startswith(shared) or path in shared_files or library_build:
+            return with_image
+        parts = path.split("/")
+        if len(parts) == 3 and parts[0] == "services" and parts[2] in own_files:
+            if parts[1] in with_image:
+                selected.add(parts[1])
+    return sorted(selected)
+
+
+def published_images(paths: list[str], root: Path) -> list[str]:
+    """Services that the image workflow selects once these changes reach qa."""
+    spec = importlib.util.spec_from_file_location(
+        "detect_image_services", Path(__file__).with_name("detect-image-services.py"))
+    selection = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selection)
+    selection.ROOT = root
+    return [name for name in selection.select(paths)
+            if (root / "services" / name / "Dockerfile").is_file()]
+
+
+def pull_request_images(paths: list[str], root: Path, branch: str) -> list[str]:
+    """Images to build and start before merging into a branch.
+
+    dev: only when the way an image is built changes. qa: also every image that will be built after
+    the merge. Other branches: none, images are not built from them.
+    """
+    if branch not in ("dev", "qa"):
+        return []
+    selected = set(select_images(paths, root))
+    if branch == "qa":
+        selected.update(published_images(paths, root))
+    return sorted(selected)
+
+
 def main() -> None:
     root = Path.cwd()
     service = os.environ.get("SERVICIO", "")
+    images: list[str] = []
     if service == "ALL-SERVICES":
         projects = ["ALL-SERVICES"]
     elif service:
@@ -63,10 +124,13 @@ def main() -> None:
             ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
         ).decode("utf-8").split("\0")
         projects = select(paths, root)
+        images = pull_request_images(paths, root, os.environ["RAMA"])
     else:
         projects = ["ALL-SERVICES"]
     print("proyectos=" + json.dumps(projects, separators=(",", ":")))
-    print("tareas=" + " ".join(compile_tasks(projects)))
+    for check in CHECKS:
+        print(f"{check}=" + " ".join(check_tasks(projects, check)))
+    print("imagenes=" + json.dumps(images, separators=(",", ":")))
 
 
 if __name__ == "__main__":

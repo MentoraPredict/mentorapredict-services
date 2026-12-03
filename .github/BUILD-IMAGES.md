@@ -5,15 +5,21 @@ to shared Gradle configuration, libraries, or the workflow selects all Gradle
 services. `sample-service` is excluded. Manual and reusable invocations accept
 a service directory such as `identity-service` or `ALL-SERVICES`.
 
-Pull requests targeting `dev` run change detection and the repository secret
-scan but skip Gradle compilation and tests; developers should run their service
-checks locally. Pull requests targeting `qa` or `main`, manual CI runs, and
-reusable CI calls still compile and test the selected services. A shared change
-selects `ALL-SERVICES`; otherwise, only affected service directories are selected.
+Pull requests targeting `dev` run static analysis and the repository secret scan;
+tests are off unless enabled by repository variables (see the README). Pull
+requests targeting `qa` or `main`, manual CI runs, and reusable CI calls run
+static analysis, unit tests and functional tests of the selected services. A
+shared change selects `ALL-SERVICES`; otherwise, only affected service
+directories are selected.
+
+Pull requests also build and start images before the merge, without publishing
+them. Towards `dev` this happens when a Dockerfile or a build file changes.
+Towards `qa` it also covers every image that `build-images.yml` will build after
+the merge. Pull requests targeting `main` build no image.
 
 To run checks manually, open **Actions > CI > Run workflow**, select the branch,
 and enter a service name or `ALL-SERVICES`. To build and scan an image manually,
-use **Actions > Build service images > Run workflow** with the same selection.
+use **Actions > CD · Imágenes > Run workflow** with the same selection.
 Publication is attempted only when the selected branch is `qa`.
 
 Another workflow in this repository can call the reusable CI job:
@@ -98,7 +104,7 @@ Publication and manual recovery have been tested locally with mocked AWS
 responses; execution against GitHub Actions and real ECR accounts still needs
 verification. Promotion of the same digest to production is not implemented.
 
-To retry without rebuilding, open **Actions → Republish a scanned image to ECR →
+To retry without rebuilding, open **Actions → CD · Republicar imagen →
 Run workflow**, choose the `qa` branch, provide the original build run ID and
 service name, and select A, B, or C. The workflow verifies that the original
 run belongs to `build-images.yml`, ran on `qa`, and that the service's build
@@ -116,6 +122,26 @@ The ECS deployment can reconstruct the image URI using its own configured
 account and the recorded digest. Non-`qa` manual runs build and scan but do
 not publish. ECR images use only the immutable commit SHA tag; GitHub Releases
 maintains its version tags separately and runs independently.
+
+## Start test
+
+`.github/scripts/smoke-test-image.py` starts the image with the dependencies that
+`compose.yml` declares for the service and waits until
+`/actuator/health/readiness` answers `UP`. It runs after the security scan, before
+the archive is kept for publication, and in the image check of pull requests. It
+fails when the container stops, when the service is not
+ready after four minutes, or when the service is not declared in `compose.yml`
+under the name of its directory, with an `image` name and a published port.
+
+It uses its own Compose project and removes it, with its data, at the end. To run
+it locally after building the image, with other host ports if the local
+environment is running:
+
+```powershell
+docker compose build identity-service
+$env:IDENTITY_PORT = "18081"; $env:IDENTITY_DB_PORT = "15433"
+python .github/scripts/smoke-test-image.py identity-service
+```
 
 ## Security scan
 

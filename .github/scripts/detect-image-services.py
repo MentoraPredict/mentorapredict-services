@@ -30,6 +30,7 @@ def select(paths: list[str]) -> list[str]:
         "settings.gradle.kts", "build.gradle.kts", "gradle.properties", "gradlew",
         "gradlew.bat", ".dockerignore", ".github/workflows/build-images.yml",
         ".github/scripts/detect-image-services.py",
+        ".github/scripts/smoke-test-image.py",
         ".github/scripts/tests/test_detect_image_services.py",
     }
     # A README is not part of any build. Other Markdown files can be contracts that tests read.
