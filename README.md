@@ -396,7 +396,7 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 
 One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It checks only the services that changed, or all of them when the change touches `libs/`, `build-logic/`, `gradle/`, `config/` or the build files. A `README.md` change selects nothing.
 
-The jobs run in this order:
+The jobs run in this order. Unit and functional tests run in parallel after the static analysis, and the image check goes last: it does not start when an earlier job fails.
 
 | Job | What it does | Pull request to `dev` | Pull request to `qa` or `main` |
 | --- | --- | --- | --- |

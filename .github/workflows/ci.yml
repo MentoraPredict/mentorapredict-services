@@ -1,9 +1,8 @@
 name: CI
 
 # Jobs, in order:
-#   Detectar cambios -> Análisis estático -> Pruebas unitarias
-#                                         -> Pruebas funcionales
-#                    -> Imagen
+#   Detectar cambios -> Análisis estático -> Pruebas unitarias   -> Imagen
+#                                         -> Pruebas funcionales ->
 #   Escaneo de secretos
 #   Resultado de CI (the check that the branch rules require: do not rename it)
 #
@@ -228,10 +227,15 @@ jobs:
   # Builds and starts images before a merge, so a broken one is found early. The detection script
   # selects them: towards dev when their Dockerfile or the build files change, towards qa also when
   # their service changes. Nothing is published here.
+  # It goes last: no image is built when an earlier job fails. A skipped job does not stop it, as
+  # tests are off towards dev and some image changes select no project.
   imagen:
     name: Imagen
-    needs: cambios
-    if: needs.cambios.outputs.imagenes != '[]'
+    needs: [cambios, estatico, unitarias, funcionales]
+    if: >-
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+      needs.cambios.outputs.imagenes != '[]'
     strategy:
       fail-fast: false
       matrix:
