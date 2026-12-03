@@ -4,6 +4,9 @@ spring:
   threads:
     virtual:
       enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
   datasource:
     url: ${DB_URL}
     username: ${DB_USER}
@@ -30,9 +33,28 @@ spring:
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
     listener:
       ack-mode: record
       auto-startup: ${AUL_KAFKA_LISTENERS_ENABLED:true}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:9000}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:9000/oauth2/jwks}
+
+mentora:
+  security:
+    jwt:
+      audience: ${JWT_AUDIENCE:classroom-service}
+  events:
+    # The relay bean is always present; the scheduler only runs when this flag is on.
+    enabled: ${AUL_EVENTS_ENABLED:false}
+    outbox-delay-ms: ${AUL_OUTBOX_DELAY_MS:1000}
 
 # Consumed topics and the consumer group of each one. They are configuration because the module
 # that owns the topic decides its final name; the defaults follow DOC-B-ARQ-05.

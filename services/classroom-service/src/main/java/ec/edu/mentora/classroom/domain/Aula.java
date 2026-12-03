@@ -40,4 +40,33 @@ public record Aula(
       throw new IllegalArgumentException("The classroom name and code cannot be blank");
     }
   }
+
+  /** Whether the classroom is closed and therefore rejects new members and further closures. */
+  public boolean estaCerrada() {
+    return estado == EstadoAula.ARCHIVADA;
+  }
+
+  /**
+   * Closes the classroom at the given instant.
+   *
+   * <p>Closing an already closed classroom returns the same instance, so a repeated close is
+   * idempotent and cannot produce a second closure time.
+   */
+  public Aula cerrar(Instant momento) {
+    Objects.requireNonNull(momento, "momento");
+    if (estaCerrada()) {
+      return this;
+    }
+    return new Aula(
+        id,
+        anioLectivo,
+        paraleloId,
+        asignaturaId,
+        docenteId,
+        nombre,
+        codigo,
+        EstadoAula.ARCHIVADA,
+        creadaEn,
+        momento);
+  }
 }

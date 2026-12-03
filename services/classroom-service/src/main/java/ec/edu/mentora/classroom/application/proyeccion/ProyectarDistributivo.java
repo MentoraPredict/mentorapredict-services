@@ -6,6 +6,7 @@ import ec.edu.mentora.classroom.application.evento.EventoCabecera;
 import ec.edu.mentora.classroom.application.port.out.MatriculaProyeccion;
 import ec.edu.mentora.classroom.application.port.out.MiembroProyeccion;
 import ec.edu.mentora.classroom.application.port.out.RegistroEventos;
+import ec.edu.mentora.classroom.domain.RolMiembro;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
