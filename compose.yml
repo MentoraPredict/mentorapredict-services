@@ -1,6 +1,7 @@
-# Local development environment: identity-service, PostgreSQL, Kafka and Keycloak (DOC-ARQ-13).
+# Local development environment: identity-service, PostgreSQL, Kafka, RabbitMQ and Keycloak
+# (DOC-ARQ-13).
 #
-#   docker compose up -d      start them (without Keycloak)
+#   docker compose up -d      start them (without the optional ones below)
 #   docker compose down       stop them (add -v to also delete the data)
 #
 # Keycloak is optional and has the "keycloak" profile. It needs its passwords in .env:
@@ -8,12 +9,17 @@
 #   docker compose --profile keycloak up -d keycloak     start Keycloak and its database
 #   docker compose --profile keycloak down               stop everything, Keycloak included
 #
+# RabbitMQ is optional too, with the "rabbitmq" profile:
+#
+#   docker compose --profile rabbitmq up -d --wait rabbitmq   start it and wait until it is healthy
+#   docker compose --profile rabbitmq down                    stop everything, RabbitMQ included
+#
 # The values below are for local development only and are not secrets. Override any of them with
 # environment variables or a local .env file (see .env.example); .env is never committed.
 # Keep the image versions in line with the Testcontainers tests in the services.
 #
-# The group is called "mentora-local" and its containers "mentora-postgres" and "mentora-kafka",
-# so they are easy to find in Docker Desktop and in `docker ps`.
+# The group is called "mentora-local" and its shared containers "mentora-postgres", "mentora-kafka"
+# and "mentora-rabbitmq", so they are easy to find in Docker Desktop and in `docker ps`.
 name: mentora-local
 
 services:
@@ -154,10 +160,38 @@ services:
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
+      # The check starts a JVM, so it needs room on a busy small machine.
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
       interval: 10s
-      timeout: 10s
+      timeout: 30s
       retries: 10
+      start_period: 60s
+
+  # Broker for work queues (ADR-0028), with the "rabbitmq" profile: no service uses it yet. This is
+  # only the base image; users per module, permissions and queues are configured separately.
+  rabbitmq:
+    profiles: [rabbitmq]
+    image: rabbitmq:4.4.1-management-alpine
+    container_name: mentora-rabbitmq
+    # RabbitMQ stores its data under the node name, which comes from the host name: keep it fixed,
+    # or a recreated container starts empty.
+    hostname: mentora-rabbitmq
+    environment:
+      # Applied only when the data volume is new.
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-mentora}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-mentora}
+    ports:
+      # Only reachable from this machine: AMQP and the management interface.
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 15s
+      timeout: 30s
+      retries: 10
+      start_period: 60s
 
   # Internal automation (ADR-0021), with the "n8n" profile: docker compose --profile n8n up -d n8n
   # It keeps its workflows and credentials in the n8n-data volume. In AWS it uses PostgreSQL:
@@ -184,4 +218,5 @@ volumes:
   keycloak-postgres-data:
   postgres-data:
   kafka-data:
+  rabbitmq-data:
   n8n-data:
