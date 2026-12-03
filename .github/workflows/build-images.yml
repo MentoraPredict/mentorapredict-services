@@ -1,4 +1,8 @@
-name: Build service images
+name: CD · Imágenes
+
+# Builds, scans and starts the images of the services changed in qa, and publishes them to ECR.
+# publish-image-manual.yml looks for the job "Construir (<service>)": keep both names in step.
+# Runs are not cancelled when a new push arrives: each one builds only what its own push changed.
 
 on:
   push:
@@ -6,14 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       servicio:
-        description: Service directory or ALL-SERVICES (sample-service excluded)
+        description: Nombre del servicio o ALL-SERVICES (excluye sample-service)
         required: true
         type: string
         default: ALL-SERVICES
   workflow_call:
     inputs:
       servicio:
-        description: Service directory or ALL-SERVICES (sample-service excluded)
+        description: Nombre del servicio o ALL-SERVICES (excluye sample-service)
         required: false
         type: string
         default: ALL-SERVICES
@@ -23,41 +27,43 @@ permissions:
 
 jobs:
   changes:
-    name: Select services
+    name: Seleccionar servicios
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.select.outputs.servicios }}
       missing: ${{ steps.select.outputs.sin_dockerfile }}
       test_targets: ${{ steps.select.outputs.pruebas }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Test image selection
+      - name: Probar los scripts del pipeline
         run: python3 -m unittest discover -s .github/scripts/tests -v
-      - id: select
+      - name: Seleccionar imágenes afectadas
+        id: select
         env:
           EVENTO: ${{ github.event_name }}
           BASE: ${{ github.event.before }}
           SERVICIO: ${{ inputs.servicio }}
         run: python3 .github/scripts/detect-image-services.py >> "$GITHUB_OUTPUT"
-      - name: Summarize selection
+      - name: Resumir la selección
         env:
           SERVICES: ${{ steps.select.outputs.servicios }}
           MISSING: ${{ steps.select.outputs.sin_dockerfile }}
           TEST_TARGETS: ${{ steps.select.outputs.pruebas }}
         run: |
           {
-            echo '## Image build selection'
-            printf -- '- Services with a Dockerfile: `%s`\n' "$SERVICES"
-            printf -- '- Services without a Dockerfile: `%s`\n' "$MISSING"
-            printf -- '- CI test targets: `%s`\n' "$TEST_TARGETS"
-            echo 'Each service owner is responsible for its Dockerfile.'
+            echo '## Selección de imágenes'
+            printf -- '- Servicios con Dockerfile: `%s`\n' "$SERVICES"
+            printf -- '- Servicios sin Dockerfile: `%s`\n' "$MISSING"
+            printf -- '- Pruebas previas: `%s`\n' "$TEST_TARGETS"
+            echo 'El responsable de cada servicio mantiene su Dockerfile.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   tests:
-    name: CI (${{ matrix.service }})
+    name: Pruebas previas
     needs: changes
     if: needs.changes.outputs.test_targets != '[]'
     strategy:
@@ -69,7 +75,7 @@ jobs:
       servicio: ${{ matrix.service }}
 
   build:
-    name: Build (${{ matrix.service }})
+    name: Construir (${{ matrix.service }})
     needs: [changes, tests]
     if: needs.tests.result == 'success' && needs.changes.outputs.services != '[]'
     strategy:
@@ -79,11 +85,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
-      - name: Build OCI image for amd64
+      - name: Preparar Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+      - name: Construir la imagen OCI para amd64
         id: build
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
         with:
@@ -95,7 +103,7 @@ jobs:
           # mode=max also stores the intermediate stages, where the dependency layer lives.
           cache-from: type=gha,scope=image-${{ matrix.service }}
           cache-to: type=gha,scope=image-${{ matrix.service }},mode=max
-      - name: Scan the built image
+      - name: Escanear la imagen
         env:
           ARCHIVE: ${{ runner.temp }}/${{ matrix.service }}.tar
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -104,7 +112,7 @@ jobs:
           test -n "$DIGEST"
           python3 .github/scripts/scan-security.py image "$ARCHIVE" \
             --expected-digest "$DIGEST" --reports "$REPORTS"
-      - name: Keep the scan reports
+      - name: Guardar los reportes del escaneo
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -112,8 +120,19 @@ jobs:
           path: ${{ runner.temp }}/scan-reports
           if-no-files-found: warn
           retention-days: 14
-      # Runs only if the scan passed, so later stages cannot receive a blocked image.
-      - name: Preserve image for subsequent pipeline stages
+      - name: Instalar la herramienta de copia de imágenes
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y skopeo
+          fi
+      - name: Arrancar la imagen y comprobar que responde
+        env:
+          SERVICE: ${{ matrix.service }}
+          ARCHIVE: ${{ runner.temp }}/${{ matrix.service }}.tar
+        run: python3 .github/scripts/smoke-test-image.py "$SERVICE" --archive "$ARCHIVE"
+      # Runs only if the scan and the start passed, so later stages cannot receive a bad image.
+      - name: Conservar la imagen para publicarla
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: image-${{ matrix.service }}-${{ github.sha }}
@@ -123,7 +142,7 @@ jobs:
           compression-level: 0
 
   publish:
-    name: Publish (${{ matrix.service }})
+    name: Publicar
     needs: [changes, tests, build]
     if: >-
       needs.build.result == 'success' &&
@@ -138,26 +157,27 @@ jobs:
     timeout-minutes: 30
     environment: qa
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download scanned OCI archive
+      - name: Descargar la imagen verificada
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: image-${{ matrix.service }}-${{ github.sha }}
           path: ${{ runner.temp }}/scanned-image
-      - name: Download scan identity
+      - name: Descargar la identidad del escaneo
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: scan-${{ matrix.service }}-${{ github.sha }}
           path: ${{ runner.temp }}/scan-identity
-      - name: Install image copy tool
+      - name: Instalar la herramienta de copia de imágenes
         run: |
           if ! command -v skopeo >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y skopeo
           fi
-      - name: Publish the verified image to ECR
+      - name: Publicar la imagen en ECR
         env:
           A_AWS_ACCESS_KEY_ID: ${{ secrets.A_AWS_ACCESS_KEY_ID }}
           A_AWS_SECRET_ACCESS_KEY: ${{ secrets.A_AWS_SECRET_ACCESS_KEY }}
@@ -182,7 +202,7 @@ jobs:
             --identity "$RUNNER_TEMP/scan-identity/image-identity.txt" \
             --service "$SERVICE" --commit "$COMMIT" \
             --account AUTO --evidence "$RUNNER_TEMP/publication/image.json"
-      - name: Keep publication evidence
+      - name: Guardar la evidencia de publicación
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: publication-${{ matrix.service }}-${{ github.sha }}
@@ -191,12 +211,12 @@ jobs:
           retention-days: 14
 
   result:
-    name: Image build result
+    name: Resultado de imágenes
     if: always()
     needs: [changes, tests, build, publish]
     runs-on: ubuntu-latest
     steps:
-      - name: Verify selection and image builds
+      - name: Verificar el resultado
         env:
           CHANGES: ${{ needs.changes.result }}
           TESTS: ${{ needs.tests.result }}
@@ -209,19 +229,19 @@ jobs:
           MISSING: ${{ needs.changes.outputs.missing }}
         run: |
           {
-            echo '## Image build result'
-            printf -- '- Selection: `%s`\n' "$CHANGES"
-            printf -- '- Tests: `%s`\n' "$TESTS"
-            printf -- '- Build: `%s`\n' "$BUILD"
-            printf -- '- Publication: `%s`\n' "$PUBLISH"
-            printf -- '- Missing Dockerfiles: `%s`\n' "${MISSING:-unavailable}"
+            echo '## Resultado de imágenes'
+            printf -- '- Selección: `%s`\n' "$CHANGES"
+            printf -- '- Pruebas previas: `%s`\n' "$TESTS"
+            printf -- '- Construcción, escaneo y arranque: `%s`\n' "$BUILD"
+            printf -- '- Publicación: `%s`\n' "$PUBLISH"
+            printf -- '- Servicios sin Dockerfile: `%s`\n' "${MISSING:-no disponible}"
           } >> "$GITHUB_STEP_SUMMARY"
           test "$CHANGES" = success
           test -n "$MISSING"
           test -n "$SERVICES"
           test -n "$TEST_TARGETS"
           if [ "$MISSING" != '[]' ]; then
-            echo "::warning::The following services have no Dockerfile and were not built: $MISSING"
+            echo "::warning::Estos servicios no tienen Dockerfile y no se construyeron: $MISSING"
           fi
           if [ "$TEST_TARGETS" = '[]' ]; then
             test "$TESTS" = skipped

@@ -47,10 +47,13 @@ services:
       - identity-postgres-data:/var/lib/postgresql/data
       - ./infra/local/identity-postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U identity_local_admin -d identity"]
+      # Over TCP: while the database is being created, PostgreSQL only listens on its local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U identity_local_admin -d identity"]
       interval: 5s
       timeout: 3s
       retries: 10
+      # Creating a new database can take more than a minute on a slow machine or runner.
+      start_period: 120s
 
   # Local identity provider (ADR-0007). "start-dev" serves plain HTTP: never use it outside your
   # machine. Its data lives in keycloak-postgres, so it survives recreating the containers.

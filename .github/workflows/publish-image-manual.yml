@@ -1,18 +1,18 @@
-name: Republish a scanned image to ECR
+name: CD · Republicar imagen
 
 on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: ID of the original Build service images run
+        description: ID de la ejecución original de CD · Imágenes
         required: true
         type: string
       service:
-        description: Service name, for example identity-service
+        description: Nombre del servicio, por ejemplo identity-service
         required: true
         type: string
       account:
-        description: AWS lab account to use
+        description: Cuenta del laboratorio de AWS
         required: true
         type: choice
         options: [A, B, C]
@@ -23,15 +23,17 @@ permissions:
 
 jobs:
   republish:
+    name: Republicar
     if: github.ref == 'refs/heads/qa'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: qa
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify the original build
+      - name: Verificar la construcción original
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,29 +52,29 @@ jobs:
           sha="$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' <<< "$run")"
           attempt="$(jq -er '.run_attempt | select(type == "number")' <<< "$run")"
           gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
-            | jq -e --arg name "Build ($SERVICE)" 'any(.[].jobs[]; .name == $name and .conclusion == "success")' >/dev/null
+            | jq -e --arg name "Construir ($SERVICE)" 'any(.[].jobs[]; .name == $name and .conclusion == "success")' >/dev/null
           printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
-      - name: Download scanned OCI archive
+      - name: Descargar la imagen verificada
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: image-${{ inputs.service }}-${{ steps.source.outputs.sha }}
           path: ${{ runner.temp }}/scanned-image
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
-      - name: Download scan identity
+      - name: Descargar la identidad del escaneo
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: scan-${{ inputs.service }}-${{ steps.source.outputs.sha }}
           path: ${{ runner.temp }}/scan-identity
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
-      - name: Install image copy tool
+      - name: Instalar la herramienta de copia de imágenes
         run: |
           if ! command -v skopeo >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y skopeo
           fi
-      - name: Publish the verified image
+      - name: Publicar la imagen en ECR
         env:
           A_AWS_ACCESS_KEY_ID: ${{ secrets.A_AWS_ACCESS_KEY_ID }}
           A_AWS_SECRET_ACCESS_KEY: ${{ secrets.A_AWS_SECRET_ACCESS_KEY }}
@@ -98,7 +100,7 @@ jobs:
             --identity "$RUNNER_TEMP/scan-identity/image-identity.txt" \
             --service "$SERVICE" --commit "$COMMIT" --account "$ACCOUNT" \
             --evidence "$RUNNER_TEMP/publication/image.json"
-      - name: Keep publication evidence
+      - name: Guardar la evidencia de publicación
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: publication-${{ inputs.service }}-${{ steps.source.outputs.sha }}-${{ inputs.account }}

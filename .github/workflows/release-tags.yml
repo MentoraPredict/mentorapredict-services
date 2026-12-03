@@ -1,4 +1,4 @@
-name: release-tags
+name: CD · Versiones
 
 # Creates the tag and the GitHub Release of each publication (DOC-GES-09).
 #   qa   -> release candidate vX.Y.Z-rc.N (pre-release)
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Force the version, for example 1.0.0. Leave empty to calculate it from the commits."
+        description: "Versión a forzar, por ejemplo 1.0.0. Vacío para calcularla a partir de los commits."
         required: false
         type: string
 
@@ -25,13 +25,15 @@ permissions:
 
 jobs:
   release:
+    name: Crear la etiqueta y el release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - name: Create the tag and the release
+      - name: Calcular la versión y publicarla
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}

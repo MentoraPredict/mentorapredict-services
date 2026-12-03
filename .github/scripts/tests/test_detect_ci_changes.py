@@ -1,4 +1,4 @@
-"""Checks which services a pull request selects for testing."""
+"""Checks which services and images a pull request selects."""
 
 import importlib.util
 from pathlib import Path
@@ -48,21 +48,72 @@ class CiSelectionTest(unittest.TestCase):
         # Tests of identity-service read these files.
         self.assertEqual(self.select("libs/contracts/identity/roles-v1.md"), ["ALL-SERVICES"])
 
-    def test_compile_tasks_of_the_selected_services(self):
-        self.assertEqual(DETECT.compile_tasks(["identity-service"]), [
+    def test_check_tasks_of_the_selected_services(self):
+        self.assertEqual(DETECT.check_tasks(["identity-service"], "compilacion"), [
             ":services:identity-service:testClasses",
             ":services:identity-service:integrationTestClasses",
-            ":services:identity-service:spotlessCheck",
         ])
-        self.assertEqual(len(DETECT.compile_tasks(["identity-service", "other-service"])), 6)
+        self.assertEqual(DETECT.check_tasks(["identity-service", "other-service"], "formato"), [
+            ":services:identity-service:spotlessCheck",
+            ":services:other-service:spotlessCheck",
+        ])
 
-    def test_compile_tasks_of_all_services(self):
-        self.assertEqual(DETECT.compile_tasks(["ALL-SERVICES"]),
-                         ["testClasses", "integrationTestClasses", "spotlessCheck"])
+    def test_check_tasks_of_all_services(self):
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "lint"),
+                         ["checkstyleMain", "checkstyleTest", "checkstyleIntegrationTest"])
 
-    def test_nothing_selected_has_no_compile_tasks(self):
-        self.assertEqual(DETECT.compile_tasks([]), [])
+    def test_full_analysis_runs_check_and_compiles_the_integration_tests(self):
+        self.assertEqual(DETECT.check_tasks(["identity-service"], "completo"), [
+            ":services:identity-service:check",
+            ":services:identity-service:testClasses",
+            ":services:identity-service:integrationTestClasses",
+        ])
 
+    def test_nothing_selected_has_no_check_tasks(self):
+        for check in DETECT.CHECKS:
+            with self.subTest(check=check):
+                self.assertEqual(DETECT.check_tasks([], check), [])
+
+    def images(self, *paths):
+        (self.root / "services" / "identity-service" / "Dockerfile").touch()
+        return DETECT.select_images(list(paths), self.root)
+
+    def test_image_files_select_that_image(self):
+        for name in ("Dockerfile", "Dockerfile.dockerignore", "build.gradle.kts"):
+            with self.subTest(name=name):
+                self.assertEqual(self.images(f"services/identity-service/{name}"),
+                                 ["identity-service"])
+
+    def test_shared_build_files_select_every_image(self):
+        for path in ("gradle/libs.versions.toml", "build-logic/build.gradle.kts",
+                     "libs/platform/build.gradle.kts", "compose.yml",
+                     ".github/scripts/smoke-test-image.py"):
+            with self.subTest(path=path):
+                self.assertEqual(self.images(path), ["identity-service"])
+
+    def test_sources_and_documents_select_no_image(self):
+        self.assertEqual(self.images("services/identity-service/src/A.java",
+                                     "libs/platform/A.java", "gradle/README.md",
+                                     "services/other-service/build.gradle.kts"), [])
+
+    def branch_images(self, branch, *paths):
+        (self.root / "services" / "identity-service" / "Dockerfile").touch()
+        return DETECT.pull_request_images(list(paths), self.root, branch)
+
+    def test_a_source_change_builds_the_image_only_towards_qa(self):
+        for path in ("services/identity-service/src/A.java", "libs/platform/A.java"):
+            with self.subTest(path=path):
+                self.assertEqual(self.branch_images("qa", path), ["identity-service"])
+                self.assertEqual(self.branch_images("dev", path), [])
+
+    def test_qa_selects_no_image_without_a_dockerfile_or_for_documents(self):
+        self.assertEqual(self.branch_images("qa", "services/other-service/src/A.java",
+                                            "services/identity-service/README.md"), [])
+
+    def test_build_changes_are_checked_towards_dev_and_qa_but_not_main(self):
+        self.assertEqual(self.branch_images("dev", "compose.yml"), ["identity-service"])
+        self.assertEqual(self.branch_images("qa", "compose.yml"), ["identity-service"])
+        self.assertEqual(self.branch_images("main", "compose.yml"), [])
 
 if __name__ == "__main__":
     unittest.main()

@@ -396,22 +396,39 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 
 One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It checks only the services that changed, or all of them when the change touches `libs/`, `build-logic/`, `gradle/`, `config/` or the build files. A `README.md` change selects nothing.
 
-In a pull request that targets `dev` it only compiles every source set (integration tests included) and checks the format, in a single job, to save runner minutes. It does not run tests, Checkstyle or SpotBugs: run `build` and `integrationTest` locally. To repeat the check of the CI for one service:
+The jobs run in this order:
+
+| Job | What it does | Pull request to `dev` | Pull request to `qa` or `main` |
+| --- | --- | --- | --- |
+| Detectar cambios | Selects the affected projects and images | Yes | Yes |
+| Análisis estático | Spotless, compilation (Error Prone, NullAway) and Checkstyle; SpotBugs and contract checks in the full run | Without SpotBugs and contract checks | Full |
+| Pruebas unitarias | `test`, including the ArchUnit suite, and the quality gates | Off | Yes |
+| Pruebas funcionales | `integrationTest` with Testcontainers | Off | Yes |
+| Imagen | Builds the image and starts it until it is ready; nothing is published | Only when its Dockerfile or the build files change | `qa`: also when the service or a library changes. `main`: no |
+| Escaneo de secretos | Secrets in the tracked files | Yes | Yes |
+| Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
+
+Tests are off in pull requests to `dev` to save runner minutes. To turn them on, set the repository variables `CI_UNITARIAS_EN_DEV` or `CI_FUNCIONALES_EN_DEV` to `true` (**Settings > Secrets and variables > Actions > Variables**). While they are off, run `build` and `integrationTest` locally.
+
+A new push to a pull request cancels the runs it replaces (`concurrency`), both here and in the commit check.
+
+To repeat the static analysis of a pull request to `dev` for one service:
 
 ```bash
-./gradlew :services:<service>:testClasses :services:<service>:integrationTestClasses :services:<service>:spotlessCheck
+./gradlew :services:<service>:spotlessCheck :services:<service>:testClasses :services:<service>:integrationTestClasses :services:<service>:checkstyleMain :services:<service>:checkstyleTest :services:<service>:checkstyleIntegrationTest
 ```
 
-In pull requests that target `qa` or `main`, for each selected service (all of them except `sample-service` for a shared change), with Java 21:
+In pull requests that target `qa` or `main`, with Java 21, for the selected services (all of them except `sample-service` for a shared change):
 
-1. Runs `build` (the static quality checks above and the unit tests, including the service's ArchUnit H1-H10 suite) and `integrationTest` with Testcontainers.
-2. Runs `.github/scripts/verify-quality-gates.py`, which reads the reports left by Gradle and requires:
+1. **Análisis estático** runs `check` without the unit tests.
+2. **Pruebas unitarias** runs `test`, including the service's ArchUnit H1-H10 suite, and **Pruebas funcionales** runs `integrationTest` with Testcontainers.
+3. The unit test job runs `.github/scripts/verify-quality-gates.py`, which reads the reports left by Gradle and requires:
    - A JUnit report of `ArquitecturaHexagonalTest` with at least one executed test, so the architecture gate cannot disappear unnoticed.
    - At least 80% JaCoCo line coverage for executable classes in the `domain` package.
 
 A service with no executable domain lines yet is reported as not applicable; once domain code exists, the 80% threshold is enforced. The script reports every service that fails, not only the first one. Any build, test, architecture, integration or coverage failure blocks the workflow.
 
-The workflow is a CI verification gate only. It does not publish images or deploy services. The current `gitops/` directory has no deployment manifests, so a GitOps deployment trigger must be integrated only after its owning deployment repository and manifest contract are available.
+The workflow is a CI verification gate only. It does not publish images or deploy services; see [service image builds](.github/BUILD-IMAGES.md). The current `gitops/` directory has no deployment manifests, so a GitOps deployment trigger must be integrated only after its owning deployment repository and manifest contract are available.
 
 ### Rule H4: services never depend on services
 
