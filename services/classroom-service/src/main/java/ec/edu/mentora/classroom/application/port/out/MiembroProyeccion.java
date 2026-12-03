@@ -1,6 +1,6 @@
 package ec.edu.mentora.classroom.application.port.out;
 
-import ec.edu.mentora.classroom.application.proyeccion.RolMiembro;
+import ec.edu.mentora.classroom.domain.RolMiembro;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 

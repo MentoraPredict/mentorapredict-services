@@ -1,7 +1,7 @@
 package ec.edu.mentora.classroom.infrastructure.persistence.aul;
 
 import ec.edu.mentora.classroom.application.port.out.MiembroProyeccion;
-import ec.edu.mentora.classroom.application.proyeccion.RolMiembro;
+import ec.edu.mentora.classroom.domain.RolMiembro;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import org.jooq.DSLContext;

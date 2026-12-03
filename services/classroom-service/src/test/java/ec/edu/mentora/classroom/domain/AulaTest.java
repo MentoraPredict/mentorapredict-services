@@ -87,6 +87,42 @@ class AulaTest {
   }
 
   @Test
+  void anActiveClassroomIsNotClosed() {
+    assertThat(aula(ANIO, "Mathematics", "MAT-1A").estaCerrada()).isFalse();
+  }
+
+  @Test
+  void closingChangesTheStateAndKeepsTheCreationInstant() {
+    Instant cierre = Instant.parse("2026-12-20T18:00:00Z");
+    Aula cerrada = aula(ANIO, "Mathematics", "MAT-1A").cerrar(cierre);
+
+    assertThat(cerrada.estaCerrada()).isTrue();
+    assertThat(cerrada.estado()).isEqualTo(EstadoAula.ARCHIVADA);
+    assertThat(cerrada.actualizadaEn()).isEqualTo(cierre);
+    assertThat(cerrada.creadaEn()).isEqualTo(CREADA);
+    assertThat(cerrada.id()).isEqualTo(ID);
+  }
+
+  @Test
+  void closingAnAlreadyClosedClassroomReturnsTheSameInstance() {
+    Instant cierre = Instant.parse("2026-12-20T18:00:00Z");
+    Aula cerrada = aula(ANIO, "Mathematics", "MAT-1A").cerrar(cierre);
+
+    assertThat(cerrada.cerrar(Instant.parse("2027-01-01T00:00:00Z"))).isSameAs(cerrada);
+  }
+
+  @Test
+  void closingRejectsANullInstant() {
+    assertThatNullPointerException()
+        .isThrownBy(
+            () -> {
+              Aula cerrada = aula(ANIO, "Mathematics", "MAT-1A").cerrar(null);
+              assertThat(cerrada).isNotNull();
+            })
+        .withMessage("momento");
+  }
+
+  @Test
   void rejectsANullId() {
     assertThatNullPointerException()
         .isThrownBy(
