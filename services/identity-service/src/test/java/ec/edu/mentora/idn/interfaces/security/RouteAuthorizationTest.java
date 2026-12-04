@@ -15,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class RouteAuthorizationTest {
   @Autowired private TestApi api;
 
-  private final UUID institution = UUID.randomUUID();
+  private final UUID institution = TestInstallation.INSTITUTION;
   private final UUID personId = UUID.randomUUID();
   private final Map<String, Object> claims = TestAuthority.claims(institution);
 

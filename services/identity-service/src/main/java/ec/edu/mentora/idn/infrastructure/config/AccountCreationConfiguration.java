@@ -6,19 +6,12 @@ import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakSettings;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountCreation;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration(proxyBeanMethods = false)
 class AccountCreationConfiguration {
-  private final String installationTenant;
-
-  AccountCreationConfiguration(@Value("${mentora.events.tenant-id}") String installationTenant) {
-    this.installationTenant = installationTenant;
-  }
-
   @Bean
   CreateAccountUseCase createAccountUseCase(
       ObjectProvider<DataSource> dataSources,
@@ -29,13 +22,6 @@ class AccountCreationConfiguration {
     if (dataSource == null || manager == null) {
       return (institutionId, personId, email) -> CreateAccountResult.unavailable();
     }
-    CreateAccountUseCase useCase = JdbcAccountCreation.create(dataSource, manager, keycloak);
-    if (installationTenant.isBlank()) {
-      return useCase;
-    }
-    return (institutionId, personId, email) ->
-        institutionId.toString().equals(installationTenant)
-            ? useCase.execute(institutionId, personId, email)
-            : CreateAccountResult.personNotConfirmed();
+    return JdbcAccountCreation.create(dataSource, manager, keycloak);
   }
 }

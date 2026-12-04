@@ -24,6 +24,15 @@ public final class InvitationDatabase implements AutoCloseable {
     startAt("latest");
   }
 
+  /** Starts the database without a schema, as a new installation finds it. */
+  public void startEmpty() {
+    postgres.start();
+  }
+
+  public String url() {
+    return postgres.getJdbcUrl();
+  }
+
   /** Starts the database with the schema as it was at that migration. */
   public void startAt(String version) {
     postgres.start();

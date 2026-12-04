@@ -2,6 +2,10 @@ openapi: 3.1.0
 info:
   title: Servicio de identidad
   version: 1.0.0
+  description: |
+    Cada instalación atiende a una sola institución. Un token solo concede su rol cuando su
+    declaración tid es el identificador de la instalación; en otro caso las rutas protegidas
+    responden 403.
 servers:
   - url: /
 tags:
@@ -112,25 +116,17 @@ paths:
             que no está disponible. El detalle indica el motivo.
         "503":
           description: No se pudo completar la operación. Reintente.
-  /v1/institutions/{institutionId}/login-methods:
+  /v1/login-methods:
     get:
       tags: [login-methods]
       operationId: getLoginMethods
-      summary: Lista los métodos que ofrece la pantalla de ingreso de una institución
+      summary: Lista los métodos que ofrece la pantalla de ingreso
       description: |
         Ruta pública, sin token: la consulta la hace la pantalla de ingreso antes de que la
-        persona se identifique. Devuelve solo los métodos activos, en el orden configurado. Una
-        institución desconocida o sin configuración responde igual que una que solo tiene
-        cuentas en Keycloak, para no revelar qué instituciones existen.
+        persona se identifique. La institución es la de la instalación, así que el cliente no la
+        envía. Devuelve solo los métodos activos, en el orden configurado. Sin configuración
+        guardada devuelve las cuentas en Keycloak.
       security: []
-      parameters:
-        - name: institutionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-          description: Identificador de la institución
       responses:
         "200":
           description: Métodos activos en el orden en que se ofrecen
@@ -437,23 +433,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/JsonWebKeySet"
-  /v1/institutions/{institutionId}/emergency-activations:
+  /v1/emergency-activations:
     post:
       tags: [emergency-activation]
       operationId: beginEmergencyActivation
-      summary: Inicia el primer administrador de emergencia de una institución
+      summary: Inicia el primer administrador de emergencia
       description: |
-        Pública. Exige el secreto de instalación y solo funciona mientras la institución no
-        tenga una cuenta de emergencia activa. La contraseña necesita de 14 a 128 caracteres.
+        Pública. Exige el secreto de instalación y solo funciona mientras no haya una cuenta de
+        emergencia activa. La contraseña necesita de 14 a 128 caracteres.
         Devuelve una sola vez el secreto del segundo factor.
       security: []
-      parameters:
-        - name: institutionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
       requestBody:
         required: true
         content:
@@ -475,7 +464,7 @@ paths:
           description: Rechazado. No se indica la causa
         "503":
           description: No se pudo completar la operación
-  /v1/institutions/{institutionId}/emergency-activations/confirmation:
+  /v1/emergency-activations/confirmation:
     post:
       tags: [emergency-confirmation]
       operationId: confirmEmergencyActivation
@@ -483,13 +472,6 @@ paths:
       description: |
         Pública. Cinco fallos seguidos bloquean la cuenta quince minutos.
       security: []
-      parameters:
-        - name: institutionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
       requestBody:
         required: true
         content:
@@ -505,7 +487,7 @@ paths:
           description: Rechazado. No se indica la causa
         "503":
           description: No se pudo completar la operación
-  /v1/institutions/{institutionId}/emergency-sessions:
+  /v1/emergency-sessions:
     post:
       tags: [emergency-sessions]
       operationId: createEmergencySession
@@ -515,13 +497,6 @@ paths:
         no usado. Cada intento queda registrado; cinco fallos seguidos bloquean la cuenta quince
         minutos.
       security: []
-      parameters:
-        - name: institutionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
       requestBody:
         required: true
         content:

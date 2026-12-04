@@ -35,7 +35,7 @@ class AccessProviderRoutesTest {
   @MockitoBean private ReadAccessProvidersUseCase read;
   @MockitoBean private ConfigureAccessProvidersUseCase configure;
 
-  private final UUID institution = UUID.randomUUID();
+  private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
 
   @Test

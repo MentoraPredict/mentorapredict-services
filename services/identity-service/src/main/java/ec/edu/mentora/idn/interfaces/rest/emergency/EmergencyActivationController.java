@@ -1,10 +1,10 @@
 package ec.edu.mentora.idn.interfaces.rest.emergency;
 
 import ec.edu.mentora.idn.application.port.in.emergency.BeginEmergencyActivationUseCase;
+import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.interfaces.rest.api.EmergencyActivationApi;
 import ec.edu.mentora.idn.interfaces.rest.model.EmergencyActivationRequest;
 import ec.edu.mentora.idn.interfaces.rest.model.EmergencyEnrollmentResponse;
-import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -13,19 +13,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmergencyActivationController implements EmergencyActivationApi {
   private final BeginEmergencyActivationUseCase begin;
 
-  public EmergencyActivationController(BeginEmergencyActivationUseCase begin) {
+  private final ReadInstallationUseCase installation;
+
+  public EmergencyActivationController(
+      BeginEmergencyActivationUseCase begin, ReadInstallationUseCase installation) {
     this.begin = begin;
+    this.installation = installation;
   }
 
   @Override
   public ResponseEntity<EmergencyEnrollmentResponse> beginEmergencyActivation(
-      UUID institutionId, EmergencyActivationRequest request) {
+      EmergencyActivationRequest request) {
     return EmergencyEnrollmentAnswers.of(
         PublicInstitution.with(
-            institutionId,
+            installation,
             request.getUsername(),
             request.getPassword(),
-            credentials ->
+            (institutionId, credentials) ->
                 begin.execute(institutionId, credentials, request.getActivationSecret())));
   }
 }

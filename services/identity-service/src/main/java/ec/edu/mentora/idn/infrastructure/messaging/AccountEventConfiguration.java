@@ -1,10 +1,10 @@
 package ec.edu.mentora.idn.infrastructure.messaging;
 
+import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
-import java.util.UUID;
 import javax.sql.DataSource;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -16,12 +16,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 @EnableScheduling
 class AccountEventConfiguration {
   @Bean
+  @DependsOnDatabaseInitialization
   AccountOutboxRelay accountOutboxRelay(
       DataSource dataSource,
       PlatformTransactionManager transactions,
       KafkaTemplate<String, String> kafka,
-      @Value("${mentora.events.tenant-id}") UUID institutionId) {
+      ReadInstallationUseCase installation) {
     return new AccountOutboxRelay(
-        new JdbcAccountOutbox(dataSource, transactions), kafka, institutionId);
+        new JdbcAccountOutbox(dataSource, transactions), kafka, installation.institutionId());
   }
 }

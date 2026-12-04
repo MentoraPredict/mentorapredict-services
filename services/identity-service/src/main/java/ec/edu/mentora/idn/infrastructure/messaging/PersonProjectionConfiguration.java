@@ -1,11 +1,11 @@
 package ec.edu.mentora.idn.infrastructure.messaging;
 
+import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.infrastructure.persistence.InstitutionJdbc;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcPersonProjection;
-import java.util.UUID;
 import javax.sql.DataSource;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -14,11 +14,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(name = "mentora.events.enabled", havingValue = "true")
 class PersonProjectionConfiguration {
   @Bean
+  @DependsOnDatabaseInitialization
   PersonProjectionConsumer personProjectionConsumer(
       DataSource dataSource,
       PlatformTransactionManager transactions,
-      @Value("${mentora.events.tenant-id}") UUID institutionId) {
+      ReadInstallationUseCase installation) {
     InstitutionJdbc db = new InstitutionJdbc(dataSource, transactions);
-    return new PersonProjectionConsumer(new JdbcPersonProjection(db), institutionId);
+    return new PersonProjectionConsumer(new JdbcPersonProjection(db), installation.institutionId());
   }
 }

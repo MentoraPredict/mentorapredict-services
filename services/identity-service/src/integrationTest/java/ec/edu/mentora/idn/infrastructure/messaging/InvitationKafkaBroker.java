@@ -26,6 +26,10 @@ final class InvitationKafkaBroker implements AutoCloseable {
                 "value.serializer", StringSerializer.class));
   }
 
+  String bootstrapServers() {
+    return broker.getBootstrapServers();
+  }
+
   KafkaTemplate<String, String> template() {
     return new KafkaTemplate<>(Objects.requireNonNull(producer, "broker has not started"));
   }

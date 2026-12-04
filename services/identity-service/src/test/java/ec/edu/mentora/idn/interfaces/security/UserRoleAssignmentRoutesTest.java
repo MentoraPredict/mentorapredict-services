@@ -30,7 +30,7 @@ class UserRoleAssignmentRoutesTest {
   @MockitoBean private AssignUserRoleUseCase assign;
   @MockitoBean private RemoveUserRoleUseCase remove;
 
-  private final UUID institution = UUID.randomUUID();
+  private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
 
   @Test
