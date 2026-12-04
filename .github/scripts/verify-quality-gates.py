@@ -16,20 +16,24 @@ EXCLUDED = {"sample-service"}
 
 
 def services(root: Path, selection: str) -> list[str]:
-    """Return the services to check: all of them, or the one named in `selection`."""
+    """Return the services to check: all of them, or those named in `selection`, by spaces."""
     if selection == "ALL-SERVICES":
         return sorted(
             path.parent.name
             for path in (root / "services").glob("*/build.gradle.kts")
             if path.parent.name not in EXCLUDED
         )
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", selection):
-        raise ValueError(f"Invalid service name: {selection!r}")
-    if selection in EXCLUDED:
-        raise ValueError(f"{selection} is excluded from the quality gates")
-    if not (root / "services" / selection / "build.gradle.kts").is_file():
-        raise ValueError(f"Unknown service: {selection}")
-    return [selection]
+    names = selection.split()
+    if not names:
+        raise ValueError("No service is named")
+    for name in names:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+            raise ValueError(f"Invalid service name: {name!r}")
+        if name in EXCLUDED:
+            raise ValueError(f"{name} is excluded from the quality gates")
+        if not (root / "services" / name / "build.gradle.kts").is_file():
+            raise ValueError(f"Unknown service: {name}")
+    return names
 
 
 def check_architecture(root: Path, service: str) -> str | None:

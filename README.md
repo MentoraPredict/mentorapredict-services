@@ -166,6 +166,13 @@ class ArquitecturaHexagonalTest {
 
 `libs/arch-rules` has its own tests with deliberately broken fixtures, so each rule is proven to fail when it should.
 
+## Starting an environment
+
+| Guide | Use |
+| --- | --- |
+| [QA: first start of a laboratory](infra/guides/qa-first-start.md) | Bring up an empty or reset Learner Lab, in order, with a check for each step |
+| [Production: first start](infra/guides/production-first-start.md) | What changes from QA and the order of the first start; production cannot be started yet |
+
 ## Module C QA infrastructure
 
 The Module C data layer is added on top of the Module A QA infrastructure without modifying it. It lives in [`infra/terraform/compositions/80-modulo-c`](infra/terraform/compositions/80-modulo-c/README.md) and creates the shared PostgreSQL instance, Valkey, per-service IRSA roles, Secrets Manager entries, KMS keys, SSM parameters and the Kafka topic catalogue. The database and topic stages are in `81-modulo-c-databases` and `82-modulo-c-topics`. The Helm values that parameterize the Module A chart are in [`infra/helm/modulo-c`](infra/helm/modulo-c/README.md).
@@ -428,7 +435,21 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 
 ### Service CI workflow
 
-One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It checks only the services that changed, or all of them when the change touches `libs/`, `build-logic/`, `gradle/`, `config/` or the build files. A `README.md` change selects nothing.
+One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It checks only what a change can affect, as `.github/scripts/detect-changes.py` determines it:
+
+| Change | Checked |
+| --- | --- |
+| A service | That service |
+| A library under `libs/` | The library, the projects that depend on it and, through `api` or `implementation`, the ones that depend on those |
+| `libs/contracts/openapi/<service>.yaml` | That service and `libs/contracts` |
+| `libs/contracts/identity/` | `identity-service` and `libs/contracts` |
+| A version or library of `gradle/libs.versions.toml` | The projects that use it, read from their `build.gradle.kts` |
+| A folder of `infra/local/` | The services whose build or sources name it |
+| `build-logic/`, `config/`, the rest of `gradle/`, the root build files, `ci.yml` or its scripts | Everything |
+| Anything whose effect cannot be determined, such as a removed service or a catalog entry that nobody or `build-logic` uses | Everything |
+| A `README.md` | Nothing |
+
+Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images that `build-images.yml` publishes follow their own rule: any change in `libs/`, `build-logic/`, `gradle/` or `config/` builds all of them.
 
 The jobs run in this order. Unit and functional tests run in parallel after the static analysis, and the image check goes last: it does not start when an earlier job fails.
 
@@ -452,7 +473,7 @@ To repeat the static analysis of a pull request to `dev` for one service:
 ./gradlew :services:<service>:spotlessCheck :services:<service>:testClasses :services:<service>:integrationTestClasses :services:<service>:checkstyleMain :services:<service>:checkstyleTest :services:<service>:checkstyleIntegrationTest
 ```
 
-In pull requests that target `qa` or `main`, with Java 21, for the selected services (all of them except `sample-service` for a shared change):
+In pull requests that target `qa` or `main`, with Java 21, for the selected projects (all of them except `sample-service` when everything is checked). Changed services are tested in a job each; when the change reaches a library, everything affected is tested in a single job named `AFECTADOS`.
 
 1. **Análisis estático** runs `check` without the unit tests.
 2. **Pruebas unitarias** runs `test`, including the service's ArchUnit H1-H10 suite, and **Pruebas funcionales** runs `integrationTest` with Testcontainers.
