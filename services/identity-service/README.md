@@ -213,6 +213,28 @@ authenticator application; confirm with a code at
 `/v1/emergency-activations/confirmation`. Then remove the bootstrap variable.
 Sign in at `/v1/emergency-sessions`.
 
+## Authorizer state
+
+With `IDN_AUTHORIZER_ENABLED=true`, the service writes every second to Valkey
+what the API Gateway authorizer reads, as the
+[authorizer contract](../../libs/contracts/identity/authorizer-contract.md)
+says: the identifier of the installation, the revocations of the last ten
+minutes and the mark that says they are complete. Writing everything each time
+retries a failed write and fills a Valkey that lost its data.
+
+| Variable | Value |
+| --- | --- |
+| `IDN_AUTHORIZER_ENABLED` | `true` to publish. Off by default. |
+| `IDN_VALKEY_URL` | Address of Valkey. It may carry a password: pass it as a secret. |
+
+To try it locally, from the repository root:
+
+```powershell
+$env:IDN_AUTHORIZER_ENABLED = "true"
+docker compose --profile authorizer up -d --build identity-valkey identity-service
+docker compose --profile authorizer exec identity-valkey valkey-cli get mp:authz:v1:installation
+```
+
 ## Local Swagger UI
 
 With the `dev` profile, open `http://localhost:8081/swagger-ui.html` when using

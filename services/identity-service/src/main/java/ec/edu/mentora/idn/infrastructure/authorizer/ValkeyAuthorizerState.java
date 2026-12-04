@@ -1,0 +1,66 @@
+package ec.edu.mentora.idn.infrastructure.authorizer;
+
+import ec.edu.mentora.idn.application.port.out.authorizer.AuthorizerStatePort;
+import ec.edu.mentora.idn.domain.session.UserRevocation;
+import io.lettuce.core.RedisException;
+import io.lettuce.core.ScriptOutputType;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Writes the keys of the authorizer contract with one script, which Valkey runs as a whole: the
+ * mark never appears without the state it vouches for.
+ */
+final class ValkeyAuthorizerState implements AuthorizerStatePort {
+  private static final String PREFIX = "mp:authz:v1:";
+
+  // KEYS: installation, mark, then one per user. ARGV: identifier, then moment and expiry per user.
+  private static final String PUBLISH =
+      """
+      redis.call('SET', KEYS[1], ARGV[1])
+      for key = 3, #KEYS do
+        local moment = ARGV[2 * key - 4]
+        local current = tonumber(redis.call('GET', KEYS[key]) or '')
+        if current == nil or current < tonumber(moment) then
+          redis.call('SET', KEYS[key], moment, 'EXAT', ARGV[2 * key - 3])
+        end
+      end
+      redis.call('SET', KEYS[2], '1')
+      return 1
+      """;
+
+  private final ValkeyConnection valkey;
+
+  ValkeyAuthorizerState(ValkeyConnection valkey) {
+    this.valkey = valkey;
+  }
+
+  @Override
+  public void publish(UUID institutionId, List<UserRevocation> revocations, Duration kept) {
+    List<String> keys = new ArrayList<>();
+    List<String> values = new ArrayList<>();
+    keys.add(PREFIX + "installation");
+    keys.add(PREFIX + "revocations:ready");
+    values.add(institutionId.toString());
+    for (UserRevocation user : revocations) {
+      var moment = user.revocation().revokedBefore();
+      keys.add(PREFIX + "revoked:user:" + institutionId + ":" + user.userId());
+      values.add(Long.toString(moment.getEpochSecond()));
+      values.add(Long.toString(moment.plus(kept).getEpochSecond()));
+    }
+    try {
+      valkey
+          .get()
+          .sync()
+          .eval(
+              PUBLISH,
+              ScriptOutputType.INTEGER,
+              keys.toArray(String[]::new),
+              values.toArray(String[]::new));
+    } catch (RedisException unavailable) {
+      throw new IllegalStateException("The authorizer state could not be written", unavailable);
+    }
+  }
+}

@@ -6,6 +6,8 @@ Entry point of the microservices of MentoraPredict: what each of the **29 servic
 
 [`eureka-server`](eureka-server/README.md) also lives in `services/`, so it is built and checked like the others, but it is the service registry of the platform and not one of the 29.
 
+[`api-authorizer`](api-authorizer/README.md) is the Lambda authorizer of the API Gateway. It lives here for the same reason and is not a service either.
+
 This page is a summary. The sources are the platform catalog (DOC-ARQ-04) and the service cards of each module (DOC-A-ARQ-04, DOC-B-ARQ-04 and DOC-C-ARQ-04) in Confluence. If they differ from this page, check them and update it.
 
 ## Modules

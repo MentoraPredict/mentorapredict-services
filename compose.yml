@@ -14,6 +14,11 @@
 #   docker compose --profile rabbitmq up -d --wait rabbitmq   start it and wait until it is healthy
 #   docker compose --profile rabbitmq down                    stop everything, RabbitMQ included
 #
+# Valkey for the API Gateway authorizer is optional too, with the "authorizer" profile; set
+# IDN_AUTHORIZER_ENABLED=true so identity-service writes to it:
+#
+#   docker compose --profile authorizer up -d --wait identity-valkey   start it
+#
 # The Eureka server is optional too, with the "eureka" profile. The first start builds its image:
 #
 #   docker compose --profile eureka up -d --wait eureka-server   start it and wait until it is healthy
@@ -40,6 +45,8 @@ services:
       # name. Keycloak is only needed when a request carries a token.
       IDN_TOKEN_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/mentora
       IDN_TOKEN_JWKS_URI: http://keycloak:8080/realms/mentora/protocol/openid-connect/certs
+      IDN_AUTHORIZER_ENABLED: ${IDN_AUTHORIZER_ENABLED:-false}
+      IDN_VALKEY_URL: redis://identity-valkey:6379
     ports:
       - "${IDENTITY_PORT:-8081}:8080"
     depends_on:
@@ -65,6 +72,19 @@ services:
       retries: 10
       # Creating a new database can take more than a minute on a slow machine or runner.
       start_period: 120s
+
+  # State the API Gateway authorizer reads. It must not evict keys (authorizer contract).
+  identity-valkey:
+    profiles: [authorizer]
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--maxmemory-policy", "noeviction", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${IDENTITY_VALKEY_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # Local identity provider (ADR-0007). "start-dev" serves plain HTTP: never use it outside your
   # machine. Its data lives in keycloak-postgres, so it survives recreating the containers.
