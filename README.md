@@ -170,6 +170,7 @@ class ArquitecturaHexagonalTest {
 
 | Guide | Use |
 | --- | --- |
+| [Local: test before AWS](infra/guides/local-first-start.md) | Try the platform base of module A on your machine, step by step |
 | [QA: first start of a laboratory](infra/guides/qa-first-start.md) | Bring up an empty or reset Learner Lab, in order, with a check for each step |
 | [Production: first start](infra/guides/production-first-start.md) | What changes from QA and the order of the first start; production cannot be started yet |
 
