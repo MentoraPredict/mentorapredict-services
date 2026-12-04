@@ -26,7 +26,7 @@ class OwnTokenTest {
   @Autowired private TestApi api;
   @Autowired private AccessTokenIssuerPort issuer;
 
-  private final UUID institution = UUID.randomUUID();
+  private final UUID institution = TestInstallation.INSTITUTION;
 
   @Test
   void itsOwnTokenOpensARouteOfTheRoleItCarries() {

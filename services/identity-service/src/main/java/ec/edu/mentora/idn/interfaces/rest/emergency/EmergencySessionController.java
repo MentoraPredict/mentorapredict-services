@@ -1,10 +1,10 @@
 package ec.edu.mentora.idn.interfaces.rest.emergency;
 
 import ec.edu.mentora.idn.application.port.in.emergency.SignInEmergencyAdministratorUseCase;
+import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.interfaces.rest.api.EmergencySessionsApi;
 import ec.edu.mentora.idn.interfaces.rest.model.EmergencyCredentialsRequest;
 import ec.edu.mentora.idn.interfaces.rest.model.EmergencySessionResponse;
-import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -13,18 +13,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmergencySessionController implements EmergencySessionsApi {
   private final SignInEmergencyAdministratorUseCase signIn;
 
-  public EmergencySessionController(SignInEmergencyAdministratorUseCase signIn) {
+  private final ReadInstallationUseCase installation;
+
+  public EmergencySessionController(
+      SignInEmergencyAdministratorUseCase signIn, ReadInstallationUseCase installation) {
     this.signIn = signIn;
+    this.installation = installation;
   }
 
   @Override
   public ResponseEntity<EmergencySessionResponse> createEmergencySession(
-      UUID institutionId, EmergencyCredentialsRequest request) {
+      EmergencyCredentialsRequest request) {
     return EmergencySessionAnswers.of(
         PublicInstitution.with(
-            institutionId,
+            installation,
             request.getUsername(),
             request.getPassword(),
-            credentials -> signIn.execute(institutionId, credentials, request.getCode())));
+            (institutionId, credentials) ->
+                signIn.execute(institutionId, credentials, request.getCode())));
   }
 }

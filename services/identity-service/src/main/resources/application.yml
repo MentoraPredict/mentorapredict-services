@@ -63,7 +63,6 @@ mentora:
     available: ${IDN_ACCESS_PROVIDERS_AVAILABLE:KEYCLOAK}
   events:
     enabled: ${IDN_EVENTS_ENABLED:false}
-    tenant-id: ${IDN_INSTITUTION_ID:}
   security:
     access-token:
       issuer: ${IDN_TOKEN_ISSUER:}
@@ -76,10 +75,9 @@ mentora:
     signing-key: ${IDN_SIGNING_KEY_FILE:}
     published-keys: ${IDN_PUBLISHED_KEY_FILES:}
   # Emergency administrators. Without the key file there are none. The bootstrap secret creates the
-  # first one of one institution and stops working once that account is active.
+  # first one and stops working once that account is active.
   emergency:
     secrets-key-file: ${IDN_EMERGENCY_KEY_FILE:}
-    bootstrap-institution: ${IDN_EMERGENCY_BOOTSTRAP_INSTITUTION:}
     bootstrap-secret: ${IDN_EMERGENCY_BOOTSTRAP_SECRET:}
 
 # The local documentation interface is enabled only by the dev profile.

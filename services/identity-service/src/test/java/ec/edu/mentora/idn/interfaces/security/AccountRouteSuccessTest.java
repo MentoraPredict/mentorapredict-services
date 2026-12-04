@@ -21,7 +21,7 @@ class AccountRouteSuccessTest {
 
   @Test
   void anAdministratorUsesTheInstitutionFromTheToken() {
-    UUID institution = UUID.randomUUID();
+    UUID institution = TestInstallation.INSTITUTION;
     UUID person = UUID.randomUUID();
     UUID account = UUID.randomUUID();
     String other = UUID.randomUUID().toString();
@@ -43,7 +43,7 @@ class AccountRouteSuccessTest {
 
   @Test
   void mapsAccountOutcomesToTheDocumentedHttpStatuses() {
-    UUID institution = UUID.randomUUID();
+    UUID institution = TestInstallation.INSTITUTION;
     UUID person = UUID.randomUUID();
     UUID account = UUID.randomUUID();
     when(accounts.execute(institution, person, "person@example.com"))

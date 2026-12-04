@@ -10,7 +10,7 @@ import ec.edu.mentora.idn.domain.emergency.PasswordPolicy;
 import java.util.Arrays;
 import java.util.UUID;
 
-/** Starts the first emergency account of an institution with the installation secret. */
+/** Starts the first emergency account of the institution with the installation secret. */
 public final class BeginEmergencyActivation implements BeginEmergencyActivationUseCase {
   private final EmergencyAccountStorePort store;
   private final BootstrapSecretPort bootstrap;
@@ -38,8 +38,7 @@ public final class BeginEmergencyActivation implements BeginEmergencyActivationU
           institutionId,
           username.value(),
           () -> {
-            if (!store.hasActive(institutionId)
-                && bootstrap.matches(institutionId, activationSecret)) {
+            if (!store.hasActive(institutionId) && bootstrap.matches(activationSecret)) {
               return EmergencyActivationResult.enrolled(
                   enrolment.enrol(institutionId, username, password));
             }

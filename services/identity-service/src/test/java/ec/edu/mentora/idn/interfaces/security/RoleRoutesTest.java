@@ -32,7 +32,7 @@ class RoleRoutesTest {
   @MockitoBean private CreateCustomRoleUseCase create;
   @MockitoBean private ListCustomRolesUseCase list;
 
-  private final UUID institution = UUID.randomUUID();
+  private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
 
   @Test

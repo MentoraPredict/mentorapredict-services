@@ -29,7 +29,7 @@ class AccessProviderCreationRoutesTest {
   @Autowired private TestApi api;
   @MockitoBean private AddAccessProviderUseCase add;
 
-  private final UUID institution = UUID.randomUUID();
+  private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
 
   @Test
