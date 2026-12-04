@@ -6,6 +6,8 @@ name: CI
 #   6. Escaneo de secretos (runs in parallel from the start)
 #   Resultado de CI (the check that the branch rules require: do not rename or number it)
 #
+# The detection script checks only what a change can affect. When it reaches a library, the tests of
+# everything affected run in a single job named AFECTADOS instead of one job per service.
 # Pull request to dev: static analysis. Tests and the image check are off to keep it short; the
 # repository variables CI_UNITARIAS_EN_DEV, CI_FUNCIONALES_EN_DEV and CI_IMAGENES_EN_DEV turn them
 # on when set to "true". The image check then runs only if the way an image is built changes.
@@ -49,6 +51,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       proyectos: ${{ steps.detectar.outputs.proyectos }}
+      seleccion: ${{ steps.detectar.outputs.seleccion }}
+      pruebas: ${{ steps.detectar.outputs.pruebas }}
       formato: ${{ steps.detectar.outputs.formato }}
       compilacion: ${{ steps.detectar.outputs.compilacion }}
       lint: ${{ steps.detectar.outputs.lint }}
@@ -108,7 +112,7 @@ jobs:
         env:
           TAREAS: ${{ needs.cambios.outputs.formato }}
         run: ./gradlew $TAREAS --continue
-      - name: Compilar todo el código (Error Prone y NullAway)
+      - name: Compilar el código seleccionado (Error Prone y NullAway)
         id: compilar
         # A format problem does not hide a compilation problem.
         if: env.RAPIDO == 'true' && (success() || steps.formato.outcome == 'failure')
@@ -166,16 +170,13 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - name: Ejecutar las pruebas unitarias
         env:
-          PROYECTO: ${{ matrix.proyecto }}
-        run: |
-          if [ "$PROYECTO" = ALL-SERVICES ]; then
-            ./gradlew test -x :services:sample-service:test --continue
-          else
-            ./gradlew ":services:$PROYECTO:test" --continue
-          fi
+          TAREAS: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].unitarias }}
+        run: ./gradlew $TAREAS --continue
+      # A selection with libraries only has no service to measure.
       - name: Verificar puertas de arquitectura y cobertura
+        if: fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].servicios != ''
         env:
-          PROYECTO: ${{ matrix.proyecto }}
+          PROYECTO: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].servicios }}
         run: python3 .github/scripts/verify-quality-gates.py
       - name: Guardar reportes si falla el trabajo
         if: failure()
@@ -215,14 +216,10 @@ jobs:
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - name: Ejecutar las pruebas funcionales y de integración
+        if: fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].funcionales != ''
         env:
-          PROYECTO: ${{ matrix.proyecto }}
-        run: |
-          if [ "$PROYECTO" = ALL-SERVICES ]; then
-            ./gradlew integrationTest -x :services:sample-service:integrationTest --continue
-          else
-            ./gradlew ":services:$PROYECTO:integrationTest" --continue
-          fi
+          TAREAS: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].funcionales }}
+        run: ./gradlew $TAREAS --continue
       - name: Guardar reportes si falla el trabajo
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -307,6 +304,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PROYECTOS: ${{ needs.cambios.outputs.proyectos }}
+      SELECCION: ${{ needs.cambios.outputs.seleccion }}
       IMAGENES: ${{ needs.cambios.outputs.imagenes }}
       CAMBIOS: ${{ needs.cambios.result }}
       ESTATICO: ${{ needs.estatico.result }}
@@ -323,7 +321,7 @@ jobs:
         run: |
           {
             echo '## Resumen de CI'
-            printf -- '- Proyectos seleccionados: `%s`\n' "${PROYECTOS:-no disponibles}"
+            printf -- '- Proyectos seleccionados: `%s`\n' "${SELECCION:-no disponibles}"
             printf -- '- Imágenes a comprobar: `%s`\n\n' "${IMAGENES:-no disponibles}"
             echo '| Trabajo | Resultado |'
             echo '| --- | --- |'
