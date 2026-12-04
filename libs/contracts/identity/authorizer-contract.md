@@ -1,6 +1,6 @@
 # API Gateway authorizer contract v1
 
-Status: approved by the identity-service owner on 2026-12-03 (MPC-549). Nothing here is implemented. It assumes that `identity-service` issues the tokens (ADR-0038, still proposed) and replaces the revocation lookup of ADR-0037, which only names session identifiers.
+Status: approved by the identity-service owner on 2026-12-03 (MPC-549). [`services/api-authorizer`](../../../services/api-authorizer/README.md) implements it and `identity-service` writes its keys; neither is deployed yet. It assumes that `identity-service` issues the tokens (ADR-0038, still proposed) and replaces the revocation lookup of ADR-0037, which only names session identifiers.
 
 The authorizer is the Lambda TOKEN authorizer of the REST API. For each request that carries a token it decides whether the request reaches a service. Services validate the token again and apply roles and permissions themselves.
 
@@ -45,15 +45,14 @@ All keys start with `mp:authz:v1:`. A change of format uses a new version prefix
 Rules:
 
 - A token is accepted only if its `tid` is the value of `installation`. A value that is not a lower case UUID counts as missing.
-- `identity-service` writes `installation` every time it starts, replacing any other value.
+- `identity-service` writes `installation`, the revocations of the last 600 seconds and `revocations:ready` together, in one script, every second and from its start. A value of `installation` is replaced; a later `revoked:user` is kept.
 - A token is revoked when `iat <= revoked:user`. This is the rule `identity-service` already applies.
 - A writer never replaces `revoked:user` with an earlier moment.
 - The expiry of 600 seconds covers the 300 seconds of token lifetime and the clock difference. A longer token lifetime requires a longer expiry first.
 - Only the exact value `ACTIVE` allows an institution. A value that cannot be read as described rejects the request.
-- `identity-service` keeps PostgreSQL as the source of truth. When `revocations:ready` is missing, as after Valkey loses its data, it writes `installation` and every revocation that is still relevant, and then sets the marker.
-- A write that fails is retried until it succeeds.
+- `identity-service` keeps PostgreSQL as the source of truth. Writing the whole state each time retries a failed write and fills a Valkey that lost its data. When it cannot read the revocations, it writes nothing.
 - Valkey must not evict these keys (`maxmemory-policy noeviction`).
-- Until `identity-service` and `tenant-service` write them, QA loads `installation` and `institution:<tid>` by hand, with test data only.
+- Until `tenant-service` writes it, QA loads `institution:<tid>` by hand, with test data only.
 
 ## Usage plan
 
@@ -86,10 +85,10 @@ Logs carry the reason of a rejection, `tid`, `kid` and `jti`. They never carry t
 
 - If `identity-service` cannot write a revocation while Valkey keeps answering, the gateway accepts the revoked token until the write succeeds or the token expires (at most 300 seconds).
 - The authorizer does not check scopes or require a recent sign-in for sensitive routes, although DOC-ARQ-07 section 7.1 asks the gateway layer for both. The token contract does not define scopes yet.
-- Routes that are called without a token cannot pass through this authorizer. The gateway has to publish them without it: today `GET /v1/login-methods`, `GET /oauth2/jwks`, the three emergency access `POST` routes, and the sign-in and token renewal routes of MPC-657. The current gateway module only has one protected `{proxy+}` route.
+- Routes that are called without a token cannot pass through this authorizer. The gateway publishes `GET /v1/login-methods`, `GET /oauth2/jwks` and `POST /v1/emergency-sessions` without it. The two emergency activation routes are not published: the first account is created from inside the network. The sign-in and token renewal routes of MPC-657 have to be added when they exist.
 
 ## Pending outside this contract
 
 - Ratification of ADR-0038 and the matching change to ADR-0037.
 - A producer of the institution state (HU-TEN-006, MPC-173).
-- Writing the revocations and `installation` from `identity-service` (coordinate with MPC-250).
+- A writer of `revoked:session`.
