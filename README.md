@@ -275,9 +275,10 @@ On start, Keycloak creates the realm from [`infra/local/keycloak/mentora-realm.j
 
 | Item | Configuration |
 | --- | --- |
-| Tokens | RS256, access tokens last 5 minutes |
+| Tokens | RS256, access tokens last 5 minutes. Refresh tokens work once: using one again ends the session |
 | Roles | The 13 base codes of the catalogue, as realm roles. `CUSTOM:<uuid>` roles are not configured |
 | `mentora-web` | Public client with PKCE. Local redirect `http://localhost:5173/*` is a placeholder until the web application defines its own |
+| `mentora-mobile` | Public client with PKCE for the mobile application, with the same claims as `mentora-web`. Redirects: `mentorapredict://*` (installed application) and `exp://127.0.0.1:8082/*` (Expo Go on port 8082) |
 | `identity-service` | Confidential client, client credentials only, with `manage-users` of `realm-management`. Keycloak generates its secret on import: read it in the admin console and never commit it |
 | `aud` | `mentora-api` |
 | `roles` | Only catalogue roles; the token has no `realm_access`, name or email |
@@ -297,7 +298,21 @@ The realm file has no users, passwords or client secrets, apart from the entry t
 python -m unittest discover -s infra/local/keycloak-check -v
 ```
 
-It signs in through the real login page with `mentora-web` and PKCE, checks the signature and the claims of the access token, checks that wrong or reused credentials and codes are rejected, and checks that a user cannot read or change their own `tid`. It creates fictitious users with random passwords and deletes them at the end. It uses the administrator of your `.env`, never prints passwords or tokens, and only talks to this machine. It is not part of `./gradlew build` or of CI, and it does not test QA.
+It signs in through the real login page with `mentora-web` and `mentora-mobile`, both with PKCE, checks the signature and the claims of the access token, checks that wrong or reused credentials and codes are rejected, and checks that a user cannot read or change their own `tid`. It creates fictitious users with random passwords and deletes them at the end. It uses the administrator of your `.env`, never prints passwords or tokens, and only talks to this machine. It is not part of `./gradlew build` or of CI, and it does not test QA.
+
+**Reaching it from a phone:** Keycloak and `identity-service` are used as `localhost`, which is the
+issuer of the tokens, and `exp://127.0.0.1:8082` is only accepted from the same address. An Android
+phone connected by USB, or an emulator, reaches this machine that way after forwarding the ports,
+with Expo started with `--localhost`:
+
+```bash
+adb reverse tcp:8082 tcp:8082   # Expo
+adb reverse tcp:8180 tcp:8180   # Keycloak
+adb reverse tcp:8081 tcp:8081   # identity-service
+```
+
+Over Wi-Fi the address is another one and the sign-in is refused. These steps have not been tried on
+a device yet.
 
 **Changing the file:** Keycloak skips the import when the realm already exists. To apply a change, delete the `mentora` realm in the admin console, which deletes its users and its generated secret, and run `docker compose --profile keycloak restart keycloak`.
 
