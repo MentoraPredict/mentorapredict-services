@@ -35,6 +35,34 @@ run "secured_proxy" {
   }
 }
 
+run "public_routes_skip_the_authorizer" {
+  command = plan
+  assert {
+    condition     = toset(keys(aws_api_gateway_method.public)) == toset(["/v1/login-methods", "/oauth2/jwks", "/v1/emergency-sessions"]) && alltrue([for method in aws_api_gateway_method.public : method.authorization == "NONE"])
+    error_message = "Only the routes without a token are published without authorizer; activation is not one of them."
+  }
+  assert {
+    condition     = alltrue([for integration in aws_api_gateway_integration.public : integration.request_parameters["integration.request.header.X-Tenant-Id"] == "'none'"])
+    error_message = "A client must not choose the institution header."
+  }
+  assert {
+    condition     = toset(keys(aws_api_gateway_method.folder_proxy)) == toset(["v1", "oauth2"]) && alltrue([for method in aws_api_gateway_method.folder_proxy : method.authorization == "CUSTOM" && method.api_key_required])
+    error_message = "Every other route next to a public one must stay behind the authorizer."
+  }
+  assert {
+    condition     = alltrue([for response in aws_api_gateway_gateway_response.authorizer : response.status_code == "503"])
+    error_message = "An authorizer that cannot decide must answer 503."
+  }
+}
+
+run "reject_a_public_proxy" {
+  command = plan
+  variables {
+    public_routes = { "/v1/{proxy+}" = "GET" }
+  }
+  expect_failures = [var.public_routes]
+}
+
 run "reject_insecure_backend" {
   command = plan
   variables {
