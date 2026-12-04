@@ -4,6 +4,8 @@ Status: approved by the identity-service owner on 2026-12-03 (MPC-549). Nothing 
 
 The authorizer is the Lambda TOKEN authorizer of the REST API. For each request that carries a token it decides whether the request reaches a service. Services validate the token again and apply roles and permissions themselves.
 
+Each installation serves a single institution, whose identifier `identity-service` generates (MPC-660).
+
 ## Trusted issuers
 
 The authorizer reads a list of trusted issuers from its configuration. Each entry has the exact `iss` value, the address of its key set, the expected audience and the longest accepted token lifetime.
@@ -13,7 +15,7 @@ The authorizer reads a list of trusted issuers from its configuration. Each entr
 | `identity-service` | Always | `/oauth2/jwks` |
 | Keycloak | Only while the installation has Keycloak enabled and its users still receive Keycloak tokens | `/realms/<realm>/protocol/openid-connect/certs` |
 
-Removing Keycloak is a configuration change. Once Keycloak is only a sign-in method of `identity-service` (MPC-613), its entry is removed and the authorizer sees `identity-service` tokens only. Until then the authorizer does not check whether a particular institution has Keycloak enabled.
+Removing Keycloak is a configuration change. Once Keycloak is only a sign-in method of `identity-service` (MPC-613), its entry is removed and the authorizer sees `identity-service` tokens only. The entry is listed by configuration only: the authorizer does not read the access methods that the institution enables.
 
 ## Token checks
 
@@ -35,21 +37,27 @@ All keys start with `mp:authz:v1:`. A change of format uses a new version prefix
 | Key | Value | Writer | Expiry | If the key is missing |
 | --- | --- | --- | --- | --- |
 | `revocations:ready` | `1` | `identity-service` | None | Reject every request |
+| `installation` | Identifier of the institution of the installation, lower case UUID | `identity-service` | None | Reject every request |
 | `revoked:user:<tid>:<sub>` | Whole epoch seconds of `revokedBefore` | `identity-service` | 600 s after `revokedBefore` | The user has no revocation |
 | `revoked:session:<tid>:<sid>` | `1` | `identity-service` (no writer yet) | 600 s after the sign-out | The session is open |
 | `institution:<tid>` | `ACTIVE` or `SUSPENDED` | `tenant-service` (no writer yet) | None | Reject |
-| `usage-key:<tid>` | API key of the usage plan of the institution | Provisioning of the gateway (no writer yet) | None | Reject |
 
 Rules:
 
+- A token is accepted only if its `tid` is the value of `installation`. A value that is not a lower case UUID counts as missing.
+- `identity-service` writes `installation` every time it starts, replacing any other value.
 - A token is revoked when `iat <= revoked:user`. This is the rule `identity-service` already applies.
 - A writer never replaces `revoked:user` with an earlier moment.
 - The expiry of 600 seconds covers the 300 seconds of token lifetime and the clock difference. A longer token lifetime requires a longer expiry first.
 - Only the exact value `ACTIVE` allows an institution. A value that cannot be read as described rejects the request.
-- `identity-service` keeps PostgreSQL as the source of truth. When `revocations:ready` is missing, as after Valkey loses its data, it writes every revocation that is still relevant and then sets the marker.
+- `identity-service` keeps PostgreSQL as the source of truth. When `revocations:ready` is missing, as after Valkey loses its data, it writes `installation` and every revocation that is still relevant, and then sets the marker.
 - A write that fails is retried until it succeeds.
 - Valkey must not evict these keys (`maxmemory-policy noeviction`).
-- Until `tenant-service` and the gateway provisioning exist, QA loads `institution:<tid>` and `usage-key:<tid>` by hand, with test data only.
+- Until `identity-service` and `tenant-service` write them, QA loads `installation` and `institution:<tid>` by hand, with test data only.
+
+## Usage plan
+
+The installation has one usage plan. The authorizer reads its API key from its configuration, not from Valkey. The key is never committed to the repository. Without it the authorizer rejects every request.
 
 ## Result
 
@@ -57,8 +65,9 @@ Rules:
 | --- | --- |
 | Token missing, malformed, or failing a token check | 401 |
 | Revoked user or session | 401 |
-| Institution missing or not `ACTIVE`, or without usage key | 403 |
-| Valkey does not answer, `revocations:ready` is missing, or the keys of the issuer cannot be obtained | 503 |
+| `tid` is not the identifier of the installation | 403 |
+| Institution missing or not `ACTIVE` | 403 |
+| Valkey does not answer, `revocations:ready` or `installation` is missing, the usage key is not configured, or the keys of the issuer cannot be obtained | 503 |
 
 To answer 503 the gateway has to override the status of its authorizer failure response (**verify** the response type when building the integration).
 
@@ -67,7 +76,7 @@ An accepted request returns:
 - `principalId`: the `sub` claim;
 - an `Allow` policy for the invoked method;
 - `context.tenantId`: the validated `tid`, and nothing else;
-- `usageIdentifierKey`: the value of `usage-key:<tid>`. It selects a usage plan and does not authenticate anyone.
+- `usageIdentifierKey`: the configured API key. It selects a usage plan and does not authenticate anyone.
 
 The gateway sets `X-Tenant-Id` from `context.tenantId`, replacing any value sent by the client.
 
@@ -77,10 +86,10 @@ Logs carry the reason of a rejection, `tid`, `kid` and `jti`. They never carry t
 
 - If `identity-service` cannot write a revocation while Valkey keeps answering, the gateway accepts the revoked token until the write succeeds or the token expires (at most 300 seconds).
 - The authorizer does not check scopes or require a recent sign-in for sensitive routes, although DOC-ARQ-07 section 7.1 asks the gateway layer for both. The token contract does not define scopes yet.
-- Routes that are called without a token cannot pass through this authorizer. The gateway has to publish them without it: today `GET /v1/institutions/{id}/login-methods`, `GET /oauth2/jwks`, the three emergency access `POST` routes, and the sign-in and token renewal routes of MPC-657. The current gateway module only has one protected `{proxy+}` route.
+- Routes that are called without a token cannot pass through this authorizer. The gateway has to publish them without it: today `GET /v1/login-methods`, `GET /oauth2/jwks`, the three emergency access `POST` routes, and the sign-in and token renewal routes of MPC-657. The current gateway module only has one protected `{proxy+}` route.
 
 ## Pending outside this contract
 
 - Ratification of ADR-0038 and the matching change to ADR-0037.
 - A producer of the institution state (HU-TEN-006, MPC-173).
-- Writing the revocations from `identity-service` (coordinate with MPC-250).
+- Writing the revocations and `installation` from `identity-service` (coordinate with MPC-250).
