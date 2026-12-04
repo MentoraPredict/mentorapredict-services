@@ -47,11 +47,47 @@ services:
       IDN_TOKEN_JWKS_URI: http://keycloak:8080/realms/mentora/protocol/openid-connect/certs
       IDN_AUTHORIZER_ENABLED: ${IDN_AUTHORIZER_ENABLED:-false}
       IDN_VALKEY_URL: redis://identity-valkey:6379
+      # identity-service also signs tokens, today those of the emergency administrators. identity-keys
+      # creates the keys it needs. The bootstrap secret is only needed to create the first
+      # administrator: leave it empty otherwise.
+      IDN_ISSUER: http://localhost:${IDENTITY_PORT:-8081}
+      IDN_SIGNING_KEY_FILE: /keys/identity-signing.pem
+      IDN_EMERGENCY_KEY_FILE: /keys/identity-emergency.key
+      IDN_EMERGENCY_BOOTSTRAP_SECRET: ${IDN_EMERGENCY_BOOTSTRAP_SECRET:-}
+    volumes:
+      - identity-keys:/keys:ro
     ports:
       - "${IDENTITY_PORT:-8081}:8080"
     depends_on:
       identity-postgres:
         condition: service_healthy
+      identity-keys:
+        condition: service_completed_successfully
+
+  # Creates the local keys of identity-service once and keeps them in a volume, never in the
+  # repository. It uses the openssl of the image of the service, which has no network here. Deleting
+  # the volume without the database leaves the emergency accounts unusable.
+  identity-keys:
+    image: mentorapredict/identity-service:local
+    pull_policy: never
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cd /keys
+        if [ ! -s identity-signing.pem ]; then
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out signing.tmp
+          mv signing.tmp identity-signing.pem
+        fi
+        if [ ! -s identity-emergency.key ]; then
+          openssl rand -base64 -out emergency.tmp 32
+          mv emergency.tmp identity-emergency.key
+        fi
+        chown 10001:10001 identity-signing.pem identity-emergency.key
+        chmod 400 identity-signing.pem identity-emergency.key
+    volumes:
+      - identity-keys:/keys
 
   identity-postgres:
     image: postgres:17-alpine
@@ -259,6 +295,7 @@ services:
 
 volumes:
   identity-postgres-data:
+  identity-keys:
   keycloak-postgres-data:
   postgres-data:
   kafka-data:

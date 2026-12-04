@@ -72,6 +72,12 @@ PostgreSQL container; Kafka is not required. The Dockerfile builds from the repo
 wrapper, convention plugins and shared libraries live there. It runs the
 application as a non-root user.
 
+Before the service, Compose runs `identity-keys` once: it creates the signing
+key and the key of the second factors in the `identity-keys` volume, and exits.
+With Compose the service therefore issues its own tokens, with
+`http://localhost:8081` as issuer, and can keep emergency administrators. Other
+services of the local environment do not trust that issuer yet.
+
 ## Tests and contracts
 
 ```powershell
@@ -175,7 +181,8 @@ them alongside the Keycloak tokens, and publishes the public keys at
 | `IDN_PUBLISHED_KEY_FILES` | Optional, comma separated: other public keys (PEM) to publish. |
 
 Set the first two together, or neither. Keys never go into the repository or the
-database. To create a local one:
+database. Compose creates its own; to create one by hand, for example to run the
+service with Gradle:
 
 ```bash
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out identity-signing.pem
@@ -195,12 +202,19 @@ code of an authenticator application. Five failures in a row lock the account fo
 fifteen minutes, and every attempt is recorded. It does not help when
 identity-service or its database is down.
 
+The institution cannot lose its last active emergency administrator: the
+database refuses to disable or delete that account, whoever tries it. The
+application cannot delete any of them, and no route disables one.
+
 | Variable | Value |
 | --- | --- |
 | `IDN_EMERGENCY_KEY_FILE` | File with a base64 key of 32 bytes that encrypts the second factors. |
 | `IDN_EMERGENCY_BOOTSTRAP_SECRET` | Random secret of at least 32 characters for that creation. |
 
-Signing keys (above) are needed too. To create the secrets locally:
+Signing keys (above) are needed too. With Compose both keys already exist and
+only the bootstrap secret is missing: follow step 6 of
+[Local: test before AWS](../../infra/guides/local-first-start.md). To create the
+secrets by hand:
 
 ```bash
 openssl rand -base64 32 > identity-emergency.key

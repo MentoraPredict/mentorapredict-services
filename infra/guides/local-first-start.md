@@ -11,7 +11,7 @@ The "State" line of each step records what has actually been run. Update it when
 | Need | Note |
 | --- | --- |
 | Docker Desktop running | `docker version` must show a server version. |
-| JDK 21 | Only for step 6. |
+| JDK 21 | Only for step 7. |
 | Python 3.12 or later | Only for step 3. |
 | A `.env` file | If you have none: `Copy-Item .env.example .env`, then set `KEYCLOAK_DB_PASSWORD` and `KEYCLOAK_ADMIN_PASSWORD`. Both apply only when the Keycloak database is new. Never commit it. |
 | Memory | On a machine with about 8 GB, follow the order and stop what the next step does not need. |
@@ -199,7 +199,62 @@ If something fails: `docker compose logs --tail 100 identity-service`.
 
 State: not verified.
 
-### 6. Automated tests
+### 6. Emergency administrator
+
+The emergency administrator signs in to `identity-service` without Keycloak or any other external
+method. This step creates the first one. It needs the service of step 4 and an authenticator
+application on a phone. It can be done only once per database, so keep the password and the entry of
+the application.
+
+Give the service a bootstrap secret, which only exists in this terminal:
+
+```powershell
+$bytes = New-Object byte[] 36
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:IDN_EMERGENCY_BOOTSTRAP_SECRET = [Convert]::ToBase64String($bytes)
+docker compose --profile authorizer --profile keycloak up -d identity-service
+```
+
+Wait until `Invoke-RestMethod http://localhost:8081/actuator/health/readiness` answers `UP`. Then
+choose a password of 14 to 128 characters and start the activation:
+
+```powershell
+$password = [Net.NetworkCredential]::new("", (Read-Host "Password" -AsSecureString)).Password
+$activation = @{ username = "rector"; password = $password; activationSecret = $env:IDN_EMERGENCY_BOOTSTRAP_SECRET } | ConvertTo-Json
+(Invoke-RestMethod -Method Post -Uri http://localhost:8081/v1/emergency-activations -ContentType "application/json" -Body $activation).secret
+```
+
+Add the secret it prints to the authenticator application, as a time-based account. Confirm with the
+code the application shows:
+
+```powershell
+$confirmation = @{ username = "rector"; password = $password; code = (Read-Host "Code") } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8081/v1/emergency-activations/confirmation -ContentType "application/json" -Body $confirmation
+```
+
+A code works only once: wait for the next one, sign in and use the token:
+
+```powershell
+$signIn = @{ username = "rector"; password = $password; code = (Read-Host "Next code") } | ConvertTo-Json
+$session = Invoke-RestMethod -Method Post -Uri http://localhost:8081/v1/emergency-sessions -ContentType "application/json" -Body $signIn
+Invoke-RestMethod http://localhost:8081/v1/roles -Headers @{ Authorization = "Bearer $($session.accessToken)" }
+```
+
+Expected: no answer to the confirmation, and the custom roles of the institution in the last
+command, an empty list in a new database. The token lasts five minutes. Five failures in a row lock the account for fifteen minutes.
+
+Finally take the bootstrap secret away and forget the password of the terminal:
+
+```powershell
+Remove-Item Env:IDN_EMERGENCY_BOOTSTRAP_SECRET
+Remove-Variable password, activation, confirmation, signIn, session
+docker compose --profile authorizer --profile keycloak up -d identity-service
+```
+
+State: verified on 2026-12-04 on a throwaway database, with an invented password instead of typing it
+and codes computed instead of read from a phone.
+
+### 7. Automated tests
 
 They start their own throwaway containers, so free the memory first:
 
@@ -216,7 +271,8 @@ If Gradle fails with `PKIX path building failed`, an antivirus that inspects HTT
 connection with a certificate that Java does not trust. Run `.\gradlew.bat --stop` and repeat the
 command adding `"-Djavax.net.ssl.trustStoreType=Windows-ROOT"`. TLS verification stays on.
 
-State: not verified.
+State: the `identity-service` command was run on 2026-12-04, adding `--offline`, and passed. The
+other two have not been run for this guide.
 
 ## Stop
 
@@ -234,6 +290,7 @@ The data stays in the volumes. `down -v` instead of `stop` deletes it.
 
 | Not covered | Why |
 | --- | --- |
-| Account creation and emergency sign-in by hand | `compose.yml` does not pass the variables they need; see the [`identity-service` README](../../services/identity-service/README.md). |
+| Account creation by hand | `compose.yml` does not pass the Keycloak and event settings it needs; see the [`identity-service` README](../../services/identity-service/README.md). |
+| Other services accepting the tokens of `identity-service` | None of them is configured with its issuer yet. |
 | API Gateway, Lambda, ECS, network and Terraform on a real account | They need AWS: follow [QA: first start](qa-first-start.md). |
 | Module C services | They have [their own local environment](../local/modulo-c/README.md), which needs much more memory. |
