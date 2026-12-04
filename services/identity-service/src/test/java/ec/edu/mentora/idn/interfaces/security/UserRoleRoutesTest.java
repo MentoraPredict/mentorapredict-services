@@ -25,7 +25,7 @@ class UserRoleRoutesTest {
   @Autowired private TestApi api;
   @MockitoBean private ReadUserRolesUseCase read;
 
-  private final UUID institution = UUID.randomUUID();
+  private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
 
   @Test

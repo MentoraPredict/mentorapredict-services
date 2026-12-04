@@ -30,9 +30,16 @@ class KeycloakAccessTokenIT {
     var token = decoder.decode(tokens.accessToken());
 
     assertThat(InstitutionClaim.of(token)).contains(INSTITUTION);
-    assertThat(new InstitutionRoles().convert(token))
+    assertThat(new InstitutionRoles(() -> INSTITUTION).convert(token))
         .extracting(Object::toString)
         .containsExactly("ROLE_ADM");
+  }
+
+  @Test
+  void theSameTokenGrantsNothingInAnInstallationOfAnotherInstitution() {
+    var token = decoder.decode(tokens.accessToken());
+
+    assertThat(new InstitutionRoles(UUID::randomUUID).convert(token)).isEmpty();
   }
 
   @Test

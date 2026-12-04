@@ -1,9 +1,9 @@
 package ec.edu.mentora.idn.interfaces.rest.emergency;
 
 import ec.edu.mentora.idn.application.port.in.emergency.ConfirmEmergencyActivationUseCase;
+import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.interfaces.rest.api.EmergencyConfirmationApi;
 import ec.edu.mentora.idn.interfaces.rest.model.EmergencyCredentialsRequest;
-import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -12,19 +12,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmergencyConfirmationController implements EmergencyConfirmationApi {
   private final ConfirmEmergencyActivationUseCase confirm;
 
-  public EmergencyConfirmationController(ConfirmEmergencyActivationUseCase confirm) {
+  private final ReadInstallationUseCase installation;
+
+  public EmergencyConfirmationController(
+      ConfirmEmergencyActivationUseCase confirm, ReadInstallationUseCase installation) {
     this.confirm = confirm;
+    this.installation = installation;
   }
 
   @Override
-  public ResponseEntity<Void> confirmEmergencyActivation(
-      UUID institutionId, EmergencyCredentialsRequest request) {
+  public ResponseEntity<Void> confirmEmergencyActivation(EmergencyCredentialsRequest request) {
     ConfirmEmergencyActivationUseCase.Status status =
         PublicInstitution.with(
-            institutionId,
+            installation,
             request.getUsername(),
             request.getPassword(),
-            credentials -> confirm.execute(institutionId, credentials, request.getCode()));
+            (institutionId, credentials) ->
+                confirm.execute(institutionId, credentials, request.getCode()));
     return switch (status) {
       case ACTIVATED -> ResponseEntity.noContent().build();
       case REJECTED -> throw EmergencyRefusals.refused();

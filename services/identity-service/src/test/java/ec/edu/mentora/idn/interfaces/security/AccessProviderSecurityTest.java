@@ -8,7 +8,6 @@ import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUse
 import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -28,7 +27,7 @@ class AccessProviderSecurityTest {
   @MockitoBean private ConfigureAccessProvidersUseCase configure;
   @MockitoBean private AddAccessProviderUseCase add;
 
-  private final Map<String, Object> claims = TestAuthority.claims(UUID.randomUUID());
+  private final Map<String, Object> claims = TestAuthority.claims(TestInstallation.INSTITUTION);
 
   @ParameterizedTest
   @ValueSource(strings = {"AUT", "SEC", "DOC", "EST", "REP", "PLT_ADMIN", "PLT_SUPPORT", "adm"})

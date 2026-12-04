@@ -38,20 +38,20 @@ class TotpSecondFactorTest {
   void theKeyHasThirtyTwoBytesAndTheBootstrapSecretIsLong() {
     assertThatThrownBy(() -> new SecretSeal(new byte[16]))
         .isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(() -> new EmergencySettings("", UUID.randomUUID().toString(), "short"))
+    assertThatThrownBy(() -> new EmergencySettings("", "short"))
         .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
-  void theBootstrapSecretServesOnlyItsInstitution() {
-    UUID institution = UUID.randomUUID();
+  void onlyTheBootstrapSecretOfTheInstallationMatches() {
     String secret = "x".repeat(32);
     InstallationBootstrapSecret bootstrap =
-        new InstallationBootstrapSecret(new EmergencySettings("", institution.toString(), secret));
+        new InstallationBootstrapSecret(new EmergencySettings("", secret));
 
-    assertThat(bootstrap.matches(institution, secret)).isTrue();
-    assertThat(bootstrap.matches(UUID.randomUUID(), secret)).isFalse();
-    assertThat(bootstrap.matches(institution, secret + "x")).isFalse();
+    assertThat(bootstrap.matches(secret)).isTrue();
+    assertThat(bootstrap.matches(secret + "x")).isFalse();
+    assertThat(new InstallationBootstrapSecret(new EmergencySettings("", "")).matches(""))
+        .isFalse();
   }
 
   private java.util.OptionalLong match(String code) {

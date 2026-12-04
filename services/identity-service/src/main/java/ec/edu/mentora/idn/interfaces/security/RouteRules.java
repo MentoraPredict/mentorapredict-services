@@ -18,9 +18,7 @@ final class RouteRules
     "/v1/accounts", "/v1/roles", "/v1/users/{userId}/session-revocations", "/v1/access-providers"
   };
   private static final String[] EMERGENCY_ENTRY = {
-    "/v1/institutions/*/emergency-sessions",
-    "/v1/institutions/*/emergency-activations",
-    "/v1/institutions/*/emergency-activations/confirmation"
+    "/v1/emergency-sessions", "/v1/emergency-activations", "/v1/emergency-activations/confirmation"
   };
 
   @Override
@@ -45,7 +43,7 @@ final class RouteRules
         .hasRole("ADM")
         // The login screen asks before anybody is identified, and the keys that verify tokens
         // are public: neither carries a token.
-        .requestMatchers(HttpMethod.GET, "/v1/institutions/*/login-methods", "/oauth2/jwks")
+        .requestMatchers(HttpMethod.GET, "/v1/login-methods", "/oauth2/jwks")
         .permitAll()
         // How an emergency administrator gets a token, so these cannot ask for one.
         .requestMatchers(HttpMethod.POST, EMERGENCY_ENTRY)
