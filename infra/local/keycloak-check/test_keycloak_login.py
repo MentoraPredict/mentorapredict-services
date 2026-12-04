@@ -30,6 +30,9 @@ ROOT = Path(__file__).resolve().parents[3]
 REALM = "mentora"
 WEB_CLIENT = "mentora-web"
 WEB_REDIRECT = "http://localhost:5173/callback"
+MOBILE_CLIENT = "mentora-mobile"
+# The installed application, and Expo Go on this machine.
+MOBILE_REDIRECTS = ("mentorapredict://sign-in", "exp://127.0.0.1:8082/--/sign-in")
 TOKEN_SCHEMA = ROOT / "libs" / "contracts" / "identity" / "access-token-v1.schema.json"
 # DER prefix of a SHA-256 DigestInfo (RFC 8017, section 9.2).
 SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
@@ -210,6 +213,17 @@ class SignIn:
         if query.get("state") != [self.state] or "code" not in query:
             raise AssertionError("The redirect has no code or the state does not match")
         return query["code"][0]
+
+    def refresh(self, refresh_token):
+        return self.browser.request(
+            f"{ISSUER}/protocol/openid-connect/token",
+            "POST",
+            form={
+                "grant_type": "refresh_token",
+                "client_id": self.client_id,
+                "refresh_token": refresh_token,
+            },
+        )
 
     def exchange(self, code, verifier=None):
         return self.browser.request(
@@ -406,6 +420,51 @@ class KeycloakLoginTest(unittest.TestCase):
         )
         self.assertEqual(response.status, 400)
         self.assertNotIn("access_token", response.json())
+
+    # The mobile application
+
+    def mobile_sign_in(self, redirect_uri=MOBILE_REDIRECTS[0]):
+        user = self.new_user("DOC")
+        sign_in = SignIn(MOBILE_CLIENT, redirect_uri)
+        redirect = sign_in.submit_credentials(user["username"], user["password"])
+        response = sign_in.exchange(sign_in.code_from(redirect))
+        self.assertEqual(response.status, 200)
+        return user, sign_in, response.json()
+
+    def test_mobile_client_signs_in_with_each_of_its_redirects(self):
+        for redirect_uri in MOBILE_REDIRECTS:
+            with self.subTest(redirect_uri):
+                user, _, tokens = self.mobile_sign_in(redirect_uri)
+                claims = decode_segment(tokens["access_token"], 1)
+                self.assertEqual(set(claims), set(self.claims))
+                self.assertEqual(claims["azp"], MOBILE_CLIENT)
+                self.assertEqual(claims["iss"], ISSUER)
+                self.assertEqual(claims["aud"], "mentora-api")
+                self.assertEqual(claims["tid"], self.tenant)
+                self.assertEqual(claims["roles"], ["DOC"])
+                self.assertEqual(claims["sub"], user["id"])
+
+    def test_mobile_client_rejects_other_redirects(self):
+        for redirect_uri in (WEB_REDIRECT, "exp://192.0.2.10:8082/--/sign-in", "otherapp://sign-in"):
+            with self.subTest(redirect_uri):
+                response = SignIn(MOBILE_CLIENT, redirect_uri).authorize()
+                self.assertEqual(response.status, 400)
+                self.assertIsNone(response.headers.get("Location"))
+
+    def test_mobile_client_requires_pkce(self):
+        response = SignIn(MOBILE_CLIENT, MOBILE_REDIRECTS[0]).authorize(pkce=False)
+        location = response.headers.get("Location", "")
+        self.assertEqual(parse_qs(urlsplit(location).query).get("error"), ["invalid_request"])
+
+    def test_reused_refresh_token_ends_the_session(self):
+        _, sign_in, first = self.mobile_sign_in()
+        second = sign_in.refresh(first["refresh_token"])
+        self.assertEqual(second.status, 200)
+        self.assertNotEqual(second.json()["refresh_token"], first["refresh_token"])
+        reused = sign_in.refresh(first["refresh_token"])
+        self.assertEqual((reused.status, reused.json()["error"]), (400, "invalid_grant"))
+        newest = sign_in.refresh(second.json()["refresh_token"])
+        self.assertEqual((newest.status, newest.json()["error"]), (400, "invalid_grant"))
 
     # The institution of a user
 
