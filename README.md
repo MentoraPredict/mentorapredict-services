@@ -311,8 +311,13 @@ adb reverse tcp:8180 tcp:8180   # Keycloak
 adb reverse tcp:8081 tcp:8081   # identity-service
 ```
 
-Over Wi-Fi the address is another one and the sign-in is refused. These steps have not been tried on
-a device yet.
+Over Wi-Fi the address is another one and the sign-in is refused.
+
+The sign-in was completed on 2026-12-04 from an Android phone connected by USB, with Expo Go 58. It
+needs an application that asks to come back to the `exp://` address in Expo Go
+(`mentorapredict-clients`, MPC-667): Expo Go cannot open `mentorapredict://`. Close Expo Go
+completely before opening the project again; a second opening in the same session may fail with
+`Cannot find native module`. An emulator has not been tried.
 
 **Changing the file:** Keycloak skips the import when the realm already exists. To apply a change, delete the `mentora` realm in the admin console, which deletes its users and its generated secret, and run `docker compose --profile keycloak restart keycloak`.
 
