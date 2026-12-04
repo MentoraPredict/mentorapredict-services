@@ -49,7 +49,16 @@ public final class InvitationDatabase implements AutoCloseable {
   }
 
   public InstitutionJdbc jdbc() {
-    var source = new DriverManagerDataSource(postgres.getJdbcUrl(), "idn_app", "idn_app");
+    return connectedAs("idn_app");
+  }
+
+  /** The role that owns the tables, for what the application may not do. */
+  InstitutionJdbc owner() {
+    return connectedAs("idn_migrator");
+  }
+
+  private InstitutionJdbc connectedAs(String role) {
+    var source = new DriverManagerDataSource(postgres.getJdbcUrl(), role, role);
     return new InstitutionJdbc(source, new DataSourceTransactionManager(source));
   }
 
