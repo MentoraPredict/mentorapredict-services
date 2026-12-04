@@ -166,6 +166,13 @@ class ArquitecturaHexagonalTest {
 
 `libs/arch-rules` has its own tests with deliberately broken fixtures, so each rule is proven to fail when it should.
 
+## Starting an environment
+
+| Guide | Use |
+| --- | --- |
+| [QA: first start of a laboratory](infra/guides/qa-first-start.md) | Bring up an empty or reset Learner Lab, in order, with a check for each step |
+| [Production: first start](infra/guides/production-first-start.md) | What changes from QA and the order of the first start; production cannot be started yet |
+
 ## Module C QA infrastructure
 
 The Module C data layer is added on top of the Module A QA infrastructure without modifying it. It lives in [`infra/terraform/compositions/80-modulo-c`](infra/terraform/compositions/80-modulo-c/README.md) and creates the shared PostgreSQL instance, Valkey, per-service IRSA roles, Secrets Manager entries, KMS keys, SSM parameters and the Kafka topic catalogue. The database and topic stages are in `81-modulo-c-databases` and `82-modulo-c-topics`. The Helm values that parameterize the Module A chart are in [`infra/helm/modulo-c`](infra/helm/modulo-c/README.md).
