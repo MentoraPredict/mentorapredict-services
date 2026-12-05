@@ -30,6 +30,10 @@ run "secured_proxy" {
     error_message = "CORS preflight must allow only the configured browser origin."
   }
   assert {
+    condition     = aws_api_gateway_integration_response.options.response_parameters["method.response.header.Access-Control-Allow-Credentials"] == "'true'" && strcontains(aws_api_gateway_integration_response.options.response_parameters["method.response.header.Access-Control-Allow-Headers"], "X-Mentora-CSRF")
+    error_message = "The browser needs credentials and the CSRF header to renew a session of the web."
+  }
+  assert {
     condition     = one(aws_api_gateway_usage_plan.tier["standard"].throttle_settings).burst_limit == 20 && aws_api_gateway_usage_plan_key.tenant["example"].key_id == "example-key-id"
     error_message = "Usage plans must attach only existing API key identifiers."
   }
@@ -38,7 +42,7 @@ run "secured_proxy" {
 run "public_routes_skip_the_authorizer" {
   command = plan
   assert {
-    condition     = toset(keys(aws_api_gateway_method.public)) == toset(["/v1/login-methods", "/oauth2/jwks", "/v1/emergency-sessions"]) && alltrue([for method in aws_api_gateway_method.public : method.authorization == "NONE"])
+    condition     = toset(keys(aws_api_gateway_method.public)) == toset(["/v1/login-methods", "/oauth2/jwks", "/v1/emergency-sessions", "/v1/sessions", "/v1/sessions/renewal", "/v1/sessions/closure"]) && alltrue([for method in aws_api_gateway_method.public : method.authorization == "NONE"])
     error_message = "Only the routes without a token are published without authorizer; activation is not one of them."
   }
   assert {
@@ -46,7 +50,7 @@ run "public_routes_skip_the_authorizer" {
     error_message = "A client must not choose the institution header."
   }
   assert {
-    condition     = toset(keys(aws_api_gateway_method.folder_proxy)) == toset(["v1", "oauth2"]) && alltrue([for method in aws_api_gateway_method.folder_proxy : method.authorization == "CUSTOM" && method.api_key_required])
+    condition     = toset(keys(aws_api_gateway_method.folder_proxy)) == toset(["v1", "oauth2", "v1/sessions"]) && alltrue([for method in aws_api_gateway_method.folder_proxy : method.authorization == "CUSTOM" && method.api_key_required])
     error_message = "Every other route next to a public one must stay behind the authorizer."
   }
   assert {

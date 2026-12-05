@@ -1,10 +1,14 @@
 data "aws_partition" "current" {}
 
 locals {
+  # The web renews its sessions with a cookie and a header of its own, so the browser needs both
+  # allowed. Credentials only work with one explicit origin.
+  allowed_headers = "'Authorization,Content-Type,X-Mentora-CSRF'"
   cors_headers = {
-    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'${var.allowed_origin}'"
-    "gatewayresponse.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type'"
-    "gatewayresponse.header.Access-Control-Allow-Methods" = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+    "gatewayresponse.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "gatewayresponse.header.Access-Control-Allow-Headers"     = local.allowed_headers
+    "gatewayresponse.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+    "gatewayresponse.header.Access-Control-Allow-Credentials" = "'true'"
   }
 
   public_segments = { for path, method in var.public_routes : path => split("/", trimprefix(path, "/")) }
@@ -141,9 +145,10 @@ resource "aws_api_gateway_method_response" "options" {
   http_method = aws_api_gateway_method.options.http_method
   status_code = "200"
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Origin"  = true
-    "method.response.header.Access-Control-Allow-Headers" = true
-    "method.response.header.Access-Control-Allow-Methods" = true
+    "method.response.header.Access-Control-Allow-Origin"      = true
+    "method.response.header.Access-Control-Allow-Headers"     = true
+    "method.response.header.Access-Control-Allow-Methods"     = true
+    "method.response.header.Access-Control-Allow-Credentials" = true
   }
 }
 
@@ -153,9 +158,10 @@ resource "aws_api_gateway_integration_response" "options" {
   http_method = aws_api_gateway_method.options.http_method
   status_code = aws_api_gateway_method_response.options.status_code
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Origin"  = "'${var.allowed_origin}'"
-    "method.response.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type'"
-    "method.response.header.Access-Control-Allow-Methods" = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+    "method.response.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "method.response.header.Access-Control-Allow-Headers"     = local.allowed_headers
+    "method.response.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+    "method.response.header.Access-Control-Allow-Credentials" = "'true'"
   }
   depends_on = [aws_api_gateway_integration.options]
 }
@@ -270,9 +276,10 @@ resource "aws_api_gateway_method_response" "preflight" {
   http_method = each.value.http_method
   status_code = "200"
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Origin"  = true
-    "method.response.header.Access-Control-Allow-Headers" = true
-    "method.response.header.Access-Control-Allow-Methods" = true
+    "method.response.header.Access-Control-Allow-Origin"      = true
+    "method.response.header.Access-Control-Allow-Headers"     = true
+    "method.response.header.Access-Control-Allow-Methods"     = true
+    "method.response.header.Access-Control-Allow-Credentials" = true
   }
 }
 
@@ -283,9 +290,10 @@ resource "aws_api_gateway_integration_response" "preflight" {
   http_method = each.value.http_method
   status_code = each.value.status_code
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Origin"  = "'${var.allowed_origin}'"
-    "method.response.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type'"
-    "method.response.header.Access-Control-Allow-Methods" = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+    "method.response.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "method.response.header.Access-Control-Allow-Headers"     = local.allowed_headers
+    "method.response.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+    "method.response.header.Access-Control-Allow-Credentials" = "'true'"
   }
   depends_on = [aws_api_gateway_integration.preflight]
 }
