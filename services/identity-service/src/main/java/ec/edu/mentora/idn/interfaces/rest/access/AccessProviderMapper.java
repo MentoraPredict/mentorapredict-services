@@ -1,34 +1,22 @@
 package ec.edu.mentora.idn.interfaces.rest.access;
 
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
+import ec.edu.mentora.idn.domain.access.AccessMode;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderSetting;
 import ec.edu.mentora.idn.interfaces.rest.model.AccessProviderKind;
 import ec.edu.mentora.idn.interfaces.rest.model.AccessProviderStatus;
-import ec.edu.mentora.idn.interfaces.rest.model.AccessProvidersRequest;
 import ec.edu.mentora.idn.interfaces.rest.model.AccessProvidersResponse;
-import ec.edu.mentora.idn.interfaces.rest.model.CreateAccessProviderRequest;
 import java.util.List;
 
 /** Converts between the generated REST models of the providers and the application types. */
 final class AccessProviderMapper {
   private AccessProviderMapper() {}
 
-  static List<ProviderSetting> settings(AccessProvidersRequest request) {
-    return request.getProviders().stream()
-        .map(
-            setting ->
-                new ProviderSetting(setting.getId(), Boolean.TRUE.equals(setting.getEnabled())))
-        .toList();
-  }
-
-  static ProviderKind kind(CreateAccessProviderRequest request) {
-    return ProviderKind.valueOf(request.getKind().name());
-  }
-
   static AccessProvidersResponse response(List<AccessProviderView> providers) {
+    AccessMode mode = AccessMode.of(providers.stream().map(AccessProviderView::provider).toList());
     return new AccessProvidersResponse(
+        ec.edu.mentora.idn.interfaces.rest.model.AccessMode.valueOf(mode.name()),
         providers.stream().map(AccessProviderMapper::status).toList());
   }
 

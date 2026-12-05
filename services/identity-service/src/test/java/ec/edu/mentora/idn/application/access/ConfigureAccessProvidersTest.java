@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersResult.Status;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
+import ec.edu.mentora.idn.domain.access.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.access.ProviderSetting;
@@ -65,7 +66,7 @@ class ConfigureAccessProvidersTest {
     UUID other = UUID.randomUUID();
     UUID initial = AccessProviders.initial(other).providers().getFirst().id();
 
-    assertThat(configure.execute(other, List.of(new ProviderSetting(initial, true))).status())
+    assertThat(configure.execute(other, change(new ProviderSetting(initial, true))).status())
         .isEqualTo(Status.SAVED);
   }
 
@@ -77,7 +78,11 @@ class ConfigureAccessProvidersTest {
   }
 
   private Status save(ProviderSetting... settings) {
-    return configure.execute(institution, List.of(settings)).status();
+    return configure.execute(institution, change(settings)).status();
+  }
+
+  private static AccessProviderChange change(ProviderSetting... settings) {
+    return new AccessProviderChange(List.of(settings), false);
   }
 
   private List<AccessProvider> saved() {

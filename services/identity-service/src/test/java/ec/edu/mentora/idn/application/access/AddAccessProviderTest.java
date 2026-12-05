@@ -56,6 +56,14 @@ class AddAccessProviderTest {
   }
 
   @Test
+  void addsTheLocalAccountsOnlyOnce() {
+    assertThat(add.execute(institution, ProviderKind.LOCAL, "Cuentas locales").status())
+        .isEqualTo(Status.ADDED);
+    assertThat(add.execute(institution, ProviderKind.LOCAL, "Otras cuentas").status())
+        .isEqualTo(Status.LOCAL_ACCOUNTS_PRESENT);
+  }
+
+  @Test
   void stopsAtTheMaximum() {
     for (int number = 1; number < AccessProviders.MAX_PROVIDERS; number++) {
       add.execute(institution, OIDC, "Provider " + number);

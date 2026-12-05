@@ -40,6 +40,9 @@ public final class AddAccessProvider implements AddAccessProviderUseCase {
   private AddAccessProviderResult add(UUID institutionId, AccessProvider provider) {
     AccessProviders current =
         store.find(institutionId).orElseGet(() -> AccessProviders.initial(institutionId));
+    if (provider.kind() == ProviderKind.LOCAL && current.hasLocalAccounts()) {
+      return AddAccessProviderResult.of(Status.LOCAL_ACCOUNTS_PRESENT);
+    }
     if (current.hasName(provider.name())) {
       return AddAccessProviderResult.of(Status.NAME_TAKEN);
     }

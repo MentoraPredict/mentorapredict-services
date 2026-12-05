@@ -5,9 +5,8 @@ import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersRes
 import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUseCase;
 import ec.edu.mentora.idn.application.port.out.access.AccessProviderStorePort;
 import ec.edu.mentora.idn.application.port.out.access.ProviderAvailabilityPort;
+import ec.edu.mentora.idn.domain.access.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
-import ec.edu.mentora.idn.domain.access.ProviderSetting;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,22 +25,21 @@ public final class ConfigureAccessProviders implements ConfigureAccessProvidersU
   }
 
   @Override
-  public ConfigureAccessProvidersResult execute(
-      UUID institutionId, List<ProviderSetting> settings) {
+  public ConfigureAccessProvidersResult execute(UUID institutionId, AccessProviderChange change) {
     try {
       return new ConfigureAccessProvidersResult(
-          store.inTransaction(institutionId, () -> save(institutionId, settings)));
+          store.inTransaction(institutionId, () -> save(institutionId, change)));
     } catch (IllegalStateException unavailable) {
       return new ConfigureAccessProvidersResult(Status.UNAVAILABLE);
     }
   }
 
-  private Status save(UUID institutionId, List<ProviderSetting> settings) {
+  private Status save(UUID institutionId, AccessProviderChange change) {
     Optional<AccessProviders> arranged =
         store
             .find(institutionId)
             .orElseGet(() -> AccessProviders.initial(institutionId))
-            .arrange(settings);
+            .apply(change);
     if (arranged.isEmpty()) {
       return Status.INVALID;
     }
