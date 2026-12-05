@@ -53,6 +53,11 @@ public final class CreateAccount implements CreateAccountUseCase {
           ? new CreateAccountResult(ALREADY_CREATED, accountId)
           : new CreateAccountResult(CONFLICT, null);
     }
+    // A user without a Keycloak account has a local one; they cannot be given both yet, and nothing
+    // must be left behind in Keycloak.
+    if (creations.isUser(institutionId, personId)) {
+      return new CreateAccountResult(CONFLICT, null);
+    }
     Optional<UUID> account = accounts.ensureAccount(institutionId, personId, email);
     if (account.isEmpty()) {
       return new CreateAccountResult(CONFLICT, null);

@@ -11,5 +11,8 @@ public interface AccountCreationStorePort {
 
   Optional<UUID> findAccount(UUID institutionId, UUID personId);
 
+  /** Tells whether the person is already a user of the institution, with or without Keycloak. */
+  boolean isUser(UUID institutionId, UUID personId);
+
   boolean recordCreation(AccountLink link);
 }
