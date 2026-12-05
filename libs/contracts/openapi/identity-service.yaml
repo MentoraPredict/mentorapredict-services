@@ -11,6 +11,8 @@ servers:
 tags:
   - name: accounts
     description: Cuentas institucionales
+  - name: local-accounts
+    description: Cuentas con usuario y contraseña que guarda identity-service
   - name: roles
     description: Roles personalizados de la institución
   - name: permissions
@@ -181,6 +183,50 @@ paths:
           description: No se encontró la persona en la institución
         "409":
           description: La solicitud entra en conflicto con una cuenta existente
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/local-accounts:
+    post:
+      tags: [local-accounts]
+      operationId: createLocalAccount
+      summary: Crea una cuenta local con una contraseña temporal
+      description: |
+        Requiere el rol ADM. La persona debe existir en la institución. El nombre de usuario se
+        genera con la inicial del primer nombre, la del segundo y el primer apellido; los nombres
+        no se guardan. La contraseña temporal se devuelve una sola vez y debe cambiarse en el
+        primer ingreso. Mientras la persona no la haya cambiado, repetir la solicitud entrega
+        otra contraseña temporal y anula la anterior.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLocalAccountRequest"
+      responses:
+        "201":
+          description: Cuenta creada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocalAccountResponse"
+        "200":
+          description: La cuenta ya existía y se entregó otra contraseña temporal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocalAccountResponse"
+        "400":
+          description: Solicitud inválida o un nombre que no permite formar el usuario
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la creación en una institución
+        "404":
+          description: No se encontró la persona en la institución
+        "409":
+          description: La persona ya eligió su contraseña
         "503":
           description: No se pudo completar la operación. Reintente con la misma solicitud.
   /v1/permissions:
@@ -549,6 +595,39 @@ components:
           type: string
           format: uuid
           description: Identificador de la cuenta institucional
+    CreateLocalAccountRequest:
+      type: object
+      required: [personId, firstName, surname]
+      properties:
+        personId:
+          type: string
+          format: uuid
+          description: Identificador de la persona existente
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 60
+        secondName:
+          type: string
+          maxLength: 60
+        surname:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Primer apellido; si es compuesto, sus partes se unen en el usuario
+    LocalAccountResponse:
+      type: object
+      required: [userId, username, temporaryPassword]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: Identificador del usuario, la declaración sub de sus tokens
+        username:
+          type: string
+        temporaryPassword:
+          type: string
+          description: Se entrega una sola vez
     PermissionCatalogueResponse:
       type: object
       required: [permissions]

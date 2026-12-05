@@ -15,7 +15,11 @@ final class RouteRules
     "/v1/permissions", "/v1/roles", "/v1/users/{userId}/roles", "/v1/access-providers"
   };
   private static final String[] ADMINISTRATOR_POSTS = {
-    "/v1/accounts", "/v1/roles", "/v1/users/{userId}/session-revocations", "/v1/access-providers"
+    "/v1/accounts",
+    "/v1/local-accounts",
+    "/v1/roles",
+    "/v1/users/{userId}/session-revocations",
+    "/v1/access-providers"
   };
   private static final String[] EMERGENCY_ENTRY = {
     "/v1/emergency-sessions", "/v1/emergency-activations", "/v1/emergency-activations/confirmation"
