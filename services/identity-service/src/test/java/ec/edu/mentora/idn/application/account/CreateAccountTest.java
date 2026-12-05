@@ -41,6 +41,16 @@ class CreateAccountTest {
   }
 
   @Test
+  void aUserWhoOnlyHasALocalAccountGetsNothingInKeycloak() {
+    when(people.existsInInstitution(tenant, person)).thenReturn(true);
+    when(store.isUser(tenant, person)).thenReturn(true);
+
+    assertThat(useCase.execute(tenant, person, EMAIL).status()).isEqualTo(CONFLICT);
+
+    verifyNoInteractions(accounts);
+  }
+
+  @Test
   void unknownPersonPreventsProvisioning() {
     assertThat(useCase.execute(tenant, person, EMAIL).status()).isEqualTo(PERSON_NOT_CONFIRMED);
 

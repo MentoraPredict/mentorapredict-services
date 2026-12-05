@@ -42,12 +42,23 @@ final class JdbcAccountCreationStore implements AccountCreationStorePort {
         .jdbc()
         .query(
             "select keycloak_user_id from idn.institution_users where tenant_id = ? and person_id ="
-                + " ?",
+                + " ? and keycloak_user_id is not null",
             (row, index) -> row.getObject(1, UUID.class),
             institutionId,
             personId)
         .stream()
         .findFirst();
+  }
+
+  @Override
+  public boolean isUser(UUID institutionId, UUID personId) {
+    return !db.jdbc()
+        .queryForList(
+            "select user_id from idn.institution_users where tenant_id = ? and person_id = ?",
+            UUID.class,
+            institutionId,
+            personId)
+        .isEmpty();
   }
 
   @Override
