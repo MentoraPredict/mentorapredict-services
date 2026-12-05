@@ -3,6 +3,8 @@ package ec.edu.mentora.idn.interfaces.security;
 import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -13,7 +15,6 @@ import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersRes
 import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUseCase;
 import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
-import ec.edu.mentora.idn.domain.access.ProviderSetting;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -50,7 +51,7 @@ class AccessProviderRoutesTest {
     assertThat(reply.status()).isEqualTo(200);
     assertThat(reply.body())
         .contains("\"id\":\"" + PROVIDER + "\"", "\"kind\":\"OIDC\"", "\"name\":\"Google\"")
-        .contains("\"enabled\":false", "\"available\":false");
+        .contains("\"enabled\":false", "\"available\":false", "\"mode\":\"FEDERADO\"");
   }
 
   @Test
@@ -60,7 +61,29 @@ class AccessProviderRoutesTest {
 
     assertThat(api.put(ROUTE, token(), Map.of(), BODY).status()).isEqualTo(200);
 
-    verify(configure).execute(institution, List.of(new ProviderSetting(PROVIDER, true)));
+    verifySaved(false);
+  }
+
+  @Test
+  void aSaveMayAskToKeepTheLocalAccounts() {
+    when(configure.execute(any(), any()))
+        .thenReturn(new ConfigureAccessProvidersResult(Status.SAVED));
+    String body = BODY.replace("{\"providers\"", "{\"keepLocalAccounts\":true,\"providers\"");
+
+    assertThat(api.put(ROUTE, token(), Map.of(), body).status()).isEqualTo(200);
+
+    verifySaved(true);
+  }
+
+  private void verifySaved(boolean keepLocalAccounts) {
+    verify(configure)
+        .execute(
+            eq(institution),
+            argThat(
+                change ->
+                    change.keepLocalAccounts() == keepLocalAccounts
+                        && change.settings().getFirst().providerId().equals(PROVIDER)
+                        && change.settings().getFirst().enabled()));
   }
 
   @Test

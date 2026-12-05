@@ -131,6 +131,25 @@ Admin API.
 
 Keycloak settings come from the environment; never commit the secret.
 
+## Access methods
+
+An institution keeps a list of providers and offers the enabled ones in order.
+The kind `LOCAL` stands for the accounts identity-service keeps itself, and an
+institution has at most one. `GET /v1/access-providers` also answers the mode,
+which follows from what is offered:
+
+| Mode | Offered |
+| --- | --- |
+| `PROPIO` | Only the local accounts |
+| `FEDERADO` | Only other providers |
+| `MIXTO` | The local accounts and other providers |
+
+Starting to offer another provider turns the local accounts off, unless the
+request sends `keepLocalAccounts: true`. The emergency administrator does not
+depend on this list. `LOCAL` cannot be enabled until it is listed in
+`IDN_ACCESS_PROVIDERS_AVAILABLE`, and an institution that never saved its
+providers still offers its Keycloak accounts.
+
 ## Access control
 
 The service is a stateless OAuth 2 resource server (`interfaces.security`). It

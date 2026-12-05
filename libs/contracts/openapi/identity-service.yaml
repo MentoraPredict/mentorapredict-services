@@ -78,7 +78,9 @@ paths:
         "403":
           description: El token no autoriza el cambio en una institución
         "409":
-          description: El nombre ya existe o se alcanzó el máximo. El detalle indica el motivo.
+          description: |
+            El nombre ya existe, la institución ya tiene cuentas locales o se alcanzó el máximo.
+            El detalle indica el motivo.
         "503":
           description: No se pudo completar la operación. Reintente.
     put:
@@ -88,7 +90,9 @@ paths:
       description: |
         Requiere el rol ADM. La lista nombra cada proveedor de la institución una sola vez y su
         orden es el orden en que se ofrecen. Siempre debe quedar al menos uno activo y solo
-        pueden activarse los disponibles. Desactivar un proveedor no elimina ninguna cuenta.
+        pueden activarse los disponibles. Al activar un proveedor distinto de las cuentas
+        locales, estas se desactivan, salvo que la solicitud pida mantenerlas con
+        keepLocalAccounts. Desactivar un proveedor no elimina ninguna cuenta.
       security:
         - bearerAuth: []
       requestBody:
@@ -698,8 +702,15 @@ components:
             $ref: "#/components/schemas/JsonWebKey"
     AccessProviderKind:
       type: string
-      enum: [KEYCLOAK, OIDC, SAML, ACTIVE_DIRECTORY]
-      description: Tecnología del proveedor de acceso
+      enum: [LOCAL, KEYCLOAK, OIDC, SAML, ACTIVE_DIRECTORY]
+      description: Tecnología del proveedor de acceso; LOCAL son las cuentas de identity-service
+    AccessMode:
+      type: string
+      enum: [PROPIO, FEDERADO, MIXTO]
+      description: |
+        Cómo ingresan las personas de la institución, según los proveedores activos: solo con
+        cuentas locales, solo con otros proveedores o con ambos. El usuario de emergencia se
+        mantiene en todos los casos.
     AccessProviderStatus:
       type: object
       required: [id, kind, name, enabled, available]
@@ -719,8 +730,10 @@ components:
           description: Indica si el proveedor puede activarse hoy
     AccessProvidersResponse:
       type: object
-      required: [providers]
+      required: [mode, providers]
       properties:
+        mode:
+          $ref: "#/components/schemas/AccessMode"
         providers:
           type: array
           description: Todos los proveedores, en el orden en que se ofrecen
@@ -750,6 +763,12 @@ components:
       type: object
       required: [providers]
       properties:
+        keepLocalAccounts:
+          type: boolean
+          default: false
+          description: |
+            Mantiene activas las cuentas locales al activar otro proveedor. Sin este valor, activar
+            otro proveedor las desactiva.
         providers:
           type: array
           minItems: 1

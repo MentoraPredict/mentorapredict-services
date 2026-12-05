@@ -57,8 +57,9 @@ mentora:
     client-id: ${IDN_KEYCLOAK_CLIENT_ID:identity-service}
     client-secret: ${IDN_KEYCLOAK_CLIENT_SECRET:}
   # Kinds of access provider an institution may enable, besides Keycloak, which is always
-  # available. OIDC, SAML and ACTIVE_DIRECTORY stay off until their adapters exist (HU-IDN-001,
-  # HU-IDN-013); list them here, separated by commas, once they work.
+  # available. LOCAL stays off until the sign-in with user name and password exists (MPC-657), and
+  # OIDC, SAML and ACTIVE_DIRECTORY until their adapters do (HU-IDN-001, HU-IDN-013); list them
+  # here, separated by commas, once they work.
   access-providers:
     available: ${IDN_ACCESS_PROVIDERS_AVAILABLE:KEYCLOAK}
   events:
