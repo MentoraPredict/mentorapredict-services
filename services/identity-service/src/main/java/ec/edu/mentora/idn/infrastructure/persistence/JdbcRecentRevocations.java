@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.authorizer.RecentRevocationsPort;
+import ec.edu.mentora.idn.domain.session.EndedSession;
 import ec.edu.mentora.idn.domain.session.SessionRevocation;
 import ec.edu.mentora.idn.domain.session.UserRevocation;
 import java.time.Instant;
@@ -39,6 +40,24 @@ public final class JdbcRecentRevocations implements RecentRevocationsPort {
                             new SessionRevocation(
                                 Objects.requireNonNull(row.getObject(2, OffsetDateTime.class))
                                     .toInstant())),
+                    institutionId,
+                    OffsetDateTime.ofInstant(moment, ZoneOffset.UTC)));
+  }
+
+  @Override
+  public List<EndedSession> sessionsEndedAfter(UUID institutionId, Instant moment) {
+    return db.run(
+        institutionId,
+        () ->
+            db.jdbc()
+                .query(
+                    "select session_id, ended_at from idn.user_sessions"
+                        + " where tenant_id = ? and ended_at > ?",
+                    (row, index) ->
+                        new EndedSession(
+                            Objects.requireNonNull(row.getObject(1, UUID.class)),
+                            Objects.requireNonNull(row.getObject(2, OffsetDateTime.class))
+                                .toInstant()),
                     institutionId,
                     OffsetDateTime.ofInstant(moment, ZoneOffset.UTC)));
   }

@@ -33,6 +33,7 @@ class RevokeUserSessionsTest {
 
   @Test
   void recordsTheRevocationBeforeClosingTheSessions() {
+    when(store.hasProviderAccount(institution, user)).thenReturn(true);
     List<String> calls = new ArrayList<>();
     when(store.revoke(institution, user, NOW))
         .thenAnswer(
@@ -72,7 +73,16 @@ class RevokeUserSessionsTest {
     assertThat(revoke.execute(institution, user).status()).isEqualTo(Status.UNAVAILABLE);
   }
 
+  @Test
+  void aUserWithOnlyALocalAccountHasNothingToCloseAtTheProvider() {
+    when(store.revoke(institution, user, NOW)).thenReturn(Optional.of(new SessionRevocation(NOW)));
+
+    assertThat(revoke.execute(institution, user)).isEqualTo(RevokeUserSessionsResult.revoked(NOW));
+    verifyNoInteractions(logout);
+  }
+
   private void stored() {
+    when(store.hasProviderAccount(institution, user)).thenReturn(true);
     when(store.revoke(institution, user, NOW)).thenReturn(Optional.of(new SessionRevocation(NOW)));
   }
 }

@@ -62,7 +62,7 @@ public final class CreateLocalAccount implements CreateLocalAccountUseCase {
     return temporary.issue(
         Status.REISSUED,
         hash -> {
-          accounts.replaceTemporaryPassword(institutionId, account.userId(), hash);
+          accounts.renewTemporaryPassword(institutionId, account.userId(), hash);
           return account;
         });
   }

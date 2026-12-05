@@ -9,6 +9,11 @@ import java.util.UUID;
  * used and the client that asked.
  */
 public record SignIn(UUID sessionId, String identityProvider, List<String> methods, String client) {
+  /** A sign-in with the password identity-service keeps. */
+  public static SignIn ownPassword(UUID sessionId, String client) {
+    return new SignIn(sessionId, "propio", List.of("pwd"), client);
+  }
+
   public SignIn {
     Objects.requireNonNull(sessionId, "sessionId");
     if (identityProvider.isBlank() || client.isBlank()) {

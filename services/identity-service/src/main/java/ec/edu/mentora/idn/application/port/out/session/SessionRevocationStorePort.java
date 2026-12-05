@@ -9,8 +9,8 @@ import java.util.UUID;
 public interface SessionRevocationStorePort {
 
   /**
-   * Records a revocation and its pending event in one transaction. A later moment already stored is
-   * kept.
+   * Records a revocation, ends the sessions identity-service opened for the user and keeps the
+   * pending event, in one transaction. A later moment already stored is kept.
    *
    * @return the revocation in force, or empty when the institution has no such user
    * @throws IllegalStateException when it cannot be stored
@@ -23,4 +23,18 @@ public interface SessionRevocationStorePort {
    * @throws IllegalStateException when it cannot be read
    */
   Optional<SessionRevocation> find(UUID institutionId, UUID userId);
+
+  /**
+   * Whether identity-service opened that session and ended it.
+   *
+   * @throws IllegalStateException when it cannot be read
+   */
+  boolean isSessionEnded(UUID institutionId, UUID sessionId);
+
+  /**
+   * Whether the user also has an account in the identity provider, whose sessions are closed there.
+   *
+   * @throws IllegalStateException when it cannot be read
+   */
+  boolean hasProviderAccount(UUID institutionId, UUID userId);
 }

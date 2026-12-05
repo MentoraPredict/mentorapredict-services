@@ -30,5 +30,5 @@ public interface LocalAccountStorePort {
   LocalAccount create(UUID institutionId, UUID personId, String username, String passwordHash);
 
   /** Replaces a password the person has not changed yet. */
-  void replaceTemporaryPassword(UUID institutionId, UUID userId, String passwordHash);
+  void renewTemporaryPassword(UUID institutionId, UUID userId, String passwordHash);
 }

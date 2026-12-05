@@ -85,6 +85,23 @@ class RevokedSessionTest {
     verifyNoInteractions(store);
   }
 
+  @Test
+  void aTokenOfAnEndedSessionIsRejected() {
+    UUID session = UUID.randomUUID();
+    claims.put("sid", session.toString());
+    when(store.isSessionEnded(institution, session)).thenReturn(true);
+
+    assertThat(call().status()).isEqualTo(401);
+  }
+
+  @Test
+  void aTokenOfAnotherSessionOfTheSameUserIsAccepted() {
+    claims.put("sid", UUID.randomUUID().toString());
+    when(store.isSessionEnded(institution, UUID.randomUUID())).thenReturn(true);
+
+    assertThat(call().status()).isEqualTo(200);
+  }
+
   private void revokedBefore(Instant moment) {
     when(store.find(institution, user)).thenReturn(Optional.of(new SessionRevocation(moment)));
   }

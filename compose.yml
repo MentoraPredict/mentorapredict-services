@@ -54,6 +54,9 @@ services:
       IDN_SIGNING_KEY_FILE: /keys/identity-signing.pem
       IDN_EMERGENCY_KEY_FILE: /keys/identity-emergency.key
       IDN_EMERGENCY_BOOTSTRAP_SECRET: ${IDN_EMERGENCY_BOOTSTRAP_SECRET:-}
+      # The development server of the web forwards /api to this service, so the browser only sends
+      # the cookie of the session if its path carries that prefix.
+      IDN_SESSION_COOKIE_PATH: ${IDN_SESSION_COOKIE_PATH:-/api/v1/sessions}
     volumes:
       - identity-keys:/keys:ro
     ports:

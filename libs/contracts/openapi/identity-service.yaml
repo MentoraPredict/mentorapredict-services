@@ -19,6 +19,14 @@ tags:
     description: Catálogo de permisos
   - name: sessions
     description: Sesiones de los usuarios
+  - name: sign-in
+    description: Ingreso con usuario y contraseña
+  - name: session-renewal
+    description: Renovación de las sesiones
+  - name: session-closure
+    description: Cierre de sesión
+  - name: password-changes
+    description: Cambio de la contraseña de una cuenta local
   - name: access-providers
     description: Proveedores de acceso de una institución y su orden
   - name: access-provider-creation
@@ -229,6 +237,141 @@ paths:
           description: La persona ya eligió su contraseña
         "503":
           description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/sessions:
+    post:
+      tags: [sign-in]
+      operationId: createSession
+      summary: Ingresa con usuario y contraseña
+      description: |
+        Pública, sin token. Sirve para las cuentas locales: methodId es el identificador del
+        método LOCAL que devuelve GET /v1/login-methods. La contraseña viaja solo en el cuerpo.
+
+        Con una contraseña temporal responde 403; repita la solicitud añadiendo newPassword. La
+        contraseña nueva tiene de 8 a 128 caracteres, no contiene el nombre de usuario, no es la
+        temporal y no está entre las contraseñas comprometidas conocidas.
+
+        Con client WEB exige la cabecera X-Mentora-CSRF y entrega el token de actualización solo
+        en la cookie mentora_refresh (HttpOnly, Secure, SameSite). Con client MOBILE lo entrega en
+        el cuerpo. Los roles de administración, soporte y plataforma no ingresan con contraseña
+        mientras no exista el segundo factor. Cinco contraseñas erróneas seguidas bloquean la
+        cuenta quince minutos.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInRequest"
+      responses:
+        "200":
+          description: Sesión abierta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400":
+          description: Solicitud mal formada o sin la cabecera X-Mentora-CSRF en la web
+        "401":
+          description: Rechazado. No se indica la causa
+        "403":
+          description: La contraseña es temporal y debe enviarse una nueva
+        "422":
+          description: La contraseña nueva no cumple las reglas
+        "429":
+          description: Demasiados intentos rechazados desde la misma dirección
+        "503":
+          description: No se pudo completar la operación
+  /v1/sessions/renewal:
+    post:
+      tags: [session-renewal]
+      operationId: renewSession
+      summary: Renueva una sesión
+      description: |
+        Pública, sin token de acceso: no envíe la cabecera Authorization. La web se identifica con
+        la cookie y la cabecera X-Mentora-CSRF; el móvil envía refreshToken en el cuerpo. Cada
+        token sirve una vez: presentar uno usado cierra la sesión. Una sesión de la web caduca a
+        los 30 minutos sin uso y a las 10 horas; una del móvil, a los 14 y 90 días.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+        - $ref: "#/components/parameters/RefreshCookie"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: Tokens nuevos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400":
+          description: Solicitud mal formada o cookie sin la cabecera X-Mentora-CSRF
+        "401":
+          description: La sesión no puede renovarse. Hay que ingresar de nuevo
+        "503":
+          description: No se pudo completar la operación
+  /v1/sessions/closure:
+    post:
+      tags: [session-closure]
+      operationId: closeSession
+      summary: Cierra una sesión
+      description: |
+        Pública, sin token de acceso. Se identifica igual que la renovación. La sesión deja de
+        renovarse, sus tokens de acceso se rechazan y, en la web, la cookie se borra. Repetir la
+        solicitud o enviar un token desconocido no es un error.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+        - $ref: "#/components/parameters/RefreshCookie"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "204":
+          description: Sesión cerrada
+        "400":
+          description: Solicitud mal formada o cookie sin la cabecera X-Mentora-CSRF
+        "503":
+          description: No se pudo completar la operación
+  /v1/password-changes:
+    post:
+      tags: [password-changes]
+      operationId: changePassword
+      summary: Cambia la contraseña de la cuenta local propia
+      description: |
+        Requiere un token de acceso de la institución, sin ningún rol en particular, y la
+        contraseña actual. Las demás sesiones del usuario se cierran; la que pide el cambio sigue.
+        Las contraseñas erróneas cuentan para el bloqueo de la cuenta.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChangeRequest"
+      responses:
+        "204":
+          description: Contraseña cambiada
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: La contraseña actual no es correcta, la cuenta está bloqueada o no es local
+        "422":
+          description: La contraseña nueva no cumple las reglas
+        "503":
+          description: No se pudo completar la operación
   /v1/permissions:
     get:
       tags: [permissions]
@@ -567,6 +710,23 @@ paths:
         "503":
           description: No se pudo completar la operación
 components:
+  parameters:
+    CsrfHeader:
+      name: X-Mentora-CSRF
+      in: header
+      required: false
+      description: |
+        La web la envía con cualquier valor. Otro sitio no puede añadirla sin que CORS lo permita,
+        así que no puede usar la cookie.
+      schema:
+        type: string
+    RefreshCookie:
+      name: mentora_refresh
+      in: cookie
+      required: false
+      description: Token de actualización de la web
+      schema:
+        type: string
   securitySchemes:
     bearerAuth:
       type: http
@@ -595,6 +755,62 @@ components:
           type: string
           format: uuid
           description: Identificador de la cuenta institucional
+    ApplicationKind:
+      type: string
+      enum: [WEB, MOBILE]
+      description: Aplicación que pide la sesión
+    SignInRequest:
+      type: object
+      required: [methodId, username, password, client]
+      properties:
+        methodId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
+          description: Solo se usa cuando la contraseña es temporal
+        client:
+          $ref: "#/components/schemas/ApplicationKind"
+    RefreshTokenRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          description: Solo el móvil; la web usa la cookie
+    SessionResponse:
+      type: object
+      required: [accessToken, tokenType, expiresAt, refreshExpiresAt]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+          description: Solo para el móvil
+        refreshExpiresAt:
+          type: string
+          format: date-time
+          description: Hasta cuándo puede renovarse la sesión si no se usa antes
+    PasswordChangeRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
     CreateLocalAccountRequest:
       type: object
       required: [personId, firstName, surname]

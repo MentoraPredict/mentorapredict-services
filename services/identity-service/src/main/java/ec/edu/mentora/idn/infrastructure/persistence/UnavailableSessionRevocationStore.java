@@ -22,4 +22,14 @@ final class UnavailableSessionRevocationStore implements SessionRevocationStoreP
   public Optional<SessionRevocation> find(UUID institutionId, UUID userId) {
     throw new IllegalStateException(MESSAGE);
   }
+
+  @Override
+  public boolean isSessionEnded(UUID institutionId, UUID sessionId) {
+    throw new IllegalStateException(MESSAGE);
+  }
+
+  @Override
+  public boolean hasProviderAccount(UUID institutionId, UUID userId) {
+    throw new IllegalStateException(MESSAGE);
+  }
 }

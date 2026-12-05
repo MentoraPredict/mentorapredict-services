@@ -30,6 +30,16 @@ class NoSessionRevocations {
       public Optional<SessionRevocation> find(UUID institutionId, UUID userId) {
         return Optional.empty();
       }
+
+      @Override
+      public boolean isSessionEnded(UUID institutionId, UUID sessionId) {
+        return false;
+      }
+
+      @Override
+      public boolean hasProviderAccount(UUID institutionId, UUID userId) {
+        return false;
+      }
     };
   }
 }

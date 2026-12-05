@@ -12,7 +12,8 @@ import java.util.UUID;
 
 /**
  * Records the revocation before closing the sessions: if the identity provider fails, the tokens
- * already issued are rejected anyway and the request can be repeated.
+ * already issued are rejected anyway and the request can be repeated. A user without an account in
+ * the provider has nothing to close there.
  */
 public final class RevokeUserSessions implements RevokeUserSessionsUseCase {
   private final SessionRevocationStorePort store;
@@ -33,7 +34,9 @@ public final class RevokeUserSessions implements RevokeUserSessionsUseCase {
       if (revocation.isEmpty()) {
         return RevokeUserSessionsResult.of(Status.USER_NOT_FOUND);
       }
-      logout.endSessions(userId);
+      if (store.hasProviderAccount(institutionId, userId)) {
+        logout.endSessions(userId);
+      }
       return RevokeUserSessionsResult.revoked(revocation.get().revokedBefore());
     } catch (IllegalStateException unavailable) {
       return RevokeUserSessionsResult.of(Status.UNAVAILABLE);

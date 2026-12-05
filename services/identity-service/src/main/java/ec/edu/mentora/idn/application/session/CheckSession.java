@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Compares the moment a token was issued with the revocation of its user. */
+/** Compares a token with the revocation of its user and with the end of its session. */
 public final class CheckSession implements CheckSessionUseCase {
   private final SessionRevocationStorePort store;
 
@@ -15,10 +15,13 @@ public final class CheckSession implements CheckSessionUseCase {
   }
 
   @Override
-  public boolean isRevoked(UUID institutionId, UUID userId, @Nullable Instant issuedAt) {
-    return store
-        .find(institutionId, userId)
-        .map(revocation -> revocation.covers(issuedAt))
-        .orElse(false);
+  public boolean isRevoked(
+      UUID institutionId, UUID userId, @Nullable Instant issuedAt, @Nullable UUID sessionId) {
+    boolean userRevoked =
+        store
+            .find(institutionId, userId)
+            .map(revocation -> revocation.covers(issuedAt))
+            .orElse(false);
+    return userRevoked || (sessionId != null && store.isSessionEnded(institutionId, sessionId));
   }
 }

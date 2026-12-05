@@ -1,10 +1,10 @@
 # identity-service
 
 The module A identity service will orchestrate institutional access methods,
-roles and identity policies. Keycloak is responsible for authentication and
-issuing tokens. The service exposes account creation to institutional
-administrators, validates access tokens and denies routes without a rule (see
-[Access control](#access-control)).
+roles and identity policies. Users of Keycloak receive their tokens from it;
+[local accounts](#local-accounts) and emergency administrators sign in here, and
+identity-service signs their tokens. The service validates access tokens and
+denies routes without a rule (see [Access control](#access-control)).
 
 ## Run locally
 
@@ -146,9 +146,120 @@ which follows from what is offered:
 
 Starting to offer another provider turns the local accounts off, unless the
 request sends `keepLocalAccounts: true`. The emergency administrator does not
-depend on this list. `LOCAL` cannot be enabled until it is listed in
-`IDN_ACCESS_PROVIDERS_AVAILABLE`, and an institution that never saved its
-providers still offers its Keycloak accounts.
+depend on this list. A kind can only be enabled when it is listed in
+`IDN_ACCESS_PROVIDERS_AVAILABLE` (`KEYCLOAK,LOCAL` by default), and an
+institution that never saved its providers still offers its Keycloak accounts.
+
+## Local accounts
+
+Accounts that identity-service keeps itself, for institutions without another
+provider or for some of their users. Using them needs the
+[signing keys](#signing-keys).
+
+### Creation
+
+An administrator sends the person and their names to `POST /v1/local-accounts`.
+The person must be confirmed in the people projection. The answer carries the
+user name (initials of the names and the first surname, with a number when it is
+taken) and a temporary password that the system generates. It is shown only that
+once. Sending the request again while the password is still temporary issues a
+new one.
+
+### Sign-in
+
+`POST /v1/sessions` takes the identifier of the local method, as
+`GET /v1/login-methods` lists it, the user name, the password and `client`
+(`WEB` or `MOBILE`).
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Session open |
+| `400` | Invalid request, or `WEB` without the `X-Mentora-CSRF` header |
+| `401` | Wrong user name or password, locked account, method not offered, or roles that need a second factor. All look the same |
+| `403` | The password is temporary: send the same request with `newPassword` |
+| `422` | `newPassword` does not meet the rules |
+| `429` | Too many refused attempts from that address |
+| `503` | The database or the signing key is not available |
+
+- Five wrong passwords in a row lock the account for fifteen minutes.
+- One address may have `IDN_SIGN_IN_FAILURES_PER_ADDRESS` attempts refused within
+  fifteen minutes.
+- Users with the role `ADM` or a platform role cannot sign in with a password
+  alone until a second factor exists (MPC-84): they use the emergency account or
+  another provider.
+- Attempts are recorded in `idn.local_sign_ins`, without passwords.
+
+### Sessions
+
+The access token carries the claims of the
+[token contract](../../libs/contracts/identity/access-token-v1.schema.json), with
+`idp` `propio`, `amr` `["pwd"]` and `azp` `mentora-web` or `mentora-mobile`.
+
+| Application | Renewal token | Ends without use after | Ends at the latest after |
+| --- | --- | --- | --- |
+| Web | Cookie `mentora_refresh` (`HttpOnly`, `Secure`) | 30 minutes | 10 hours |
+| Mobile | `refreshToken` in the body | 14 days | 90 days |
+
+- `POST /v1/sessions/renewal` answers new tokens. Each renewal token works once;
+  presenting a used one ends its session. Only its SHA-256 is stored.
+- `POST /v1/sessions/closure` ends the session and answers `204`.
+- The web adds the `X-Mentora-CSRF` header, with any value, to the sign-in, the
+  renewal and the closure. The mobile application sends `refreshToken` in the
+  body instead of the cookie and needs no header.
+- A session also ends when the password changes, when the sessions of the user
+  are revoked, and at its next renewal if the institution stopped offering local
+  accounts or the user received a role that needs a second factor.
+- The access token of an ended session is refused here and, through the
+  [authorizer state](#authorizer-state), at the gateway.
+
+### Passwords
+
+A password a person chooses has 8 to 128 characters, does not contain the user
+name, differs from the one it replaces and is not in
+[common-passwords.txt](src/main/resources/security/common-passwords.txt), whose
+lines are compared ignoring case. Passwords are stored as Argon2id hashes.
+
+The list in the repository is a short one. To add the 100,000 most used
+passwords of [SecLists](https://github.com/danielmiessler/SecLists) (MIT
+license), keeping the lines already there, run from the repository root and
+commit the result:
+
+```powershell
+$url = "https://raw.githubusercontent.com/danielmiessler/SecLists/master/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt"
+$list = Join-Path $PWD "services\identity-service\src\main\resources\security\common-passwords.txt"
+$download = Join-Path $env:TEMP "common-passwords-download.txt"
+Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $download
+$passwords = @(Get-Content -Encoding UTF8 $list) + @(Get-Content -Encoding UTF8 $download) |
+  ForEach-Object { $_.Trim().ToLowerInvariant() } |
+  Where-Object { $_.Length -ge 8 -and $_.Length -le 128 -and -not $_.StartsWith("#") } |
+  Sort-Object -Unique
+$header = @(
+  "# Common and compromised passwords, one per line. identity-service refuses them for local accounts.",
+  "# See Local accounts in the README. Includes 100k-most-used-passwords-NCSC.txt of SecLists (MIT license).")
+[System.IO.File]::WriteAllLines($list, [string[]]($header + $passwords))
+Remove-Item $download
+```
+
+A signed-in user changes theirs with `POST /v1/password-changes`, sending the
+current one: `204`, `403` if the current one is wrong or the account has no local
+password, `422` if the new one does not meet the rules. Wrong current passwords
+count towards the lock. The other sessions of the user end.
+
+There is no recovery by the user yet: an administrator can only issue a new
+temporary password while the previous one has not been replaced.
+
+### Settings
+
+| Variable | Meaning |
+| --- | --- |
+| `IDN_SIGN_IN_FAILURES_PER_ADDRESS` | Refused attempts of one address within fifteen minutes. 100 by default |
+| `IDN_FORWARDED_HOPS` | Entries that trusted proxies add to `X-Forwarded-For`. With `0`, the default, the address of the connection is used, which behind a gateway or load balancer is shared by everybody |
+| `IDN_WEB_ORIGINS` | Origins of the web application, comma separated, that may call from the browser with the cookie. Empty by default |
+| `IDN_SESSION_COOKIE_PATH` | Path of the cookie, including any prefix the gateway adds. `/v1/sessions` by default |
+| `IDN_SESSION_COOKIE_SAME_SITE` | `Strict` by default. If the web and the API are on different sites the browser needs `None` |
+
+The local Compose environment sets the cookie path to `/api/v1/sessions`, because
+the development server of the web forwards `/api` to this service.
 
 ## Access control
 
@@ -164,7 +275,9 @@ passed (with Spring's default tolerance of 60 seconds).
 | `/actuator/health`, its probes and `/actuator/info` | Open |
 | `/v3/api-docs` and Swagger UI | Open; served only with the `dev` profile |
 | `POST /v1/accounts` | Role `ADM` and the institution of the installation in the validated token |
-| `GET /v1/login-methods` and the three emergency routes | Open |
+| `POST /v1/local-accounts` | Role `ADM`, as above |
+| `GET /v1/login-methods`, the three emergency routes, `POST /v1/sessions` and its `renewal` and `closure` | Open |
+| `POST /v1/password-changes` | Any valid token of the institution of the installation |
 | Anything else | Denied |
 
 Without valid credentials a protected route answers `401`; with a valid token that
@@ -176,7 +289,8 @@ is not allowed, `403`.
 - Institution roles count only when `tid` is the identifier of the installation:
   a valid token of another institution is refused with `403`. Platform roles
   (`PLT_*`) grant nothing in this service.
-- A token stays valid until it expires: revoked sessions are not detected here.
+- A token issued before the sessions of its user were revoked, or whose session
+  was ended, is refused.
 
 | Variable | Meaning |
 | --- | --- |
@@ -191,7 +305,8 @@ arrives.
 
 identity-service can sign its own access tokens (RS256, five minutes). It trusts
 them alongside the Keycloak tokens, and publishes the public keys at
-`/oauth2/jwks`. Today only the emergency sign-in issues a token to a person.
+`/oauth2/jwks`. The emergency sign-in and the sign-in of local accounts issue
+them.
 
 | Variable | Value |
 | --- | --- |
@@ -251,8 +366,8 @@ Sign in at `/v1/emergency-sessions`.
 With `IDN_AUTHORIZER_ENABLED=true`, the service writes every second to Valkey
 what the API Gateway authorizer reads, as the
 [authorizer contract](../../libs/contracts/identity/authorizer-contract.md)
-says: the identifier of the installation, the revocations of the last ten
-minutes and the mark that says they are complete. Writing everything each time
+says: the identifier of the installation, the revoked users and ended sessions
+of the last ten minutes and the mark that says they are complete. Writing everything each time
 retries a failed write and fills a Valkey that lost its data.
 
 | Variable | Value |

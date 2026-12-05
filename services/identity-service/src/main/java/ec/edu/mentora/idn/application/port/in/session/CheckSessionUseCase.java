@@ -4,13 +4,15 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Tells whether the sessions of a user were ended after a token was issued. */
+/** Tells whether a token belongs to sessions that were ended. */
 public interface CheckSessionUseCase {
 
   /**
-   * Whether a token of the user issued at that moment must be rejected.
+   * Whether a token of the user must be rejected: it was issued before their sessions were ended,
+   * or its session was.
    *
    * @throws IllegalStateException when the revocations cannot be read
    */
-  boolean isRevoked(UUID institutionId, UUID userId, @Nullable Instant issuedAt);
+  boolean isRevoked(
+      UUID institutionId, UUID userId, @Nullable Instant issuedAt, @Nullable UUID sessionId);
 }

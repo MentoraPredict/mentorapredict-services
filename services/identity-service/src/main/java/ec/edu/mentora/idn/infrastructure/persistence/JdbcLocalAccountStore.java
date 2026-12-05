@@ -97,7 +97,7 @@ public final class JdbcLocalAccountStore implements LocalAccountStorePort {
   }
 
   @Override
-  public void replaceTemporaryPassword(UUID institutionId, UUID userId, String passwordHash) {
+  public void renewTemporaryPassword(UUID institutionId, UUID userId, String passwordHash) {
     db.run(
         institutionId,
         () -> {
@@ -105,7 +105,8 @@ public final class JdbcLocalAccountStore implements LocalAccountStorePort {
               db.jdbc()
                   .update(
                       """
-                      update idn.local_accounts set password_hash = ?
+                      update idn.local_accounts
+                      set password_hash = ?, failed_attempts = 0, locked_until = null
                       where tenant_id = ? and user_id = ? and password_temporary
                       """,
                       passwordHash,

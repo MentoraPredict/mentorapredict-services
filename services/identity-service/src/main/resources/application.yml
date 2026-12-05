@@ -57,11 +57,23 @@ mentora:
     client-id: ${IDN_KEYCLOAK_CLIENT_ID:identity-service}
     client-secret: ${IDN_KEYCLOAK_CLIENT_SECRET:}
   # Kinds of access provider an institution may enable, besides Keycloak, which is always
-  # available. LOCAL stays off until the sign-in with user name and password exists (MPC-657), and
-  # OIDC, SAML and ACTIVE_DIRECTORY until their adapters do (HU-IDN-001, HU-IDN-013); list them
-  # here, separated by commas, once they work.
+  # available. LOCAL needs identity-service to sign tokens. OIDC, SAML and ACTIVE_DIRECTORY stay
+  # off until their adapters exist (HU-IDN-001, HU-IDN-013); list them here, separated by commas,
+  # once they work.
   access-providers:
-    available: ${IDN_ACCESS_PROVIDERS_AVAILABLE:KEYCLOAK}
+    available: ${IDN_ACCESS_PROVIDERS_AVAILABLE:KEYCLOAK,LOCAL}
+  # Sign-in with user name and password. Refused attempts of one address are limited within fifteen
+  # minutes. Behind proxies, forwarded-hops is how many entries they add to X-Forwarded-For; with
+  # zero the address of the connection is used, which behind a proxy is the same for everybody.
+  sign-in:
+    failures-per-address: ${IDN_SIGN_IN_FAILURES_PER_ADDRESS:100}
+    forwarded-hops: ${IDN_FORWARDED_HOPS:0}
+  # The web application in the browser: the origins it is served from, separated by commas, and the
+  # cookie that renews its sessions. The path includes any prefix the gateway adds.
+  web:
+    allowed-origins: ${IDN_WEB_ORIGINS:}
+    cookie-path: ${IDN_SESSION_COOKIE_PATH:/v1/sessions}
+    cookie-same-site: ${IDN_SESSION_COOKIE_SAME_SITE:Strict}
   events:
     enabled: ${IDN_EVENTS_ENABLED:false}
   # State the API Gateway authorizer reads from Valkey. The address may carry a password, as in

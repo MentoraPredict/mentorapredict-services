@@ -21,7 +21,8 @@ public class LocalAccountController implements LocalAccountsApi {
   }
 
   @Override
-  public ResponseEntity<LocalAccountResponse> createLocalAccount(CreateLocalAccountRequest request) {
+  public ResponseEntity<LocalAccountResponse> createLocalAccount(
+      CreateLocalAccountRequest request) {
     return LocalAccountAnswers.of(
         accounts.execute(TenantContext.require(), request.getPersonId(), name(request)));
   }

@@ -21,8 +21,13 @@ final class RouteRules
     "/v1/users/{userId}/session-revocations",
     "/v1/access-providers"
   };
-  private static final String[] EMERGENCY_ENTRY = {
-    "/v1/emergency-sessions", "/v1/emergency-activations", "/v1/emergency-activations/confirmation"
+  private static final String[] ENTRY = {
+    "/v1/emergency-sessions",
+    "/v1/emergency-activations",
+    "/v1/emergency-activations/confirmation",
+    "/v1/sessions",
+    "/v1/sessions/renewal",
+    "/v1/sessions/closure"
   };
 
   @Override
@@ -49,9 +54,13 @@ final class RouteRules
         // are public: neither carries a token.
         .requestMatchers(HttpMethod.GET, "/v1/login-methods", "/oauth2/jwks")
         .permitAll()
-        // How an emergency administrator gets a token, so these cannot ask for one.
-        .requestMatchers(HttpMethod.POST, EMERGENCY_ENTRY)
+        // How somebody gets, renews and gives up a token, so these cannot ask for one: they check a
+        // password or the token of a session instead.
+        .requestMatchers(HttpMethod.POST, ENTRY)
         .permitAll()
+        // Anybody signed in to this institution, whatever their roles.
+        .requestMatchers(HttpMethod.POST, "/v1/password-changes")
+        .hasAuthority(InstitutionRoles.MEMBER)
         .anyRequest()
         .denyAll();
   }
