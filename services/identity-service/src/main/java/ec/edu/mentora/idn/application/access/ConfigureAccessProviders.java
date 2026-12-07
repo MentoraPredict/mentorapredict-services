@@ -28,12 +28,8 @@ public final class ConfigureAccessProviders implements ConfigureAccessProvidersU
 
   @Override
   public ConfigureAccessProvidersResult execute(UUID institutionId, AccessProviderChange change) {
-    try {
-      return new ConfigureAccessProvidersResult(
-          store.inTransaction(institutionId, () -> save(institutionId, change)));
-    } catch (IllegalStateException unavailable) {
-      return new ConfigureAccessProvidersResult(Status.UNAVAILABLE);
-    }
+    return new ConfigureAccessProvidersResult(
+        store.inTransaction(institutionId, () -> save(institutionId, change)));
   }
 
   private Status save(UUID institutionId, AccessProviderChange change) {

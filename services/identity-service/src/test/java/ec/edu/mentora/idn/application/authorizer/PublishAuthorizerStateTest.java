@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.authorizer.AuthorizerStatePort;
 import ec.edu.mentora.idn.application.port.out.authorizer.RecentRevocationsPort;
 import ec.edu.mentora.idn.domain.session.EndedSession;
@@ -44,20 +45,20 @@ class PublishAuthorizerStateTest {
   @Test
   void writesNothingWhenTheRevocationsCannotBeRead() {
     when(revocations.revokedAfter(institution, NOW.minus(KEPT)))
-        .thenThrow(new IllegalStateException("down"));
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThatThrownBy(() -> publication.execute(institution))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(ServiceUnavailableException.class);
     verifyNoInteractions(state);
   }
 
   @Test
   void writesNothingWhenTheEndedSessionsCannotBeRead() {
     when(revocations.sessionsEndedAfter(institution, NOW.minus(KEPT)))
-        .thenThrow(new IllegalStateException("down"));
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThatThrownBy(() -> publication.execute(institution))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(ServiceUnavailableException.class);
     verifyNoInteractions(state);
   }
 }

@@ -32,7 +32,6 @@ class SessionAnswers {
           throw new ResponseStatusException(
               HttpStatus.UNPROCESSABLE_CONTENT, "The new password does not meet the rules");
       case TOO_MANY_ATTEMPTS -> throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
-      case UNAVAILABLE -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     };
   }
 

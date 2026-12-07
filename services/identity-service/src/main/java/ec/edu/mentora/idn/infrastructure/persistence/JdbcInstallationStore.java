@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.installation.InstallationStorePort;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +30,7 @@ final class JdbcInstallationStore implements InstallationStorePort {
     }
   }
 
-  private static IllegalStateException unavailable() {
-    return new IllegalStateException("The installation identifier cannot be read");
+  private static ServiceUnavailableException unavailable() {
+    return new ServiceUnavailableException("The installation identifier cannot be read");
   }
 }

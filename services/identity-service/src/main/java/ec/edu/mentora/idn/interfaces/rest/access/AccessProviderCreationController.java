@@ -36,7 +36,6 @@ public class AccessProviderCreationController implements AccessProviderCreationA
           throw AccessProviderErrors.conflict("The institution already has local accounts");
       case LIMIT_REACHED ->
           throw AccessProviderErrors.conflict("The institution cannot keep more providers");
-      case UNAVAILABLE -> throw AccessProviderErrors.unavailable();
     };
   }
 }

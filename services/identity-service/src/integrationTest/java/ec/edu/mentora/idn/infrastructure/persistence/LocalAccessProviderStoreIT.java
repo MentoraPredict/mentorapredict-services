@@ -4,6 +4,7 @@ import static ec.edu.mentora.idn.domain.access.ProviderKind.LOCAL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -44,7 +45,7 @@ class LocalAccessProviderStoreIT {
                       institution,
                       AccessProviders.initial(institution)
                           .with(new AccessProvider(UUID.randomUUID(), LOCAL, "Otras", false))))
-          .isInstanceOf(IllegalStateException.class);
+          .isInstanceOf(ServiceUnavailableException.class);
     } finally {
       TenantContext.clear();
     }

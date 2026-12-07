@@ -2,8 +2,10 @@ package ec.edu.mentora.idn.application.access;
 
 import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
 import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult;
 import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult.Status;
@@ -73,9 +75,10 @@ class AddAccessProviderTest {
   }
 
   @Test
-  void aStorageFailureIsReported() {
+  void aStorageFailureIsNotHidden() {
     store.goDown();
 
-    assertThat(add.execute(institution, OIDC, "Google").status()).isEqualTo(Status.UNAVAILABLE);
+    assertThatThrownBy(() -> add.execute(institution, OIDC, "Google"))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 }

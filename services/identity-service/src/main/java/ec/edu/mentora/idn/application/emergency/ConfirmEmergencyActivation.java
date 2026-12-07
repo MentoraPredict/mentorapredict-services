@@ -20,18 +20,14 @@ public final class ConfirmEmergencyActivation implements ConfirmEmergencyActivat
 
   @Override
   public Status execute(UUID institutionId, PasswordCredentials credentials, String code) {
-    try {
-      return store.inTransaction(
-          institutionId,
-          credentials.username(),
-          () ->
-              attempts
-                      .accept(institutionId, credentials, code, EmergencyUse.Action.ACTIVATE)
-                      .isPresent()
-                  ? Status.ACTIVATED
-                  : Status.REJECTED);
-    } catch (IllegalStateException unavailable) {
-      return Status.UNAVAILABLE;
-    }
+    return store.inTransaction(
+        institutionId,
+        credentials.username(),
+        () ->
+            attempts
+                    .accept(institutionId, credentials, code, EmergencyUse.Action.ACTIVATE)
+                    .isPresent()
+                ? Status.ACTIVATED
+                : Status.REJECTED);
   }
 }

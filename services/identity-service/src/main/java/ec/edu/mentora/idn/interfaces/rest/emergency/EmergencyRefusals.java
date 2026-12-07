@@ -10,8 +10,4 @@ final class EmergencyRefusals {
   static ResponseStatusException refused() {
     return new ResponseStatusException(HttpStatus.UNAUTHORIZED);
   }
-
-  static ResponseStatusException unavailable() {
-    return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-  }
 }

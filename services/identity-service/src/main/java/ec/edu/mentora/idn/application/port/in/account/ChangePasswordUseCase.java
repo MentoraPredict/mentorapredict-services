@@ -14,7 +14,6 @@ public interface ChangePasswordUseCase {
     /** The current password was wrong, the account is locked or the user has no local account. */
     REJECTED,
     /** The new password does not meet the rules or is a compromised one. */
-    PASSWORD_NOT_ACCEPTABLE,
-    UNAVAILABLE
+    PASSWORD_NOT_ACCEPTABLE
   }
 }

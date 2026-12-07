@@ -32,10 +32,6 @@ final class RoleResponses {
         HttpStatus.CONFLICT, "The institution has a role with that name");
   }
 
-  static ResponseStatusException unavailable() {
-    return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-  }
-
   /** A problem detail that names each code that is not in the catalogue. */
   static ErrorResponseException unknownPermissions(List<String> codes) {
     ProblemDetail problem =

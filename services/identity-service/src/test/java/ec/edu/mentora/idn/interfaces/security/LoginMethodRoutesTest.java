@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.access.ListLoginMethodsUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -56,7 +57,7 @@ class LoginMethodRoutesTest {
 
   @Test
   void theLoginScreenAnswers503WhenTheStorageIsDown() {
-    when(loginMethods.execute(institution)).thenThrow(new IllegalStateException());
+    when(loginMethods.execute(institution)).thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(api.call("GET", ROUTE, "").status()).isEqualTo(503);
     assertThat(TenantContext.current()).isEmpty();

@@ -18,7 +18,6 @@ final class PasswordChangeAnswers {
       case PASSWORD_NOT_ACCEPTABLE ->
           throw new ResponseStatusException(
               HttpStatus.UNPROCESSABLE_CONTENT, "The new password does not meet the rules");
-      case UNAVAILABLE -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     };
   }
 }

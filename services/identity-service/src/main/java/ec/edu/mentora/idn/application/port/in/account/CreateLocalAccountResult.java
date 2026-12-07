@@ -15,8 +15,7 @@ public record CreateLocalAccountResult(Status status, @Nullable Issued issued) {
     CREATED,
     REISSUED,
     PERSON_NOT_CONFIRMED,
-    CONFLICT,
-    UNAVAILABLE
+    CONFLICT
   }
 
   /** The account and its temporary password, which cannot be read again afterwards. */

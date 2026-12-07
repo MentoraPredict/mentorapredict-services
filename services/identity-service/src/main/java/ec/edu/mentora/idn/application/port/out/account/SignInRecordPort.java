@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.account;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.account.SignInRecord;
 import java.time.Instant;
 import java.util.UUID;
@@ -7,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Audits the uses of passwords and sessions. Every method may fail with {@link
- * IllegalStateException} when the storage cannot answer.
+ * ServiceUnavailableException} when the storage cannot answer.
  */
 public interface SignInRecordPort {
 

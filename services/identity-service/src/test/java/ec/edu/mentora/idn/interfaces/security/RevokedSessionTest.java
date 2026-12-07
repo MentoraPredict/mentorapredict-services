@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
 import ec.edu.mentora.idn.domain.session.SessionRevocation;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -68,7 +69,7 @@ class RevokedSessionTest {
 
   @Test
   void whenTheRevocationsCannotBeReadNothingIsServed() {
-    when(store.find(any(), any())).thenThrow(new IllegalStateException());
+    when(store.find(any(), any())).thenThrow(new ServiceUnavailableException("down"));
 
     TestApi.Reply reply = call();
 

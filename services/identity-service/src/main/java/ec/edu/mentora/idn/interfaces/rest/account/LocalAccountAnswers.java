@@ -19,7 +19,6 @@ final class LocalAccountAnswers {
       case CONFLICT ->
           throw new ResponseStatusException(
               HttpStatus.CONFLICT, "The person already chose a password for their account");
-      case UNAVAILABLE -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     };
   }
 

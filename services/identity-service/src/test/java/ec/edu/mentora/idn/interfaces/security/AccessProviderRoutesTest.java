@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
 import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersResult;
 import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersResult.Status;
@@ -92,8 +93,8 @@ class AccessProviderRoutesTest {
         .thenReturn(
             new ConfigureAccessProvidersResult(Status.INVALID),
             new ConfigureAccessProvidersResult(Status.LAST_ACTIVE_PROVIDER),
-            new ConfigureAccessProvidersResult(Status.PROVIDER_UNAVAILABLE),
-            new ConfigureAccessProvidersResult(Status.UNAVAILABLE));
+            new ConfigureAccessProvidersResult(Status.PROVIDER_UNAVAILABLE))
+        .thenThrow(new ServiceUnavailableException("down"));
     String token = token();
 
     assertThat(api.put(ROUTE, token, Map.of(), BODY).status()).isEqualTo(400);
@@ -104,7 +105,7 @@ class AccessProviderRoutesTest {
 
   @Test
   void aStorageFailureWhenReadingAnswers503() {
-    when(read.execute(any())).thenThrow(new IllegalStateException());
+    when(read.execute(any())).thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(api.call("GET", ROUTE, token()).status()).isEqualTo(503);
   }

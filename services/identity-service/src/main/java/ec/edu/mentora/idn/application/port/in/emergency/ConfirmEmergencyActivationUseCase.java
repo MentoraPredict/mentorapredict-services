@@ -9,8 +9,7 @@ public interface ConfirmEmergencyActivationUseCase {
   /** The possible outcomes. */
   enum Status {
     ACTIVATED,
-    REJECTED,
-    UNAVAILABLE
+    REJECTED
   }
 
   Status execute(UUID institutionId, PasswordCredentials credentials, String code);

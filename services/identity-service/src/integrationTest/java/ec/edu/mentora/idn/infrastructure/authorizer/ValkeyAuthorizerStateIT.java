@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.infrastructure.authorizer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.session.EndedSession;
 import ec.edu.mentora.idn.domain.session.SessionRevocation;
 import ec.edu.mentora.idn.domain.session.UserRevocation;
@@ -102,7 +103,7 @@ class ValkeyAuthorizerStateIT {
       var state = new ValkeyAuthorizerState(nowhere);
 
       assertThatThrownBy(() -> state.publish(institution, List.of(), List.of(), KEPT))
-          .isInstanceOf(IllegalStateException.class);
+          .isInstanceOf(ServiceUnavailableException.class);
     }
   }
 

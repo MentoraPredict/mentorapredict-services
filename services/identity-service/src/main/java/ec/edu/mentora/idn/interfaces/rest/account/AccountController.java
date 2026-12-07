@@ -32,7 +32,6 @@ public class AccountController implements AccountsApi {
           ResponseEntity.ok(new AccountResponse(Objects.requireNonNull(result.accountId())));
       case PERSON_NOT_CONFIRMED -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
       case CONFLICT -> throw new ResponseStatusException(HttpStatus.CONFLICT);
-      case UNAVAILABLE -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     };
   }
 }

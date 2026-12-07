@@ -20,19 +20,15 @@ public final class CloseSession implements CloseSessionUseCase {
   }
 
   @Override
-  public Status execute(UUID institutionId, String refreshToken) {
+  public void execute(UUID institutionId, String refreshToken) {
     String hash = tokens.hashOf(refreshToken);
-    try {
-      return store.inTransaction(
-          institutionId,
-          () -> {
-            store
-                .present(institutionId, hash)
-                .ifPresent(presented -> ending.end(institutionId, presented.session()));
-            return Status.CLOSED;
-          });
-    } catch (IllegalStateException unavailable) {
-      return Status.UNAVAILABLE;
-    }
+    store.inTransaction(
+        institutionId,
+        () -> {
+          store
+              .present(institutionId, hash)
+              .ifPresent(presented -> ending.end(institutionId, presented.session()));
+          return Boolean.TRUE;
+        });
   }
 }

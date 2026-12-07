@@ -7,10 +7,8 @@ import ec.edu.mentora.idn.interfaces.rest.model.RefreshTokenRequest;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /** REST adapter that closes sessions. Public: an expired access token must not stop it. */
 @RestController
@@ -40,10 +38,10 @@ public class SessionClosureController implements SessionClosureApi {
   }
 
   private void close(PresentedRefreshToken presented) {
-    var status =
-        installation.run(institutionId -> closure.execute(institutionId, presented.token()));
-    if (status == CloseSessionUseCase.Status.UNAVAILABLE) {
-      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-    }
+    installation.run(
+        institutionId -> {
+          closure.execute(institutionId, presented.token());
+          return Boolean.TRUE;
+        });
   }
 }

@@ -27,23 +27,18 @@ public final class SignInEmergencyAdministrator implements SignInEmergencyAdmini
   @Override
   public EmergencySignInResult execute(
       UUID institutionId, PasswordCredentials credentials, String code) {
-    try {
-      return store.inTransaction(
-          institutionId,
-          credentials.username(),
-          () ->
-              attempts
-                  .accept(institutionId, credentials, code, EmergencyUse.Action.SIGN_IN)
-                  .map(
-                      account ->
-                          EmergencySignInResult.signedIn(
-                              tokens.issue(
-                                  AccessGrant.emergency(
-                                      institutionId, account.id(), UUID.randomUUID()))))
-                  .orElseGet(
-                      () -> EmergencySignInResult.of(EmergencySignInResult.Status.REJECTED)));
-    } catch (IllegalStateException unavailable) {
-      return EmergencySignInResult.of(EmergencySignInResult.Status.UNAVAILABLE);
-    }
+    return store.inTransaction(
+        institutionId,
+        credentials.username(),
+        () ->
+            attempts
+                .accept(institutionId, credentials, code, EmergencyUse.Action.SIGN_IN)
+                .map(
+                    account ->
+                        EmergencySignInResult.signedIn(
+                            tokens.issue(
+                                AccessGrant.emergency(
+                                    institutionId, account.id(), UUID.randomUUID()))))
+                .orElseGet(() -> EmergencySignInResult.of(EmergencySignInResult.Status.REJECTED)));
   }
 }

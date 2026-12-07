@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.crypto;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorPort;
 import java.io.IOException;
@@ -42,8 +43,8 @@ final class SecondFactors {
       throw unavailable();
     }
 
-    private static IllegalStateException unavailable() {
-      return new IllegalStateException("Emergency accounts are not configured");
+    private static ServiceUnavailableException unavailable() {
+      return new ServiceUnavailableException("Emergency accounts are not configured");
     }
   }
 }

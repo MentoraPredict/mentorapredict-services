@@ -5,7 +5,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
-import org.springframework.core.NestedRuntimeException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,47 +31,46 @@ public final class InstitutionJdbc {
 
   JdbcTemplate jdbc() {
     if (jdbc == null) {
-      throw unavailable();
+      throw DatabaseFailures.unavailable();
     }
     return jdbc;
   }
 
   <T> T run(UUID institutionId, Supplier<T> operation) {
-    if (transactions == null) {
-      throw unavailable();
+    TransactionTemplate template = transactions;
+    if (template == null) {
+      throw DatabaseFailures.unavailable();
     }
     if (!TenantContext.require().equals(institutionId)) {
       throw new IllegalArgumentException("Institution does not match the tenant context");
     }
-    try {
-      @Nullable T result =
-          transactions.execute(
-              status -> {
-                String previous =
-                    jdbc()
-                        .queryForObject(
-                            "select nullif(current_setting('app.tenant_id', true), '')",
-                            String.class);
-                if (previous != null && !previous.equals(institutionId.toString())) {
-                  throw new IllegalStateException("Transaction already belongs to another tenant");
-                }
-                jdbc()
-                    .queryForObject(
-                        "select set_config('app.tenant_id', ?, true)",
-                        String.class,
-                        institutionId.toString());
-                return operation.get();
-              });
-      if (result == null) {
-        throw new IllegalStateException("Transaction returned no result");
-      }
-      return result;
-    } catch (NestedRuntimeException unavailable) {
-      throw unavailable();
-    }
+    return DatabaseFailures.reporting(() -> inTransaction(template, institutionId, operation));
   }
 
-  private static IllegalStateException unavailable() {
-    return new IllegalStateException("Institution storage is unavailable");
+  private <T> T inTransaction(
+      TransactionTemplate template, UUID institutionId, Supplier<T> operation) {
+    @Nullable T result =
+        template.execute(
+            status -> {
+              establish(institutionId);
+              return operation.get();
+            });
+    if (result == null) {
+      throw new IllegalStateException("Transaction returned no result");
+    }
+    return result;
+  }
+
+  private void establish(UUID institutionId) {
+    String previous =
+        jdbc()
+            .queryForObject(
+                "select nullif(current_setting('app.tenant_id', true), '')", String.class);
+    if (previous != null && !previous.equals(institutionId.toString())) {
+      throw new IllegalStateException("Transaction already belongs to another tenant");
+    }
+    jdbc()
+        .queryForObject(
+            "select set_config('app.tenant_id', ?, true)", String.class, institutionId.toString());
   }
 }

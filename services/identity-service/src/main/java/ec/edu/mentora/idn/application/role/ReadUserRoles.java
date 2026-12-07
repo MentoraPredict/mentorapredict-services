@@ -17,13 +17,9 @@ public final class ReadUserRoles implements ReadUserRolesUseCase {
 
   @Override
   public UserRolesResult execute(UUID institutionId, UUID userId) {
-    try {
-      return store
-          .find(institutionId, userId)
-          .map(UserRolesResult::done)
-          .orElseGet(() -> UserRolesResult.of(UserRolesResult.Status.USER_NOT_FOUND));
-    } catch (IllegalStateException unavailable) {
-      return UserRolesResult.of(UserRolesResult.Status.UNAVAILABLE);
-    }
+    return store
+        .find(institutionId, userId)
+        .map(UserRolesResult::done)
+        .orElseGet(() -> UserRolesResult.of(UserRolesResult.Status.USER_NOT_FOUND));
   }
 }

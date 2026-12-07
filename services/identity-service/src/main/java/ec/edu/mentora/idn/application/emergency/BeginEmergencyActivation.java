@@ -47,8 +47,6 @@ public final class BeginEmergencyActivation implements BeginEmergencyActivationU
             enrolment.refuse(institutionId, username);
             return EmergencyActivationResult.of(EmergencyActivationResult.Status.REJECTED);
           });
-    } catch (IllegalStateException unavailable) {
-      return EmergencyActivationResult.of(EmergencyActivationResult.Status.UNAVAILABLE);
     } finally {
       Arrays.fill(password, '\0');
     }

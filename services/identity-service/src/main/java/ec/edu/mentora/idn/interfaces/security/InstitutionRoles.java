@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import java.util.Collection;
 import java.util.List;
@@ -53,7 +54,7 @@ final class InstitutionRoles implements Converter<Jwt, Collection<GrantedAuthori
     }
     try {
       return institution.get().equals(installation.institutionId());
-    } catch (IllegalStateException unavailable) {
+    } catch (ServiceUnavailableException unavailable) {
       return false;
     }
   }

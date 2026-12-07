@@ -18,21 +18,13 @@ final class PublicInstitution {
       String username,
       String password,
       BiFunction<UUID, PasswordCredentials, T> operation) {
-    UUID institutionId = identifier(installation);
+    UUID institutionId = installation.institutionId();
     TenantContext.set(institutionId);
     try (PasswordCredentials credentials =
         new PasswordCredentials(username, password.toCharArray())) {
       return operation.apply(institutionId, credentials);
     } finally {
       TenantContext.clear();
-    }
-  }
-
-  private static UUID identifier(ReadInstallationUseCase installation) {
-    try {
-      return installation.institutionId();
-    } catch (IllegalStateException unavailable) {
-      throw EmergencyRefusals.unavailable();
     }
   }
 }

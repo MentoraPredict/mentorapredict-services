@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.web.client.HttpClientErrorException;
@@ -21,7 +22,7 @@ final class KeycloakUserClient {
   /**
    * The user, or empty when Keycloak says it does not exist.
    *
-   * @throws IllegalStateException when Keycloak cannot give an answer
+   * @throws ServiceUnavailableException when Keycloak cannot give an answer
    */
   Optional<KeycloakUser> find(UUID userId) {
     try {
@@ -29,7 +30,7 @@ final class KeycloakUserClient {
       String bearer = token.request();
       return read(userId, bearer);
     } catch (RestClientException failure) {
-      throw new IllegalStateException("Keycloak could not confirm the account", failure);
+      throw new ServiceUnavailableException("Keycloak could not confirm the account", failure);
     }
   }
 
@@ -46,7 +47,7 @@ final class KeycloakUserClient {
       return Optional.empty();
     }
     if (user == null || !userId.toString().equals(user.id())) {
-      throw new IllegalStateException("Keycloak did not return the requested account");
+      throw new ServiceUnavailableException("Keycloak did not return the requested account");
     }
     return Optional.of(user);
   }

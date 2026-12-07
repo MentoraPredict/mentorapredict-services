@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.session;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.session.PresentedToken;
 import ec.edu.mentora.idn.domain.session.UserSession;
 import java.time.Instant;
@@ -10,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Keeps the sessions identity-service opens and the hashes of the tokens that renew them. Every
- * method may fail with {@link IllegalStateException} when the storage cannot answer.
+ * method may fail with {@link ServiceUnavailableException} when the storage cannot answer.
  */
 public interface UserSessionStorePort {
   <T> T inTransaction(UUID institutionId, Supplier<T> operation);

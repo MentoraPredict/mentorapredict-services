@@ -11,8 +11,7 @@ public record EmergencyActivationResult(
   public enum Status {
     ENROLLED,
     INVALID,
-    REJECTED,
-    UNAVAILABLE
+    REJECTED
   }
 
   public static EmergencyActivationResult enrolled(SecondFactorEnrollment enrollment) {

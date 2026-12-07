@@ -1,12 +1,14 @@
 package ec.edu.mentora.idn.application.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult.Status;
 import ec.edu.mentora.idn.application.port.out.session.SessionLogoutPort;
@@ -59,18 +61,20 @@ class RevokeUserSessionsTest {
 
   @Test
   void aStorageFailureClosesNothing() {
-    when(store.revoke(institution, user, NOW)).thenThrow(new IllegalStateException());
+    when(store.revoke(institution, user, NOW)).thenThrow(new ServiceUnavailableException("down"));
 
-    assertThat(revoke.execute(institution, user).status()).isEqualTo(Status.UNAVAILABLE);
+    assertThatThrownBy(() -> revoke.execute(institution, user))
+        .isInstanceOf(ServiceUnavailableException.class);
     verifyNoInteractions(logout);
   }
 
   @Test
   void anIdentityProviderFailureIsNotReportedAsSuccess() {
     stored();
-    doThrow(new IllegalStateException()).when(logout).endSessions(user);
+    doThrow(new ServiceUnavailableException("down")).when(logout).endSessions(user);
 
-    assertThat(revoke.execute(institution, user).status()).isEqualTo(Status.UNAVAILABLE);
+    assertThatThrownBy(() -> revoke.execute(institution, user))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 
   @Test

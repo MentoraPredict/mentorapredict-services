@@ -35,7 +35,6 @@ public record SessionResult(Status status, @Nullable IssuedSession session) {
     /** The new password does not meet the rules or is a compromised one. */
     PASSWORD_NOT_ACCEPTABLE,
     /** Too many refused attempts came from the same address. */
-    TOO_MANY_ATTEMPTS,
-    UNAVAILABLE
+    TOO_MANY_ATTEMPTS
   }
 }

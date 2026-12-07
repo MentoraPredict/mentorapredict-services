@@ -6,11 +6,5 @@ import java.util.UUID;
 public interface CloseSessionUseCase {
 
   /** A token that opens no session is not an error: the session is closed either way. */
-  Status execute(UUID institutionId, String refreshToken);
-
-  /** What happened. */
-  enum Status {
-    CLOSED,
-    UNAVAILABLE
-  }
+  void execute(UUID institutionId, String refreshToken);
 }

@@ -1,7 +1,9 @@
 package ec.edu.mentora.idn.application.role;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.UserRolesResult;
 import ec.edu.mentora.idn.application.port.in.role.UserRolesResult.Status;
 import java.util.UUID;
@@ -45,10 +47,12 @@ class AssignUserRoleTest {
   }
 
   @Test
-  void aStorageFailureIsReported() {
+  void aStorageFailureIsNotHidden() {
     store.goDown();
 
-    assertThat(assign.execute(institution, user, "ADM").status()).isEqualTo(Status.UNAVAILABLE);
-    assertThat(read.execute(institution, user).status()).isEqualTo(Status.UNAVAILABLE);
+    assertThatThrownBy(() -> assign.execute(institution, user, "ADM"))
+        .isInstanceOf(ServiceUnavailableException.class);
+    assertThatThrownBy(() -> read.execute(institution, user))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 }

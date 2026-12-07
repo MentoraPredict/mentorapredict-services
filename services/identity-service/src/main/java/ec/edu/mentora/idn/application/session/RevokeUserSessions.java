@@ -31,17 +31,13 @@ public final class RevokeUserSessions implements RevokeUserSessionsUseCase {
 
   @Override
   public RevokeUserSessionsResult execute(UUID institutionId, UUID userId) {
-    try {
-      Optional<SessionRevocation> revocation = store.revoke(institutionId, userId, clock.instant());
-      if (revocation.isEmpty()) {
-        return RevokeUserSessionsResult.of(Status.USER_NOT_FOUND);
-      }
-      if (store.hasProviderAccount(institutionId, userId)) {
-        logout.endSessions(userId);
-      }
-      return RevokeUserSessionsResult.revoked(revocation.get().revokedBefore());
-    } catch (IllegalStateException unavailable) {
-      return RevokeUserSessionsResult.of(Status.UNAVAILABLE);
+    Optional<SessionRevocation> revocation = store.revoke(institutionId, userId, clock.instant());
+    if (revocation.isEmpty()) {
+      return RevokeUserSessionsResult.of(Status.USER_NOT_FOUND);
     }
+    if (store.hasProviderAccount(institutionId, userId)) {
+      logout.endSessions(userId);
+    }
+    return RevokeUserSessionsResult.revoked(revocation.get().revokedBefore());
   }
 }

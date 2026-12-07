@@ -25,17 +25,13 @@ public final class RenewSession implements RenewSessionUseCase {
   @Override
   public SessionResult execute(UUID institutionId, String refreshToken, SessionClient client) {
     String hash = tokens.hashOf(refreshToken);
-    try {
-      return store.inTransaction(
-          institutionId,
-          () ->
-              store
-                  .present(institutionId, hash)
-                  .filter(presented -> presented.session().client() == client)
-                  .map(presented -> renewal.of(institutionId, presented, hash))
-                  .orElseGet(() -> SessionResult.of(Status.REJECTED)));
-    } catch (IllegalStateException unavailable) {
-      return SessionResult.of(Status.UNAVAILABLE);
-    }
+    return store.inTransaction(
+        institutionId,
+        () ->
+            store
+                .present(institutionId, hash)
+                .filter(presented -> presented.session().client() == client)
+                .map(presented -> renewal.of(institutionId, presented, hash))
+                .orElseGet(() -> SessionResult.of(Status.REJECTED)));
   }
 }

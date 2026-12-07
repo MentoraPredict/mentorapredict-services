@@ -14,8 +14,4 @@ final class AccessProviderErrors {
   static ResponseStatusException conflict(String reason) {
     return new ResponseStatusException(HttpStatus.CONFLICT, reason);
   }
-
-  static ResponseStatusException unavailable() {
-    return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-  }
 }

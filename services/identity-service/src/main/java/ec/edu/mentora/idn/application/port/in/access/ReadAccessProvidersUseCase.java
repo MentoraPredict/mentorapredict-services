@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.access;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,7 +10,7 @@ public interface ReadAccessProvidersUseCase {
   /**
    * An institution that never saved its providers has only its Keycloak accounts.
    *
-   * @throws IllegalStateException when the storage cannot be reached
+   * @throws ServiceUnavailableException when the storage cannot be reached
    */
   List<AccessProviderView> execute(UUID institutionId);
 }

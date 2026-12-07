@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.session.CheckSessionUseCase;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -26,7 +27,7 @@ final class RevokedSessionFilter extends OncePerRequestFilter {
     boolean revoked;
     try {
       revoked = revocation.applies();
-    } catch (IllegalStateException unavailable) {
+    } catch (ServiceUnavailableException unavailable) {
       response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
       return;
     }

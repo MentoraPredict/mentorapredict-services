@@ -1,12 +1,14 @@
 package ec.edu.mentora.idn.application.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.access.LocalSignInMethod;
 import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
 import ec.edu.mentora.idn.application.port.in.session.PasswordSignInRequest;
@@ -51,9 +53,9 @@ class SignInWithPasswordTest {
   @Test
   void withoutTheRecordsNobodySignsIn() {
     when(records.refusalsFrom(eq(institution), eq(ADDRESS), any()))
-        .thenThrow(new IllegalStateException("down"));
+        .thenThrow(new ServiceUnavailableException("down"));
 
-    assertThat(execute().status()).isEqualTo(SessionResult.Status.UNAVAILABLE);
+    assertThatThrownBy(() -> execute()).isInstanceOf(ServiceUnavailableException.class);
     verifyNoInteractions(store, attempt);
   }
 

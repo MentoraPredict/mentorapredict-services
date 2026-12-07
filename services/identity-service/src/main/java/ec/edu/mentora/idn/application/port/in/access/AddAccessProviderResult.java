@@ -12,8 +12,7 @@ public record AddAccessProviderResult(Status status, @Nullable AccessProviderVie
     NAME_TAKEN,
     /** The institution already has its provider of local accounts. */
     LOCAL_ACCOUNTS_PRESENT,
-    LIMIT_REACHED,
-    UNAVAILABLE
+    LIMIT_REACHED
   }
 
   /** The provider was added, not offered yet. */

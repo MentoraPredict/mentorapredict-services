@@ -9,8 +9,7 @@ public record EmergencySignInResult(Status status, @Nullable IssuedAccessToken t
   /** The possible outcomes. */
   public enum Status {
     SIGNED_IN,
-    REJECTED,
-    UNAVAILABLE
+    REJECTED
   }
 
   public static EmergencySignInResult signedIn(IssuedAccessToken token) {

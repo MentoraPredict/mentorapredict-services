@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.application.installation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -31,12 +32,12 @@ class ReadInstallationTest {
         new ReadInstallation(
             () -> {
               if (reads.incrementAndGet() == 1) {
-                throw new IllegalStateException();
+                throw new ServiceUnavailableException("down");
               }
               return institution;
             });
 
-    assertThatThrownBy(installation::institutionId).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(installation::institutionId).isInstanceOf(ServiceUnavailableException.class);
     assertThat(installation.institutionId()).isEqualTo(institution);
   }
 }

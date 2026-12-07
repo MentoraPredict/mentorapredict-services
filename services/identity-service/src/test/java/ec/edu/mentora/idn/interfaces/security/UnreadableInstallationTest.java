@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.access.ListLoginMethodsUseCase;
 import ec.edu.mentora.idn.application.port.in.emergency.SignInEmergencyAdministratorUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
@@ -24,7 +25,7 @@ class UnreadableInstallationTest {
 
   @BeforeEach
   void breakTheStorage() {
-    when(installation.institutionId()).thenThrow(new IllegalStateException());
+    when(installation.institutionId()).thenThrow(new ServiceUnavailableException("down"));
   }
 
   @Test

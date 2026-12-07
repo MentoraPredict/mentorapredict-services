@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.application.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.account.ExternalIdentity;
 import java.util.Map;
 import java.util.Optional;
@@ -38,10 +39,10 @@ class ResolveExternalIdentityTest {
     ResolveExternalIdentity down =
         new ResolveExternalIdentity(
             (id, identity) -> {
-              throw new IllegalStateException("down");
+              throw new ServiceUnavailableException("down");
             });
 
     assertThatThrownBy(() -> down.execute(institution, linked))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 }

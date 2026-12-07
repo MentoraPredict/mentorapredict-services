@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.session.SessionLogoutPort;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -30,10 +31,10 @@ public final class KeycloakSessionLogout implements SessionLogoutPort {
               .retrieve()
               .toBodilessEntity();
       if (result.getStatusCode().value() != 204) {
-        throw new IllegalStateException("Keycloak did not confirm the end of the sessions");
+        throw new ServiceUnavailableException("Keycloak did not confirm the end of the sessions");
       }
     } catch (RestClientException failure) {
-      throw new IllegalStateException("Keycloak could not end the sessions", failure);
+      throw new ServiceUnavailableException("Keycloak could not end the sessions", failure);
     }
   }
 }

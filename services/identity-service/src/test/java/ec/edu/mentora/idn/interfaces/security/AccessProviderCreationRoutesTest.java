@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
 import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult;
 import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult.Status;
@@ -53,8 +54,8 @@ class AccessProviderCreationRoutesTest {
         .thenReturn(
             AddAccessProviderResult.of(Status.INVALID),
             AddAccessProviderResult.of(Status.NAME_TAKEN),
-            AddAccessProviderResult.of(Status.LIMIT_REACHED),
-            AddAccessProviderResult.of(Status.UNAVAILABLE));
+            AddAccessProviderResult.of(Status.LIMIT_REACHED))
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(post(BODY).status()).isEqualTo(400);
     assertThat(post(BODY).body()).contains("with that name");

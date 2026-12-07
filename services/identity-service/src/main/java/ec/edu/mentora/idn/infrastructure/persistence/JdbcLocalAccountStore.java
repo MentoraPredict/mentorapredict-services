@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.account.LocalAccountStorePort;
 import ec.edu.mentora.idn.domain.account.LocalAccount;
 import java.util.HashSet;
@@ -115,7 +116,7 @@ public final class JdbcLocalAccountStore implements LocalAccountStorePort {
                       institutionId,
                       userId);
           if (replaced != 1) {
-            throw new IllegalStateException("There is no temporary password to replace");
+            throw new ServiceUnavailableException("There is no temporary password to replace");
           }
           return replaced;
         });

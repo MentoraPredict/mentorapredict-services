@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -34,14 +35,14 @@ class KeycloakSessionLogoutTest {
   void failsUnlessKeycloakConfirms(int status) {
     keycloak.answerUser(status, "{}");
 
-    assertThatThrownBy(this::logout).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(this::logout).isInstanceOf(ServiceUnavailableException.class);
   }
 
   @Test
   void failsWhenTheServiceAccountCannotGetAToken() {
     keycloak.answerToken(401, "{}");
 
-    assertThatThrownBy(this::logout).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(this::logout).isInstanceOf(ServiceUnavailableException.class);
     assertThat(keycloak.requests()).hasSize(1);
   }
 

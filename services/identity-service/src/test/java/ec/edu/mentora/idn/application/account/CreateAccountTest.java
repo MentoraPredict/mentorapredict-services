@@ -3,8 +3,8 @@ package ec.edu.mentora.idn.application.account;
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.ALREADY_CREATED;
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.CONFLICT;
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.PERSON_NOT_CONFIRMED;
-import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.UNAVAILABLE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.account.AccountCreationStorePort;
 import ec.edu.mentora.idn.application.port.out.account.AccountProvisioningPort;
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
@@ -99,9 +100,10 @@ class CreateAccountTest {
   @Test
   void anUnavailableStoreDoesNotProvisionAnAccount() {
     when(store.forPerson(eq(tenant), eq(person), any()))
-        .thenThrow(new IllegalStateException("database unavailable"));
+        .thenThrow(new ServiceUnavailableException("database unavailable"));
 
-    assertThat(useCase.execute(tenant, person, EMAIL).status()).isEqualTo(UNAVAILABLE);
+    assertThatThrownBy(() -> useCase.execute(tenant, person, EMAIL))
+        .isInstanceOf(ServiceUnavailableException.class);
     verifyNoInteractions(accounts);
   }
 }

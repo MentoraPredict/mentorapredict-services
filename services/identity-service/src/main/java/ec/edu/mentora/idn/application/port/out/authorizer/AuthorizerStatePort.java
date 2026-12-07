@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.authorizer;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.session.EndedSession;
 import ec.edu.mentora.idn.domain.session.UserRevocation;
 import java.time.Duration;
@@ -14,7 +15,7 @@ public interface AuthorizerStatePort {
    * mark that says they are complete, all at once. A later revocation already written is kept.
    *
    * @param kept how long each revocation stays, counted from its moment
-   * @throws IllegalStateException when it cannot be written
+   * @throws ServiceUnavailableException when it cannot be written
    */
   void publish(
       UUID institutionId,

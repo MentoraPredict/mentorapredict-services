@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.infrastructure.crypto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
 import java.time.Instant;
 import java.util.UUID;
@@ -31,7 +32,7 @@ class TotpSecondFactorTest {
     assertThat(enrollment.sealed()).doesNotContain(enrollment.secret());
     assertThat(enrollment.provisioningUri()).contains("secret=" + enrollment.secret());
     assertThatThrownBy(() -> seal.open(enrollment.sealed(), UUID.randomUUID().toString()))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 
   @Test

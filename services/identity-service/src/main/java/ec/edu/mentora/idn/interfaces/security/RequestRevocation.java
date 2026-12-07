@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.session.CheckSessionUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Optional;
@@ -20,7 +21,7 @@ final class RequestRevocation {
   /**
    * False for a request without a token or without an institution, which has nothing to revoke.
    *
-   * @throws IllegalStateException when the revocations cannot be read
+   * @throws ServiceUnavailableException when the revocations cannot be read
    */
   boolean applies() {
     Optional<UUID> institution = TenantContext.current();

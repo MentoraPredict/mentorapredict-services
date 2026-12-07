@@ -27,7 +27,6 @@ public record CreateCustomRoleResult(
     CREATED,
     INVALID,
     UNKNOWN_PERMISSIONS,
-    NAME_TAKEN,
-    UNAVAILABLE
+    NAME_TAKEN
   }
 }

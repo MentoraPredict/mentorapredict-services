@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.authorizer;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.authorizer.AuthorizerStatePort;
 import ec.edu.mentora.idn.domain.session.EndedSession;
 import ec.edu.mentora.idn.domain.session.UserRevocation;
@@ -75,7 +76,8 @@ final class ValkeyAuthorizerState implements AuthorizerStatePort {
               keys.toArray(String[]::new),
               values.toArray(String[]::new));
     } catch (RedisException unavailable) {
-      throw new IllegalStateException("The authorizer state could not be written", unavailable);
+      throw new ServiceUnavailableException(
+          "The authorizer state could not be written", unavailable);
     }
   }
 }

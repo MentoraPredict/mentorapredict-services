@@ -30,12 +30,8 @@ public final class CreateLocalAccount implements CreateLocalAccountUseCase {
 
   @Override
   public CreateLocalAccountResult execute(UUID institutionId, UUID personId, PersonName name) {
-    try {
-      return accounts.forPerson(
-          institutionId, personId, () -> createOrReissue(institutionId, personId, name));
-    } catch (IllegalStateException unavailable) {
-      return CreateLocalAccountResult.of(Status.UNAVAILABLE);
-    }
+    return accounts.forPerson(
+        institutionId, personId, () -> createOrReissue(institutionId, personId, name));
   }
 
   private CreateLocalAccountResult createOrReissue(

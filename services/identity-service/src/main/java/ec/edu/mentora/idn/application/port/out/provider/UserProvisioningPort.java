@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.provider;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.access.ProviderRef;
 
 /**
@@ -11,14 +12,14 @@ public interface UserProvisioningPort extends AccessProviderPort {
   /**
    * Creates the user, or recognises the one a previous attempt created.
    *
-   * @throws IllegalStateException when the provider cannot give an answer
+   * @throws ServiceUnavailableException when the provider cannot give an answer
    */
   ProvisioningOutcome ensureUser(ProviderRef provider, NewUser user);
 
   /**
    * Prevents the user from signing in with this provider.
    *
-   * @throws IllegalStateException when the provider does not confirm it
+   * @throws ServiceUnavailableException when the provider does not confirm it
    */
   void disableUser(ProviderRef provider, String externalSubject);
 }

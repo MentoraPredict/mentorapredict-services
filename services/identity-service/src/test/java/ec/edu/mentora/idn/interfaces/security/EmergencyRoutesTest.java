@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.emergency.BeginEmergencyActivationUseCase;
 import ec.edu.mentora.idn.application.port.in.emergency.ConfirmEmergencyActivationUseCase;
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyActivationResult;
@@ -39,8 +40,8 @@ class EmergencyRoutesTest {
     when(signIn.execute(any(), any(), any()))
         .thenReturn(
             EmergencySignInResult.signedIn(new IssuedAccessToken("signed", Instant.EPOCH)),
-            EmergencySignInResult.of(EmergencySignInResult.Status.REJECTED),
-            EmergencySignInResult.of(EmergencySignInResult.Status.UNAVAILABLE));
+            EmergencySignInResult.of(EmergencySignInResult.Status.REJECTED))
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(post("/emergency-sessions", CREDENTIALS).body())
         .contains("\"accessToken\":\"signed\"", "\"tokenType\":\"Bearer\"");

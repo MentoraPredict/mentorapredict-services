@@ -4,9 +4,7 @@ import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCa
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import java.util.function.Function;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Runs a public request for the institution of this installation. Row-level security still limits
@@ -21,20 +19,12 @@ class InstallationScope {
   }
 
   <T> T run(Function<UUID, T> operation) {
-    UUID institutionId = identifier();
+    UUID institutionId = installation.institutionId();
     TenantContext.set(institutionId);
     try {
       return operation.apply(institutionId);
     } finally {
       TenantContext.clear();
-    }
-  }
-
-  private UUID identifier() {
-    try {
-      return installation.institutionId();
-    } catch (IllegalStateException unavailable) {
-      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
   }
 }

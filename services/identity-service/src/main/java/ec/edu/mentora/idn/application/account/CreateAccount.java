@@ -4,7 +4,6 @@ import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.CONFLICT;
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.CREATED;
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.PERSON_NOT_CONFIRMED;
-import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.UNAVAILABLE;
 
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountResult;
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
@@ -36,12 +35,8 @@ public final class CreateAccount implements CreateAccountUseCase {
   @Override
   public CreateAccountResult execute(UUID institutionId, UUID personId, String email) {
     String normalizedEmail = email.strip().toLowerCase(Locale.ROOT);
-    try {
-      return creations.forPerson(
-          institutionId, personId, () -> createOrRecover(institutionId, personId, normalizedEmail));
-    } catch (IllegalStateException unavailable) {
-      return new CreateAccountResult(UNAVAILABLE, null);
-    }
+    return creations.forPerson(
+        institutionId, personId, () -> createOrRecover(institutionId, personId, normalizedEmail));
   }
 
   private CreateAccountResult createOrRecover(UUID institutionId, UUID personId, String email) {

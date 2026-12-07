@@ -33,23 +33,19 @@ public final class RemoveUserRole implements RemoveUserRoleUseCase {
 
   @Override
   public UserRolesResult execute(UUID institutionId, UUID userId, String role) {
-    try {
-      Set<String> held = store.find(institutionId, userId).orElse(null);
-      if (held == null) {
-        return UserRolesResult.of(UserRolesResult.Status.USER_NOT_FOUND);
-      }
-      return held.contains(role)
-          ? take(institutionId, userId, role, held)
-          : unchanged(institutionId, role, held);
-    } catch (IllegalStateException unavailable) {
-      return UserRolesResult.of(UserRolesResult.Status.UNAVAILABLE);
+    Set<String> held = store.find(institutionId, userId).orElse(null);
+    if (held == null) {
+      return UserRolesResult.of(UserRolesResult.Status.USER_NOT_FOUND);
     }
+    return held.contains(role)
+        ? take(institutionId, userId, role, held)
+        : unchanged(institutionId, role, held);
   }
 
   private UserRolesResult take(UUID institutionId, UUID userId, String role, Set<String> held) {
     RevokeUserSessionsResult revocation = sessions.execute(institutionId, userId);
     if (revocation.status() != RevokeUserSessionsResult.Status.REVOKED) {
-      return UserRolesResult.of(UserRolesResult.Status.UNAVAILABLE);
+      return UserRolesResult.of(UserRolesResult.Status.USER_NOT_FOUND);
     }
     store.take(institutionId, userId, role);
     Set<String> now = new HashSet<>(held);

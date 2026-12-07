@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.access;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.access.AccessProviderStorePort;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import java.util.HashMap;
@@ -37,7 +38,7 @@ final class InMemoryProviderStore implements AccessProviderStorePort {
 
   private void check() {
     if (down) {
-      throw new IllegalStateException("Institution storage is unavailable");
+      throw new ServiceUnavailableException("Institution storage is unavailable");
     }
   }
 }

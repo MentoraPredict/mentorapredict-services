@@ -34,12 +34,8 @@ public final class CreateCustomRole implements CreateCustomRoleUseCase {
     } catch (IllegalArgumentException invalid) {
       return CreateCustomRoleResult.of(Status.INVALID);
     }
-    try {
-      return store.save(institutionId, role)
-          ? CreateCustomRoleResult.created(role)
-          : CreateCustomRoleResult.of(Status.NAME_TAKEN);
-    } catch (IllegalStateException unavailable) {
-      return CreateCustomRoleResult.of(Status.UNAVAILABLE);
-    }
+    return store.save(institutionId, role)
+        ? CreateCustomRoleResult.created(role)
+        : CreateCustomRoleResult.of(Status.NAME_TAKEN);
   }
 }

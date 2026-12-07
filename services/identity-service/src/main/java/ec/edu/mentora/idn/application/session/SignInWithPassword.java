@@ -27,14 +27,10 @@ public final class SignInWithPassword implements SignInWithPasswordUseCase {
 
   @Override
   public SessionResult execute(UUID institutionId, PasswordSignInRequest request) {
-    try {
-      if (gate.closedTo(institutionId, request.origin().address())) {
-        return SessionResult.of(Status.TOO_MANY_ATTEMPTS);
-      }
-      boolean offered = gate.offers(institutionId, request.methodId());
-      return store.inTransaction(institutionId, () -> attempt.run(institutionId, request, offered));
-    } catch (IllegalStateException unavailable) {
-      return SessionResult.of(Status.UNAVAILABLE);
+    if (gate.closedTo(institutionId, request.origin().address())) {
+      return SessionResult.of(Status.TOO_MANY_ATTEMPTS);
     }
+    boolean offered = gate.offers(institutionId, request.methodId());
+    return store.inTransaction(institutionId, () -> attempt.run(institutionId, request, offered));
   }
 }

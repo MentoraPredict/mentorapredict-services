@@ -2,7 +2,9 @@ package ec.edu.mentora.idn.application.access;
 
 import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersResult.Status;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviderChange;
@@ -71,10 +73,11 @@ class ConfigureAccessProvidersTest {
   }
 
   @Test
-  void aStorageFailureIsReported() {
+  void aStorageFailureIsNotHidden() {
     store.goDown();
 
-    assertThat(save(setting(keycloak, true))).isEqualTo(Status.UNAVAILABLE);
+    assertThatThrownBy(() -> save(setting(keycloak, true)))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 
   private Status save(ProviderSetting... settings) {

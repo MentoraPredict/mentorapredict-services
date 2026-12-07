@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult.Status;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
@@ -46,9 +47,8 @@ class SessionRevocationRoutesTest {
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
     when(revoke.execute(any(), any()))
-        .thenReturn(
-            RevokeUserSessionsResult.of(Status.USER_NOT_FOUND),
-            RevokeUserSessionsResult.of(Status.UNAVAILABLE));
+        .thenReturn(RevokeUserSessionsResult.of(Status.USER_NOT_FOUND))
+        .thenThrow(new ServiceUnavailableException("down"));
     String token = TestAuthority.token(claims);
 
     assertThat(post(token).status()).isEqualTo(404);

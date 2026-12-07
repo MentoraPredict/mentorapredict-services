@@ -32,11 +32,7 @@ public final class AddAccessProvider implements AddAccessProviderUseCase {
     } catch (IllegalArgumentException invalid) {
       return AddAccessProviderResult.of(Status.INVALID);
     }
-    try {
-      return store.inTransaction(institutionId, () -> add(institutionId, provider));
-    } catch (IllegalStateException unavailable) {
-      return AddAccessProviderResult.of(Status.UNAVAILABLE);
-    }
+    return store.inTransaction(institutionId, () -> add(institutionId, provider));
   }
 
   private AddAccessProviderResult add(UUID institutionId, AccessProvider provider) {

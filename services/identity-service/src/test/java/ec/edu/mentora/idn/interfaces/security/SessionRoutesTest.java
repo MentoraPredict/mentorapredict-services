@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.account.ChangePasswordUseCase;
 import ec.edu.mentora.idn.application.port.in.session.CloseSessionUseCase;
 import ec.edu.mentora.idn.application.port.in.session.RenewSessionUseCase;
@@ -44,7 +46,8 @@ class SessionRoutesTest {
     assertThat(signInAnswering(SessionResult.Status.PASSWORD_CHANGE_REQUIRED)).isEqualTo(403);
     assertThat(signInAnswering(SessionResult.Status.PASSWORD_NOT_ACCEPTABLE)).isEqualTo(422);
     assertThat(signInAnswering(SessionResult.Status.TOO_MANY_ATTEMPTS)).isEqualTo(429);
-    assertThat(signInAnswering(SessionResult.Status.UNAVAILABLE)).isEqualTo(503);
+    when(signIn.execute(any(), any())).thenThrow(new ServiceUnavailableException("down"));
+    assertThat(post("/v1/sessions", SIGN_IN)).isEqualTo(503);
   }
 
   @Test
@@ -69,8 +72,10 @@ class SessionRoutesTest {
   void renewingAndClosingNeedNoAccessToken() {
     when(renewal.execute(TestInstallation.INSTITUTION, "opaque", SessionClient.MOBILE))
         .thenReturn(SessionResult.rejected());
-    when(closure.execute(TestInstallation.INSTITUTION, "opaque"))
-        .thenReturn(CloseSessionUseCase.Status.CLOSED, CloseSessionUseCase.Status.UNAVAILABLE);
+    doNothing()
+        .doThrow(new ServiceUnavailableException("down"))
+        .when(closure)
+        .execute(TestInstallation.INSTITUTION, "opaque");
 
     assertThat(post("/v1/sessions/renewal", TOKEN)).isEqualTo(401);
     assertThat(post("/v1/sessions/closure", TOKEN)).isEqualTo(204);

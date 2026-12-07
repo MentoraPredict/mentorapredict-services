@@ -64,7 +64,8 @@ class SignInRecordsIT {
 
     assertThatThrownBy(
             () -> db.run(institution, () -> db.jdbc().update("delete from idn.local_sign_ins")))
-        .isInstanceOf(IllegalStateException.class);
+        .rootCause()
+        .hasMessageContaining("permission denied");
   }
 
   private void add(Outcome outcome, String address) {

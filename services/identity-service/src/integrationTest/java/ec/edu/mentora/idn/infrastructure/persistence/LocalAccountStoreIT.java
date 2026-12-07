@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -63,12 +64,14 @@ class LocalAccountStoreIT {
     TenantContext.set(institution);
     UUID user = accounts.createFor(UUID.randomUUID()).userId();
 
-    assertThatThrownBy(() -> accounts.delete(user)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> accounts.delete(user))
+        .rootCause()
+        .hasMessageContaining("permission denied");
     assertThatThrownBy(
             () ->
                 accounts
                     .store()
                     .create(institution, UUID.randomUUID(), "cvega", "a password in clear text"))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 }

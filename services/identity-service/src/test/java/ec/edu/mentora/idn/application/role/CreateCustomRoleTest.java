@@ -3,15 +3,16 @@ package ec.edu.mentora.idn.application.role;
 import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.CREATED;
 import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.INVALID;
 import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.NAME_TAKEN;
-import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.UNAVAILABLE;
 import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.UNKNOWN_PERMISSIONS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole;
@@ -69,10 +70,10 @@ class CreateCustomRoleTest {
   }
 
   @Test
-  void reportsWhenTheStorageIsDown() {
-    when(store.save(any(), any())).thenThrow(new IllegalStateException());
+  void doesNotHideThatTheStorageIsDown() {
+    when(store.save(any(), any())).thenThrow(new ServiceUnavailableException("down"));
 
-    assertThat(useCase.execute(institution, "Role", List.of("grd.grade.read")).status())
-        .isEqualTo(UNAVAILABLE);
+    assertThatThrownBy(() -> useCase.execute(institution, "Role", List.of("grd.grade.read")))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 }

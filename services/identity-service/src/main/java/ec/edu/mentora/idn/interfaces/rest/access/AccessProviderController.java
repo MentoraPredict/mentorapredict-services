@@ -41,15 +41,10 @@ public class AccessProviderController implements AccessProvidersApi {
       case PROVIDER_UNAVAILABLE ->
           throw AccessProviderErrors.conflict(
               "A provider that is not available cannot be activated");
-      case UNAVAILABLE -> throw AccessProviderErrors.unavailable();
     };
   }
 
   private AccessProvidersResponse current(UUID institutionId) {
-    try {
-      return AccessProviderMapper.response(read.execute(institutionId));
-    } catch (IllegalStateException unavailable) {
-      throw AccessProviderErrors.unavailable();
-    }
+    return AccessProviderMapper.response(read.execute(institutionId));
   }
 }

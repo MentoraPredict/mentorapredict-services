@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.crypto;
 
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,7 +19,7 @@ class TokenIssuingConfiguration {
       @Value("${mentora.security.access-token.audience:mentora-api}") String audience) {
     if (!settings.enabled()) {
       return grant -> {
-        throw new IllegalStateException("Token issuing is not configured");
+        throw new ServiceUnavailableException("Token issuing is not configured");
       };
     }
     SigningKeys keys = SigningKeys.load(settings);

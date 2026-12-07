@@ -5,9 +5,6 @@ import ec.edu.mentora.idn.infrastructure.persistence.OutboxEvent;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import tools.jackson.databind.json.JsonMapper;
@@ -16,14 +13,14 @@ import tools.jackson.databind.json.JsonMapper;
 final class AccountOutboxRelay {
   static final String TOPIC = "mp.a.usuario.v1";
   private final JdbcAccountOutbox outbox;
-  private final KafkaTemplate<String, String> kafka;
+  private final ConfirmedPublication publication;
   private final UUID institutionId;
   private final JsonMapper json = JsonMapper.builder().build();
 
   AccountOutboxRelay(
       JdbcAccountOutbox outbox, KafkaTemplate<String, String> kafka, UUID institutionId) {
     this.outbox = outbox;
-    this.kafka = kafka;
+    this.publication = new ConfirmedPublication(kafka);
     this.institutionId = institutionId;
   }
 
@@ -76,13 +73,6 @@ final class AccountOutboxRelay {
                 event.occurredAt(),
                 "data",
                 data));
-    try {
-      kafka.send(TOPIC, institutionId + ":" + event.personId(), payload).get(5, TimeUnit.SECONDS);
-    } catch (InterruptedException interrupted) {
-      Thread.currentThread().interrupt();
-      throw new IllegalStateException("Account event publication interrupted", interrupted);
-    } catch (ExecutionException | TimeoutException failed) {
-      throw new IllegalStateException("Account event could not be published", failed);
-    }
+    publication.send(TOPIC, institutionId + ":" + event.personId(), payload);
   }
 }

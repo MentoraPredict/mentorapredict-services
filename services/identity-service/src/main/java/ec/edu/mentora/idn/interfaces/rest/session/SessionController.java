@@ -34,7 +34,6 @@ public class SessionController implements SessionsApi {
                   OffsetDateTime.ofInstant(
                       Objects.requireNonNull(result.revokedAt()), ZoneOffset.UTC)));
       case USER_NOT_FOUND -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-      case UNAVAILABLE -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     };
   }
 }

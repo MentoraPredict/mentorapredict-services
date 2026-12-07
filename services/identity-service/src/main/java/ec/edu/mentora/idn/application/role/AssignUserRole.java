@@ -23,11 +23,7 @@ public final class AssignUserRole implements AssignUserRoleUseCase {
 
   @Override
   public UserRolesResult execute(UUID institutionId, UUID userId, String role) {
-    try {
-      return assign(institutionId, userId, role);
-    } catch (IllegalStateException unavailable) {
-      return UserRolesResult.of(UserRolesResult.Status.UNAVAILABLE);
-    }
+    return assign(institutionId, userId, role);
   }
 
   private UserRolesResult assign(UUID institutionId, UUID userId, String role) {

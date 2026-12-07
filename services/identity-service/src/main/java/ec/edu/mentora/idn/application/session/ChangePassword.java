@@ -21,16 +21,12 @@ public final class ChangePassword implements ChangePasswordUseCase {
 
   @Override
   public Status execute(UUID institutionId, PasswordChange change) {
-    try {
-      return store.inTransaction(
-          institutionId,
-          () ->
-              store
-                  .findByUser(institutionId, change.userId())
-                  .map(credential -> attempt.run(institutionId, credential, change))
-                  .orElse(Status.REJECTED));
-    } catch (IllegalStateException unavailable) {
-      return Status.UNAVAILABLE;
-    }
+    return store.inTransaction(
+        institutionId,
+        () ->
+            store
+                .findByUser(institutionId, change.userId())
+                .map(credential -> attempt.run(institutionId, credential, change))
+                .orElse(Status.REJECTED));
   }
 }

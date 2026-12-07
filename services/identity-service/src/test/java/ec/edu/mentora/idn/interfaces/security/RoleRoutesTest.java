@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult;
 import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status;
 import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleUseCase;
@@ -77,9 +78,8 @@ class RoleRoutesTest {
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
     when(create.execute(any(), any(), any()))
         .thenReturn(
-            CreateCustomRoleResult.of(Status.INVALID),
-            CreateCustomRoleResult.of(Status.NAME_TAKEN),
-            CreateCustomRoleResult.of(Status.UNAVAILABLE));
+            CreateCustomRoleResult.of(Status.INVALID), CreateCustomRoleResult.of(Status.NAME_TAKEN))
+        .thenThrow(new ServiceUnavailableException("down"));
     String token = TestAuthority.token(claims);
 
     assertThat(api.post("/v1/roles", token, Map.of(), BODY).status()).isEqualTo(400);
@@ -101,7 +101,7 @@ class RoleRoutesTest {
 
   @Test
   void aStorageFailureWhenListingAnswers503() {
-    when(list.execute(any())).thenThrow(new IllegalStateException());
+    when(list.execute(any())).thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(api.call("GET", "/v1/roles", TestAuthority.token(claims)).status()).isEqualTo(503);
   }
