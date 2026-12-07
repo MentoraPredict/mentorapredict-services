@@ -122,6 +122,25 @@ services:
       timeout: 3s
       retries: 10
 
+  # Independent database instance for Module B PEO; local credentials only.
+  people-postgres:
+    image: postgres:17-alpine
+    container_name: mentora-people-postgres
+    environment:
+      POSTGRES_USER: peo_local_admin
+      POSTGRES_PASSWORD: peo_local_admin
+      POSTGRES_DB: people
+    ports:
+      - "${PEO_DB_PORT:-5434}:5432"
+    volumes:
+      - people-postgres-data:/var/lib/postgresql/data
+      - ./infra/local/people-postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peo_local_admin -d people"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # Local identity provider (ADR-0007). "start-dev" serves plain HTTP: never use it outside your
   # machine. Its data lives in keycloak-postgres, so it survives recreating the containers.
   # The passwords have no default on purpose. An empty default instead of a required variable keeps
@@ -294,6 +313,7 @@ services:
       - ./gitops/n8n-flujos:/workflows:ro
 
 volumes:
+  people-postgres-data:
   identity-postgres-data:
   identity-keys:
   keycloak-postgres-data:

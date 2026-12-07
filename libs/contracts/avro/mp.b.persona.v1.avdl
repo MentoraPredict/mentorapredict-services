@@ -1,5 +1,46 @@
+// Events published by people-service for institutional projections.
+// Event metadata is carried by the shared JSON envelope; these records describe only `data`.
 @namespace("mentora.peo.v1")
-protocol PersonRegistrationEvents {
+protocol PersonaEvents {
+
+  /** A person was created. Contains identifiers only, never personal attributes. */
+  record PersonaRegistrada {
+    string personaId;
+    string estado;
+  }
+
+  /** An institutional student profile was registered. */
+  record PerfilEstudianteRegistrado {
+    string personaId;
+    string estado;
+  }
+
+  /** An institutional teacher profile was registered. */
+  record PerfilDocenteRegistrado {
+    string personaId;
+    string estado;
+  }
+
+  /** An institutional representative profile was registered. */
+  record PerfilRepresentanteRegistrado {
+    string personaId;
+    string estado;
+  }
+
+  /** The opaque personal-data block changed; its contents are never sent. */
+  record DatosPersonalesActualizados {
+    string personaId;
+    string estado;
+  }
+
+  /** A family link was registered. */
+  record VinculoFamiliarRegistrado {
+    string estudianteId;
+    string representanteId;
+    string tipo;
+    boolean principal;
+  }
+
   /** Registration state used by identity-service. No contact or profile data. */
   record PersonaRegistroActualizado {
     string personId;
