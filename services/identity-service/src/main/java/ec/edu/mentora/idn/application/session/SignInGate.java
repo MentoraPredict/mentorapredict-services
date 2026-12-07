@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.access.LocalSignInMethod;
 import ec.edu.mentora.idn.application.port.out.account.SignInRecordPort;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
@@ -10,6 +11,7 @@ import java.util.UUID;
  * What is asked before looking at an account: that the method is offered and that the address has
  * not had too many attempts refused.
  */
+@UseCase
 public final class SignInGate {
   /** How far back the refused attempts of an address count. */
   public static final Duration WINDOW = Duration.ofMinutes(15);
@@ -20,10 +22,10 @@ public final class SignInGate {
   private final Clock clock;
 
   public SignInGate(
-      LocalSignInMethod method, SignInRecordPort records, int refusalsPerAddress, Clock clock) {
+      LocalSignInMethod method, SignInRecordPort records, SignInLimits limits, Clock clock) {
     this.method = method;
     this.records = records;
-    this.refusalsPerAddress = refusalsPerAddress;
+    this.refusalsPerAddress = limits.refusalsPerAddress();
     this.clock = clock;
   }
 

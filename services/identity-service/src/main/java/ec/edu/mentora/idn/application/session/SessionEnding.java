@@ -2,11 +2,13 @@ package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
 import ec.edu.mentora.idn.domain.session.UserSession;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Ends sessions, auditing the ones that end because a token was presented twice. */
+@UseCase
 public final class SessionEnding {
   private final UserSessionStorePort store;
   private final SignInAudit audit;

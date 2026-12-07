@@ -12,11 +12,13 @@ import ec.edu.mentora.idn.application.port.out.account.AccountCreationStorePort;
 import ec.edu.mentora.idn.application.port.out.account.AccountProvisioningPort;
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
 import ec.edu.mentora.idn.domain.account.AccountLink;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 /** Confirms the person and commits the account link and pending events. */
+@UseCase
 public final class CreateAccount implements CreateAccountUseCase {
   private final PersonLookupPort people;
   private final AccountProvisioningPort accounts;

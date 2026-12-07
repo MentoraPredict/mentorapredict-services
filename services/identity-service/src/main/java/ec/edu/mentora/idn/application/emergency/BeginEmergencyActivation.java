@@ -7,10 +7,12 @@ import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePo
 import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
 import ec.edu.mentora.idn.domain.emergency.PasswordPolicy;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.UUID;
 
 /** Starts the first emergency account of the institution with the installation secret. */
+@UseCase
 public final class BeginEmergencyActivation implements BeginEmergencyActivationUseCase {
   private final EmergencyAccountStorePort store;
   private final BootstrapSecretPort bootstrap;

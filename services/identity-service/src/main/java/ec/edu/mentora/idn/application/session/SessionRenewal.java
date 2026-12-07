@@ -5,6 +5,7 @@ import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult.Status;
 import ec.edu.mentora.idn.domain.session.PresentedToken;
 import ec.edu.mentora.idn.domain.session.UserSession;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import java.util.UUID;
  * institution stopped offering the local accounts or when the roles of the user now ask for more
  * than a password. It must run inside the transaction of the session.
  */
+@UseCase
 public final class SessionRenewal {
   private final LocalSignInMethod method;
   private final SessionIssuer sessions;

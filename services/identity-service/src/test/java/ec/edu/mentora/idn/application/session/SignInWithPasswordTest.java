@@ -36,7 +36,7 @@ class SignInWithPasswordTest {
           new SignInGate(
               new LocalSignInMethod(mock(ReadAccessProvidersUseCase.class)),
               records,
-              3,
+              new SignInLimits(3),
               Clock.fixed(NOW, ZoneOffset.UTC)),
           attempt);
 

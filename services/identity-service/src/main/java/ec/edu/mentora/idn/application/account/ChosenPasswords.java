@@ -4,10 +4,12 @@ import ec.edu.mentora.idn.application.port.out.account.PasswordBlocklistPort;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
 import ec.edu.mentora.idn.domain.account.LocalPasswordPolicy;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.Optional;
 
 /** Accepts or refuses the password a person chooses. */
+@UseCase
 public final class ChosenPasswords {
   private final PasswordHashPort hashes;
   private final PasswordBlocklistPort compromised;

@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.application.account;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * Checks the password of a local account, counting the failures that lock it. It must run inside
  * the transaction that read the credential.
  */
+@UseCase
 public final class PasswordCheck {
   private final LocalCredentialStorePort store;
   private final PasswordHashPort hashes;

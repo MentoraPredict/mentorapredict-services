@@ -3,10 +3,12 @@ package ec.edu.mentora.idn.application.session;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
 import ec.edu.mentora.idn.domain.account.SignInRecord.Outcome;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** What a judged change of password leaves behind. */
+@UseCase
 public final class PasswordReplacement {
   private final LocalCredentialStorePort store;
   private final SessionEnding sessions;

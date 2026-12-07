@@ -8,8 +8,10 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.stereotype.Component;
 
 /** Emergency accounts in PostgreSQL, isolated by row-level security. */
+@Component
 final class JdbcEmergencyAccountStore implements EmergencyAccountStorePort {
   private final InstitutionJdbc db;
 

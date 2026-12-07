@@ -5,10 +5,12 @@ import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
 import ec.edu.mentora.idn.application.port.out.access.AccessProviderStorePort;
 import ec.edu.mentora.idn.application.port.out.access.ProviderAvailabilityPort;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.List;
 import java.util.UUID;
 
 /** Shows the saved providers, or the initial one, with what each institution can use. */
+@UseCase
 public final class ReadAccessProviders implements ReadAccessProvidersUseCase {
   private final AccessProviderStorePort store;
   private final ProviderAvailabilityPort availability;

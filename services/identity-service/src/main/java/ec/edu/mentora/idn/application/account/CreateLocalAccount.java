@@ -7,6 +7,7 @@ import ec.edu.mentora.idn.application.port.out.account.LocalAccountStorePort;
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
 import ec.edu.mentora.idn.domain.account.LocalAccount;
 import ec.edu.mentora.idn.domain.account.PersonName;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import java.util.UUID;
  * Confirms the person and records their account with the hash of a temporary password, which is
  * answered once and never kept.
  */
+@UseCase
 public final class CreateLocalAccount implements CreateLocalAccountUseCase {
   private final PersonLookupPort people;
   private final LocalAccountStorePort accounts;

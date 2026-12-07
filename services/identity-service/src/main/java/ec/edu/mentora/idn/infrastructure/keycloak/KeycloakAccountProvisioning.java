@@ -6,11 +6,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /** Recovers ambiguous creations using a stable username and verifies account ownership. */
+@Component
 public final class KeycloakAccountProvisioning implements AccountProvisioningPort {
   private static final String USERS = "/admin/realms/{realm}/users";
 

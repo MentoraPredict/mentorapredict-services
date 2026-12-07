@@ -6,12 +6,14 @@ import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleUseCase;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole;
 import ec.edu.mentora.idn.domain.role.PermissionCatalogue;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 /** A role can only combine permissions that exist in the catalogue. */
+@UseCase
 public final class CreateCustomRole implements CreateCustomRoleUseCase {
   private final CustomRoleStorePort store;
 

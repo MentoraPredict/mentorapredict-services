@@ -3,11 +3,13 @@ package ec.edu.mentora.idn.application.session;
 import ec.edu.mentora.idn.application.port.in.account.ChangePasswordUseCase;
 import ec.edu.mentora.idn.application.port.in.account.PasswordChange;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 
 /**
  * Changes the password of a local account in one transaction with the end of its other sessions.
  */
+@UseCase
 public final class ChangePassword implements ChangePasswordUseCase {
   private final LocalCredentialStorePort store;
   private final PasswordChangeAttempt attempt;

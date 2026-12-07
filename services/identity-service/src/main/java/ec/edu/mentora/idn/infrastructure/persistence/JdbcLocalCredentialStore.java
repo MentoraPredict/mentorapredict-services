@@ -7,8 +7,10 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.stereotype.Component;
 
 /** Credentials of the local accounts. Reading one locks its row until the transaction ends. */
+@Component
 final class JdbcLocalCredentialStore implements LocalCredentialStorePort {
   private static final String COLUMNS =
       "select user_id, username, password_temporary, password_hash, failed_attempts, locked_until"

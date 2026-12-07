@@ -3,10 +3,12 @@ package ec.edu.mentora.idn.application.access;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
 import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 import java.util.function.Predicate;
 
 /** Tells whether an institution offers signing in with its local accounts. */
+@UseCase
 public final class LocalSignInMethod {
   private final ReadAccessProvidersUseCase providers;
 

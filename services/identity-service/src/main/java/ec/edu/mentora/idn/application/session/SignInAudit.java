@@ -6,10 +6,12 @@ import ec.edu.mentora.idn.domain.account.SignInRecord;
 import ec.edu.mentora.idn.domain.account.SignInRecord.Action;
 import ec.edu.mentora.idn.domain.account.SignInRecord.Outcome;
 import ec.edu.mentora.idn.domain.session.UserSession;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Writes down what happens to sessions and sign-ins. */
+@UseCase
 public final class SignInAudit {
   private final SignInRecordPort records;
 

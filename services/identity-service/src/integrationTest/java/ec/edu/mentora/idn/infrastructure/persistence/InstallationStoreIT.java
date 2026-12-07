@@ -3,7 +3,6 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -53,8 +52,7 @@ class InstallationStoreIT {
   }
 
   private static UUID read() {
-    return new JdbcInstallationStore(Objects.requireNonNull(jdbc().getDataSource()))
-        .institutionId();
+    return new JdbcInstallationStore(DATABASE.jdbc()).institutionId();
   }
 
   private static JdbcTemplate jdbc() {

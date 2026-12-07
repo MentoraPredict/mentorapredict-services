@@ -2,10 +2,12 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import ec.edu.mentora.idn.application.port.out.session.SessionLogoutPort;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /** Ends the sessions of a user through the Keycloak Admin REST API. */
+@Component
 public final class KeycloakSessionLogout implements SessionLogoutPort {
   private final RestClient http;
   private final KeycloakServiceToken token;

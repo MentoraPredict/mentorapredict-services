@@ -10,18 +10,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import javax.sql.DataSource;
-import org.springframework.transaction.PlatformTransactionManager;
 
 /** The recent session revocations in PostgreSQL. */
 public final class JdbcRecentRevocations implements RecentRevocationsPort {
   private final InstitutionJdbc db;
 
-  public JdbcRecentRevocations(DataSource dataSource, PlatformTransactionManager transactions) {
-    this(new InstitutionJdbc(dataSource, transactions));
-  }
-
-  JdbcRecentRevocations(InstitutionJdbc db) {
+  public JdbcRecentRevocations(InstitutionJdbc db) {
     this.db = db;
   }
 

@@ -6,10 +6,12 @@ import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.List;
 import java.util.UUID;
 
 /** Offers the enabled providers that can be used, and the Keycloak accounts when none can. */
+@UseCase
 public final class ListLoginMethods implements ListLoginMethodsUseCase {
   private final ReadAccessProvidersUseCase providers;
 

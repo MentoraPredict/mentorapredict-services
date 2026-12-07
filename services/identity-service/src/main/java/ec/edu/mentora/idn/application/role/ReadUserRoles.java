@@ -3,9 +3,11 @@ package ec.edu.mentora.idn.application.role;
 import ec.edu.mentora.idn.application.port.in.role.ReadUserRolesUseCase;
 import ec.edu.mentora.idn.application.port.in.role.UserRolesResult;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 
 /** Reads what the institution has assigned. */
+@UseCase
 public final class ReadUserRoles implements ReadUserRolesUseCase {
   private final UserRoleStorePort store;
 

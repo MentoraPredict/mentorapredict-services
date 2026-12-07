@@ -6,6 +6,7 @@ import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
 import ec.edu.mentora.idn.application.port.out.session.SessionLogoutPort;
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
 import ec.edu.mentora.idn.domain.session.SessionRevocation;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import java.util.UUID;
  * already issued are rejected anyway and the request can be repeated. A user without an account in
  * the provider has nothing to close there.
  */
+@UseCase
 public final class RevokeUserSessions implements RevokeUserSessionsUseCase {
   private final SessionRevocationStorePort store;
   private final SessionLogoutPort logout;

@@ -8,8 +8,10 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
 
 /** The audit of passwords and sessions, to which rows are only added. */
+@Component
 final class JdbcSignInRecords implements SignInRecordPort {
   private final InstitutionJdbc db;
 

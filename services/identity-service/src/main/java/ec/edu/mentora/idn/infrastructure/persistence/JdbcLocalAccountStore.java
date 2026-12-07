@@ -7,11 +7,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.stereotype.Component;
 
 /**
  * Local accounts of one institution, isolated by row-level security. Their rows are never deleted,
  * so a user name that was given is not given again.
  */
+@Component
 public final class JdbcLocalAccountStore implements LocalAccountStorePort {
 
   private final InstitutionJdbc db;

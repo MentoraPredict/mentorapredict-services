@@ -5,6 +5,7 @@ import ec.edu.mentora.idn.application.port.in.session.PasswordSignInRequest;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
 import ec.edu.mentora.idn.domain.account.SignInRecord.Outcome;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import java.util.UUID;
  * What follows a right password: the roles must allow a password alone, a temporary password must
  * be replaced and then the session opens.
  */
+@UseCase
 public final class VerifiedSignIn {
   private final ChosenPasswords passwords;
   private final SessionIssuer sessions;

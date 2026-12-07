@@ -4,8 +4,10 @@ import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.domain.account.ExternalIdentity;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** External identities in PostgreSQL. */
+@Component
 final class JdbcUserIdentityStore implements UserIdentityStorePort {
   private final InstitutionJdbc db;
 

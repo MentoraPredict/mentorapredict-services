@@ -6,12 +6,14 @@ import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
 import ec.edu.mentora.idn.domain.account.LocalUsername;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Judges the credentials of one sign-in. It must run inside the transaction of the store. */
+@UseCase
 public final class PasswordSignInAttempt {
   private final LocalCredentialStorePort store;
   private final PasswordCheck check;

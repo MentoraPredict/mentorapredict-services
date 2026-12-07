@@ -7,10 +7,12 @@ import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
 import ec.edu.mentora.idn.domain.session.UserSession;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
 import ec.edu.mentora.idn.domain.token.SignIn;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Set;
 import java.util.UUID;
 
 /** Records the token that renews a session and signs the access token that goes with it. */
+@UseCase
 public final class SessionTokens {
   private final UserSessionStorePort store;
   private final RefreshTokenPort refreshTokens;

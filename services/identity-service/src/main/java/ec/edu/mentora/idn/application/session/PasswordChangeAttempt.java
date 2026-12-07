@@ -6,6 +6,7 @@ import ec.edu.mentora.idn.application.port.in.account.ChangePasswordUseCase.Stat
 import ec.edu.mentora.idn.application.port.in.account.PasswordChange;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
 import ec.edu.mentora.idn.domain.account.SignInRecord.Outcome;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.UUID;
 
@@ -13,6 +14,7 @@ import java.util.UUID;
  * Judges one change of password: the current one is checked as in a sign-in, so it cannot be
  * guessed from a stolen session. It must run inside the transaction that read the credential.
  */
+@UseCase
 public final class PasswordChangeAttempt {
   private final PasswordCheck check;
   private final ChosenPasswords passwords;

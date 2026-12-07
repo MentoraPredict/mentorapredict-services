@@ -5,6 +5,7 @@ import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.role.SecondFactorRoles;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import ec.edu.mentora.idn.domain.session.UserSession;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
@@ -14,6 +15,7 @@ import java.util.UUID;
  * Opens and renews sessions with the roles the user has at that moment. It must run inside a
  * transaction, so a session is only kept when its access token could be signed.
  */
+@UseCase
 public final class SessionIssuer {
   private final UserRoleStorePort roles;
   private final SessionTokens tokens;

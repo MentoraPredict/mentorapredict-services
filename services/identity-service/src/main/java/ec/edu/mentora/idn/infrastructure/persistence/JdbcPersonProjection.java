@@ -2,8 +2,10 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** Minimal local copy of the people service's registration state. */
+@Component
 public final class JdbcPersonProjection implements PersonLookupPort {
   private final InstitutionJdbc db;
 

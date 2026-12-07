@@ -5,21 +5,16 @@ import ec.edu.mentora.idn.domain.account.AccountLink;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
-import javax.sql.DataSource;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.stereotype.Component;
 
+@Component
 final class JdbcAccountCreationStore implements AccountCreationStorePort {
   private final InstitutionJdbc db;
   private final JdbcAccountLinkRepository links;
 
-  JdbcAccountCreationStore(InstitutionJdbc db, JdbcAccountLinkRepository links) {
+  JdbcAccountCreationStore(InstitutionJdbc db) {
     this.db = db;
-    this.links = links;
-  }
-
-  JdbcAccountCreationStore(
-      InstitutionJdbc db, DataSource dataSource, PlatformTransactionManager transactions) {
-    this(db, new JdbcAccountLinkRepository(dataSource, transactions));
+    this.links = new JdbcAccountLinkRepository(db);
   }
 
   @Override

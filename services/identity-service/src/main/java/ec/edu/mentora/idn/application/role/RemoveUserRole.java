@@ -7,6 +7,7 @@ import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.role.BaseRole;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import java.util.UUID;
  * Ends the sessions before taking the role away. If ending them fails the role stays, so the same
  * request can be repeated and nothing is left half done.
  */
+@UseCase
 public final class RemoveUserRole implements RemoveUserRoleUseCase {
   private final UserRoleStorePort store;
   private final CustomRoleStorePort customRoles;

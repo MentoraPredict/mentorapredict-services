@@ -6,9 +6,11 @@ import ec.edu.mentora.idn.application.port.in.session.SessionResult.Status;
 import ec.edu.mentora.idn.application.port.out.session.RefreshTokenPort;
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
 import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 
 /** Exchanges the token of a session for new ones, ending the session of a token used twice. */
+@UseCase
 public final class RenewSession implements RenewSessionUseCase {
   private final UserSessionStorePort store;
   private final RefreshTokenPort tokens;

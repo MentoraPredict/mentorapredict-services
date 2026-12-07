@@ -6,14 +6,19 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/** Wires the stores of the sign-in with a password. */
+/** Gives every store its access to the database; without one, each operation reports it is down. */
 @Configuration(proxyBeanMethods = false)
-class SignInStoreConfiguration {
+class PersistenceConfiguration {
 
   @Bean
-  SignInStores signInStores(
+  InstitutionJdbc institutionJdbc(
       ObjectProvider<DataSource> dataSources,
       ObjectProvider<PlatformTransactionManager> transactionManagers) {
-    return SignInStores.of(dataSources.getIfAvailable(), transactionManagers.getIfAvailable());
+    DataSource dataSource = dataSources.getIfAvailable();
+    PlatformTransactionManager manager = transactionManagers.getIfAvailable();
+    if (dataSource == null || manager == null) {
+      return InstitutionJdbc.withoutDatabase();
+    }
+    return new InstitutionJdbc(dataSource, manager);
   }
 }

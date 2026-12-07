@@ -7,9 +7,11 @@ import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
 import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 
 /** Issues a token only after both factors; if no token can be signed, nothing is recorded. */
+@UseCase
 public final class SignInEmergencyAdministrator implements SignInEmergencyAdministratorUseCase {
   private final EmergencyAccountStorePort store;
   private final EmergencyAttempts attempts;

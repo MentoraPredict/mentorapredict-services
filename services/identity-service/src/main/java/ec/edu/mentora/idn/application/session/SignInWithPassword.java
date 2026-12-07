@@ -5,12 +5,14 @@ import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult.Status;
 import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 
 /**
  * Signs in with a local account. The account is read, judged and updated in one transaction; when
  * no token can be signed, nothing of the sign-in is kept.
  */
+@UseCase
 public final class SignInWithPassword implements SignInWithPasswordUseCase {
   private final LocalCredentialStorePort store;
   private final SignInGate gate;

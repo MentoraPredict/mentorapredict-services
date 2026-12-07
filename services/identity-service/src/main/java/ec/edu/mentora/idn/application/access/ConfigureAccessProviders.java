@@ -7,6 +7,7 @@ import ec.edu.mentora.idn.application.port.out.access.AccessProviderStorePort;
 import ec.edu.mentora.idn.application.port.out.access.ProviderAvailabilityPort;
 import ec.edu.mentora.idn.domain.access.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import java.util.UUID;
  * Saves the order and the offered providers if one stays offered and every offered one can be used.
  * It only writes the settings: no account is created, changed or deleted.
  */
+@UseCase
 public final class ConfigureAccessProviders implements ConfigureAccessProvidersUseCase {
   private final AccessProviderStorePort store;
   private final ProviderAvailabilityPort availability;

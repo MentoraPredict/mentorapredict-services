@@ -9,9 +9,11 @@ import ec.edu.mentora.idn.application.port.out.access.ProviderAvailabilityPort;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 
 /** Adds a provider that nobody is offered until an administrator enables it. */
+@UseCase
 public final class AddAccessProvider implements AddAccessProviderUseCase {
   private final AccessProviderStorePort store;
 

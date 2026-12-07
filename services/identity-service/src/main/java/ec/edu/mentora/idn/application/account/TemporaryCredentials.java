@@ -4,10 +4,12 @@ import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
 import ec.edu.mentora.idn.application.port.out.account.TemporaryPasswordPort;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
 import ec.edu.mentora.idn.domain.account.LocalAccount;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.function.Function;
 
 /** Makes a temporary password, hands its hash to be recorded and answers the password once. */
+@UseCase
 public final class TemporaryCredentials {
   private final TemporaryPasswordPort passwords;
   private final PasswordHashPort hashes;

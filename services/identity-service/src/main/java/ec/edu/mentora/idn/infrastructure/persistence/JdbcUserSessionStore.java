@@ -8,8 +8,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
 
 /** Sessions and the hashes of their tokens in PostgreSQL, isolated by row-level security. */
+@Component
 final class JdbcUserSessionStore implements UserSessionStorePort {
   private final InstitutionJdbc db;
 

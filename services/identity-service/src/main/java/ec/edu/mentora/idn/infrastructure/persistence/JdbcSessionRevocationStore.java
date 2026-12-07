@@ -8,8 +8,10 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** Session revocations in PostgreSQL, with the event written in the same transaction. */
+@Component
 final class JdbcSessionRevocationStore implements SessionRevocationStorePort {
   private final InstitutionJdbc db;
 
