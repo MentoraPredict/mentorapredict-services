@@ -2,6 +2,9 @@ package ec.edu.mentora.attendance.infrastructure.outbox;
 
 import ec.edu.mentora.attendance.application.port.out.EventoOutboxPort;
 import ec.edu.mentora.attendance.application.port.out.OutboxEvent;
+import ec.edu.mentora.attendance.infrastructure.TenantSql;
+import ec.edu.mentora.platform.tenant.TenantContext;
+import java.util.UUID;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.JacksonException;
@@ -19,20 +22,25 @@ class OutboxJooqAdapter implements EventoOutboxPort {
 
   @Override
   public void guardar(OutboxEvent event) {
+    UUID tenantId = TenantContext.require();
+    if (!tenantId.equals(event.tenantId())) {
+      throw new IllegalArgumentException("The outbox event belongs to another institution");
+    }
     try {
-      sql.execute(
-          """
+      TenantSql.enTenant(sql, tenantId)
+          .execute(
+              """
           insert into outbox
             (tenant_id, id, aggregate_type, aggregate_id, event_type, payload, occurred_at)
           values (?, ?, ?, ?, ?, cast(? as jsonb), ?)
           """,
-          event.tenantId(),
-          event.eventId(),
-          event.aggregateType(),
-          event.aggregateId(),
-          event.eventType(),
-          mapper.writeValueAsString(event.payload()),
-          event.occurredAt());
+              tenantId,
+              event.eventId(),
+              event.aggregateType(),
+              event.aggregateId(),
+              event.eventType(),
+              mapper.writeValueAsString(event.payload()),
+              event.occurredAt());
     } catch (JacksonException exception) {
       throw new IllegalStateException("Could not serialize the outbox event", exception);
     }

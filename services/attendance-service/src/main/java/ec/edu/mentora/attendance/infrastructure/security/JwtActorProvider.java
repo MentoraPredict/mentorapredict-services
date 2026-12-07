@@ -4,6 +4,7 @@ import ec.edu.mentora.attendance.application.port.out.ActorProvider;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider.Actor;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider.Role;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -14,9 +15,23 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+/** Reads the actor and the institution from the validated Module A access token. */
 @SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @Component
 class JwtActorProvider implements ActorProvider {
+  private static final Map<String, Role> ROLES =
+      Map.ofEntries(
+          Map.entry("ADM", Role.ADMINISTRATOR),
+          Map.entry("AUT", Role.AUTHORITY),
+          Map.entry("SEC", Role.SECRETARY),
+          Map.entry("INS", Role.INSPECTOR),
+          Map.entry("DOC", Role.TEACHER),
+          Map.entry("EST", Role.STUDENT),
+          Map.entry("REP", Role.REPRESENTATIVE),
+          Map.entry("DEC", Role.COUNSELOR),
+          Map.entry("FIN", Role.FINANCE),
+          Map.entry("CTE", Role.COORDINATOR));
+
   @Override
   public Actor currentActor() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -33,14 +48,7 @@ class JwtActorProvider implements ActorProvider {
                 .map(JwtActorProvider::mapRole)
                 .filter(role -> role != null)
                 .collect(Collectors.toUnmodifiableSet());
-    @Nullable List<String> representedClaims =
-        token.getClaimAsStringList("represented_student_ids");
-    Set<UUID> represented =
-        (representedClaims == null ? List.<String>of() : representedClaims)
-            .stream()
-                .map(value -> parseUuid(value, "represented_student_ids"))
-                .collect(Collectors.toUnmodifiableSet());
-    return new Actor(actorId, tenantId, roles, represented);
+    return new Actor(actorId, tenantId, roles);
   }
 
   private static UUID parseUuid(@Nullable String value, String claim) {
@@ -56,10 +64,6 @@ class JwtActorProvider implements ActorProvider {
 
   @Nullable
   private static Role mapRole(String value) {
-    return switch (value) {
-      case "REP" -> Role.REPRESENTATIVE;
-      case "DOC" -> Role.TEACHER;
-      default -> null;
-    };
+    return ROLES.get(value);
   }
 }

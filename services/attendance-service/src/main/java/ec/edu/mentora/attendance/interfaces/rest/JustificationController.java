@@ -38,7 +38,7 @@ class JustificationController {
   @PostMapping("/evidencias/upload-url")
   @PreAuthorize("hasRole('REP')")
   ResponseEntity<UploadUrlResponse> createUploadUrl(
-      @RequestHeader("X-Tenant-Id") UUID tenantId,
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
       @Valid @RequestBody CreateUploadUrlRequest request) {
     UploadGrant grant =
         service.createEvidenceUploadGrant(
@@ -52,7 +52,7 @@ class JustificationController {
   @PostMapping
   @PreAuthorize("hasRole('REP')")
   ResponseEntity<JustificationResponse> request(
-      @RequestHeader("X-Tenant-Id") UUID tenantId,
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
       @Valid @RequestBody CreateJustificationRequest request) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
@@ -65,30 +65,35 @@ class JustificationController {
   }
 
   @GetMapping("/{id}")
-  @PreAuthorize("hasAnyRole('REP', 'DOC')")
-  JustificationResponse get(@RequestHeader("X-Tenant-Id") UUID tenantId, @PathVariable UUID id) {
+  @PreAuthorize("hasAnyRole('REP', 'DOC', 'EST', 'INS', 'AUT', 'ADM')")
+  JustificationResponse get(
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
+      @PathVariable UUID id) {
     return JustificationResponse.from(service.get(tenantId, id));
   }
 
   @PostMapping("/{id}/approval")
   @PreAuthorize("hasRole('DOC')")
   JustificationResponse approve(
-      @RequestHeader("X-Tenant-Id") UUID tenantId, @PathVariable UUID id) {
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
+      @PathVariable UUID id) {
     return JustificationResponse.from(service.approve(tenantId, id));
   }
 
   @PostMapping("/{id}/rejection")
   @PreAuthorize("hasRole('DOC')")
   JustificationResponse reject(
-      @RequestHeader("X-Tenant-Id") UUID tenantId,
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
       @PathVariable UUID id,
       @Valid @RequestBody RejectRequest request) {
     return JustificationResponse.from(service.reject(tenantId, id, request.reason()));
   }
 
   @GetMapping("/{id}/evidence")
-  @PreAuthorize("hasAnyRole('REP', 'DOC')")
-  DownloadUrlResponse evidence(@RequestHeader("X-Tenant-Id") UUID tenantId, @PathVariable UUID id) {
+  @PreAuthorize("hasAnyRole('REP', 'DOC', 'EST', 'INS', 'AUT', 'ADM')")
+  DownloadUrlResponse evidence(
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
+      @PathVariable UUID id) {
     DownloadGrant grant = service.createEvidenceDownloadGrant(tenantId, id);
     return new DownloadUrlResponse(grant.url(), grant.expiresAt());
   }
