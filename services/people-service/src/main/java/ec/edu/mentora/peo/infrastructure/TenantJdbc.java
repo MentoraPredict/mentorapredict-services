@@ -1,6 +1,7 @@
 package ec.edu.mentora.peo.infrastructure;
 
 import ec.edu.mentora.platform.tenant.TenantContext;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,10 @@ import org.springframework.jdbc.core.RowMapper;
 public final class TenantJdbc {
   private final JdbcTemplate jdbc;
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      justification =
+          "Spring manages the shared JdbcTemplate; it is a configured infrastructure collaborator, not mutable domain state.")
   public TenantJdbc(JdbcTemplate jdbc) {
     this.jdbc = jdbc;
   }

@@ -2,6 +2,7 @@ package ec.edu.mentora.peo.infrastructure.outbox;
 
 import ec.edu.mentora.peo.application.evento.EventoPeo;
 import ec.edu.mentora.peo.application.port.out.OutboxEventPort;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -13,6 +14,10 @@ public class OutboxEventoPeoAdapter implements OutboxEventPort {
   private final JdbcTemplate jdbc;
   private final ObjectWriter json;
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      justification =
+          "Spring manages the shared JdbcTemplate; retaining it preserves the configured transactional database access.")
   public OutboxEventoPeoAdapter(JdbcTemplate jdbc, ObjectMapper json) {
     this.jdbc = jdbc;
     this.json = json.writer();

@@ -89,6 +89,17 @@ El contrato común de envelope y el registro de esquemas siguen pendientes en la
 Configure `KAFKA_BOOTSTRAP_SERVERS` (localmente `localhost:9092`) y
 `PEO_EVENT_RELAY_DELAY_MS` para el intervalo de reintento.
 
+## Identity integration status
+
+The Identity registration projection is not yet integrated. Identity consumes
+`EVT-PEO-PersonaRegistroActualizado` with `personId`, a positive `revision`, and
+`registered`, using the CloudEvents fields and the `institutionId:personId` Kafka key
+described in `libs/contracts/identity/account-events-v1.md`. PEO currently publishes
+other event types with its own envelope and a `tenantId` key; it does not publish that
+snapshot. Therefore PEO registrations do not populate Identity's people projection or
+unlock Identity account creation. A versioned producer, backfill and end-to-end contract
+verification are needed before relying on this flow in QA.
+
 ## Verification
 
 ```powershell

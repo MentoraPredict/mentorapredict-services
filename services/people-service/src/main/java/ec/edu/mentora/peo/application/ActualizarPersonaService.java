@@ -7,9 +7,10 @@ import ec.edu.mentora.peo.application.port.out.PersonaQueriesPort;
 import ec.edu.mentora.peo.domain.DatosPersonalesCifrados;
 import ec.edu.mentora.peo.domain.PersonaNoEncontradaException;
 import java.util.UUID;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@org.springframework.stereotype.Service
+@Service
 public class ActualizarPersonaService implements ActualizarPersonaUseCase {
   private final PersonaCommandsPort comandos;
   private final PersonaQueriesPort consultas;

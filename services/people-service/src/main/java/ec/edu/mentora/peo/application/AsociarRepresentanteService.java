@@ -7,9 +7,10 @@ import ec.edu.mentora.peo.application.port.out.VinculosRepositoryPort;
 import ec.edu.mentora.peo.domain.PersonaNoEncontradaException;
 import ec.edu.mentora.peo.domain.VinculoEstudianteRepresentante;
 import java.util.UUID;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@org.springframework.stereotype.Service
+@Service
 public class AsociarRepresentanteService implements AsociarRepresentanteUseCase {
   private final PersonaQueriesPort personas;
   private final VinculosRepositoryPort vinculos;
