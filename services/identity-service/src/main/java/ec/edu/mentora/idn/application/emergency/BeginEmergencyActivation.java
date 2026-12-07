@@ -4,7 +4,7 @@ import ec.edu.mentora.idn.application.port.in.emergency.BeginEmergencyActivation
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyActivationResult;
 import ec.edu.mentora.idn.application.port.out.emergency.BootstrapSecretPort;
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
 import ec.edu.mentora.idn.domain.emergency.PasswordPolicy;
 import ec.edu.mentora.platform.stereotype.UseCase;

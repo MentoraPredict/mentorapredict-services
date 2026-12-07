@@ -1,4 +1,4 @@
-package ec.edu.mentora.idn.application.port.out.token;
+package ec.edu.mentora.idn.domain.token;
 
 import java.time.Instant;
 import java.util.Objects;

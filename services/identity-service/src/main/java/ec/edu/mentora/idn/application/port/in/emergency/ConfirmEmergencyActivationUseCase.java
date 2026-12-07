@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.emergency;
 
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import java.util.UUID;
 
 /** Activates an emergency account once its owner proves that the second factor works. */

@@ -15,7 +15,7 @@ import ec.edu.mentora.idn.application.port.in.session.PasswordSignInRequest;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
 import ec.edu.mentora.idn.application.port.out.account.SignInRecordPort;
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import java.time.Clock;
 import java.time.Instant;

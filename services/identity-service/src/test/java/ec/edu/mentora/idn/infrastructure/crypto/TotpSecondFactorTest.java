@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

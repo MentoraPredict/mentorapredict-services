@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.emergency;
 
-import ec.edu.mentora.idn.application.port.out.token.IssuedAccessToken;
+import ec.edu.mentora.idn.domain.token.IssuedAccessToken;
 import org.jspecify.annotations.Nullable;
 
 /** Outcome of an emergency sign-in. A refusal never says which part was wrong. */

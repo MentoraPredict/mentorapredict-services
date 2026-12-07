@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.rest.emergency;
 
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import java.util.function.BiFunction;

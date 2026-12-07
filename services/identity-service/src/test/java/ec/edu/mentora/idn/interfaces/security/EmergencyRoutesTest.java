@@ -13,8 +13,8 @@ import ec.edu.mentora.idn.application.port.in.emergency.ConfirmEmergencyActivati
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyActivationResult;
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencySignInResult;
 import ec.edu.mentora.idn.application.port.in.emergency.SignInEmergencyAdministratorUseCase;
-import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
-import ec.edu.mentora.idn.application.port.out.token.IssuedAccessToken;
+import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.idn.domain.token.IssuedAccessToken;
 import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

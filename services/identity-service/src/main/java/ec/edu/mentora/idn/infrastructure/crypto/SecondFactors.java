@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.infrastructure.crypto;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorPort;
+import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

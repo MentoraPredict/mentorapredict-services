@@ -1,4 +1,4 @@
-package ec.edu.mentora.idn.application.port.out.provider;
+package ec.edu.mentora.idn.domain.account;
 
 import java.util.Arrays;
 import java.util.Objects;

@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.port.in.session;
 
-import ec.edu.mentora.idn.application.port.out.token.IssuedAccessToken;
 import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.token.IssuedAccessToken;
 import java.time.Instant;
 import java.util.Objects;
 

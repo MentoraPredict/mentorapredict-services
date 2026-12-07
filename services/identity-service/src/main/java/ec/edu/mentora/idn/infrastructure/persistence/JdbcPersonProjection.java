@@ -1,12 +1,14 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
+import ec.edu.mentora.idn.application.port.out.account.PersonRegistrationStorePort;
+import ec.edu.mentora.idn.domain.account.PersonRegistration;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /** Minimal local copy of the people service's registration state. */
 @Component
-public final class JdbcPersonProjection implements PersonLookupPort {
+public final class JdbcPersonProjection implements PersonLookupPort, PersonRegistrationStorePort {
   private final InstitutionJdbc db;
 
   public JdbcPersonProjection(InstitutionJdbc db) {
@@ -33,7 +35,8 @@ public final class JdbcPersonProjection implements PersonLookupPort {
                 .orElse(false));
   }
 
-  public void apply(UUID institutionId, UUID personId, long revision, boolean registered) {
+  @Override
+  public void apply(UUID institutionId, PersonRegistration registration) {
     db.run(
         institutionId,
         () ->
@@ -47,8 +50,8 @@ public final class JdbcPersonProjection implements PersonLookupPort {
                     where idn.known_people.revision < excluded.revision
                     """,
                     institutionId,
-                    personId,
-                    revision,
-                    registered));
+                    registration.personId(),
+                    registration.revision(),
+                    registration.registered()));
   }
 }

@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.emergency;
 
-import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
 import org.jspecify.annotations.Nullable;
 
 /** Outcome of starting the activation of an emergency account. */

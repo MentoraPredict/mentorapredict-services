@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.emergency;
 
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;

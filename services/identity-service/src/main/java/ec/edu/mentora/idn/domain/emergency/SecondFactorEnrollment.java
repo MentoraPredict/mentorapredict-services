@@ -1,4 +1,4 @@
-package ec.edu.mentora.idn.application.port.out.emergency;
+package ec.edu.mentora.idn.domain.emergency;
 
 /**
  * A new second factor: how it is stored, and what its owner types or scans into an authenticator
