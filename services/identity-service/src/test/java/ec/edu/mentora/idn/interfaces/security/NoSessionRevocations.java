@@ -35,11 +35,6 @@ class NoSessionRevocations {
       public boolean isSessionEnded(UUID institutionId, UUID sessionId) {
         return false;
       }
-
-      @Override
-      public boolean hasProviderAccount(UUID institutionId, UUID userId) {
-        return false;
-      }
     };
   }
 }

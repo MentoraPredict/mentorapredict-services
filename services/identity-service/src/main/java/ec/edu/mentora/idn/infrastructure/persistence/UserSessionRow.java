@@ -20,6 +20,7 @@ final class UserSessionRow implements RowMapper<UserSession> {
         Objects.requireNonNull(row.getObject("session_id", UUID.class)),
         Objects.requireNonNull(row.getObject("user_id", UUID.class)),
         SessionClient.valueOf(Objects.requireNonNull(row.getString("client"))),
+        SessionSourceColumns.read(row),
         moment(row, "started_at"),
         moment(row, "idle_until"),
         ended == null ? null : ended.toInstant());

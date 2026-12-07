@@ -43,6 +43,7 @@ class UserSessionTest {
             UUID.randomUUID(),
             UUID.randomUUID(),
             SessionClient.MOBILE,
+            SessionSource.OWN_PASSWORD,
             START,
             START.plus(Duration.ofDays(14)),
             START);

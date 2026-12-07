@@ -57,18 +57,6 @@ final class JdbcSessionRevocationStore implements SessionRevocationStorePort {
                 sessionId));
   }
 
-  @Override
-  public boolean hasProviderAccount(UUID institutionId, UUID userId) {
-    return db.run(
-        institutionId,
-        () ->
-            exists(
-                "select 1 from idn.institution_users"
-                    + " where tenant_id = ? and user_id = ? and keycloak_user_id is not null",
-                institutionId,
-                userId));
-  }
-
   private boolean exists(String query, UUID institutionId, UUID id) {
     return !db.jdbc().queryForList(query, Integer.class, institutionId, id).isEmpty();
   }

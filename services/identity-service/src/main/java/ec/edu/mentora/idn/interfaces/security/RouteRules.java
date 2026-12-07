@@ -27,7 +27,14 @@ final class RouteRules
     "/v1/emergency-activations/confirmation",
     "/v1/sessions",
     "/v1/sessions/renewal",
-    "/v1/sessions/closure"
+    "/v1/sessions/closure",
+    "/v1/redirect-sign-ins/sessions"
+  };
+
+  // The login screen asks before anybody is identified, the keys that verify tokens are public and
+  // a browser goes to a provider and back: none of these carries a token.
+  private static final String[] OPEN_READS = {
+    "/v1/login-methods", "/oauth2/jwks", "/v1/redirect-sign-ins", "/v1/redirect-sign-ins/callback"
   };
 
   @Override
@@ -50,9 +57,7 @@ final class RouteRules
         .hasRole("ADM")
         .requestMatchers(HttpMethod.DELETE, "/v1/users/{userId}/roles/{role}")
         .hasRole("ADM")
-        // The login screen asks before anybody is identified, and the keys that verify tokens
-        // are public: neither carries a token.
-        .requestMatchers(HttpMethod.GET, "/v1/login-methods", "/oauth2/jwks")
+        .requestMatchers(HttpMethod.GET, OPEN_READS)
         .permitAll()
         // How somebody gets, renews and gives up a token, so these cannot ask for one: they check a
         // password or the token of a session instead.

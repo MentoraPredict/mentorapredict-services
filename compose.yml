@@ -57,6 +57,13 @@ services:
       # The development server of the web forwards /api to this service, so the browser only sends
       # the cookie of the session if its path carries that prefix.
       IDN_SESSION_COOKIE_PATH: ${IDN_SESSION_COOKIE_PATH:-/api/v1/sessions}
+      # Sign-in with Keycloak: this service calls it by service name and browsers by the published
+      # port. The secret is the one Keycloak generated for the client identity-service.
+      IDN_KEYCLOAK_BASE_URL: http://keycloak:8080
+      IDN_KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8180}
+      IDN_KEYCLOAK_CLIENT_SECRET: ${IDN_KEYCLOAK_CLIENT_SECRET:-}
+      IDN_SIGN_IN_CALLBACK_URL: http://localhost:${IDENTITY_PORT:-8081}/v1/redirect-sign-ins/callback
+      IDN_SIGN_IN_RETURN_URLS: ${IDN_SIGN_IN_RETURN_URLS:-http://localhost:5173/callback,mentorapredict://callback}
     volumes:
       - identity-keys:/keys:ro
     ports:

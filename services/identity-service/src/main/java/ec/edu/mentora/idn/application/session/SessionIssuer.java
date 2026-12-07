@@ -2,8 +2,8 @@ package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.in.session.IssuedSession;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
-import ec.edu.mentora.idn.domain.role.SecondFactorRoles;
 import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.SessionSource;
 import ec.edu.mentora.idn.domain.session.UserSession;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
@@ -27,17 +27,18 @@ public final class SessionIssuer {
     this.clock = clock;
   }
 
-  /** Empty when the roles of the user ask for more than a password. */
-  Optional<SessionRoles> rolesFor(UUID institutionId, UUID userId) {
+  /** Empty when the roles of the user ask for more than that way of signing in gives. */
+  Optional<SessionRoles> rolesFor(UUID institutionId, UUID userId, SessionSource source) {
     Set<String> held = roles.find(institutionId, userId).orElseGet(Set::of);
-    return SecondFactorRoles.anyAmong(held)
-        ? Optional.empty()
-        : Optional.of(new SessionRoles(userId, held));
+    return source.admits(held)
+        ? Optional.of(new SessionRoles(userId, held, source))
+        : Optional.empty();
   }
 
   IssuedSession open(UUID institutionId, SessionRoles user, SessionClient client) {
     UserSession session =
-        UserSession.open(UUID.randomUUID(), user.userId(), client, clock.instant());
+        UserSession.open(UUID.randomUUID(), user.userId(), client, clock.instant())
+            .openedWith(user.source());
     return tokens.first(institutionId, session, user.roles());
   }
 

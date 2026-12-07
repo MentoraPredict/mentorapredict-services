@@ -105,6 +105,33 @@ final class KeycloakTestAdmin {
     return username;
   }
 
+  /** Completes the pending actions of an account and gives it a password. */
+  void activate(UUID id, Map<String, List<String>> attributes, String email, String password) {
+    String bearer = token();
+    String user = "/admin/realms/mentora/users/" + id;
+    put(user + "/reset-password", bearer, Map.of("type", "password", "value", password));
+    put(
+        user,
+        bearer,
+        Map.of(
+            "email",
+            email,
+            "emailVerified",
+            true,
+            "requiredActions",
+            List.of(),
+            "firstName",
+            "Fictitious",
+            "lastName",
+            "Account",
+            "attributes",
+            attributes));
+  }
+
+  int openSessions(UUID id) {
+    return get("/admin/realms/mentora/users/" + id + "/sessions", token()).size();
+  }
+
   /** The token response of a password sign-in to an account of {@link #createSignInAccount}. */
   JsonNode passwordTokens(String clientId, String username) {
     return signIn("mentora", clientId, username, PASSWORD);

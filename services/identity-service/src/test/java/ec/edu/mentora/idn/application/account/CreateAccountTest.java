@@ -15,8 +15,8 @@ import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.account.AccountCreationStorePort;
-import ec.edu.mentora.idn.application.port.out.account.AccountProvisioningPort;
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
+import ec.edu.mentora.idn.application.port.out.provider.NewUser;
 import ec.edu.mentora.idn.domain.account.AccountLink;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,9 +29,10 @@ class CreateAccountTest {
   private final UUID tenant = UUID.randomUUID();
   private final UUID person = UUID.randomUUID();
   private final UUID account = UUID.randomUUID();
+  private final NewUser user = new NewUser(person, EMAIL);
   private final AccountLink link = new AccountLink(tenant, person, account);
   private final PersonLookupPort people = mock(PersonLookupPort.class);
-  private final AccountProvisioningPort accounts = mock(AccountProvisioningPort.class);
+  private final OwnProviderAccounts accounts = mock(OwnProviderAccounts.class);
   private final AccountCreationStorePort store = mock(AccountCreationStorePort.class);
   private final CreateAccount useCase = new CreateAccount(people, accounts, store);
 
@@ -61,8 +62,8 @@ class CreateAccountTest {
   @Test
   void retryUsesThePersistedLinkWithoutCreatingAnotherAccount() {
     when(people.existsInInstitution(tenant, person)).thenReturn(true);
-    when(accounts.ensureAccount(tenant, person, EMAIL)).thenReturn(Optional.of(account));
-    when(accounts.matchesAccount(tenant, person, EMAIL, account)).thenReturn(true);
+    when(accounts.ensure(tenant, user)).thenReturn(Optional.of(account));
+    when(accounts.holds(tenant, user, account)).thenReturn(true);
     when(store.recordCreation(link)).thenReturn(true);
     when(store.findAccount(tenant, person))
         .thenReturn(Optional.empty())
@@ -73,7 +74,7 @@ class CreateAccountTest {
     assertThat(useCase.execute(tenant, person, EMAIL).status()).isEqualTo(ALREADY_CREATED);
     assertThat(useCase.execute(tenant, person, EMAIL).status()).isEqualTo(ALREADY_CREATED);
 
-    verify(accounts).ensureAccount(tenant, person, EMAIL);
+    verify(accounts).ensure(tenant, user);
     verify(store).recordCreation(link);
   }
 
@@ -89,12 +90,12 @@ class CreateAccountTest {
   void normalizesEmailBeforeProvisioningAndMatchingAnExistingAccount() {
     when(people.existsInInstitution(tenant, person)).thenReturn(true);
     when(store.findAccount(tenant, person)).thenReturn(Optional.of(account));
-    when(accounts.matchesAccount(tenant, person, EMAIL, account)).thenReturn(true);
+    when(accounts.holds(tenant, user, account)).thenReturn(true);
 
     assertThat(useCase.execute(tenant, person, "  PERSON@EXAMPLE.TEST  ").status())
         .isEqualTo(ALREADY_CREATED);
-    verify(accounts).matchesAccount(tenant, person, EMAIL, account);
-    verify(accounts, never()).ensureAccount(tenant, person, EMAIL);
+    verify(accounts).holds(tenant, user, account);
+    verify(accounts, never()).ensure(tenant, user);
   }
 
   @Test

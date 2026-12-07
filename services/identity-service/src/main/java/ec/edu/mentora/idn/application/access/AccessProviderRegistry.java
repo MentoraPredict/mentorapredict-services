@@ -2,11 +2,13 @@ package ec.edu.mentora.idn.application.access;
 
 import ec.edu.mentora.idn.application.port.out.provider.AccessProviderPort;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /** Finds the adapter that does one thing for one kind of provider. */
+@UseCase
 public final class AccessProviderRegistry {
   private final List<AccessProviderPort> adapters;
 

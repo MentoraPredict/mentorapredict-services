@@ -1,66 +1,41 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.out.account.AccountProvisioningPort;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import ec.edu.mentora.idn.application.port.out.provider.NewUser;
+import ec.edu.mentora.idn.application.port.out.provider.ProvisioningOutcome;
+import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort;
+import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.idn.domain.access.ProviderRef;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientException;
 
-/** Recovers ambiguous creations using a stable username and verifies account ownership. */
+/** Creates and disables the users of Keycloak. */
 @Component
-public final class KeycloakAccountProvisioning implements AccountProvisioningPort {
-  private final KeycloakServiceToken token;
-  private final KeycloakUserClient users;
-  private final KeycloakAccountRequests requests;
+final class KeycloakAccountProvisioning implements UserProvisioningPort {
+  private final KeycloakInstitutionAccounts accounts;
 
-  public KeycloakAccountProvisioning(KeycloakSettings settings) {
-    var http = KeycloakRestClients.create(settings);
-    this.token = new KeycloakServiceToken(http, settings);
-    this.users = new KeycloakUserClient(settings);
-    this.requests = new KeycloakAccountRequests(http, settings.realm());
+  KeycloakAccountProvisioning(KeycloakSettings settings) {
+    this.accounts = new KeycloakInstitutionAccounts(settings);
   }
 
   @Override
-  public Optional<UUID> ensureAccount(UUID institutionId, UUID personId, String email) {
-    String username = username(institutionId, personId);
-    try {
-      String bearer = token.request();
-      requests.create(username, institutionId, email, bearer);
-      KeycloakUser[] found = requests.search(username, bearer);
-      if (found == null) {
-        throw new ServiceUnavailableException("Keycloak did not return an account search result");
-      }
-      if (found.length != 1 || !matches(found[0], institutionId, username, email)) {
-        return Optional.empty();
-      }
-      String accountId = found[0].id();
-      if (accountId == null) {
-        throw new ServiceUnavailableException("Keycloak did not return the account identifier");
-      }
-      return Optional.of(UUID.fromString(accountId));
-    } catch (RestClientException | IllegalArgumentException failure) {
-      throw new ServiceUnavailableException("Keycloak could not provision the account");
-    }
+  public ProviderKind kind() {
+    return ProviderKind.KEYCLOAK;
   }
 
   @Override
-  public boolean matchesAccount(UUID institutionId, UUID personId, String email, UUID accountId) {
-    return users
-        .find(accountId)
-        .filter(user -> matches(user, institutionId, username(institutionId, personId), email))
-        .isPresent();
+  public ProvisioningOutcome ensureUser(ProviderRef provider, NewUser user) {
+    return accounts
+        .ensure(provider.institutionId(), user)
+        .<ProvisioningOutcome>map(ProvisioningOutcome.Ready::new)
+        .orElseGet(ProvisioningOutcome.Conflict::new);
   }
 
-  private static String username(UUID institutionId, UUID personId) {
-    return "mp-" + institutionId + "-" + personId;
+  @Override
+  public boolean holds(ProviderRef provider, NewUser user, String externalSubject) {
+    return accounts.holds(provider.institutionId(), user, externalSubject);
   }
 
-  private static boolean matches(
-      KeycloakUser user, UUID institutionId, String username, String email) {
-    return username.equals(user.username())
-        && email.equalsIgnoreCase(user.email())
-        && List.of(institutionId.toString()).equals(user.attribute("tid"));
+  @Override
+  public void disableUser(ProviderRef provider, String externalSubject) {
+    accounts.disable(externalSubject);
   }
 }

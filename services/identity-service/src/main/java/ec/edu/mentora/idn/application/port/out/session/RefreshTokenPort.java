@@ -2,7 +2,10 @@ package ec.edu.mentora.idn.application.port.out.session;
 
 import java.util.Objects;
 
-/** Makes the random tokens that renew sessions and the hash they are stored as. */
+/**
+ * Makes the random values that renew sessions or work once during a sign-in, and the hash they are
+ * stored as.
+ */
 public interface RefreshTokenPort {
 
   RefreshToken next();

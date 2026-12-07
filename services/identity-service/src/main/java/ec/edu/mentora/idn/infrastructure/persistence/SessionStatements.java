@@ -17,15 +17,18 @@ final class SessionStatements {
     jdbc.update(
         """
         insert into idn.user_sessions
-            (tenant_id, session_id, user_id, client, started_at, idle_until)
-        values (?, ?, ?, ?, ?, ?)
+            (tenant_id, session_id, user_id, client, started_at, idle_until, method,
+             authentication_methods)
+        values (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         institutionId,
         session.id(),
         session.userId(),
         session.client().name(),
         at(session.startedAt()),
-        at(session.idleUntil()));
+        at(session.idleUntil()),
+        session.source().method().name(),
+        SessionSourceColumns.methods(session.source()));
     return addToken(jdbc, institutionId, session.id(), tokenHash);
   }
 
@@ -38,7 +41,8 @@ final class SessionStatements {
         jdbc
             .query(
                 """
-                select s.session_id, s.user_id, s.client, s.started_at, s.idle_until, s.ended_at
+                select s.session_id, s.user_id, s.client, s.started_at, s.idle_until, s.ended_at,
+                    s.method, s.authentication_methods
                 from idn.user_sessions s
                 where s.tenant_id = ? and s.session_id =
                     (select t.session_id from idn.refresh_tokens t

@@ -2,23 +2,28 @@ package ec.edu.mentora.idn.application.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.domain.account.ExternalIdentity;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ResolveExternalIdentityTest {
   private final UUID institution = UUID.randomUUID();
   private final UUID user = UUID.randomUUID();
   private final ExternalIdentity linked = new ExternalIdentity(UUID.randomUUID(), "subject-1");
-  private final ResolveExternalIdentity resolve =
-      new ResolveExternalIdentity(
-          (id, identity) ->
-              Optional.ofNullable(
-                  id.equals(institution) ? Map.of(linked, user).get(identity) : null));
+  private final UserIdentityStorePort store = mock(UserIdentityStorePort.class);
+  private final ResolveExternalIdentity resolve = new ResolveExternalIdentity(store);
+
+  @BeforeEach
+  void link() {
+    when(store.findUser(institution, linked)).thenReturn(Optional.of(user));
+  }
 
   @Test
   void findsTheUserOfALinkedIdentity() {
@@ -36,13 +41,9 @@ class ResolveExternalIdentityTest {
 
   @Test
   void aStorageFailureIsNotMistakenForAnUnknownIdentity() {
-    ResolveExternalIdentity down =
-        new ResolveExternalIdentity(
-            (id, identity) -> {
-              throw new ServiceUnavailableException("down");
-            });
+    when(store.findUser(institution, linked)).thenThrow(new ServiceUnavailableException("down"));
 
-    assertThatThrownBy(() -> down.execute(institution, linked))
+    assertThatThrownBy(() -> resolve.execute(institution, linked))
         .isInstanceOf(ServiceUnavailableException.class);
   }
 }

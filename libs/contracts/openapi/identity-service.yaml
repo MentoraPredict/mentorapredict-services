@@ -25,6 +25,10 @@ tags:
     description: Renovación de las sesiones
   - name: session-closure
     description: Cierre de sesión
+  - name: redirect-sign-in
+    description: Ingreso en la página de un proveedor
+  - name: redirect-session
+    description: Sesión a partir del código de un solo uso
   - name: password-changes
     description: Cambio de la contraseña de una cuenta local
   - name: access-providers
@@ -340,6 +344,126 @@ paths:
           description: Sesión cerrada
         "400":
           description: Solicitud mal formada o cookie sin la cabecera X-Mentora-CSRF
+        "503":
+          description: No se pudo completar la operación
+  /v1/redirect-sign-ins:
+    get:
+      tags: [redirect-sign-in]
+      operationId: beginRedirectSignIn
+      summary: Envía a la persona a la página de un proveedor
+      description: |
+        Pública, sin token: la abre el navegador. methodId es el identificador de un método
+        KEYCLOAK que devuelve GET /v1/login-methods. returnUri debe ser una de las direcciones
+        configuradas para las aplicaciones. codeChallenge es el reto PKCE (S256) que la
+        aplicación calcula con un verificador que solo ella guarda.
+
+        La contraseña se escribe únicamente en la página del proveedor.
+      security: []
+      parameters:
+        - name: methodId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: client
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ApplicationKind"
+        - name: returnUri
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 500
+        - name: codeChallenge
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{43}$"
+      responses:
+        "302":
+          description: Redirección a la página del proveedor
+          headers:
+            Location:
+              schema:
+                type: string
+        "400":
+          description: El método no admite este ingreso o la dirección de retorno no está permitida
+        "503":
+          description: No se pudo completar la operación
+  /v1/redirect-sign-ins/callback:
+    get:
+      tags: [redirect-sign-in]
+      operationId: completeRedirectSignIn
+      summary: Recibe a la persona de vuelta del proveedor
+      description: |
+        Pública: aquí devuelve el proveedor al navegador. Redirige a la returnUri del inicio con
+        code, un código de un solo uso que dura un minuto, o con error=access_denied. Solo entra
+        quien tiene una cuenta creada en la institución; los roles son los de identity-service.
+      security: []
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2000
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "302":
+          description: Redirección a la aplicación
+          headers:
+            Location:
+              schema:
+                type: string
+        "400":
+          description: No hay un ingreso pendiente para esa respuesta o ya se usó
+        "503":
+          description: No se pudo completar la operación
+  /v1/redirect-sign-ins/sessions:
+    post:
+      tags: [redirect-session]
+      operationId: createRedirectSession
+      summary: Cambia el código de un solo uso por una sesión
+      description: |
+        Pública, sin token. Entrega lo mismo que POST /v1/sessions: con client WEB exige la
+        cabecera X-Mentora-CSRF y deja el token de actualización en la cookie mentora_refresh; con
+        client MOBILE lo entrega en el cuerpo. client y codeVerifier deben corresponder al inicio.
+        El código sirve una sola vez, aunque el resto de la solicitud sea incorrecto.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedirectSessionRequest"
+      responses:
+        "200":
+          description: Sesión abierta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400":
+          description: Solicitud mal formada o sin la cabecera X-Mentora-CSRF en la web
+        "401":
+          description: Rechazado. No se indica la causa
         "503":
           description: No se pudo completar la operación
   /v1/password-changes:
@@ -777,6 +901,18 @@ components:
           description: Solo se usa cuando la contraseña es temporal
         client:
           $ref: "#/components/schemas/ApplicationKind"
+    RedirectSessionRequest:
+      type: object
+      required: [client, code, codeVerifier]
+      properties:
+        client:
+          $ref: "#/components/schemas/ApplicationKind"
+        code:
+          type: string
+          maxLength: 200
+        codeVerifier:
+          type: string
+          pattern: "^[A-Za-z0-9._~-]{43,128}$"
     RefreshTokenRequest:
       type: object
       properties:

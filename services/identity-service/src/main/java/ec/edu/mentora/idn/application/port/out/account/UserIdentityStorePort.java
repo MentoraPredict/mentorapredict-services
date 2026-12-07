@@ -13,4 +13,11 @@ public interface UserIdentityStorePort {
    * @throws ServiceUnavailableException when the identities cannot be read
    */
   Optional<UUID> findUser(UUID institutionId, ExternalIdentity identity);
+
+  /**
+   * The identifier that provider knows the user by, when the user is linked to it.
+   *
+   * @throws ServiceUnavailableException when the identities cannot be read
+   */
+  Optional<String> findSubject(UUID institutionId, UUID userId, UUID providerId);
 }

@@ -1,6 +1,5 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.access.LocalSignInMethod;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult.Status;
 import ec.edu.mentora.idn.domain.session.PresentedToken;
@@ -12,19 +11,19 @@ import java.util.UUID;
 
 /**
  * Decides what a presented token gets. A session ends when its token had been used, when the
- * institution stopped offering the local accounts or when the roles of the user now ask for more
- * than a password. It must run inside the transaction of the session.
+ * institution stopped offering the method that opened it or when the roles of the user now ask for
+ * more than that method gives. It must run inside the transaction of the session.
  */
 @UseCase
 public final class SessionRenewal {
-  private final LocalSignInMethod method;
+  private final SessionMethods methods;
   private final SessionIssuer sessions;
   private final SessionEnding ending;
   private final Clock clock;
 
   public SessionRenewal(
-      LocalSignInMethod method, SessionIssuer sessions, SessionEnding ending, Clock clock) {
-    this.method = method;
+      SessionMethods methods, SessionIssuer sessions, SessionEnding ending, Clock clock) {
+    this.methods = methods;
     this.sessions = sessions;
     this.ending = ending;
     this.clock = clock;
@@ -40,8 +39,8 @@ public final class SessionRenewal {
       return SessionResult.of(Status.REJECTED);
     }
     Optional<SessionRoles> roles =
-        method.offered(institutionId)
-            ? sessions.rolesFor(institutionId, session.userId())
+        methods.offered(institutionId, session.source())
+            ? sessions.rolesFor(institutionId, session.userId(), session.source())
             : Optional.empty();
     if (roles.isEmpty()) {
       ending.end(institutionId, session);

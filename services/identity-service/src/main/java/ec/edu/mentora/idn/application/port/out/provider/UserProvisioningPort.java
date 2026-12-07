@@ -17,6 +17,13 @@ public interface UserProvisioningPort extends AccessProviderPort {
   ProvisioningOutcome ensureUser(ProviderRef provider, NewUser user);
 
   /**
+   * Whether that user of the provider is still the one of this person. It changes nothing.
+   *
+   * @throws ServiceUnavailableException when the provider cannot give an answer
+   */
+  boolean holds(ProviderRef provider, NewUser user, String externalSubject);
+
+  /**
    * Prevents the user from signing in with this provider.
    *
    * @throws ServiceUnavailableException when the provider does not confirm it

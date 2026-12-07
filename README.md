@@ -280,7 +280,7 @@ On start, Keycloak creates the realm from [`infra/local/keycloak/mentora-realm.j
 | Roles | The 13 base codes of the catalogue, as realm roles. `CUSTOM:<uuid>` roles are not configured |
 | `mentora-web` | Public client with PKCE. Local redirect `http://localhost:5173/*` is a placeholder until the web application defines its own |
 | `mentora-mobile` | Public client with PKCE for the mobile application, with the same claims as `mentora-web`. Redirects: `mentorapredict://*` (installed application) and `exp://127.0.0.1:8082/*` (Expo Go on port 8082) |
-| `identity-service` | Confidential client, client credentials only, with `manage-users` of `realm-management`. Keycloak generates its secret on import: read it in the admin console and never commit it |
+| `identity-service` | Confidential client, with `manage-users` of `realm-management` for its service account and the authorization code flow with PKCE for the [sign-in with Keycloak](services/identity-service/README.md#sign-in-with-keycloak). Keycloak generates its secret on import: read it in the admin console and never commit it |
 | `aud` | `mentora-api` |
 | `roles` | Only catalogue roles; the token has no `realm_access`, name or email |
 | `tid` | Taken from the user attribute `tid`, which only administrators can see or edit. One value per user: choosing between institutions is not designed yet |

@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One use of a password or of a session of a local account, as it is audited. Text that cannot be a
+ * One sign-in, or one use of a password or of a session, as it is audited. Text that cannot be a
  * user name is not kept, because people sometimes type their password there.
  */
 public record SignInRecord(

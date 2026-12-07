@@ -10,6 +10,7 @@ public record UserSession(
     UUID id,
     UUID userId,
     SessionClient client,
+    SessionSource source,
     Instant startedAt,
     Instant idleUntil,
     @Nullable Instant endedAt) {
@@ -18,12 +19,20 @@ public record UserSession(
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(userId, "userId");
     Objects.requireNonNull(client, "client");
+    Objects.requireNonNull(source, "source");
     Objects.requireNonNull(startedAt, "startedAt");
     Objects.requireNonNull(idleUntil, "idleUntil");
   }
 
+  /** A new session of somebody who typed their local password. */
   public static UserSession open(UUID id, UUID userId, SessionClient client, Instant moment) {
-    return new UserSession(id, userId, client, moment, moment.plus(client.idle()), null);
+    return new UserSession(
+        id, userId, client, SessionSource.OWN_PASSWORD, moment, moment.plus(client.idle()), null);
+  }
+
+  /** The same session, opened with that access method. */
+  public UserSession openedWith(SessionSource method) {
+    return new UserSession(id, userId, client, method, startedAt, idleUntil, endedAt);
   }
 
   public boolean renewableAt(Instant moment) {
@@ -35,6 +44,6 @@ public record UserSession(
     Instant expiry = startedAt.plus(client.lifetime());
     Instant idle = moment.plus(client.idle());
     return new UserSession(
-        id, userId, client, startedAt, idle.isBefore(expiry) ? idle : expiry, endedAt);
+        id, userId, client, source, startedAt, idle.isBefore(expiry) ? idle : expiry, endedAt);
   }
 }

@@ -8,8 +8,8 @@ import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountResult;
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
 import ec.edu.mentora.idn.application.port.out.account.AccountCreationStorePort;
-import ec.edu.mentora.idn.application.port.out.account.AccountProvisioningPort;
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
+import ec.edu.mentora.idn.application.port.out.provider.NewUser;
 import ec.edu.mentora.idn.domain.account.AccountLink;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Locale;
@@ -20,13 +20,11 @@ import java.util.UUID;
 @UseCase
 public final class CreateAccount implements CreateAccountUseCase {
   private final PersonLookupPort people;
-  private final AccountProvisioningPort accounts;
+  private final OwnProviderAccounts accounts;
   private final AccountCreationStorePort creations;
 
   public CreateAccount(
-      PersonLookupPort people,
-      AccountProvisioningPort accounts,
-      AccountCreationStorePort creations) {
+      PersonLookupPort people, OwnProviderAccounts accounts, AccountCreationStorePort creations) {
     this.people = people;
     this.accounts = accounts;
     this.creations = creations;
@@ -46,7 +44,7 @@ public final class CreateAccount implements CreateAccountUseCase {
     Optional<UUID> linked = creations.findAccount(institutionId, personId);
     if (linked.isPresent()) {
       UUID accountId = linked.orElseThrow();
-      return accounts.matchesAccount(institutionId, personId, email, accountId)
+      return accounts.holds(institutionId, new NewUser(personId, email), accountId)
           ? new CreateAccountResult(ALREADY_CREATED, accountId)
           : new CreateAccountResult(CONFLICT, null);
     }
@@ -55,7 +53,7 @@ public final class CreateAccount implements CreateAccountUseCase {
     if (creations.isUser(institutionId, personId)) {
       return new CreateAccountResult(CONFLICT, null);
     }
-    Optional<UUID> account = accounts.ensureAccount(institutionId, personId, email);
+    Optional<UUID> account = accounts.ensure(institutionId, new NewUser(personId, email));
     if (account.isEmpty()) {
       return new CreateAccountResult(CONFLICT, null);
     }

@@ -1,8 +1,12 @@
 package ec.edu.mentora.idn.infrastructure.config;
 
+import ec.edu.mentora.idn.application.session.RedirectSignInSettings;
 import ec.edu.mentora.idn.application.session.SignInLimits;
 import ec.edu.mentora.platform.stereotype.UseCase;
+import java.net.URI;
 import java.time.Clock;
+import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -20,6 +24,18 @@ class UseCaseConfiguration {
   @Bean
   Clock clock() {
     return Clock.systemUTC();
+  }
+
+  @Bean
+  RedirectSignInSettings redirectSignInSettings(
+      @Value("${mentora.sign-in.callback-url:}") String callback,
+      @Value("${mentora.sign-in.return-urls:}") List<String> returnAddresses) {
+    return new RedirectSignInSettings(
+        callback.isBlank() ? null : URI.create(callback),
+        returnAddresses.stream()
+            .filter(address -> !address.isBlank())
+            .map(URI::create)
+            .collect(Collectors.toSet()));
   }
 
   @Bean

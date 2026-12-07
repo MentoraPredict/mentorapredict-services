@@ -1,9 +1,10 @@
 # identity-service
 
 The module A identity service will orchestrate institutional access methods,
-roles and identity policies. Users of Keycloak receive their tokens from it;
-[local accounts](#local-accounts) and emergency administrators sign in here, and
-identity-service signs their tokens. The service validates access tokens and
+roles and identity policies. People sign in here with
+[local accounts](#local-accounts), with [Keycloak](#sign-in-with-keycloak) or as
+emergency administrators, and identity-service signs their tokens. It still
+accepts the tokens Keycloak issues to the applications that have not moved yet. The service validates access tokens and
 denies routes without a rule (see [Access control](#access-control)).
 
 ## Run locally
@@ -117,7 +118,8 @@ is at least once and consumers must deduplicate by event ID.
 ### Keycloak accounts
 
 `KeycloakAccountProvisioning` (`infrastructure.keycloak`) creates or recovers the
-account of a person and checks that an existing one still belongs to them. It
+account of a person, checks that an existing one still belongs to them and can
+disable it. It
 signs in as the `identity-service` client with client credentials and uses the
 Admin API.
 
@@ -149,6 +151,46 @@ request sends `keepLocalAccounts: true`. The emergency administrator does not
 depend on this list. A kind can only be enabled when it is listed in
 `IDN_ACCESS_PROVIDERS_AVAILABLE` (`KEYCLOAK,LOCAL` by default), and an
 institution that never saved its providers still offers its Keycloak accounts.
+
+## Sign-in with Keycloak
+
+Keycloak only says who the person is. The roles are those of identity-service,
+and so are the tokens and the sessions.
+
+1. The application takes the identifier of the `KEYCLOAK` method from
+   `GET /v1/login-methods`, makes a PKCE verifier and keeps it.
+2. It opens `GET /v1/redirect-sign-ins` in the browser with `methodId`, `client`,
+   `returnUri` and `codeChallenge` (S256 of the verifier).
+3. The person types the password on the page of Keycloak, which sends them to
+   `/v1/redirect-sign-ins/callback`.
+4. identity-service sends them to `returnUri` with `code`, or with
+   `error=access_denied`.
+5. The application sends `code`, its verifier and `client` to
+   `POST /v1/redirect-sign-ins/sessions` and receives the same session as with a
+   [local account](#sessions).
+
+- Only somebody with an account created through `POST /v1/accounts` gets in.
+  Existing in Keycloak is not enough.
+- Administrators can sign in this way: asking them for a second factor is the
+  task of Keycloak. The local realm does not require one yet.
+- The code works once and for one minute; the person has ten minutes on the page
+  of Keycloak.
+- identity-service closes the session of Keycloak right after reading who the
+  person is, so the next sign-in at the same browser asks for the password again.
+- The tokens carry `idp` `keycloak`. Revoking the sessions of a user also ends
+  them in Keycloak. Disabling an account in the console of Keycloak does not end
+  the sessions already open here: revoke them too.
+
+| Variable | Value |
+| --- | --- |
+| `IDN_KEYCLOAK_PUBLIC_URL` | Keycloak as browsers reach it. Empty when it is `IDN_KEYCLOAK_BASE_URL`. |
+| `IDN_SIGN_IN_CALLBACK_URL` | `.../v1/redirect-sign-ins/callback` as browsers reach it. Register it as redirect URI of the client `identity-service`. |
+| `IDN_SIGN_IN_RETURN_URLS` | Addresses of the applications, comma separated and compared exactly. |
+
+The client `identity-service` needs the standard flow and its secret
+(`IDN_KEYCLOAK_CLIENT_SECRET`). Compose sets everything except the secret: copy
+it from the console of Keycloak into `.env`. A realm imported before this change
+is not updated: see the Keycloak section of the [repository README](../../README.md).
 
 ## Local accounts
 
@@ -276,7 +318,7 @@ passed (with Spring's default tolerance of 60 seconds).
 | `/v3/api-docs` and Swagger UI | Open; served only with the `dev` profile |
 | `POST /v1/accounts` | Role `ADM` and the institution of the installation in the validated token |
 | `POST /v1/local-accounts` | Role `ADM`, as above |
-| `GET /v1/login-methods`, the three emergency routes, `POST /v1/sessions` and its `renewal` and `closure` | Open |
+| `GET /v1/login-methods`, the three emergency routes, `POST /v1/sessions` and its `renewal` and `closure`, the three `/v1/redirect-sign-ins` routes | Open |
 | `POST /v1/password-changes` | Any valid token of the institution of the installation |
 | Anything else | Denied |
 
@@ -305,8 +347,7 @@ arrives.
 
 identity-service can sign its own access tokens (RS256, five minutes). It trusts
 them alongside the Keycloak tokens, and publishes the public keys at
-`/oauth2/jwks`. The emergency sign-in and the sign-in of local accounts issue
-them.
+`/oauth2/jwks`. Every sign-in of identity-service issues them.
 
 | Variable | Value |
 | --- | --- |

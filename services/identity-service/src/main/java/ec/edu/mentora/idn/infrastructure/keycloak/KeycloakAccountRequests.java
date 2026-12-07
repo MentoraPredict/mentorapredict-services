@@ -9,7 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
-/** The calls to the Admin API that create and find the account of a person. */
+/** The calls to the Admin API that create, find and disable the account of a person. */
 final class KeycloakAccountRequests {
   private static final String USERS = "/admin/realms/{realm}/users";
 
@@ -34,6 +34,16 @@ final class KeycloakAccountRequests {
         .headers(headers -> headers.setBearerAuth(bearer))
         .retrieve()
         .body(KeycloakUser[].class);
+  }
+
+  void disable(String accountId, String bearer) {
+    http.put()
+        .uri(USERS + "/{accountId}", realm, accountId)
+        .headers(headers -> headers.setBearerAuth(bearer))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("enabled", false))
+        .retrieve()
+        .toBodilessEntity();
   }
 
   /** An account that already exists is not an error. */

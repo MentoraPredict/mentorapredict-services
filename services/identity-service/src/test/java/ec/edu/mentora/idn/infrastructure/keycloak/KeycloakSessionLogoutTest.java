@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.idn.domain.access.ProviderRef;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,9 @@ class KeycloakSessionLogoutTest {
   }
 
   private void logout() {
-    new KeycloakSessionLogout(keycloak.settings()).endSessions(account);
+    new KeycloakSessionLogout(keycloak.settings())
+        .endSessions(
+            new ProviderRef(UUID.randomUUID(), UUID.randomUUID(), ProviderKind.KEYCLOAK),
+            account.toString());
   }
 }

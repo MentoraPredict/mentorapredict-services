@@ -36,6 +36,12 @@ public final class SignInAudit {
     records.save(institutionId, new SignInRecord(username, null, Action.SIGN_IN, outcome), address);
   }
 
+  /** A sign-in a provider answered for: with the user it admitted, or refused. */
+  void providerSignIn(UUID institutionId, @Nullable UUID userId, String address) {
+    Outcome outcome = userId == null ? Outcome.REFUSED : Outcome.ACCEPTED;
+    records.save(institutionId, new SignInRecord(null, userId, Action.SIGN_IN, outcome), address);
+  }
+
   /** A change of password comes from a signed-in user, so no address is kept. */
   void passwordChange(UUID institutionId, LocalCredential credential, Outcome outcome) {
     records.save(

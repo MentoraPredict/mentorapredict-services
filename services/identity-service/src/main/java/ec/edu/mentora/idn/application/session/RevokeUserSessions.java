@@ -3,7 +3,6 @@ package ec.edu.mentora.idn.application.session;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult.Status;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
-import ec.edu.mentora.idn.application.port.out.session.SessionLogoutPort;
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
 import ec.edu.mentora.idn.domain.session.SessionRevocation;
 import ec.edu.mentora.platform.stereotype.UseCase;
@@ -19,13 +18,13 @@ import java.util.UUID;
 @UseCase
 public final class RevokeUserSessions implements RevokeUserSessionsUseCase {
   private final SessionRevocationStorePort store;
-  private final SessionLogoutPort logout;
+  private final ProviderSessions providers;
   private final Clock clock;
 
   public RevokeUserSessions(
-      SessionRevocationStorePort store, SessionLogoutPort logout, Clock clock) {
+      SessionRevocationStorePort store, ProviderSessions providers, Clock clock) {
     this.store = store;
-    this.logout = logout;
+    this.providers = providers;
     this.clock = clock;
   }
 
@@ -35,9 +34,7 @@ public final class RevokeUserSessions implements RevokeUserSessionsUseCase {
     if (revocation.isEmpty()) {
       return RevokeUserSessionsResult.of(Status.USER_NOT_FOUND);
     }
-    if (store.hasProviderAccount(institutionId, userId)) {
-      logout.endSessions(userId);
-    }
+    providers.endAll(institutionId, userId);
     return RevokeUserSessionsResult.revoked(revocation.get().revokedBefore());
   }
 }

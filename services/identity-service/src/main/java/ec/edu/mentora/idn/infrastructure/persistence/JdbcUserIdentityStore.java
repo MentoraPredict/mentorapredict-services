@@ -32,4 +32,22 @@ final class JdbcUserIdentityStore implements UserIdentityStorePort {
                 .stream()
                 .findFirst());
   }
+
+  @Override
+  public Optional<String> findSubject(UUID institutionId, UUID userId, UUID providerId) {
+    return db.run(
+        institutionId,
+        () ->
+            db
+                .jdbc()
+                .query(
+                    "select subject from idn.external_identities"
+                        + " where tenant_id = ? and user_id = ? and provider_id = ?",
+                    (row, index) -> row.getString(1),
+                    institutionId,
+                    userId,
+                    providerId)
+                .stream()
+                .findFirst());
+  }
 }

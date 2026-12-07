@@ -31,11 +31,4 @@ public interface SessionRevocationStorePort {
    * @throws ServiceUnavailableException when it cannot be read
    */
   boolean isSessionEnded(UUID institutionId, UUID sessionId);
-
-  /**
-   * Whether the user also has an account in the identity provider, whose sessions are closed there.
-   *
-   * @throws ServiceUnavailableException when it cannot be read
-   */
-  boolean hasProviderAccount(UUID institutionId, UUID userId);
 }

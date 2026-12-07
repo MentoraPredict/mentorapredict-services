@@ -44,7 +44,11 @@ public final class SessionTokens {
         institutionId,
         session.userId(),
         roles,
-        SignIn.ownPassword(session.id(), session.client().clientId()));
+        new SignIn(
+            session.id(),
+            session.source().identityProvider(),
+            session.source().authenticationMethods(),
+            session.client().clientId()));
   }
 
   private IssuedSession issue(

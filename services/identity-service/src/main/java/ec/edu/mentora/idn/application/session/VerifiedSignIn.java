@@ -5,6 +5,7 @@ import ec.edu.mentora.idn.application.port.in.session.PasswordSignInRequest;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
 import ec.edu.mentora.idn.domain.account.SignInRecord.Outcome;
+import ec.edu.mentora.idn.domain.session.SessionSource;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.Optional;
@@ -28,7 +29,8 @@ public final class VerifiedSignIn {
 
   SessionResult complete(
       UUID institutionId, LocalCredential credential, PasswordSignInRequest request) {
-    Optional<SessionRoles> roles = sessions.rolesFor(institutionId, credential.account().userId());
+    Optional<SessionRoles> roles =
+        sessions.rolesFor(institutionId, credential.account().userId(), SessionSource.OWN_PASSWORD);
     if (roles.isEmpty()) {
       return stop(institutionId, credential, request, Outcome.SECOND_FACTOR_REQUIRED);
     }
