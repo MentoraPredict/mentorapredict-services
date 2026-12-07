@@ -147,19 +147,20 @@ class JustificationServiceTest {
     Justification result = service().approve(TENANT, JUSTIFICATION);
 
     assertThat(result).isSameAs(approved);
-    verify(attendance, never()).decideJustificationIfRequested(
-        eq(JUSTIFICATION), any(JustificationDecision.class));
+    verify(attendance, never())
+        .decideJustificationIfRequested(eq(JUSTIFICATION), any(JustificationDecision.class));
     verify(events, never()).publish(any(OutboxEvent.class));
     verify(events, never()).audit(any(AuditEntry.class));
   }
 
   @Test
-  void tutorCanRejectAndTheRejectionIsAuditedAndPublished() {
-    givenActor(ActorProvider.Role.TUTOR, Set.of());
+  void teacherCanRejectAndTheRejectionIsAuditedAndPublished() {
+    givenActor(ActorProvider.Role.TEACHER, Set.of());
     when(context.now()).thenReturn(NOW);
     when(context.newId()).thenReturn(EVENT);
     Justification requested = requestedJustification();
-    Justification rejected = decidedJustification(Justification.Status.REJECTED, "Unreadable evidence");
+    Justification rejected =
+        decidedJustification(Justification.Status.REJECTED, "Unreadable evidence");
     when(attendance.findJustificationById(JUSTIFICATION)).thenReturn(requested, rejected);
     when(attendance.decideJustificationIfRequested(
             eq(JUSTIFICATION), any(JustificationDecision.class)))

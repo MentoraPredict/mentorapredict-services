@@ -32,7 +32,7 @@ variable "services" {
     port              = number
     path_patterns     = list(string)
     priority          = number
-    health_check_path = optional(string, "/")
+    health_check_path = optional(string, "/actuator/health/readiness")
   }))
   validation {
     condition = length(var.services) > 0 && length(distinct([for service in values(var.services) : service.priority])) == length(var.services) && alltrue([

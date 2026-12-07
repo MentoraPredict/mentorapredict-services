@@ -58,7 +58,7 @@ resource "aws_ecs_task_definition" "service" {
   memory                   = tostring(each.value.memory)
   execution_role_arn       = var.execution_role_arn
   task_role_arn            = each.value.task_role_arn
-  container_definitions = jsonencode([{
+  container_definitions = jsonencode([merge({
     name      = each.key
     image     = each.value.image
     essential = true
@@ -77,7 +77,11 @@ resource "aws_ecs_task_definition" "service" {
         awslogs-stream-prefix = each.key
       }
     }
-  }])
+    },
+    # ECS reads each value when the task starts. The key is left out when there are no secrets, so
+    # existing task definitions do not change.
+    { for key in ["secrets"] : key => [for name, reference in each.value.secrets : { name = name, valueFrom = reference }] if length(each.value.secrets) > 0 }
+  )])
 }
 
 resource "aws_ecs_service" "service" {

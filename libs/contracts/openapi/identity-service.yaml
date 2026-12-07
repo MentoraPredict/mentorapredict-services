@@ -2,50 +2,60 @@ openapi: 3.1.0
 info:
   title: Servicio de identidad
   version: 1.0.0
+  description: |
+    Cada instalación atiende a una sola institución. Un token solo concede su rol cuando su
+    declaración tid es el identificador de la instalación; en otro caso las rutas protegidas
+    responden 403.
 servers:
   - url: /
 tags:
   - name: accounts
     description: Cuentas institucionales
-  - name: access-methods
-    description: Métodos de acceso de una institución y su orden
+  - name: roles
+    description: Roles personalizados de la institución
+  - name: permissions
+    description: Catálogo de permisos
+  - name: sessions
+    description: Sesiones de los usuarios
+  - name: access-providers
+    description: Proveedores de acceso de una institución y su orden
+  - name: access-provider-creation
+    description: Alta de proveedores de acceso
   - name: login-methods
     description: Métodos que ofrece la pantalla de ingreso
 paths:
-  /v1/access-methods:
+  /v1/access-providers:
     get:
-      tags: [access-methods]
-      operationId: getAccessMethods
-      summary: Consulta los métodos de acceso de la institución y su orden
+      tags: [access-providers]
+      operationId: getAccessProviders
+      summary: Consulta los proveedores de acceso de la institución y su orden
       description: |
         Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
-        Una institución que nunca configuró sus métodos solo tiene activas las cuentas propias.
-        `available` indica si el método puede activarse hoy; las cuentas propias siempre lo están.
+        Una institución que nunca guardó proveedores solo tiene sus cuentas en Keycloak.
+        `available` indica si el proveedor puede activarse hoy; Keycloak siempre puede.
       security:
         - bearerAuth: []
       responses:
         "200":
-          description: Métodos en el orden en que se ofrecen al ingresar
+          description: Proveedores en el orden en que se ofrecen al ingresar
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AccessMethodsResponse"
+                $ref: "#/components/schemas/AccessProvidersResponse"
         "401":
           description: Token de acceso ausente o inválido
         "403":
           description: El token no autoriza la consulta en una institución
         "503":
           description: No se pudo completar la operación. Reintente.
-    put:
-      tags: [access-methods]
-      operationId: configureAccessMethods
-      summary: Activa o desactiva los métodos de acceso y fija su orden
+    post:
+      tags: [access-provider-creation]
+      operationId: addAccessProvider
+      summary: Añade un proveedor de acceso
       description: |
-        Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
-        Reemplaza la configuración completa: cada método aparece una sola vez y el orden de la
-        lista es el orden en que se ofrecen. Siempre debe quedar al menos un método activo y
-        solo pueden activarse los métodos disponibles. Desactivar un método no elimina ninguna
-        cuenta existente.
+        Requiere el rol ADM. El proveedor se añade al final y desactivado. Una institución
+        puede tener varios del mismo tipo, con nombres distintos y hasta 20 en total. La
+        configuración de su conexión no forma parte de esta operación.
       security:
         - bearerAuth: []
       requestBody:
@@ -53,45 +63,70 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AccessMethodsRequest"
+              $ref: "#/components/schemas/CreateAccessProviderRequest"
+      responses:
+        "201":
+          description: Proveedor añadido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessProviderStatus"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza el cambio en una institución
+        "409":
+          description: El nombre ya existe o se alcanzó el máximo. El detalle indica el motivo.
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [access-providers]
+      operationId: configureAccessProviders
+      summary: Activa o desactiva los proveedores y fija su orden
+      description: |
+        Requiere el rol ADM. La lista nombra cada proveedor de la institución una sola vez y su
+        orden es el orden en que se ofrecen. Siempre debe quedar al menos uno activo y solo
+        pueden activarse los disponibles. Desactivar un proveedor no elimina ninguna cuenta.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessProvidersRequest"
       responses:
         "200":
           description: Configuración guardada
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AccessMethodsResponse"
+                $ref: "#/components/schemas/AccessProvidersResponse"
         "400":
-          description: La lista repite un método o no incluye todos
+          description: La lista repite un proveedor, omite alguno o nombra uno desconocido
         "401":
           description: Token de acceso ausente o inválido
         "403":
           description: El token no autoriza el cambio en una institución
         "409":
           description: |
-            Se rechaza el cambio porque no quedaría ningún método activo o porque activa un
-            método que no está disponible. El detalle indica el motivo.
+            Se rechaza el cambio porque no quedaría ningún proveedor activo o porque activa uno
+            que no está disponible. El detalle indica el motivo.
         "503":
           description: No se pudo completar la operación. Reintente.
-  /v1/institutions/{institutionId}/login-methods:
+  /v1/login-methods:
     get:
       tags: [login-methods]
       operationId: getLoginMethods
-      summary: Lista los métodos que ofrece la pantalla de ingreso de una institución
+      summary: Lista los métodos que ofrece la pantalla de ingreso
       description: |
         Ruta pública, sin token: la consulta la hace la pantalla de ingreso antes de que la
-        persona se identifique. Devuelve solo los métodos activos, en el orden configurado. Una
-        institución desconocida o sin configuración responde igual que una que solo tiene
-        cuentas propias, para no revelar qué instituciones existen.
+        persona se identifique. La institución es la de la instalación, así que el cliente no la
+        envía. Devuelve solo los métodos activos, en el orden configurado. Sin configuración
+        guardada devuelve las cuentas en Keycloak.
       security: []
-      parameters:
-        - name: institutionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-          description: Identificador de la institución
       responses:
         "200":
           description: Métodos activos en el orden en que se ofrecen
@@ -144,6 +179,343 @@ paths:
           description: La solicitud entra en conflicto con una cuenta existente
         "503":
           description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/permissions:
+    get:
+      tags: [permissions]
+      operationId: listPermissions
+      summary: Lista los permisos del catálogo
+      description: |
+        Requiere el rol ADM. Un rol personalizado solo puede combinar estos permisos.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Permisos del catálogo, en orden alfabético
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PermissionCatalogueResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en una institución
+  /v1/roles:
+    get:
+      tags: [roles]
+      operationId: listRoles
+      summary: Lista los roles personalizados de la institución
+      description: Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Roles personalizados, en orden alfabético
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RolesResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en una institución
+        "503":
+          description: No se pudo leer el almacenamiento
+    post:
+      tags: [roles]
+      operationId: createRole
+      summary: Define un rol personalizado
+      description: |
+        Requiere el rol ADM. El rol solo puede combinar permisos del catálogo; uno que no
+        exista se rechaza y se informa en la respuesta. El rol se identifica con un UUID
+        estable, y su valor en la declaración roles de un token es CUSTOM:<id>. Crear el rol
+        no se lo concede a nadie.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleRequest"
+      responses:
+        "201":
+          description: Rol creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la creación en una institución
+        "409":
+          description: La institución ya tiene un rol con ese nombre
+        "422":
+          description: Algún permiso no existe en el catálogo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnknownPermissionsResponse"
+        "503":
+          description: No se pudo completar la operación
+  /v1/users/{userId}/session-revocations:
+    post:
+      tags: [sessions]
+      operationId: revokeUserSessions
+      summary: Revoca las sesiones y los tokens de un usuario
+      description: |
+        Requiere el rol ADM. userId es el identificador de la cuenta, el mismo valor que la
+        declaración sub de sus tokens. Los tokens emitidos hasta ese momento dejan de
+        aceptarse y sus sesiones se cierran en el proveedor de identidad, de modo que no se
+        pueden renovar. Repetir la solicitud es seguro. Una respuesta 503 puede dejar los
+        tokens ya rechazados sin confirmar el cierre de las sesiones: repita la solicitud.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Sesiones revocadas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionRevocationResponse"
+        "400":
+          description: Identificador inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la revocación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/users/{userId}/roles:
+    get:
+      tags: [user-roles]
+      operationId: readUserRoles
+      summary: Consulta los roles asignados a un usuario
+      description: |
+        Requiere el rol ADM. Devuelve los roles asignados en identity-service. Mientras
+        Keycloak emita los tokens, estas asignaciones todavía no cambian su declaración roles.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Roles del usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/users/{userId}/roles/{role}:
+    put:
+      tags: [user-role-assignments]
+      operationId: assignUserRole
+      summary: Asigna un rol a un usuario
+      description: |
+        Requiere el rol ADM. Admite roles base de institución y roles personalizados de la
+        institución; nunca roles de plataforma. Repetir la solicitud es seguro.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: role
+          in: path
+          required: true
+          description: Código de un rol base o CUSTOM:<uuid>
+          schema:
+            type: string
+            maxLength: 43
+      responses:
+        "200":
+          description: Rol asignado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: La institución no tiene ese rol
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+    delete:
+      tags: [user-role-assignments]
+      operationId: removeUserRole
+      summary: Retira un rol a un usuario
+      description: |
+        Requiere el rol ADM. Antes de retirar el rol revoca las sesiones y los tokens del
+        usuario. Si la revocación no se puede completar, responde 503 y el rol se conserva:
+        repita la solicitud. Retirar un rol que el usuario no tiene no revoca nada.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: role
+          in: path
+          required: true
+          description: Código de un rol base o CUSTOM:<uuid>
+          schema:
+            type: string
+            maxLength: 43
+      responses:
+        "200":
+          description: Rol retirado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: La institución no tiene ese rol
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /oauth2/jwks:
+    get:
+      tags: [signing-keys]
+      operationId: readSigningKeys
+      summary: Publica las llaves que verifican los tokens de identity-service
+      description: |
+        Pública. Devuelve solo llaves públicas: la que firma y, durante una rotación, las
+        demás que aún deben aceptarse. La lista está vacía si la instalación no emite tokens.
+      security: []
+      responses:
+        "200":
+          description: Conjunto de llaves
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonWebKeySet"
+  /v1/emergency-activations:
+    post:
+      tags: [emergency-activation]
+      operationId: beginEmergencyActivation
+      summary: Inicia el primer administrador de emergencia
+      description: |
+        Pública. Exige el secreto de instalación y solo funciona mientras no haya una cuenta de
+        emergencia activa. La contraseña necesita de 14 a 128 caracteres.
+        Devuelve una sola vez el secreto del segundo factor.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyActivationRequest"
+      responses:
+        "201":
+          description: Segundo factor creado, pendiente de confirmar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencyEnrollmentResponse"
+        "422":
+          description: El usuario o la contraseña no cumplen las reglas
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
+  /v1/emergency-activations/confirmation:
+    post:
+      tags: [emergency-confirmation]
+      operationId: confirmEmergencyActivation
+      summary: Activa la cuenta de emergencia con un código del segundo factor
+      description: |
+        Pública. Cinco fallos seguidos bloquean la cuenta quince minutos.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyCredentialsRequest"
+      responses:
+        "204":
+          description: Cuenta activa
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
+  /v1/emergency-sessions:
+    post:
+      tags: [emergency-sessions]
+      operationId: createEmergencySession
+      summary: Ingresa con una cuenta de emergencia
+      description: |
+        Pública. No depende de ningún método de acceso externo. Exige contraseña y un código
+        no usado. Cada intento queda registrado; cinco fallos seguidos bloquean la cuenta quince
+        minutos.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyCredentialsRequest"
+      responses:
+        "200":
+          description: Token de acceso de cinco minutos con el rol ADM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencySessionResponse"
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
 components:
   securitySchemes:
     bearerAuth:
@@ -173,59 +545,235 @@ components:
           type: string
           format: uuid
           description: Identificador de la cuenta institucional
-    AccessMethod:
-      type: string
-      enum: [OWN_ACCOUNTS, FEDERATION, ACTIVE_DIRECTORY]
-      description: |
-        Forma de ingresar: cuentas propias de la institución, federación con su sistema de
-        identidad o Active Directory.
-    AccessMethodSetting:
+    PermissionCatalogueResponse:
       type: object
-      required: [method, enabled]
+      required: [permissions]
       properties:
-        method:
-          $ref: "#/components/schemas/AccessMethod"
-        enabled:
-          type: boolean
-          description: Indica si la pantalla de ingreso ofrece el método
-    AccessMethodsRequest:
-      type: object
-      required: [methods]
-      properties:
-        methods:
+        permissions:
           type: array
-          minItems: 3
-          maxItems: 3
-          description: Todos los métodos, una sola vez cada uno, en el orden en que se ofrecen
           items:
-            $ref: "#/components/schemas/AccessMethodSetting"
-    AccessMethodStatus:
+            type: string
+    CreateRoleRequest:
       type: object
-      required: [method, enabled, available]
+      required: [name, permissions]
       properties:
-        method:
-          $ref: "#/components/schemas/AccessMethod"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Nombre visible; no distingue mayúsculas dentro de la institución
+        permissions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Códigos del catálogo; un código repetido cuenta una sola vez
+          items:
+            type: string
+            maxLength: 100
+    Role:
+      type: object
+      required: [id, name, token, permissions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        token:
+          type: string
+          description: Valor del rol en la declaración roles de un token
+          example: CUSTOM:3f0c1c52-6a52-4a52-9a3b-0f3a5c1a2b77
+        permissions:
+          type: array
+          items:
+            type: string
+    RolesResponse:
+      type: object
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+    UnknownPermissionsResponse:
+      type: object
+      required: [unknownPermissions]
+      properties:
+        unknownPermissions:
+          type: array
+          items:
+            type: string
+    SessionRevocationResponse:
+      type: object
+      required: [userId, revokedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        revokedAt:
+          type: string
+          format: date-time
+          description: Los tokens emitidos hasta este momento se rechazan
+    UserRolesResponse:
+      type: object
+      required: [userId, roles]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        roles:
+          type: array
+          description: Roles asignados, en orden alfabético
+          items:
+            type: string
+    EmergencyActivationRequest:
+      type: object
+      required: [username, activationSecret, password]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+        activationSecret:
+          type: string
+        password:
+          type: string
+          format: password
+    EmergencyCredentialsRequest:
+      type: object
+      required: [username, password, code]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+        password:
+          type: string
+          format: password
+        code:
+          type: string
+          maxLength: 6
+    EmergencyEnrollmentResponse:
+      type: object
+      required: [secret, provisioningUri]
+      properties:
+        secret:
+          type: string
+          description: Secreto en base32 para la aplicación autenticadora
+        provisioningUri:
+          type: string
+          description: Dirección otpauth con el mismo secreto
+    EmergencySessionResponse:
+      type: object
+      required: [accessToken, tokenType, expiresAt]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    JsonWebKey:
+      type: object
+      required: [kty, kid, n, e]
+      properties:
+        kty:
+          type: string
+        kid:
+          type: string
+        n:
+          type: string
+        e:
+          type: string
+        use:
+          type: string
+        alg:
+          type: string
+    JsonWebKeySet:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/JsonWebKey"
+    AccessProviderKind:
+      type: string
+      enum: [KEYCLOAK, OIDC, SAML, ACTIVE_DIRECTORY]
+      description: Tecnología del proveedor de acceso
+    AccessProviderStatus:
+      type: object
+      required: [id, kind, name, enabled, available]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/AccessProviderKind"
+        name:
+          type: string
         enabled:
           type: boolean
-          description: Indica si la pantalla de ingreso ofrece el método
+          description: Indica si la pantalla de ingreso ofrece el proveedor
         available:
           type: boolean
-          description: Indica si el método puede activarse hoy
-    AccessMethodsResponse:
+          description: Indica si el proveedor puede activarse hoy
+    AccessProvidersResponse:
       type: object
-      required: [methods]
+      required: [providers]
       properties:
-        methods:
+        providers:
           type: array
-          description: Todos los métodos, en el orden en que se ofrecen
+          description: Todos los proveedores, en el orden en que se ofrecen
           items:
-            $ref: "#/components/schemas/AccessMethodStatus"
+            $ref: "#/components/schemas/AccessProviderStatus"
+    CreateAccessProviderRequest:
+      type: object
+      required: [kind, name]
+      properties:
+        kind:
+          $ref: "#/components/schemas/AccessProviderKind"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Nombre visible; no distingue mayúsculas dentro de la institución
+    AccessProviderSetting:
+      type: object
+      required: [id, enabled]
+      properties:
+        id:
+          type: string
+          format: uuid
+        enabled:
+          type: boolean
+    AccessProvidersRequest:
+      type: object
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Todos los proveedores, una sola vez cada uno, en el orden en que se ofrecen
+          items:
+            $ref: "#/components/schemas/AccessProviderSetting"
+    LoginMethod:
+      type: object
+      required: [id, kind, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/AccessProviderKind"
+        name:
+          type: string
     LoginMethodsResponse:
       type: object
       required: [methods]
       properties:
         methods:
           type: array
-          description: Métodos activos, en el orden en que se ofrecen
+          description: Proveedores activos, en el orden en que se ofrecen
           items:
-            $ref: "#/components/schemas/AccessMethod"
+            $ref: "#/components/schemas/LoginMethod"

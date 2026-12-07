@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.CreateAccountResult;
-import ec.edu.mentora.idn.application.port.in.CreateAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.CreateAccountResult;
+import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
 import java.util.UUID;
@@ -21,7 +21,7 @@ class AccountRouteSuccessTest {
 
   @Test
   void anAdministratorUsesTheInstitutionFromTheToken() {
-    UUID institution = UUID.randomUUID();
+    UUID institution = TestInstallation.INSTITUTION;
     UUID person = UUID.randomUUID();
     UUID account = UUID.randomUUID();
     String other = UUID.randomUUID().toString();
@@ -43,7 +43,7 @@ class AccountRouteSuccessTest {
 
   @Test
   void mapsAccountOutcomesToTheDocumentedHttpStatuses() {
-    UUID institution = UUID.randomUUID();
+    UUID institution = TestInstallation.INSTITUTION;
     UUID person = UUID.randomUUID();
     UUID account = UUID.randomUUID();
     when(accounts.execute(institution, person, "person@example.com"))

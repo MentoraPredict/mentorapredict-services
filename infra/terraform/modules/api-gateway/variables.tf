@@ -35,7 +35,7 @@ variable "allowed_origin" {
   }
 }
 variable "authorizer_lambda_arn" {
-  description = "Existing Lambda authorizer implementing the approved Keycloak, tenant and Valkey checks."
+  description = "Lambda authorizer implementing the authorizer contract of identity-service."
   type        = string
   validation {
     condition     = can(regex("^arn:[^:]+:lambda:[^:]+:[0-9]{12}:function:.+", var.authorizer_lambda_arn))
@@ -87,5 +87,21 @@ variable "api_key_plan_bindings" {
       length(trimspace(binding.api_key_id)) > 0 && contains(keys(var.usage_plans), binding.plan)
     ]) && length(distinct([for binding in values(var.api_key_plan_bindings) : binding.api_key_id])) == length(var.api_key_plan_bindings)
     error_message = "Each API key ID must be unique and reference an existing plan."
+  }
+}
+
+variable "public_routes" {
+  description = "Routes published without authorizer or API key: path to HTTP method."
+  type        = map(string)
+  default = {
+    "/v1/login-methods"      = "GET"
+    "/oauth2/jwks"           = "GET"
+    "/v1/emergency-sessions" = "POST"
+  }
+  validation {
+    condition = alltrue([for path, method in var.public_routes :
+      can(regex("^(/[A-Za-z0-9._-]+){2,3}$", path)) && contains(["GET", "POST"], method)
+    ])
+    error_message = "Public routes have two or three fixed segments and the method GET or POST."
   }
 }

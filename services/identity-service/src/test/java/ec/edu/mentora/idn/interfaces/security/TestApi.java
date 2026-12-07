@@ -47,11 +47,14 @@ class TestApi {
     }
     try {
       var response = mvc.perform(request).andReturn().getResponse();
-      return new Reply(response.getStatus(), response.getContentAsString());
+      String challenge = response.getHeader("WWW-Authenticate");
+      return new Reply(
+          response.getStatus(), response.getContentAsString(), challenge == null ? "" : challenge);
     } catch (Exception failure) {
       throw new IllegalStateException(failure);
     }
   }
 
-  record Reply(int status, String body) {}
+  /** The status, the body and the authentication challenge, empty when there is none. */
+  record Reply(int status, String body, String challenge) {}
 }

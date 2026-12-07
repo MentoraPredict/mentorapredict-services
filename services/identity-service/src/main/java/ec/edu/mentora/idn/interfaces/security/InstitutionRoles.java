@@ -1,22 +1,33 @@
 package ec.edu.mentora.idn.interfaces.security;
 
+import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * Turns the {@code roles} claim into authorities. Institution roles only count together with the
- * institution of the token. Platform roles grant nothing here: the service has no platform routes.
+ * Turns the {@code roles} claim into authorities. Institution roles only count when the token names
+ * the institution of this installation: a valid token of another one grants nothing, and neither
+ * does any token while that identifier cannot be read. Platform roles grant nothing here: the
+ * service has no platform routes.
  */
 final class InstitutionRoles implements Converter<Jwt, Collection<GrantedAuthority>> {
   private static final String PLATFORM_PREFIX = "PLT_";
 
+  private final ReadInstallationUseCase installation;
+
+  InstitutionRoles(ReadInstallationUseCase installation) {
+    this.installation = installation;
+  }
+
   @Override
   public Collection<GrantedAuthority> convert(Jwt token) {
-    if (InstitutionClaim.of(token).isEmpty()
+    if (!isOfThisInstallation(token)
         || !(token.getClaims().get("roles") instanceof List<?> roles)) {
       return List.of();
     }
@@ -26,5 +37,17 @@ final class InstitutionRoles implements Converter<Jwt, Collection<GrantedAuthori
         .filter(role -> !role.startsWith(PLATFORM_PREFIX))
         .<GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role))
         .toList();
+  }
+
+  private boolean isOfThisInstallation(Jwt token) {
+    Optional<UUID> institution = InstitutionClaim.of(token);
+    if (institution.isEmpty()) {
+      return false;
+    }
+    try {
+      return institution.get().equals(installation.institutionId());
+    } catch (IllegalStateException unavailable) {
+      return false;
+    }
   }
 }

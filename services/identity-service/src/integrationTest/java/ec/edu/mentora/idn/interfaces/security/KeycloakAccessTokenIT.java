@@ -21,7 +21,7 @@ class KeycloakAccessTokenIT {
     KeycloakTestRealm realm = KeycloakTestRealm.shared();
     // No JWKS address: the default one, under the issuer, must work with Keycloak.
     var settings = new AccessTokenSettings(realm.issuer(), "", "mentora-api");
-    decoder = new AccessTokenDecoderConfiguration().accessTokenDecoder(settings);
+    decoder = ExternalTokenDecoder.of(settings);
     tokens = realm.signIn(INSTITUTION, "ADM");
   }
 
@@ -30,9 +30,16 @@ class KeycloakAccessTokenIT {
     var token = decoder.decode(tokens.accessToken());
 
     assertThat(InstitutionClaim.of(token)).contains(INSTITUTION);
-    assertThat(new InstitutionRoles().convert(token))
+    assertThat(new InstitutionRoles(() -> INSTITUTION).convert(token))
         .extracting(Object::toString)
         .containsExactly("ROLE_ADM");
+  }
+
+  @Test
+  void theSameTokenGrantsNothingInAnInstallationOfAnotherInstitution() {
+    var token = decoder.decode(tokens.accessToken());
+
+    assertThat(new InstitutionRoles(UUID::randomUUID).convert(token)).isEmpty();
   }
 
   @Test

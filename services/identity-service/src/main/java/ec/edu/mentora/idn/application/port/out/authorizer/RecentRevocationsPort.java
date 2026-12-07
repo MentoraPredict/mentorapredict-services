@@ -1,0 +1,17 @@
+package ec.edu.mentora.idn.application.port.out.authorizer;
+
+import ec.edu.mentora.idn.domain.session.UserRevocation;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Reads the revocations of an institution that are newer than a moment. */
+public interface RecentRevocationsPort {
+
+  /**
+   * The users whose sessions were ended after that moment.
+   *
+   * @throws IllegalStateException when they cannot be read
+   */
+  List<UserRevocation> revokedAfter(UUID institutionId, Instant moment);
+}
