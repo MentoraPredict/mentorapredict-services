@@ -89,9 +89,8 @@ not ask for it. Configure the GitHub environments `MOD-A-QA`,
 
 `PERMITIR_DESPLIEGUE_AWS` is the permission of each owner over their account,
 for every workflow that changes it. It is read when the job starts, so change it
-before the merge. Today the only such workflows publish images, automatically or
-by hand. A job that runs Terraform or deploys must read the same variable and
-change nothing unless it is `true`.
+before the merge. The workflows that publish or deploy read it, and change nothing
+unless it is `true`.
 
 The publication tries the three laboratories for every image:
 
@@ -114,8 +113,9 @@ require confirmation in the lab. A failed copy can have already uploaded blobs
 or a manifest before failing verification; retrying the same immutable tag
 succeeds only when its digest matches.
 
-These workflows publish images; they do not deploy them. The production
-environments (`MOD-*-PROD`) are not referenced by any workflow yet, and storing
+After publishing, `build-images.yml` deploys the images where the services already run:
+see [continuous delivery](DEPLOY.md). The production
+environments (`MOD-*-PROD`) are only used by the promotion described there, and storing
 credentials there does not enable a production publication.
 
 Publication and manual recovery have been tested locally with mocked AWS

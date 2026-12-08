@@ -501,7 +501,7 @@ State: not verified.
 | Domain and HTTPS | MPC-553. The web is then served from its bucket behind Cloudflare. |
 | Changes of the Keycloak realm | The image imports it only the first time; later changes are made in its console. |
 | Second factor of local accounts | MPC-84. Until then only Keycloak signs in administrators in QA. |
-| Automatic deployment | MPC-551, once these steps work from a machine. |
+| Automatic deployment | Written, never run: [continuous delivery](../../.github/DEPLOY.md). Prepare it once these steps work from a machine. |
 | WAF and protection of the origin | MPC-550, postponed. |
 | End-to-end check | MPC-548. |
 
