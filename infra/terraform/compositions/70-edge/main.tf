@@ -28,7 +28,15 @@ module "authorizer" {
   valkey_security_group_id = var.valkey_security_group_id
   alb_security_group_id    = var.alb_security_group_id
   alb_port                 = var.backend_port
-  trusted_issuers          = var.trusted_issuers
+  # An authorizer only accepts key sets over HTTPS, and the internal ALB has no certificate without
+  # a domain: it reads the public one that this gateway publishes.
+  trusted_issuers = merge({
+    (var.identity_issuer) = {
+      jwks_uri             = "${var.public_base_url == null ? module.gateway.public_url : var.public_base_url}/oauth2/jwks"
+      audience             = "mentora-api"
+      max_lifetime_seconds = 300
+    }
+  }, var.additional_trusted_issuers)
 }
 
 module "gateway" {
@@ -48,4 +56,6 @@ module "gateway" {
   api_key_plan_bindings   = var.api_key_plan_bindings
   stage_name              = var.stage_name
   public_routes           = var.public_routes
+  web_path                = var.web_path
+  web_origin              = var.web_origin
 }

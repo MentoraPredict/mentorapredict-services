@@ -42,7 +42,7 @@ run "secured_proxy" {
 run "public_routes_skip_the_authorizer" {
   command = plan
   assert {
-    condition     = toset(keys(aws_api_gateway_method.public)) == toset(["/v1/login-methods", "/oauth2/jwks", "/v1/emergency-sessions", "/v1/sessions", "/v1/sessions/renewal", "/v1/sessions/closure"]) && alltrue([for method in aws_api_gateway_method.public : method.authorization == "NONE"])
+    condition     = toset(keys(aws_api_gateway_method.public)) == toset(["/v1/login-methods", "/oauth2/jwks", "/v1/emergency-sessions", "/v1/sessions", "/v1/sessions/renewal", "/v1/sessions/closure", "/v1/redirect-sign-ins", "/v1/redirect-sign-ins/callback", "/v1/redirect-sign-ins/sessions"]) && alltrue([for method in aws_api_gateway_method.public : method.authorization == "NONE"])
     error_message = "Only the routes without a token are published without authorizer; activation is not one of them."
   }
   assert {
@@ -50,7 +50,7 @@ run "public_routes_skip_the_authorizer" {
     error_message = "A client must not choose the institution header."
   }
   assert {
-    condition     = toset(keys(aws_api_gateway_method.folder_proxy)) == toset(["v1", "oauth2", "v1/sessions"]) && alltrue([for method in aws_api_gateway_method.folder_proxy : method.authorization == "CUSTOM" && method.api_key_required])
+    condition     = toset(keys(aws_api_gateway_method.folder_proxy)) == toset(["v1", "oauth2", "v1/sessions", "v1/redirect-sign-ins"]) && alltrue([for method in aws_api_gateway_method.folder_proxy : method.authorization == "CUSTOM" && method.api_key_required])
     error_message = "Every other route next to a public one must stay behind the authorizer."
   }
   assert {
@@ -67,10 +67,63 @@ run "reject_a_public_proxy" {
   expect_failures = [var.public_routes]
 }
 
-run "reject_insecure_backend" {
+run "plain_http_to_the_internal_alb" {
   command = plan
   variables {
-    backend_uri = "http://internal.example.test"
+    backend_uri  = "http://internal.example.test"
+    backend_port = 80
+  }
+  assert {
+    condition     = aws_api_gateway_integration.proxy.uri == "http://internal.example.test/{proxy}"
+    error_message = "Without a domain the gateway reaches the internal ALB by HTTP."
+  }
+}
+
+run "reject_a_backend_with_a_path" {
+  command = plan
+  variables {
+    backend_uri = "https://internal.example.test/api"
   }
   expect_failures = [var.backend_uri]
+}
+
+run "no_web_unless_asked" {
+  command = plan
+  assert {
+    condition     = length(aws_api_gateway_method.web) == 0
+    error_message = "Nothing is published without authorizer by default besides the listed routes."
+  }
+}
+
+run "web_without_authorizer_from_its_bucket" {
+  command = plan
+  variables {
+    web_path   = "web"
+    web_origin = "http://example-web.s3-website-us-east-1.amazonaws.com"
+  }
+  assert {
+    condition     = alltrue([for method in aws_api_gateway_method.web : method.authorization == "NONE" && method.http_method == "GET"])
+    error_message = "The web is only read."
+  }
+  assert {
+    condition     = aws_api_gateway_integration.web["root"].uri == "http://example-web.s3-website-us-east-1.amazonaws.com/index.html" && aws_api_gateway_integration.web["files"].uri == "http://example-web.s3-website-us-east-1.amazonaws.com/{proxy}"
+    error_message = "The web comes from its bucket and not from the load balancer of the API."
+  }
+}
+
+run "reject_a_web_without_files" {
+  command = plan
+  variables {
+    web_path = "web"
+  }
+  expect_failures = [var.web_origin]
+}
+
+run "reject_a_web_over_the_api" {
+  command = plan
+  variables {
+    web_path   = "v1"
+    web_origin = "http://example-web.s3-website-us-east-1.amazonaws.com"
+  }
+  expect_failures = [var.web_path]
 }

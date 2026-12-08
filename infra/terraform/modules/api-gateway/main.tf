@@ -1,11 +1,13 @@
 data "aws_partition" "current" {}
 
 locals {
+  origin         = "https://${aws_api_gateway_rest_api.this.id}.execute-api.${var.region}.amazonaws.com"
+  allowed_origin = var.allowed_origin == null ? local.origin : var.allowed_origin
   # The web renews its sessions with a cookie and a header of its own, so the browser needs both
   # allowed. Credentials only work with one explicit origin.
   allowed_headers = "'Authorization,Content-Type,X-Mentora-CSRF'"
   cors_headers = {
-    "gatewayresponse.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "gatewayresponse.header.Access-Control-Allow-Origin"      = "'${local.allowed_origin}'"
     "gatewayresponse.header.Access-Control-Allow-Headers"     = local.allowed_headers
     "gatewayresponse.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
     "gatewayresponse.header.Access-Control-Allow-Credentials" = "'true'"
@@ -158,7 +160,7 @@ resource "aws_api_gateway_integration_response" "options" {
   http_method = aws_api_gateway_method.options.http_method
   status_code = aws_api_gateway_method_response.options.status_code
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "method.response.header.Access-Control-Allow-Origin"      = "'${local.allowed_origin}'"
     "method.response.header.Access-Control-Allow-Headers"     = local.allowed_headers
     "method.response.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
     "method.response.header.Access-Control-Allow-Credentials" = "'true'"
@@ -290,7 +292,7 @@ resource "aws_api_gateway_integration_response" "preflight" {
   http_method = each.value.http_method
   status_code = each.value.status_code
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "method.response.header.Access-Control-Allow-Origin"      = "'${local.allowed_origin}'"
     "method.response.header.Access-Control-Allow-Headers"     = local.allowed_headers
     "method.response.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
     "method.response.header.Access-Control-Allow-Credentials" = "'true'"
@@ -303,6 +305,49 @@ resource "aws_api_gateway_gateway_response" "cors" {
   rest_api_id         = aws_api_gateway_rest_api.this.id
   response_type       = each.value
   response_parameters = local.cors_headers
+}
+
+# The web application: public static files in an S3 website, which only speaks HTTP. Publishing them
+# here gives the browser HTTPS and the same address as the API, which its session cookie needs.
+resource "aws_api_gateway_resource" "web" {
+  for_each    = var.web_path == null ? toset([]) : toset(["root"])
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_rest_api.this.root_resource_id
+  path_part   = var.web_path
+}
+
+resource "aws_api_gateway_resource" "web_files" {
+  for_each    = aws_api_gateway_resource.web
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = each.value.id
+  path_part   = "{proxy+}"
+}
+
+locals {
+  web_routes = var.web_path == null ? {} : {
+    root  = { resource_id = aws_api_gateway_resource.web["root"].id, file = "index.html" }
+    files = { resource_id = aws_api_gateway_resource.web_files["root"].id, file = "{proxy}" }
+  }
+}
+
+resource "aws_api_gateway_method" "web" {
+  for_each           = local.web_routes
+  rest_api_id        = aws_api_gateway_rest_api.this.id
+  resource_id        = each.value.resource_id
+  http_method        = "GET"
+  authorization      = "NONE"
+  request_parameters = each.key == "files" ? { "method.request.path.proxy" = true } : {}
+}
+
+resource "aws_api_gateway_integration" "web" {
+  for_each                = local.web_routes
+  rest_api_id             = aws_api_gateway_rest_api.this.id
+  resource_id             = each.value.resource_id
+  http_method             = aws_api_gateway_method.web[each.key].http_method
+  integration_http_method = "GET"
+  type                    = "HTTP_PROXY"
+  uri                     = "${var.web_origin}/${each.value.file}"
+  request_parameters      = each.key == "files" ? { "integration.request.path.proxy" = "method.request.path.proxy" } : {}
 }
 
 # The authorizer fails on purpose when it cannot decide: the contract answers that with 503.
@@ -328,6 +373,7 @@ resource "aws_api_gateway_deployment" "this" {
       public      = aws_api_gateway_integration.public
       folders     = aws_api_gateway_integration.folder_proxy
       preflights  = aws_api_gateway_integration_response.preflight
+      web         = aws_api_gateway_integration.web
     }))
   }
   lifecycle {
