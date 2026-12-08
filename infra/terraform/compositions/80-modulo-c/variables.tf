@@ -106,21 +106,22 @@ variable "oidc_issuer" {
 }
 
 variable "kafka_bootstrap_brokers" {
-  description = "TLS bootstrap brokers of the Module A MSK cluster."
+  description = "Bootstrap servers of the QA Kafka node created by 62-brokers (plaintext, NLB port 9092)."
   type        = string
   default     = ""
 }
 
-variable "kafka_cluster_arn" {
-  description = "ARN of the Module A MSK cluster."
-  type        = string
-  default     = ""
+variable "create_service_roles" {
+  description = "Create one IRSA role and policy per service. Set false in the Learner Lab, which only provides LabRole."
+  type        = bool
+  default     = true
 }
 
-variable "kafka_secret_arn" {
-  description = "ARN of the Kafka client secret when the Module A cluster uses SASL/SCRAM."
+variable "existing_service_role_arn" {
+  description = "Existing IAM role reused by every service when create_service_roles is false, for example LabRole."
   type        = string
-  default     = ""
+  default     = null
+  nullable    = true
 }
 
 variable "content_bucket_arns" {

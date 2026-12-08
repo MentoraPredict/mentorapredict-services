@@ -111,7 +111,7 @@ variable "valkey_snapshot_retention_limit" {
 }
 
 variable "kafka_bootstrap_brokers" {
-  description = "TLS bootstrap brokers of the Module A MSK cluster. Empty until MPC-161 is applied."
+  description = "Bootstrap servers of the QA Kafka node (plaintext, NLB port 9092). Empty does not publish the parameter."
   type        = string
   default     = ""
 }

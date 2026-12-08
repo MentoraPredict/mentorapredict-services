@@ -297,9 +297,11 @@ replacing it. This composition has not been applied.
 | API Gateway and authorizer | [`70-edge`](../terraform/compositions/70-edge/README.md) | The Valkey above, an internal ALB with a service, a domain and certificate for HTTPS (MPC-553), the secret and role of the authorizer. Origin protection is postponed (MPC-550). |
 | End-to-end check | | MPC-548. |
 
-Optional and outside this order: [`n8n`](../terraform/compositions/65-n8n/README.md). The layers of
-[module C](../terraform/compositions/80-modulo-c/README.md) expect services that the laboratory does
-not offer (MPC-407).
+Optional and outside this order: [`n8n`](../terraform/compositions/65-n8n/README.md). The data layer
+of [module C](../terraform/compositions/80-modulo-c/README.md) reuses the Kafka node of
+[`62-brokers`](../terraform/compositions/62-brokers/README.md) and, in the laboratory, `LabRole` for
+every service. Set `create_service_roles = false`, provide `existing_service_role_arn`, and use the
+`kafka_bootstrap_servers` output with `kafka_replication_factor = 1`.
 
 ## Between sessions
 

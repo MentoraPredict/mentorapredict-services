@@ -56,7 +56,7 @@ QA does not need to keep broker data. The same mechanism is used there so it is 
 - No authentication or TLS until MPC-161, MPC-162, MPC-225 and MPC-228. Do not use real data.
 - The brokers use host networking, so their containers can reach the instance metadata and its role credentials.
 - The Learner Lab stops instances when a session ends.
-- Module C Terraform still expects MSK with IAM authentication and creates its own IAM roles (MPC-407).
+- Module C now uses this Kafka node through `kafka_bootstrap_servers` (plaintext, NLB port 9092) and can reuse `LabRole` instead of creating one IAM role per service (MPC-407).
 
 ## Verification
 
