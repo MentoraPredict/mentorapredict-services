@@ -1,14 +1,12 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.in.session.IssuedSession;
-import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import ec.edu.mentora.idn.domain.session.SessionSource;
 import ec.edu.mentora.idn.domain.session.UserSession;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -17,25 +15,19 @@ import java.util.UUID;
  */
 @UseCase
 public final class SessionIssuer {
-  private final UserRoleStorePort roles;
+  private final AdmittedRoles admitted;
   private final SessionTokens tokens;
   private final Clock clock;
-  private final SignInPolicy policy;
 
-  public SessionIssuer(
-      UserRoleStorePort roles, SessionTokens tokens, Clock clock, SignInPolicy policy) {
-    this.roles = roles;
+  public SessionIssuer(AdmittedRoles admitted, SessionTokens tokens, Clock clock) {
+    this.admitted = admitted;
     this.tokens = tokens;
     this.clock = clock;
-    this.policy = policy;
   }
 
   /** Empty when the roles of the user ask for more than that way of signing in gives. */
   Optional<SessionRoles> rolesFor(UUID institutionId, UUID userId, SessionSource source) {
-    Set<String> held = roles.find(institutionId, userId).orElseGet(Set::of);
-    return source.admits(held, policy.administratorPassword())
-        ? Optional.of(new SessionRoles(userId, held, source))
-        : Optional.empty();
+    return admitted.of(institutionId, userId, source);
   }
 
   IssuedSession open(UUID institutionId, SessionRoles user, SessionClient client) {
