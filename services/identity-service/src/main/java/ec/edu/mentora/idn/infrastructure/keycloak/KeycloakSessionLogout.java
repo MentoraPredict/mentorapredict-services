@@ -10,15 +10,11 @@ import org.springframework.web.client.RestClientException;
 
 /** Ends the sessions of a user through the Keycloak Admin REST API. */
 @Component
-public final class KeycloakSessionLogout implements ProviderSessionPort {
-  private final RestClient http;
-  private final KeycloakServiceToken token;
-  private final String realm;
+final class KeycloakSessionLogout implements ProviderSessionPort {
+  private final KeycloakConnections connections;
 
-  public KeycloakSessionLogout(KeycloakSettings settings) {
-    this.http = KeycloakRestClients.create(settings);
-    this.token = new KeycloakServiceToken(http, settings);
-    this.realm = settings.realm();
+  KeycloakSessionLogout(KeycloakConnections connections) {
+    this.connections = connections;
   }
 
   @Override
@@ -28,11 +24,14 @@ public final class KeycloakSessionLogout implements ProviderSessionPort {
 
   @Override
   public void endSessions(ProviderRef provider, String externalSubject) {
+    KeycloakSettings settings = connections.of(provider.institutionId()).settings();
+    RestClient http = KeycloakRestClients.create(settings);
+    KeycloakServiceToken token = new KeycloakServiceToken(http, settings);
     try {
       String bearer = token.request();
       var result =
           http.post()
-              .uri("/admin/realms/{realm}/users/{userId}/logout", realm, externalSubject)
+              .uri("/admin/realms/{realm}/users/{userId}/logout", settings.realm(), externalSubject)
               .headers(headers -> headers.setBearerAuth(bearer))
               .retrieve()
               .toBodilessEntity();

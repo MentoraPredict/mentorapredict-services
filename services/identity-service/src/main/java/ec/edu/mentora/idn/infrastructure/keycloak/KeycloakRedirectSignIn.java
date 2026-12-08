@@ -12,10 +12,10 @@ import org.springframework.stereotype.Component;
 /** Signs in on the page of Keycloak with the authorization code flow and PKCE. */
 @Component
 final class KeycloakRedirectSignIn implements RedirectSignInPort {
-  private final KeycloakAuthorization authorization;
+  private final KeycloakAuthorizations authorizations;
 
-  KeycloakRedirectSignIn(KeycloakAuthorization authorization) {
-    this.authorization = authorization;
+  KeycloakRedirectSignIn(KeycloakAuthorizations authorizations) {
+    this.authorizations = authorizations;
   }
 
   @Override
@@ -25,7 +25,8 @@ final class KeycloakRedirectSignIn implements RedirectSignInPort {
 
   @Override
   public RedirectStart start(ProviderRef provider, SignInRequest request) {
-    return new RedirectStart(authorization.page(request.returnTo(), request.state()));
+    return new RedirectStart(
+        authorizations.of(provider.institutionId()).page(request.returnTo(), request.state()));
   }
 
   @Override
@@ -33,6 +34,6 @@ final class KeycloakRedirectSignIn implements RedirectSignInPort {
     String code = answer.parameters().get("code");
     return code == null
         ? new SignInOutcome.Rejected()
-        : authorization.confirm(code, answer.state());
+        : authorizations.of(provider.institutionId()).confirm(code, answer.state());
   }
 }

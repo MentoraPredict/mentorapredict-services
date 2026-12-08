@@ -1,5 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
+import ec.edu.mentora.idn.domain.access.KeycloakConnection;
+import ec.edu.mentora.idn.domain.access.KeycloakCredentials;
 import java.net.URI;
 import java.util.Objects;
 
@@ -15,6 +17,12 @@ public record KeycloakSettings(URI baseUrl, String realm, String clientId, Strin
     requireText(realm, "realm");
     requireText(clientId, "clientId");
     Objects.requireNonNull(clientSecret);
+  }
+
+  static KeycloakSettings of(KeycloakCredentials credentials) {
+    KeycloakConnection connection = credentials.connection();
+    return new KeycloakSettings(
+        connection.baseUrl(), connection.realm(), connection.clientId(), credentials.secret());
   }
 
   /** Leaves the secret out, so it cannot reach a log by accident. */

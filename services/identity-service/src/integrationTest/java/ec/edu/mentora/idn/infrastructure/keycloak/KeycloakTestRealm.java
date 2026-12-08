@@ -78,6 +78,13 @@ public final class KeycloakTestRealm {
     return settings("not-the-secret");
   }
 
+  /** A service client of the realm that cannot manage users, with the given secret. */
+  KeycloakSettings clientWithoutPermissions(String secret) {
+    String clientId = "no-roles-" + UUID.randomUUID();
+    admin.createServiceClient(clientId, secret);
+    return new KeycloakSettings(keycloak.url(), "mentora", clientId, secret);
+  }
+
   UUID createAccountOf(UUID institution) {
     return admin.createUser(tenant(institution));
   }

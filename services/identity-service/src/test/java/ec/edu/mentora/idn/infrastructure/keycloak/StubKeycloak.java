@@ -15,6 +15,12 @@ final class StubKeycloak implements AutoCloseable {
   private Reply user = new Reply(404, "{}");
   private final LoopbackServer server = new LoopbackServer(this::handle);
 
+  KeycloakConnections connections() {
+    KeycloakSettings settings = settings();
+    return institution ->
+        new KeycloakConnections.Resolved(settings, new KeycloakPublicAddress(settings.baseUrl()));
+  }
+
   KeycloakSettings settings() {
     return new KeycloakSettings(server.url(), "mentora", "identity-service", SECRET);
   }

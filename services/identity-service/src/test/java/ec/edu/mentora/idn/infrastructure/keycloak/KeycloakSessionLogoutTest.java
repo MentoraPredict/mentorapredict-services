@@ -49,7 +49,7 @@ class KeycloakSessionLogoutTest {
   }
 
   private void logout() {
-    new KeycloakSessionLogout(keycloak.settings())
+    new KeycloakSessionLogout(keycloak.connections())
         .endSessions(
             new ProviderRef(UUID.randomUUID(), UUID.randomUUID(), ProviderKind.KEYCLOAK),
             account.toString());

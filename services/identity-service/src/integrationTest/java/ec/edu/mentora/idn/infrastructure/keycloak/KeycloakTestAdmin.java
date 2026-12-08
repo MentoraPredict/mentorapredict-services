@@ -55,6 +55,27 @@ final class KeycloakTestAdmin {
     return UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
   }
 
+  /** A client with a service account that was given no permission over the realm. */
+  void createServiceClient(String clientId, String secret) {
+    String bearer = token();
+    http.post()
+        .uri("/admin/realms/mentora/clients")
+        .headers(headers -> headers.setBearerAuth(bearer))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            Map.of(
+                "clientId",
+                clientId,
+                "secret",
+                secret,
+                "publicClient",
+                false,
+                "serviceAccountsEnabled",
+                true))
+        .retrieve()
+        .toBodilessEntity();
+  }
+
   /** Lets a client of the throwaway realm sign in with username and password. */
   void allowPasswordSignIn(String clientId) {
     String bearer = token();

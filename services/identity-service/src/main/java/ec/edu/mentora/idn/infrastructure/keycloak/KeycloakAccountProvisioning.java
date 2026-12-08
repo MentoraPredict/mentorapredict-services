@@ -10,10 +10,10 @@ import org.springframework.stereotype.Component;
 /** Creates and disables the users of Keycloak. */
 @Component
 final class KeycloakAccountProvisioning implements UserProvisioningPort {
-  private final KeycloakInstitutionAccounts accounts;
+  private final KeycloakConnections connections;
 
-  KeycloakAccountProvisioning(KeycloakSettings settings) {
-    this.accounts = new KeycloakInstitutionAccounts(settings);
+  KeycloakAccountProvisioning(KeycloakConnections connections) {
+    this.connections = connections;
   }
 
   @Override
@@ -23,7 +23,7 @@ final class KeycloakAccountProvisioning implements UserProvisioningPort {
 
   @Override
   public ProvisioningOutcome ensureUser(ProviderRef provider, NewUser user) {
-    return accounts
+    return accounts(provider)
         .ensure(provider.institutionId(), user)
         .<ProvisioningOutcome>map(ProvisioningOutcome.Ready::new)
         .orElseGet(ProvisioningOutcome.Conflict::new);
@@ -31,11 +31,15 @@ final class KeycloakAccountProvisioning implements UserProvisioningPort {
 
   @Override
   public boolean holds(ProviderRef provider, NewUser user, String externalSubject) {
-    return accounts.holds(provider.institutionId(), user, externalSubject);
+    return accounts(provider).holds(provider.institutionId(), user, externalSubject);
   }
 
   @Override
   public void disableUser(ProviderRef provider, String externalSubject) {
-    accounts.disable(externalSubject);
+    accounts(provider).disable(externalSubject);
+  }
+
+  private KeycloakInstitutionAccounts accounts(ProviderRef provider) {
+    return new KeycloakInstitutionAccounts(connections.of(provider.institutionId()).settings());
   }
 }

@@ -8,10 +8,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.springframework.stereotype.Component;
 
 /** The two ends of the authorization code flow with the client of identity-service. */
-@Component
 class KeycloakAuthorization {
   private final KeycloakSettings settings;
   private final KeycloakPublicAddress address;

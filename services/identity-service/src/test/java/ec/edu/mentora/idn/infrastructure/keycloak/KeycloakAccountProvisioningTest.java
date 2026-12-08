@@ -57,7 +57,7 @@ class KeycloakAccountProvisioningTest {
   }
 
   private boolean matches() {
-    return new KeycloakAccountProvisioning(keycloak.settings())
+    return new KeycloakAccountProvisioning(keycloak.connections())
         .holds(
             new ProviderRef(institution, UUID.randomUUID(), ProviderKind.KEYCLOAK),
             new NewUser(person, EMAIL),

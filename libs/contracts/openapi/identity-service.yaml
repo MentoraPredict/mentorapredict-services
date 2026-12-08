@@ -39,7 +39,133 @@ tags:
     description: Alta de proveedores de acceso
   - name: login-methods
     description: Métodos que ofrece la pantalla de ingreso
+  - name: keycloak-configuration
+    description: El Keycloak con el que ingresan las personas de la institución
 paths:
+  /v1/keycloak-configuration:
+    get:
+      tags: [keycloak-configuration]
+      operationId: readKeycloakConfiguration
+      summary: Consulta la configuración de Keycloak guardada, sin el secreto
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Configuración guardada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeycloakConfigurationView"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No se guardó ninguna; se usa la de la instalación
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [keycloak-configuration]
+      operationId: saveKeycloakConfiguration
+      summary: Comprueba y guarda la configuración de Keycloak
+      description: |
+        Requiere el rol ADM. Se acepta cualquier dirección https; con http solo las que autorizó
+        quien instaló el sistema. Antes de guardar se comprueba el realm, la dirección pública,
+        el cliente y su secreto, el permiso para administrar usuarios y la dirección de retorno.
+        Al cambiar la dirección interna hay que escribir de nuevo el secreto.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeycloakConfigurationChange"
+      responses:
+        "204":
+          description: Configuración guardada
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "409":
+          description: |
+            No cambió nada. accountsThatStopWorking usuarios dejarían de poder ingresar con
+            Keycloak; repita la solicitud confirmándolo para continuar.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakConfirmationResponse"
+        "422":
+          description: La configuración no sirve; reason dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakProblemResponse"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    delete:
+      tags: [keycloak-configuration]
+      operationId: restoreKeycloakConfiguration
+      summary: Vuelve a la configuración con la que se instaló el sistema
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: confirmAccountsThatStopWorking
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "204":
+          description: Se usa la configuración de la instalación
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "409":
+          description: |
+            No cambió nada. accountsThatStopWorking usuarios dejarían de poder ingresar con
+            Keycloak; repita la solicitud confirmándolo para continuar.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakConfirmationResponse"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/keycloak-configuration/test:
+    post:
+      tags: [keycloak-configuration]
+      operationId: testKeycloakConfiguration
+      summary: Comprueba una configuración sin guardarla
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeycloakConfigurationChange"
+      responses:
+        "204":
+          description: La configuración sirve
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "422":
+          description: La configuración no sirve; reason dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakProblemResponse"
+        "503":
+          description: No se pudo completar la operación. Reintente.
   /v1/access-providers:
     get:
       tags: [access-providers]
@@ -901,6 +1027,60 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    KeycloakConfigurationView:
+      type: object
+      required: [baseUrl, publicUrl, realm, clientId]
+      properties:
+        baseUrl: { type: string, format: uri }
+        publicUrl: { type: string, format: uri }
+        realm: { type: string }
+        clientId: { type: string }
+    KeycloakConfigurationChange:
+      type: object
+      required: [baseUrl, publicUrl, realm, clientId]
+      properties:
+        baseUrl:
+          type: string
+          format: uri
+          description: Dirección con la que identity-service llama a Keycloak
+        publicUrl:
+          type: string
+          format: uri
+          description: Dirección que abre el navegador
+        realm:
+          type: string
+          pattern: "^[A-Za-z0-9_.-]{1,255}$"
+        clientId: { type: string, minLength: 1, maxLength: 255 }
+        secret:
+          type: string
+          writeOnly: true
+          maxLength: 4096
+          description: |
+            Vacío u omitido conserva el guardado, solo si no cambia la dirección interna.
+        confirmAccountsThatStopWorking:
+          type: boolean
+          default: false
+          description: Guarda aunque algunos usuarios dejen de poder ingresar. No aplica al probar.
+    KeycloakProblemResponse:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum:
+            - ADDRESS_NOT_ALLOWED
+            - SECRET_REQUIRED
+            - UNREACHABLE
+            - REALM_NOT_FOUND
+            - PUBLIC_ADDRESS_MISMATCH
+            - CLIENT_REJECTED
+            - MISSING_PERMISSIONS
+            - CALLBACK_NOT_ALLOWED
+    KeycloakConfirmationResponse:
+      type: object
+      required: [accountsThatStopWorking]
+      properties:
+        accountsThatStopWorking: { type: integer, minimum: 1 }
     CreateAccountRequest:
       type: object
       required: [personId, email]

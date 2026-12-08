@@ -155,6 +155,36 @@ local ones.
 
 ## Sign-in with Keycloak
 
+### Configuration from the web application
+
+An administrator (`ADM`) can point the installation to a Keycloak without
+restarting anything: `GET`, `PUT` and `DELETE /v1/keycloak-configuration`, and
+`POST /v1/keycloak-configuration/test`. Until something is saved, the values of
+the installation (`IDN_KEYCLOAK_*`) are used, and `DELETE` goes back to them.
+The secret is never returned.
+
+Any `https` address is accepted, so an institution can use its own Keycloak,
+except one that resolves to this server or to a link-local address. Plain `http`
+is only accepted for the addresses in `IDN_KEYCLOAK_ALLOWED_BASE_URLS`, and for
+a public address on `localhost`. Changing the internal address requires writing
+the secret again, so a stored secret is never sent somewhere new.
+
+Before saving, the service checks the realm and its public address, the client
+secret, that the service account may manage users, and that the client returns
+to this service. A `422` answer gives the failed check in `reason`.
+
+Accounts are known by the identifier Keycloak gave them. If the new Keycloak
+lacks some of them, the answer is `409` with `accountsThatStopWorking` and
+nothing changes until the administrator confirms. Linking those accounts again
+is not available yet (MPC-675).
+
+`IDN_PROVIDER_SECRETS_KEY_FILE` points to a base64 key of 32 bytes that encrypts
+the saved secret. Keep it with the database backups: without it the saved secret
+cannot be read. Local Compose creates it in the `identity-keys` volume.
+
+Access tokens that Keycloak issues directly still follow the issuer settings of
+the installation, not this configuration.
+
 Keycloak only says who the person is. The roles are those of identity-service,
 and so are the tokens and the sessions.
 

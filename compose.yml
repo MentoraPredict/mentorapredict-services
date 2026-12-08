@@ -62,6 +62,8 @@ services:
       IDN_KEYCLOAK_BASE_URL: http://keycloak:8080
       IDN_KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8180}
       IDN_KEYCLOAK_CLIENT_SECRET: ${IDN_KEYCLOAK_CLIENT_SECRET:-}
+      IDN_PROVIDER_SECRETS_KEY_FILE: /keys/provider-secrets.key
+      IDN_KEYCLOAK_ALLOWED_BASE_URLS: ${IDN_KEYCLOAK_ALLOWED_BASE_URLS:-http://keycloak:8080}
       # Local machine only: the administrator signs in with a password alone (MPC-84).
       IDN_ADMIN_PASSWORD_SIGN_IN: ${IDN_ADMIN_PASSWORD_SIGN_IN:-true}
       IDN_FIRST_ADMINISTRATOR_USERNAME: ${IDN_FIRST_ADMINISTRATOR_USERNAME:-adminmentorapredict}
@@ -98,8 +100,12 @@ services:
           openssl rand -base64 -out emergency.tmp 32
           mv emergency.tmp identity-emergency.key
         fi
-        chown 10001:10001 identity-signing.pem identity-emergency.key
-        chmod 400 identity-signing.pem identity-emergency.key
+        if [ ! -s provider-secrets.key ]; then
+          openssl rand -base64 -out provider-secrets.tmp 32
+          mv provider-secrets.tmp provider-secrets.key
+        fi
+        chown 10001:10001 identity-signing.pem identity-emergency.key provider-secrets.key
+        chmod 400 identity-signing.pem identity-emergency.key provider-secrets.key
     volumes:
       - identity-keys:/keys
 
