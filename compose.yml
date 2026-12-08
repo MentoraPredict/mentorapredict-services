@@ -312,6 +312,49 @@ services:
       - n8n-data:/home/node/.n8n
       - ./gitops/n8n-flujos:/workflows:ro
 
+
+  # Module C service images are declared here because the shared image smoke test resolves
+  # services and their dependencies from this Compose file. This profile remains local-only.
+  classroom-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/classroom-service/Dockerfile
+    image: mentorapredict/classroom-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/mentora
+      DB_USER: svc_app
+      DB_PASSWORD: svc_app
+      DB_MIGRATION_USER: svc_migrator
+      DB_MIGRATION_PASSWORD: svc_migrator
+      AUL_KAFKA_LISTENERS_ENABLED: "false"
+      AUL_EVENTS_ENABLED: "false"
+    ports:
+      - "${CLASSROOM_PORT:-8090}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  attendance-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/attendance-service/Dockerfile
+    image: mentorapredict/attendance-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/mentora
+      DB_USER: svc_app
+      DB_PASSWORD: svc_app
+      DB_MIGRATION_USER: svc_migrator
+      DB_MIGRATION_PASSWORD: svc_migrator
+    ports:
+      - "${ATTENDANCE_PORT:-8095}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   people-postgres-data:
   identity-postgres-data:
