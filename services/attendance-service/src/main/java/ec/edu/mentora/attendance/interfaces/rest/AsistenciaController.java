@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,27 +34,34 @@ public class AsistenciaController {
   }
 
   @PostMapping("/sesiones")
+  @PreAuthorize("hasRole('DOC')")
   public ResponseEntity<SesionResponse> abrirSesion(
-      @RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody AbrirSesionRequest request) {
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
+      @Valid @RequestBody AbrirSesionRequest request) {
     SesionAsistencia sesion = servicio.abrirSesion(tenantId, request.aulaId(), request.fecha());
     return ResponseEntity.status(HttpStatus.CREATED).body(SesionResponse.from(sesion));
   }
 
   @GetMapping("/sesiones/{sesionId}")
+  @PreAuthorize("hasAnyRole('DOC', 'EST', 'REP', 'INS', 'AUT', 'ADM')")
   public SesionResponse obtenerSesion(
-      @RequestHeader("X-Tenant-Id") UUID tenantId, @PathVariable UUID sesionId) {
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
+      @PathVariable UUID sesionId) {
     return SesionResponse.from(servicio.obtenerSesion(tenantId, sesionId));
   }
 
   @PostMapping("/sesiones/{sesionId}/cierre")
+  @PreAuthorize("hasRole('DOC')")
   public SesionResponse cerrarSesion(
-      @RequestHeader("X-Tenant-Id") UUID tenantId, @PathVariable UUID sesionId) {
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
+      @PathVariable UUID sesionId) {
     return SesionResponse.from(servicio.cerrarSesion(tenantId, sesionId));
   }
 
   @PostMapping("/asistencias")
+  @PreAuthorize("hasRole('DOC')")
   public ResponseEntity<AsistenciaResponse> registrar(
-      @RequestHeader("X-Tenant-Id") UUID tenantId,
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
       @Valid @RequestBody RegistrarAsistenciaRequest request) {
     RegistroAsistencia registro =
         servicio.registrar(tenantId, request.sesionId(), request.estudianteId(), request.estado());
@@ -61,8 +69,10 @@ public class AsistenciaController {
   }
 
   @GetMapping("/sesiones/{sesionId}/asistencias")
+  @PreAuthorize("hasAnyRole('DOC', 'EST', 'REP', 'INS', 'AUT', 'ADM')")
   public List<AsistenciaResponse> listar(
-      @RequestHeader("X-Tenant-Id") UUID tenantId, @PathVariable UUID sesionId) {
+      @RequestHeader(value = "X-Tenant-Id", required = false) @Nullable UUID tenantId,
+      @PathVariable UUID sesionId) {
     return servicio.listar(tenantId, sesionId).stream().map(AsistenciaResponse::from).toList();
   }
 

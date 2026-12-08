@@ -7,25 +7,37 @@ public interface ActorProvider {
   Actor currentActor();
 
   enum Role {
+    ADMINISTRATOR,
+    AUTHORITY,
+    SECRETARY,
+    INSPECTOR,
+    TEACHER,
+    STUDENT,
     REPRESENTATIVE,
-    TEACHER
+    COUNSELOR,
+    FINANCE,
+    COORDINATOR
   }
 
-  record Actor(UUID actorId, UUID tenantId, Set<Role> roles, Set<UUID> representedStudentIds) {
+  record Actor(UUID actorId, UUID tenantId, Set<Role> roles) {
     public Actor {
-      if (actorId == null || tenantId == null || roles == null || representedStudentIds == null) {
+      if (actorId == null || tenantId == null || roles == null) {
         throw new IllegalArgumentException("Authenticated actor context is incomplete");
       }
       roles = Set.copyOf(roles);
-      representedStudentIds = Set.copyOf(representedStudentIds);
     }
 
     public boolean hasRole(Role role) {
       return roles.contains(role);
     }
 
-    public boolean represents(UUID studentId) {
-      return representedStudentIds.contains(studentId);
+    public boolean hasAnyRole(Role... expected) {
+      for (Role role : expected) {
+        if (roles.contains(role)) {
+          return true;
+        }
+      }
+      return false;
     }
   }
 }
