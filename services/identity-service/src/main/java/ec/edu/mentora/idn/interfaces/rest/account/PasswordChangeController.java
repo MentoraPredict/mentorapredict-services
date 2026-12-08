@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.interfaces.rest.account;
 
 import ec.edu.mentora.idn.application.port.in.account.ChangePasswordUseCase;
 import ec.edu.mentora.idn.application.port.in.account.PasswordChange;
+import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.api.PasswordChangesApi;
 import ec.edu.mentora.idn.interfaces.rest.model.PasswordChangeRequest;
 import ec.edu.mentora.platform.tenant.TenantContext;

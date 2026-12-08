@@ -1,6 +1,11 @@
 package ec.edu.mentora.idn.domain.access;
 
+import ec.edu.mentora.idn.domain.history.FieldChange;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Where the Keycloak of an institution is and which client of it this service is.
@@ -17,6 +22,34 @@ public record KeycloakConnection(URI baseUrl, URI publicUrl, String realm, Strin
   /** What the tokens of this realm say issued them. */
   public String issuer() {
     return publicUrl + "/realms/" + realm;
+  }
+
+  /**
+   * What differs from a previous connection, to be written in the history.
+   *
+   * @param newSecret whether a secret was written again; its value is never recorded
+   */
+  public List<FieldChange> changesFrom(@Nullable KeycloakConnection previous, boolean newSecret) {
+    List<FieldChange> changes =
+        new ArrayList<>(
+            Stream.of(
+                    new FieldChange(
+                        "baseUrl",
+                        previous == null ? null : previous.baseUrl.toString(),
+                        baseUrl.toString()),
+                    new FieldChange(
+                        "publicUrl",
+                        previous == null ? null : previous.publicUrl.toString(),
+                        publicUrl.toString()),
+                    new FieldChange("realm", previous == null ? null : previous.realm, realm),
+                    new FieldChange(
+                        "clientId", previous == null ? null : previous.clientId, clientId))
+                .filter(FieldChange::differs)
+                .toList());
+    if (newSecret) {
+      changes.add(FieldChange.hidden("secret"));
+    }
+    return changes;
   }
 
   private static URI withoutTrailingSlash(URI address) {

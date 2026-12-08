@@ -49,7 +49,7 @@ class KeycloakConfigurationRoutesTest {
 
   @Test
   void tellsWhyTheConfigurationWasNotSaved() {
-    when(save.execute(any(), any(), anyBoolean()))
+    when(save.execute(any(), any(), anyBoolean(), any()))
         .thenReturn(new KeycloakChangeResult.Refused(KeycloakProblem.CLIENT_REJECTED))
         .thenReturn(new KeycloakChangeResult.ConfirmationNeeded(3));
 

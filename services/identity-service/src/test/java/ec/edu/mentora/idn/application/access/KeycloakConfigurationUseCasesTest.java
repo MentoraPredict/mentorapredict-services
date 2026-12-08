@@ -1,9 +1,11 @@
 package ec.edu.mentora.idn.application.access;
 
+import static ec.edu.mentora.idn.application.access.KeycloakFixtures.keeper;
 import static ec.edu.mentora.idn.application.access.KeycloakFixtures.proposal;
 import static ec.edu.mentora.idn.application.access.KeycloakFixtures.stored;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,9 +27,11 @@ class KeycloakConfigurationUseCasesTest {
   private final ProviderSecretProtectionPort protection = mock(ProviderSecretProtectionPort.class);
   private final KeycloakConnectionCheckPort connections = mock(KeycloakConnectionCheckPort.class);
   private final UUID institution = UUID.randomUUID();
+  private final UUID author = UUID.randomUUID();
 
   private final KeycloakProposals proposals = new KeycloakProposals(store, protection, connections);
-  private final SaveKeycloakConfiguration save = new SaveKeycloakConfiguration(proposals);
+  private final SaveKeycloakConfiguration save =
+      new SaveKeycloakConfiguration(proposals, keeper(store, protection));
 
   @BeforeEach
   void everythingWorks() {
@@ -41,27 +45,27 @@ class KeycloakConfigurationUseCasesTest {
 
   @Test
   void savesAVerifiedConfigurationWithItsSecretProtected() {
-    assertThat(save.execute(institution, proposal("https://one", "new"), false))
+    assertThat(save.execute(institution, proposal("https://one", "new"), false, author))
         .isEqualTo(new KeycloakChangeResult.Accepted());
 
-    verify(store).save(institution, stored("https://one"));
+    verify(store).save(eq(institution), eq(stored("https://one")), any());
   }
 
   @Test
   void savesNothingWhenACheckFails() {
     when(connections.check(any())).thenReturn(Optional.of(KeycloakProblem.CLIENT_REJECTED));
 
-    assertThat(save.execute(institution, proposal("https://one", "new"), true))
+    assertThat(save.execute(institution, proposal("https://one", "new"), true, author))
         .isEqualTo(new KeycloakChangeResult.Refused(KeycloakProblem.CLIENT_REJECTED));
 
-    verify(store, never()).save(any(), any());
+    verify(store, never()).save(any(), any(), any());
   }
 
   @Test
   void refusesAnAddressThatIsNotAllowedWithoutCallingIt() {
     when(connections.permits(any())).thenReturn(false);
 
-    assertThat(save.execute(institution, proposal("http://one", "new"), false))
+    assertThat(save.execute(institution, proposal("http://one", "new"), false, author))
         .isEqualTo(new KeycloakChangeResult.Refused(KeycloakProblem.ADDRESS_NOT_ALLOWED));
 
     verify(connections, never()).check(any());
@@ -86,11 +90,11 @@ class KeycloakConfigurationUseCasesTest {
     when(store.linkedSubjects(institution)).thenReturn(Set.of("a", "b", "c"));
     when(connections.absent(proposal("https://one", "new"), Set.of("a", "b", "c"))).thenReturn(2);
 
-    assertThat(save.execute(institution, proposal("https://one", "new"), false))
+    assertThat(save.execute(institution, proposal("https://one", "new"), false, author))
         .isEqualTo(new KeycloakChangeResult.ConfirmationNeeded(2));
-    verify(store, never()).save(any(), any());
+    verify(store, never()).save(any(), any(), any());
 
-    assertThat(save.execute(institution, proposal("https://one", "new"), true))
+    assertThat(save.execute(institution, proposal("https://one", "new"), true, author))
         .isEqualTo(new KeycloakChangeResult.Accepted());
   }
 

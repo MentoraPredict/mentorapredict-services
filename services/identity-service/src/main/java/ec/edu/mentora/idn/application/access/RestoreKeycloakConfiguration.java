@@ -14,25 +14,30 @@ public final class RestoreKeycloakConfiguration implements RestoreKeycloakConfig
   private final KeycloakConnectionCheckPort connections;
   private final InstallationKeycloakPort installation;
 
+  private final KeycloakKeeper keeper;
+
   public RestoreKeycloakConfiguration(
       KeycloakConfigurationStorePort store,
       KeycloakConnectionCheckPort connections,
-      InstallationKeycloakPort installation) {
+      InstallationKeycloakPort installation,
+      KeycloakKeeper keeper) {
     this.store = store;
     this.connections = connections;
     this.installation = installation;
+    this.keeper = keeper;
   }
 
   @Override
-  public KeycloakChangeResult execute(UUID institutionId, boolean confirmed) {
-    if (store.find(institutionId).isEmpty()) {
+  public KeycloakChangeResult execute(UUID institutionId, boolean confirmed, UUID authorId) {
+    var saved = store.find(institutionId);
+    if (saved.isEmpty()) {
       return new KeycloakChangeResult.Accepted();
     }
     int stopping = confirmed ? 0 : stopping(institutionId);
     if (stopping > 0) {
       return new KeycloakChangeResult.ConfirmationNeeded(stopping);
     }
-    store.discard(institutionId);
+    keeper.discard(institutionId, saved.get(), authorId);
     return new KeycloakChangeResult.Accepted();
   }
 

@@ -3,7 +3,6 @@ package ec.edu.mentora.idn.application.access;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakConnectionCheckPort;
 import ec.edu.mentora.idn.application.port.out.provider.ProviderSecretProtectionPort;
-import ec.edu.mentora.idn.application.port.out.provider.StoredKeycloakConfiguration;
 import ec.edu.mentora.idn.domain.access.KeycloakCredentials;
 import ec.edu.mentora.idn.domain.access.KeycloakProblem;
 import ec.edu.mentora.platform.stereotype.UseCase;
@@ -43,13 +42,6 @@ public final class KeycloakProposals {
   int stoppedBy(UUID institutionId, KeycloakCredentials verified) {
     var linked = store.linkedSubjects(institutionId);
     return linked.isEmpty() ? 0 : connections.absent(verified, linked);
-  }
-
-  void keep(UUID institutionId, KeycloakCredentials verified) {
-    store.save(
-        institutionId,
-        new StoredKeycloakConfiguration(
-            verified.connection(), protection.protect(institutionId, verified.secret())));
   }
 
   /** The stored secret is never sent to an address it was not saved for. */

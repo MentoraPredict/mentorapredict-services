@@ -8,6 +8,7 @@ public interface RestoreKeycloakConfigurationUseCase {
    * Removes what the administrator saved.
    *
    * @param confirmed whether the administrator accepts that some accounts stop working
+   * @param authorId the administrator, kept in the history
    */
-  KeycloakChangeResult execute(UUID institutionId, boolean confirmed);
+  KeycloakChangeResult execute(UUID institutionId, boolean confirmed, UUID authorId);
 }

@@ -16,7 +16,8 @@ final class RouteRules
     "/v1/roles",
     "/v1/users/{userId}/roles",
     "/v1/access-providers",
-    "/v1/keycloak-configuration"
+    "/v1/keycloak-configuration",
+    "/v1/keycloak-configuration/history"
   };
   private static final String[] ADMINISTRATOR_POSTS = {
     "/v1/accounts",
@@ -25,7 +26,8 @@ final class RouteRules
     "/v1/roles",
     "/v1/users/{userId}/session-revocations",
     "/v1/access-providers",
-    "/v1/keycloak-configuration/test"
+    "/v1/keycloak-configuration/test",
+    "/v1/keycloak-configuration/history"
   };
   private static final String[] ENTRY = {
     "/v1/emergency-sessions",

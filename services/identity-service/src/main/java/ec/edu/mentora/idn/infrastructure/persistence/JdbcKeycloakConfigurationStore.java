@@ -4,6 +4,7 @@ import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationSto
 import ec.edu.mentora.idn.application.port.out.provider.StoredKeycloakConfiguration;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
+import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import java.net.URI;
 import java.util.Optional;
 import java.util.Set;
@@ -15,8 +16,11 @@ import org.springframework.stereotype.Component;
 final class JdbcKeycloakConfigurationStore implements KeycloakConfigurationStorePort {
   private final InstitutionJdbc db;
 
-  JdbcKeycloakConfigurationStore(InstitutionJdbc db) {
+  private final HistoryStatements history;
+
+  JdbcKeycloakConfigurationStore(InstitutionJdbc db, HistoryStatements history) {
     this.db = db;
+    this.history = history;
   }
 
   @Override
@@ -43,7 +47,8 @@ final class JdbcKeycloakConfigurationStore implements KeycloakConfigurationStore
   }
 
   @Override
-  public void save(UUID institutionId, StoredKeycloakConfiguration configuration) {
+  public void save(
+      UUID institutionId, StoredKeycloakConfiguration configuration, HistoryRecord record) {
     KeycloakConnection connection = configuration.connection();
     db.run(
         institutionId,
@@ -64,18 +69,21 @@ final class JdbcKeycloakConfigurationStore implements KeycloakConfigurationStore
                   connection.realm(),
                   connection.clientId(),
                   configuration.protectedSecret());
+          history.append(institutionId, record);
           return Boolean.TRUE;
         });
   }
 
   @Override
-  public void discard(UUID institutionId) {
+  public void discard(UUID institutionId, HistoryRecord record) {
     db.run(
         institutionId,
-        () ->
-            db.jdbc()
-                .update(
-                    "delete from idn.keycloak_configuration where tenant_id = ?", institutionId));
+        () -> {
+          db.jdbc()
+              .update("delete from idn.keycloak_configuration where tenant_id = ?", institutionId);
+          history.append(institutionId, record);
+          return Boolean.TRUE;
+        });
   }
 
   /** Only Keycloak providers: the default one exists even if the institution saved none. */

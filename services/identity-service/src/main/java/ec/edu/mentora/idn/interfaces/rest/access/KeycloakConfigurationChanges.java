@@ -3,8 +3,8 @@ package ec.edu.mentora.idn.interfaces.rest.access;
 import ec.edu.mentora.idn.application.port.in.access.RestoreKeycloakConfigurationUseCase;
 import ec.edu.mentora.idn.application.port.in.access.SaveKeycloakConfigurationUseCase;
 import ec.edu.mentora.idn.application.port.in.access.TestKeycloakConfigurationUseCase;
+import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.model.KeycloakConfigurationChange;
-import ec.edu.mentora.platform.tenant.TenantContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
@@ -15,29 +15,34 @@ class KeycloakConfigurationChanges {
   private final SaveKeycloakConfigurationUseCase save;
   private final RestoreKeycloakConfigurationUseCase restore;
 
+  private final SignedInUser user;
+
   KeycloakConfigurationChanges(
       TestKeycloakConfigurationUseCase test,
       SaveKeycloakConfigurationUseCase save,
-      RestoreKeycloakConfigurationUseCase restore) {
+      RestoreKeycloakConfigurationUseCase restore,
+      SignedInUser user) {
     this.test = test;
     this.save = save;
     this.restore = restore;
+    this.user = user;
   }
 
   ResponseEntity<Void> test(KeycloakConfigurationChange change) {
     return KeycloakRefusals.answer(
-        test.execute(TenantContext.require(), KeycloakConfigurationMapper.credentials(change)));
+        test.execute(user.institutionId(), KeycloakConfigurationMapper.credentials(change)));
   }
 
   ResponseEntity<Void> save(KeycloakConfigurationChange change) {
     return KeycloakRefusals.answer(
         save.execute(
-            TenantContext.require(),
+            user.institutionId(),
             KeycloakConfigurationMapper.credentials(change),
-            Boolean.TRUE.equals(change.getConfirmAccountsThatStopWorking())));
+            Boolean.TRUE.equals(change.getConfirmAccountsThatStopWorking()),
+            user.id()));
   }
 
   ResponseEntity<Void> restore(boolean confirmed) {
-    return KeycloakRefusals.answer(restore.execute(TenantContext.require(), confirmed));
+    return KeycloakRefusals.answer(restore.execute(user.institutionId(), confirmed, user.id()));
   }
 }

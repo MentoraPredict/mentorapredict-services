@@ -185,6 +185,18 @@ cannot be read. Local Compose creates it in the `identity-keys` volume.
 Access tokens that Keycloak issues directly still follow the issuer settings of
 the installation, not this configuration.
 
+## History and notes
+
+`GET` and `POST /v1/keycloak-configuration/history` read the history of the
+Keycloak configuration and add a note to it. Both need `ADM`. Every saved or
+restored configuration is written there in the same transaction, with who did
+it and what changed; a secret is recorded without its value. Entries cannot be
+changed or removed: the application only has permission to add them.
+
+The author is shown by local user name when there is one, because this service
+keeps no names. The format is meant to be the same in every service that keeps
+a history of its records. It is not the audit trail of the platform.
+
 Keycloak only says who the person is. The roles are those of identity-service,
 and so are the tokens and the sessions.
 

@@ -10,13 +10,16 @@ import java.util.UUID;
 public final class SaveKeycloakConfiguration implements SaveKeycloakConfigurationUseCase {
   private final KeycloakProposals proposals;
 
-  public SaveKeycloakConfiguration(KeycloakProposals proposals) {
+  private final KeycloakKeeper keeper;
+
+  public SaveKeycloakConfiguration(KeycloakProposals proposals, KeycloakKeeper keeper) {
     this.proposals = proposals;
+    this.keeper = keeper;
   }
 
   @Override
   public KeycloakChangeResult execute(
-      UUID institutionId, KeycloakCredentials proposed, boolean confirmed) {
+      UUID institutionId, KeycloakCredentials proposed, boolean confirmed, UUID authorId) {
     var checked = proposals.check(institutionId, proposed);
     if (checked.problem().isPresent()) {
       return new KeycloakChangeResult.Refused(checked.problem().get());
@@ -25,7 +28,7 @@ public final class SaveKeycloakConfiguration implements SaveKeycloakConfiguratio
     if (stopping > 0) {
       return new KeycloakChangeResult.ConfirmationNeeded(stopping);
     }
-    proposals.keep(institutionId, checked.credentials());
+    keeper.keep(institutionId, proposed, checked.credentials(), authorId);
     return new KeycloakChangeResult.Accepted();
   }
 }

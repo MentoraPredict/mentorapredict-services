@@ -1,5 +1,6 @@
-package ec.edu.mentora.idn.interfaces.rest.account;
+package ec.edu.mentora.idn.interfaces.rest;
 
+import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -12,14 +13,19 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Who sends the current request, as their validated access token says. */
 @Component
-class SignedInUser {
+public class SignedInUser {
 
-  UUID id() {
+  /** The institution of the request. */
+  public UUID institutionId() {
+    return TenantContext.require();
+  }
+
+  public UUID id() {
     return identifier("sub").orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
   }
 
   /** Null when the session is not one identity-service can recognise. */
-  @Nullable UUID sessionId() {
+  public @Nullable UUID sessionId() {
     return identifier("sid").orElse(null);
   }
 
