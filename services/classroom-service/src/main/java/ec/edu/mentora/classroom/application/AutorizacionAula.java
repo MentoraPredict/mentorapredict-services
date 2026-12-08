@@ -49,4 +49,29 @@ public class AutorizacionAula {
     }
     throw new AccessDeniedException("The actor is not allowed to read this classroom");
   }
+
+  /** Reads reserved to the classroom itself: members, the titular teacher and administrators. */
+  public void exigirMiembro(Actor actor, Aula aula, boolean miembro) {
+    if (actor.esAdministrador() || actor.actorId().equals(aula.docenteId()) || miembro) {
+      return;
+    }
+    throw new AccessDeniedException("Only a member of the classroom can read this resource");
+  }
+
+  /** The hourly activity is only readable by the titular teacher and administrators. */
+  public void exigirLecturaActividad(Actor actor, Aula aula) {
+    if (actor.esAdministrador() || actor.actorId().equals(aula.docenteId())) {
+      return;
+    }
+    throw new AccessDeniedException(
+        "Only the titular teacher or an administrator can read classroom activity");
+  }
+
+  /** Activity can be registered by any member, the titular teacher or an administrator. */
+  public void exigirEscrituraActividad(Actor actor, Aula aula, boolean miembro) {
+    if (actor.esAdministrador() || actor.actorId().equals(aula.docenteId()) || miembro) {
+      return;
+    }
+    throw new AccessDeniedException("Only a member of the classroom can register activity");
+  }
 }

@@ -36,6 +36,21 @@ public class JooqAulaRepository implements AulaRepository {
       "update aul.aula set estado = 'ARCHIVADA', actualizada_en = cast(? as timestamptz)"
           + " where id = ? and estado = 'ACTIVA'";
 
+  private static final String IDS_VISIBLES =
+      "select a.id from aul.aula a"
+          + " where cast(? as boolean)"
+          + "    or a.docente_id = ?"
+          + "    or exists (select 1 from aul.miembro_aula m"
+          + "               where m.tenant_id = a.tenant_id and m.aula_id = a.id"
+          + "                 and m.usuario_id = ? and m.estado = 'ACTIVO')"
+          + "    or exists (select 1 from aul.representante_estudiante r"
+          + "               join aul.miembro_aula m"
+          + "                 on m.tenant_id = r.tenant_id and m.usuario_id = r.estudiante_id"
+          + "               where m.tenant_id = a.tenant_id and m.aula_id = a.id"
+          + "                 and r.representante_id = ? and r.vigente"
+          + "                 and m.estado = 'ACTIVO')"
+          + " order by a.id";
+
   private final DSLContext dsl;
 
   public JooqAulaRepository(DSLContext dsl) {
@@ -133,6 +148,18 @@ public class JooqAulaRepository implements AulaRepository {
                 .where(filtros)
                 .orderBy(AULA.ANIO_LECTIVO.desc(), AULA.NOMBRE, AULA.ID)
                 .fetch(JooqAulaRepository::toDomain));
+  }
+
+  @Override
+  public List<UUID> listarIdsVisibles(UUID actorId, boolean administrador) {
+    UUID tenantId = TenantContext.require();
+    return AulSql.enTransaccion(
+        dsl,
+        tenantId,
+        transaction ->
+            transaction
+                .fetch(IDS_VISIBLES, administrador, actorId, actorId, actorId)
+                .map(record -> record.get("id", UUID.class)));
   }
 
   private static Aula toDomain(AulaRecord record) {

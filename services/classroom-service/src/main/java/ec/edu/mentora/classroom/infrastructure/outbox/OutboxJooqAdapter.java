@@ -21,9 +21,9 @@ class OutboxJooqAdapter implements EventoOutboxPort {
 
   private static final String INSERTAR =
       "insert into aul.outbox"
-          + " (tenant_id, id, agregado_tipo, agregado_id, evento_tipo, correlation_id, payload,"
-          + "  ocurrido_en)"
-          + " values (?, ?, ?, ?, ?, ?, cast(? as jsonb), cast(? as timestamptz))";
+          + " (tenant_id, id, agregado_tipo, agregado_id, evento_tipo, topico, correlation_id,"
+          + "  payload, ocurrido_en)"
+          + " values (?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), cast(? as timestamptz))";
 
   private static final String REGISTRAR_TENANT =
       "insert into aul.outbox_tenant (tenant_id) values (?) on conflict do nothing";
@@ -51,6 +51,7 @@ class OutboxJooqAdapter implements EventoOutboxPort {
               evento.agregadoTipo(),
               evento.agregadoId(),
               evento.tipo(),
+              evento.topico(),
               evento.correlationId(),
               payload,
               AulSql.hora(evento.ocurridoEn()));

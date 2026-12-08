@@ -46,6 +46,12 @@ spring:
         jwt:
           issuer-uri: ${JWT_ISSUER_URI:http://localhost:9000}
           jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:9000/oauth2/jwks}
+  data:
+    redis:
+      host: ${VALKEY_HOST:localhost}
+      port: ${VALKEY_PORT:6379}
+      password: ${VALKEY_PASSWORD:}
+      timeout: 2s
 
 mentora:
   security:
@@ -55,6 +61,13 @@ mentora:
     # The relay bean is always present; the scheduler only runs when this flag is on.
     enabled: ${AUL_EVENTS_ENABLED:false}
     outbox-delay-ms: ${AUL_OUTBOX_DELAY_MS:1000}
+  cache:
+    # The cache is disabled by default; without Valkey the no-op adapter is used.
+    habilitado: ${CACHE_ENABLED:false}
+  activity:
+    # The hourly batch publishes one event per classroom and closed hour.
+    batch-enabled: ${AUL_ACTIVITY_BATCH_ENABLED:false}
+    batch-delay-ms: ${AUL_ACTIVITY_BATCH_DELAY_MS:3600000}
 
 # Consumed topics and the consumer group of each one. They are configuration because the module
 # that owns the topic decides its final name; the defaults follow DOC-B-ARQ-05.
@@ -83,6 +96,10 @@ management:
     web:
       exposure:
         include: health,info,aul-replay
+  health:
+    redis:
+      # Without Valkey the health indicator must not try to reach a server.
+      enabled: ${CACHE_ENABLED:false}
   endpoint:
     health:
       probes:
