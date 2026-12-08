@@ -77,6 +77,8 @@ mentora:
   first-administrator:
     username: ${IDN_FIRST_ADMINISTRATOR_USERNAME:}
     password: ${IDN_FIRST_ADMINISTRATOR_PASSWORD:}
+    # The account of Keycloak it signs in with where a password alone is not enough, as in QA.
+    keycloak-username: ${IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME:}
   sign-in:
     # Temporary exception until the second factor of MPC-84: never turn it on in QA or production.
     administrator-password: ${IDN_ADMIN_PASSWORD_SIGN_IN:false}

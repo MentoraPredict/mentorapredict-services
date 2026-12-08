@@ -284,6 +284,11 @@ An administrator account belongs to no person and no service hears about it.
 
 Both passwords are temporary: the first sign-in asks to change them.
 
+Where a password alone is not enough for an administrator, as in QA, the first one signs in
+through Keycloak. `IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` names its account there, and the
+service links both once Keycloak answers. It does it only once: a link removed later is not made
+again, and the account of a person is never linked this way.
+
 ### Sign-in
 
 `POST /v1/sessions` takes the identifier of the local method, as
