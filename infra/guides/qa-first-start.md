@@ -1,8 +1,8 @@
 # QA: first start of a laboratory
 
 How to bring up QA in an empty AWS Academy Learner Lab, in order. Each step says what to run, how to
-check it and where the detail of the layer is. It covers what can be deployed today;
-`identity-service` and the API Gateway are [pending](#pending-steps).
+check it and where the detail of the layer is. It ends with `identity-service` and the web published
+through API Gateway, without a domain.
 
 **Verification state:** this guide has not yet been followed from start to end in an empty
 laboratory. Treat every command as unverified until someone runs it, then record the result in the
@@ -59,8 +59,12 @@ The last command must answer with your laboratory account.
 | [3](#3-network) | Network | Can be done, with a warning |
 | [4](#4-bastion) | Bastion | Can be done |
 | [5](#5-ecs-cluster) | ECS cluster | Can be done |
-| [6](#6-kafka-rabbitmq-and-eureka) | Kafka, RabbitMQ and Eureka | Written, never applied as a whole |
-| [Pending](#pending-steps) | Data of `identity-service`, `identity-service` and the API Gateway | Cannot be completed yet |
+| [6](#6-kafka-rabbitmq-and-eureka) | Kafka, RabbitMQ and Eureka | Written, never applied as a whole. Not needed to sign in |
+| [7](#7-data-of-identity-service) | RDS PostgreSQL and Valkey of `identity-service` | Written, never applied |
+| [8](#8-secrets-and-database-roles) | Secrets, API key and database roles | Written, never run |
+| [9](#9-identity-service-and-the-load-balancer) | `identity-service` and the internal ALB | Written, never applied |
+| [10](#10-bucket-of-the-web-and-api-gateway) | S3 bucket of the web, API Gateway and authorizer | Written, never applied |
+| [11](#11-publish-the-web-and-finish) | The web, its addresses and the state of the institution | Written, never run |
 
 ### How every Terraform step works
 
@@ -288,18 +292,152 @@ State: not verified. The container settings of both brokers ran locally with Doc
 throwaway test in a laboratory showed that an instance joins ECS and that Kafka data survives
 replacing it. This composition has not been applied.
 
-## Pending steps
+To sign in to the web, step 6 can be skipped: go on with step 7.
 
-| Step | Layer | What is missing |
-| --- | --- | --- |
-| Valkey of `identity-service` | [`66-identity-data`](../terraform/compositions/66-identity-data/README.md) | The security group of the `identity-service` tasks, which do not exist yet (MPC-662). |
-| Database, keys, deployment, emergency administrator and test data of `identity-service` | `60-platform` and new scripts | MPC-662, which adds its steps to this guide. |
-| API Gateway and authorizer | [`70-edge`](../terraform/compositions/70-edge/README.md) | The Valkey above, an internal ALB with a service, a domain and certificate for HTTPS (MPC-553), the secret and role of the authorizer. Origin protection is postponed (MPC-550). |
-| End-to-end check | | MPC-548. |
+### 7. Data of `identity-service`
 
-Optional and outside this order: [`n8n`](../terraform/compositions/65-n8n/README.md). The layers of
-[module C](../terraform/compositions/80-modulo-c/README.md) expect services that the laboratory does
-not offer (MPC-407).
+Detail: [`66-identity-data`](../terraform/compositions/66-identity-data/README.md). RDS for
+PostgreSQL and a Valkey node, both of which charge. Production will use Aurora, which is not written.
+
+In `infra\terraform\compositions\66-identity-data`, copy `backend.hcl.example` to `backend.hcl` and
+`qa.tfvars.example` to `qa.tfvars`, with the outputs of steps 3 and 4. Apply it with `qa.tfvars`.
+
+Check:
+
+```powershell
+terraform output
+```
+
+Expected: the address of the database, the endpoint of Valkey, their security groups and two secret
+ARNs. It can take ten minutes or more.
+
+State: not verified.
+
+### 8. Secrets and database roles
+
+It needs Docker running and the local image of `identity-service`, whose `openssl` generates the
+signing key (`docker compose build identity-service`). From the repository root:
+
+```powershell
+.\infra\terraform\scripts\qa-identity-secrets.ps1 -ValkeySecretArn "<66: valkey_secret_arn>"
+```
+
+It asks for the temporary password of `adminmentorapredict` and prints the values that steps 9 and 10
+need. It never prints a secret. Then create the roles of the database through the bastion:
+
+```powershell
+.\infra\terraform\scripts\qa-identity-database.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<66: database_address>" -MasterSecretArn "<66: database_master_secret_arn>"
+```
+
+Expected: `idn_app` and `idn_migrator`.
+
+State: not verified.
+
+### 9. `identity-service` and the load balancer
+
+Publish the image of `identity-service` as in step 2.
+
+In `infra\terraform\compositions\60-platform`, replace `qa.tfvars` with a copy of
+`qa.tfvars.example` and fill it: the image by digest, the outputs of steps 3 and 7 and the ARNs of
+step 8. Leave `IDN_WEB_ORIGINS` and the two sign-in addresses empty. Apply it with `qa.tfvars`.
+
+Check:
+
+```powershell
+$cluster = terraform output -raw cluster_name
+aws ecs describe-services --cluster $cluster --services identity-service --query "services[].[serviceName,runningCount,desiredCount]"
+terraform output -json alb
+```
+
+Expected: one running task. If a task stops, read its reason with `aws ecs describe-tasks` and its
+log in CloudWatch. Reading the secrets with `LabRole` has not been verified.
+
+State: not verified.
+
+### 10. Bucket of the web and API Gateway
+
+Create the bucket where the web is published, from the repository root:
+
+```powershell
+.\infra\terraform\scripts\qa-web-bucket.ps1 -Bucket "<globally-unique-name>"
+```
+
+Everything in it is public. Whether the laboratory allows a public bucket has not been verified.
+
+Then the gateway. Detail: [`70-edge`](../terraform/compositions/70-edge/README.md). Build the package
+of the authorizer:
+
+```powershell
+.\gradlew.bat :services:api-authorizer:lambdaZip
+```
+
+In `infra\terraform\compositions\70-edge`, copy `backend.hcl.example` to `backend.hcl` and
+`qa.tfvars.example` to `qa.tfvars`, with the outputs of steps 3, 7, 8 and 9 and the `web_origin` of
+the script. Apply it with `qa.tfvars`.
+
+It publishes the API to the internet with no WAF in front of it: fictitious data only, and destroy it
+when you are not using it.
+
+Check:
+
+```powershell
+$url = terraform output -raw public_url
+Invoke-RestMethod "$url/v1/login-methods"
+Invoke-RestMethod "$url/oauth2/jwks"
+curl.exe -i "$url/v1/roles"
+```
+
+Expected: the sign-in methods, one key, and `401` for the last one, which has no token.
+
+State: not verified.
+
+### 11. Publish the web and finish
+
+1. Publish the web from `mentorapredict-clients`, with the output `public_url` of `70-edge` and the
+   name of the bucket. It needs the support for `WEB_BASE_PATH` of MPC-662:
+
+```powershell
+$env:VITE_API_BASE_URL = "<public_url>"
+$env:WEB_BASE_PATH = "/qa/web/"
+$env:WEB_BUCKET = "<bucket>"
+pnpm --filter "@mentorapredict/web" build
+python .github/scripts/publish-web.py upload
+Remove-Item Env:VITE_API_BASE_URL, Env:WEB_BASE_PATH, Env:WEB_BUCKET
+```
+
+2. In `qa.tfvars` of `60-platform`, set `IDN_WEB_ORIGINS` to the output `origin` of `70-edge`,
+   `IDN_SIGN_IN_CALLBACK_URL` to `<public_url>/v1/redirect-sign-ins/callback` and
+   `IDN_SIGN_IN_RETURN_URLS` to `<public_url>/web/callback`. Apply `60-platform` again.
+3. Load the state of the institution, without which every request with a token is rejected:
+
+```powershell
+.\infra\terraform\scripts\qa-institution-state.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<66: database_address>" -ValkeyAddress "<66: valkey_endpoint>" -ValkeySecretArn "<66: valkey_secret_arn>"
+```
+
+Open `<public_url>/web/`. Loading another address of the web directly answers with status 404 and
+the application, which then shows the right screen: that is how an S3 website behaves.
+
+State: not verified.
+
+**An administrator cannot sign in yet.** In QA a password alone is not enough for the role of
+administrator, the second factor does not exist yet (MPC-84) and QA has no Keycloak.
+
+## Pending
+
+| What | Note |
+| --- | --- |
+| Sign-in of an administrator | See step 11. |
+| Domain and HTTPS | MPC-553. The web is then served from its bucket behind Cloudflare. |
+| Automatic deployment | MPC-551, once these steps work from a machine. |
+| WAF and protection of the origin | MPC-550, postponed. |
+| Keycloak in QA | Not written. |
+| End-to-end check | MPC-548. |
+
+Optional and outside this order: [`n8n`](../terraform/compositions/65-n8n/README.md). The data layer
+of [module C](../terraform/compositions/80-modulo-c/README.md) reuses the Kafka node of
+[`62-brokers`](../terraform/compositions/62-brokers/README.md) and, in the laboratory, `LabRole` for
+every service. Set `create_service_roles = false`, provide `existing_service_role_arn`, and use the
+`kafka_bootstrap_servers` output with `kafka_replication_factor = 1`.
 
 ## Between sessions
 
