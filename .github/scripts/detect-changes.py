@@ -2,7 +2,7 @@
 
 Usage:
   detect-changes.py ci       ci.yml: services to check and images to build before a merge
-  detect-changes.py images   build-images.yml: services to test, build and publish after a push
+  detect-changes.py images   cd.yml: services to test, and images to build and publish
 
 Prints key=value lines for $GITHUB_OUTPUT.
 
@@ -28,6 +28,8 @@ import tomllib
 
 ALL = "ALL-SERVICES"
 EXAMPLE = "sample-service"
+# The only image that is not a service of services/: its folder is infra/keycloak.
+KEYCLOAK = "keycloak"
 SERVICE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 CATALOG = "gradle/libs.versions.toml"
@@ -56,9 +58,9 @@ CHECK_FOLDERS = ("build-logic/", "gradle/", "config/")
 CHECK_FILES = GRADLE_FILES | {
     THIS_SCRIPT, ".github/workflows/ci.yml", ".github/scripts/verify-quality-gates.py",
 }
-# in the images that build-images.yml builds and publishes,
+# in the images that cd.yml builds and publishes,
 PUBLISH_FILES = GRADLE_FILES | {
-    THIS_SCRIPT, SMOKE_TEST, ".dockerignore", ".github/workflows/build-images.yml",
+    THIS_SCRIPT, SMOKE_TEST, ".dockerignore", ".github/workflows/cd.yml",
 }
 # and in the images that ci.yml builds to prove that they can still be built. Sources do not
 # count here, so the shared folders are only those that define the build.
@@ -268,7 +270,7 @@ def select_projects(paths: list[str], root: Path, previous_catalog: str | None =
 
 
 def select_published(paths: list[str], root: Path) -> list[str]:
-    """Services that build-images.yml selects for these changes, with or without a Dockerfile."""
+    """Services that these changes affect once published, with or without a Dockerfile."""
     services = candidates(root)
     paths = without_readmes(paths)
     if any(path.startswith(SHARED_FOLDERS) or path in PUBLISH_FILES for path in paths):
@@ -405,22 +407,24 @@ def ci(root: Path) -> None:
 def images(root: Path) -> None:
     requested = os.environ.get("SERVICIO", "")
     services = candidates(root)
-    if requested:
+    keycloak = [KEYCLOAK] if (root / "infra" / KEYCLOAK / "Dockerfile").is_file() else []
+    every_image = with_dockerfile(services, root) + keycloak
+    if requested == KEYCLOAK and keycloak:
+        selected, buildable = [], keycloak
+    elif requested:
         if requested == ALL:
-            selected = services
+            selected, buildable = services, every_image
         elif requested in services:
-            selected = [requested]
+            selected, buildable = [requested], with_dockerfile([requested], root)
         else:
             raise ValueError(f"Unknown or excluded service: {requested}")
-    elif os.environ.get("EVENTO") == "push":
-        base = os.environ["BASE"]
-        if not base or set(base) == {"0"}:
-            selected = services
-        else:
-            selected = select_published(changed_paths(base), root)
     else:
-        selected = services
-    buildable = with_dockerfile(selected, root)
+        base = os.environ.get("BASE", "")
+        pushed = os.environ.get("EVENTO") == "push" and base and set(base) != {"0"}
+        selected = select_published(changed_paths(base), root) if pushed else services
+        # A merge deploys the whole environment, which may be a new laboratory without any image:
+        # all of them are built. The tests still follow what changed.
+        buildable = every_image
     output("servicios", buildable)
     output("sin_dockerfile", [name for name in selected if name not in buildable])
     output("pruebas", [ALL] if selected and selected == services else selected)

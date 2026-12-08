@@ -8,6 +8,10 @@ through API Gateway, without a domain.
 laboratory. Treat every command as unverified until someone runs it, then record the result in the
 "State" line of the step. What was tried before, on its own, is noted in the same line.
 
+**A merge into `qa` does all of this by itself** once its GitHub environment is configured: see
+[continuous delivery](../../.github/DEPLOY.md). Follow this guide to do it from a machine, or to
+understand and repair a step.
+
 ## Before you start
 
 ### Limits of the laboratory
@@ -501,7 +505,6 @@ State: not verified.
 | Domain and HTTPS | MPC-553. The web is then served from its bucket behind Cloudflare. |
 | Changes of the Keycloak realm | The image imports it only the first time; later changes are made in its console. |
 | Second factor of local accounts | MPC-84. Until then only Keycloak signs in administrators in QA. |
-| Automatic deployment | Written, never run: [continuous delivery](../../.github/DEPLOY.md). Prepare it once these steps work from a machine. |
 | WAF and protection of the origin | MPC-550, postponed. |
 | End-to-end check | MPC-548. |
 

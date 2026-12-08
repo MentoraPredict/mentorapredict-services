@@ -1,8 +1,10 @@
 # Service image builds
 
-`build-images.yml` selects Gradle services changed by a push to `qa`. A change
-to shared Gradle configuration, libraries, or the workflow selects all Gradle
-services. `sample-service` is excluded. Manual and reusable invocations accept
+`cd.yml`, the workflow `CD`, builds on every push to `qa` each service that has a
+Dockerfile, and Keycloak from `infra/keycloak`: a merge deploys the whole
+environment (see [continuous delivery](DEPLOY.md)). The tests follow what changed:
+a change to shared Gradle configuration, libraries, or the workflow tests all
+Gradle services. `sample-service` is excluded. Manual and reusable invocations accept
 a service directory such as `identity-service` or `ALL-SERVICES`.
 
 Pull requests targeting `dev` run static analysis and the repository secret scan;
@@ -16,13 +18,14 @@ Pull requests can also build and start images before the merge, without
 publishing them. Towards `dev` this is off unless the repository variable
 `CI_IMAGENES_EN_DEV` is `true`, and then it happens only when a Dockerfile or a
 build file changes. Towards `qa` it always runs, and also covers every image that
-`build-images.yml` will build after the merge. Pull requests targeting `main`
+`cd.yml` will build after the merge. Pull requests targeting `main`
 build no image.
 
 To run checks manually, open **Actions > CI > Run workflow**, select the branch,
 and enter a service name or `ALL-SERVICES`. To build and scan an image manually,
-use **Actions > CD · Imágenes > Run workflow** with the same selection.
-Publication is attempted only when the selected branch is `qa`.
+use **Actions > CD > Run workflow** with the same selection.
+Publication is attempted only when the selected branch is `qa`, and such a run also
+creates or updates QA in the selected laboratories that allow it.
 
 Another workflow in this repository can call the reusable CI job:
 
@@ -36,7 +39,7 @@ jobs:
 
 Use `ALL-SERVICES` to check every supported service except `sample-service`.
 The image workflow can also be called as a reusable job with
-`uses: ./.github/workflows/build-images.yml` and the same `servicio` input.
+`uses: ./.github/workflows/cd.yml` and the same `servicio` input.
 
 Each service owns `services/<service>/Dockerfile`. The build context is the
 repository root, so the Dockerfile and its `Dockerfile.dockerignore` should
@@ -113,21 +116,20 @@ require confirmation in the lab. A failed copy can have already uploaded blobs
 or a manifest before failing verification; retrying the same immutable tag
 succeeds only when its digest matches.
 
-After publishing, `build-images.yml` deploys the images where the services already run:
-see [continuous delivery](DEPLOY.md). The production
-environments (`MOD-*-PROD`) are only used by the promotion described there, and storing
-credentials there does not enable a production publication.
+After publishing, `cd.yml` creates or updates the environment: see
+[continuous delivery](DEPLOY.md). The production environments (`MOD-*-PROD`) are
+only used by the job described there.
 
 Publication and manual recovery have been tested locally with mocked AWS
 responses; execution against GitHub Actions and real ECR accounts still needs
-verification. Promotion of the same digest to production is not implemented.
+verification.
 
 ### A laboratory started later
 
 | Need | How |
 | --- | --- |
 | One image of a run of the last seven days | **Actions → CD · Republicar imagen**: branch `qa`, run ID, service and your laboratory. It copies the same scanned image |
-| Every service | **Actions → CD · Imágenes**: branch `qa`, `ALL-SERVICES` and your laboratory. It builds and scans again |
+| Every service | **Actions → CD**: branch `qa`, `ALL-SERVICES` and your laboratory. It builds and scans again |
 | No laboratory received the images of a merge | Switch yours on, update your credentials and use **Re-run all jobs** on that run |
 
 A rebuild of a commit has another digest, so a laboratory that already holds the
@@ -135,7 +137,7 @@ tag of that commit rejects it: tags are never overwritten. GitHub shows the
 manual workflows only when their files exist on the default branch.
 
 `CD · Republicar imagen` verifies that the original run belongs to
-`build-images.yml`, ran on `qa`, and that the service's build job completed
+`cd.yml`, ran on `qa`, and that the service's build job completed
 successfully, then downloads its image and scan identity and checks the digests
 again.
 
@@ -175,7 +177,7 @@ advisories, then change the version and the digest together.
 | Gate | Where | Blocks |
 | --- | --- | --- |
 | Repository secrets | `ci.yml` (pull requests and reusable calls) | Any secret in the files tracked by Git |
-| Image vulnerabilities | `build-images.yml`, before the archive is uploaded | `HIGH` or `CRITICAL` with a fix available |
+| Image vulnerabilities | `cd.yml`, before the archive is uploaded | `HIGH` or `CRITICAL` with a fix available |
 | Image secrets | Same step, including the image configuration | Any secret |
 
 The gates fail closed: if Trivy cannot finish, the job fails. The vulnerability
@@ -248,7 +250,7 @@ for non-Gradle services need their own selection contract before being added.
 Each service owner must also verify that its Dockerfile meets the documented
 security and `linux/amd64` requirements.
 
-`ci.yml` runs the script tests in every run, except when `build-images.yml` calls
+`ci.yml` runs the script tests in every run, except when `cd.yml` calls
 it: that workflow has already run them once in its first job. Run them locally:
 
 ```sh

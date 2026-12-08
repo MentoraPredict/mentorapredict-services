@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: ID de la ejecución original de CD · Imágenes
+        description: ID de la ejecución original de CD
         required: true
         type: string
       service:
@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           [[ "$SERVICE" =~ ^[a-z0-9][a-z0-9-]*$ && "$SERVICE" != sample-service ]]
-          workflow_id="$(gh api "repos/$REPO/actions/workflows/build-images.yml" --jq .id)"
+          workflow_id="$(gh api "repos/$REPO/actions/workflows/cd.yml" --jq .id)"
           run="$(gh api "repos/$REPO/actions/runs/$RUN_ID")"
           jq -e --argjson workflow_id "$workflow_id" \
             '.workflow_id == $workflow_id and .head_branch == "qa" and .status == "completed" and (.event == "push" or .event == "workflow_dispatch")' <<< "$run" >/dev/null

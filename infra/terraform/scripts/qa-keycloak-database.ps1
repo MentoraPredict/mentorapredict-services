@@ -15,16 +15,7 @@ param(
 $master = Get-SecretText $MasterSecretArn | ConvertFrom-Json
 $password = Get-SecretText $KeycloakSecretNames.DatabasePassword
 
-$sql = @'
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'keycloak') THEN CREATE ROLE keycloak LOGIN; END IF;
-END $$;
-ALTER ROLE keycloak PASSWORD '__PASSWORD__';
-GRANT CONNECT, CREATE ON DATABASE keycloak TO keycloak;
-GRANT USAGE, CREATE ON SCHEMA public TO keycloak;
-SELECT rolname FROM pg_roles WHERE rolname = 'keycloak';
-'@.Replace("__PASSWORD__", $password)
+$sql = (Get-Content -Raw "$PSScriptRoot\sql\keycloak-roles.sql").Replace("__PASSWORD__", $password)
 
 $tunnel = Open-Tunnel $BastionInstanceId $DatabaseAddress 5432 15433
 try {

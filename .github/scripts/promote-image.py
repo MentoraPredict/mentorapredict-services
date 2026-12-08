@@ -1,18 +1,13 @@
-"""Copy an image that QA already runs to the registry of production, without building it again.
+"""Copy an image of QA to the registry of production, without building it again.
 
 The source registry is read with the SOURCE_AWS_* credentials and the destination is written with
-the AWS_* ones. The digest stays the same, so production runs exactly what was tested. Writes the
-evidence that deploy-ecs.py reads. See .github/DEPLOY.md.
+the AWS_* ones. The digest stays the same, so production runs exactly what was tested.
+deploy-environment.py uses it. See .github/DEPLOY.md.
 """
 
-import argparse
-import importlib.util
-import json
-import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
 
@@ -93,32 +88,3 @@ def promote(source: Registry, target: Registry, service: str, tag: str, runner=r
     if target.digest(service, tag) != digest:
         raise PromotionError("The copied image has another digest.")
     return digest
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--service", required=True)
-    parser.add_argument("--tag", required=True)
-    parser.add_argument("--lab", required=True, choices=("A", "B", "C"))
-    parser.add_argument("--evidence", type=Path, required=True, help="Folder for the evidence")
-    args = parser.parse_args()
-    try:
-        # Unlike QA, nothing is skipped in silence: a person asked for this promotion.
-        if os.environ.get("PERMITIR_DESPLIEGUE_AWS", "").strip().lower() != "true":
-            raise PromotionError("PERMITIR_DESPLIEGUE_AWS is not true in the production environment.")
-        source = Registry(dict(os.environ), "SOURCE_")
-        target = Registry(dict(os.environ), "")
-        digest = promote(source, target, args.service, args.tag)
-        args.evidence.mkdir(parents=True, exist_ok=True)
-        (args.evidence / f"{args.service}.{args.lab}.json").write_text(
-            json.dumps({"service": args.service, "tag": args.tag, "digest": digest}) + "\n",
-            encoding="utf-8")
-        print(f"Promoted {args.service}:{args.tag}; image digest {digest}.")
-    except (PromotionError, OSError) as error:
-        print(f"::error::Promotion failed: {error}")
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

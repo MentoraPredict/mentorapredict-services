@@ -16,20 +16,7 @@ $master = Get-SecretText $MasterSecretArn | ConvertFrom-Json
 $app = Get-SecretText $SecretNames.AppPassword
 $migration = Get-SecretText $SecretNames.MigrationPassword
 
-# The same roles and grants as infra/local/identity-postgres/01-roles.sql.
-$sql = @'
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'idn_migrator') THEN CREATE ROLE idn_migrator LOGIN; END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'idn_app') THEN CREATE ROLE idn_app LOGIN; END IF;
-END $$;
-ALTER ROLE idn_migrator PASSWORD '__MIGRATION__';
-ALTER ROLE idn_app PASSWORD '__APP__';
-GRANT CREATE ON DATABASE identity TO idn_migrator;
-GRANT USAGE, CREATE ON SCHEMA public TO idn_migrator;
-GRANT USAGE ON SCHEMA public TO idn_app;
-SELECT rolname FROM pg_roles WHERE rolname LIKE 'idn%' ORDER BY 1;
-'@.Replace("__MIGRATION__", $migration).Replace("__APP__", $app)
+$sql = (Get-Content -Raw "$PSScriptRoot\sql\identity-roles.sql").Replace("__MIGRATION__", $migration).Replace("__APP__", $app)
 
 $tunnel = Open-Tunnel $BastionInstanceId $DatabaseAddress 5432 15432
 try {

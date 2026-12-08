@@ -3,10 +3,11 @@
 The order in which production must be started for the first time, and what changes from
 [QA](qa-first-start.md).
 
-**Verification state:** production cannot be started yet, and **no step of this guide has been run**.
-The layers of QA accept production settings, checked offline only; the public edge, the brokers and
-the protection of the API are missing. Complete this guide with MPC-350 and try it before the first
-real start.
+**Verification state:** **nothing here has been run**. A merge into `main` creates production in a
+Learner Lab ([continuous delivery](../../.github/DEPLOY.md#configure-production)), checked offline
+only. It is not ready for real data: the domain, the protection of the API, brokers with
+authentication and replicas, and the recovery region are missing. Complete this guide with MPC-350
+before the first real start.
 
 ## What changes from QA
 
@@ -64,7 +65,7 @@ $env:MENTORA_SECRET_PREFIX = "mp-prod"
 | --- | --- | --- | --- |
 | 1 | Prepare the account: roles, MFA, budget alerts | The identity in use is the production role, not a personal administrator | Pending (MPC-350) |
 | 2 | Create the Terraform state with `00-bootstrap`, with its own names | State in S3, `plan` without changes, locking tried with two concurrent operations | In its README; not tried in production |
-| 3 | Create the image repositories and publish the images approved in QA | The digest in production is the one tested | [Promotion](../../.github/DEPLOY.md#production); not tried |
+| 3 | Create the image repositories and publish the images approved in QA | The digest in production is the one tested | [Done by the workflow](../../.github/DEPLOY.md#configure-production); not tried |
 | 4 | Create the network in three zones | Subnets and NAT gateways in each zone; nothing private has a public address | `40-network`; not tried |
 | 5 | Create the administrative access | A session opens and is logged; an unauthorized one is denied | Pending (MPC-350, MPC-536) |
 | 6 | Create the secrets, new ones ([list](#secrets-and-keys)) | Each exists in Secrets Manager; none appears in the repository or in a task definition | Pending |

@@ -1,85 +1,96 @@
 # Continuous delivery
 
-How a change reaches an environment after it is merged. Terraform creates the infrastructure **by
-hand** ([first start of QA](../infra/guides/qa-first-start.md)); the workflows only replace the code
-of what already runs.
+The workflow `CD` (`workflows/cd.yml`) creates and updates the environments in AWS with Terraform.
 
-| Part | Workflow | Starts with | What it does |
-| --- | --- | --- | --- |
-| Services of `services/` | `build-images.yml` | A push to `qa` | Tests, builds, scans, publishes and deploys the changed images |
-| Keycloak and the authorizer | `cd.yml` | A push to `qa` that changes them | Builds, scans, publishes and deploys |
-| Web | `cd.yml` of `mentorapredict-clients` | A push to `qa` there | Builds and copies it to its bucket |
+| When | What it does |
+| --- | --- |
+| A merge into `qa` | Builds, scans and publishes the images, and creates or updates the whole QA of each laboratory that allows it |
+| A merge into `main` | Waits for an approval, then creates or updates production with the images that QA published |
 
-## What a deployment can change
+The web is published by the `cd.yml` of `mentorapredict-clients`.
 
-Only the image of an ECS service that `60-platform` already deployed. The workflow plans with the
-state of that layer, and `qa_deploy_guard.py` refuses any plan that would change something else:
-networks, variables of a task, secrets, the number of tasks. Those are changed by hand. ECS rolls
-back a deployment that does not become healthy, and the job fails when that happens.
+**State: written, never run against a real account.** Expect to fix things on the first run.
 
-A service that is not deployed yet is skipped: the first time is always by hand.
+## What it creates
 
-Eureka belongs to `62-brokers`, so its image is published and not deployed: write its digest in
-`qa.tfvars` of that layer and apply it by hand. Kafka, RabbitMQ and `n8n` also change only with
-Terraform.
+In this order, one Terraform state per layer, the same layers as the
+[manual guide of QA](../infra/guides/qa-first-start.md):
 
-## Prepare a laboratory
+1. The state bucket and its KMS key, and the image repositories.
+2. Network, bastion, the databases of `identity-service` and Keycloak, and Valkey.
+3. Secrets, API key, bucket of the web and database roles.
+4. `identity-service`, Keycloak, the internal ALB, API Gateway and the authorizer.
+5. Kafka, RabbitMQ, Eureka and `n8n`.
+6. The state of the institution and the address of the Keycloak console, and a check that the API and
+   the sign-in answer.
 
-1. Finish the first start of QA by hand and check that it works.
-2. Keep the variables of `60-platform` in the state bucket, from the repository root. Repeat it after
-   every manual apply of that layer:
+## What a later merge changes
 
-   ```powershell
-   .\infra\terraform\scripts\publish-deploy-config.ps1 -Bucket "<bucket of the state>"
-   ```
+Only what differs from the state. A merge that changes one service replaces the tasks of that
+service; a changed setting updates its resource. Some changes make Terraform recreate that resource.
+A plan that would destroy or replace a database, a volume, a bucket, a secret, a load balancer, the
+network or the API stops the run before applying that layer: review it and apply it by hand.
 
-3. In the GitHub environment `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, besides what
-   [image builds](BUILD-IMAGES.md#qa-publication-configuration) lists:
+Everything is created again only without the state: a new or reset laboratory, another account or
+another state bucket.
+
+## Configure QA
+
+In the GitHub environment `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, besides what
+[image builds](BUILD-IMAGES.md#qa-publication-configuration) lists:
 
 | Name | Kind | Value |
 | --- | --- | --- |
-| `TF_STATE_BUCKET` | Variable | Bucket of the Terraform state. Without it nothing is deployed there |
-| `AUTHORIZER_FUNCTION` | Variable | Name of the Lambda authorizer. Without it the authorizer is not deployed |
+| `FIRST_ADMINISTRATOR_PASSWORD` | Secret | Temporary password of `adminmentorapredict`: 12 characters or more, without the user name. It is changed on the first sign-in |
+| `TF_STATE_BUCKET` | Variable, optional | Default `mentora-qa-state-<account>-<region>` |
+| `WEB_BUCKET` | Variable, optional | Default `mentora-qa-web-<account>-<region>` |
+| `COST_CENTER` | Variable, optional | Budget code of the tags. Default `academico` |
 
-`PERMITIR_DESPLIEGUE_AWS` must be `true`, and the credentials of the session current: update them
-before a merge into `qa`.
+`PERMITIR_DESPLIEGUE_AWS` must be `true`. Then, **before each merge**: start the laboratory and
+update the three credentials of its session in the environment. A laboratory that is off, or whose
+session ended, is skipped with a warning.
 
-| State of a laboratory | Result |
-| --- | --- |
-| Switched off, no session or no `TF_STATE_BUCKET` | Skipped with a warning |
-| Service not deployed yet, or already running that image | Left as it is |
-| Credentials of another account, a plan with other changes, or a rollback | The job fails |
+A first start can take more than an hour, and the session of a laboratory lasts four: start it right
+before the merge. If the session ends halfway, update the credentials and **Re-run failed jobs**.
 
-A manual apply of `60-platform` after a deployment must use the images that are running: copy them
-from `terraform show` into `qa.tfvars` first, or the apply puts the older ones back.
+NAT gateways, load balancers, databases and instances cost credits while they exist.
+
+## Configure production
+
+Create the environment `MOD-A-PROD`, `MOD-B-PROD` or `MOD-C-PROD` with **required reviewers**; the
+workflow refuses to deploy without them. Set the repository variable `PRODUCTION_LAB` to its letter
+when it is not `A`.
+
+It takes the names of QA (`AWS_*`, `AWS_REGION`, `PERMITIR_DESPLIEGUE_AWS`, a new
+`FIRST_ADMINISTRATOR_PASSWORD`, and the optional ones), plus the registry of QA, where the images
+come from:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `SOURCE_AWS_ACCESS_KEY_ID`, `SOURCE_AWS_SECRET_ACCESS_KEY`, `SOURCE_AWS_SESSION_TOKEN`, `SOURCE_AWS_ACCOUNT_ID` | Secrets | Account of QA |
+| `SOURCE_AWS_REGION` | Variable | Region of QA |
+
+Production never builds the services: it takes the images that QA published from the same code, with
+the same digest. A merge into `main` of code that QA never published fails.
+
+Production in a Learner Lab has three zones, Aurora, a Valkey replica and two tasks of
+`identity-service` and Keycloak. It is **not ready for real data**: it has no domain, no WAF, one
+node per broker and no recovery region (see the
+[production guide](../infra/guides/production-first-start.md)).
+
+## After the first start
+
+- Public address: in the console of API Gateway, the API `mp-...-api`, stage `qa` or `prod`. The run
+  does not print it, because the logs of this repository are public. The web needs it, with its
+  bucket, to be published from `mentorapredict-clients`.
+- Sign in with `adminmentorapredict` through Keycloak: it asks for a new password and a second factor.
+- The console of Keycloak and `n8n` are reached only through the bastion, as in the manual guide. The
+  password of the console is the secret `mp-qa/keycloak/console-password`.
 
 ## Go back
 
-Run again the jobs of an earlier run of the workflow, within the seven days its images are kept. Or
-write the earlier digest in `qa.tfvars` and apply `60-platform` by hand.
+Revert the change in `qa` or `main`: an image published from the earlier code is used again.
 
-## Production
-
-Production never builds: it receives the image that QA runs, with the same digest. The first start is
-by hand, as in QA ([guide](../infra/guides/production-first-start.md)).
-
-To promote, run the workflow `CD` on `main` with the name of the service, the tag of its image in QA
-(`sha-` and seven characters) and the laboratory. The tag must come from a commit that is in `main`.
-The image is copied to the registry of production and, when the service already runs there, deployed
-with the rules of [what a deployment can change](#what-a-deployment-can-change).
-
-Create the environment `MOD-A-PROD`, `MOD-B-PROD` or `MOD-C-PROD` with **a required reviewer**:
-without one nobody approves the promotion.
-
-| Name | Kind | Value |
-| --- | --- | --- |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_ACCOUNT_ID` | Secrets | Account of production |
-| `SOURCE_AWS_ACCESS_KEY_ID`, `SOURCE_AWS_SECRET_ACCESS_KEY`, `SOURCE_AWS_SESSION_TOKEN`, `SOURCE_AWS_ACCOUNT_ID` | Secrets | Account of QA, to read its registry |
-| `AWS_REGION`, `SOURCE_AWS_REGION` | Variables | Regions of production and QA |
-| `PERMITIR_DESPLIEGUE_AWS` | Variable | `true` |
-| `TF_STATE_BUCKET` | Variable | Bucket of the Terraform state of production |
-
-Keep the variables of `60-platform` in that bucket with
-`publish-deploy-config.ps1 -Bucket "<bucket>" -VarFile "prod.tfvars"`.
-
-State: not verified. No workflow of this page has run against a real account.
+The workflow does not read `.tfvars` files; a setting that must change goes in
+`scripts/environment_layers.py`. A layer applied by hand afterwards must use the same values, or it
+undoes them.
