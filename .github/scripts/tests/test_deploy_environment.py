@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -104,6 +105,32 @@ class LayersTest(unittest.TestCase):
                 ("scripts/qa-common.ps1", f'$Database = "{name}"')):
             with self.subTest(path=path):
                 self.assertIn(text, (deploy.TERRAFORM_ROOT / path).read_text(encoding="utf-8"))
+
+
+class ProgressTest(unittest.TestCase):
+    def test_shows_each_resource_without_its_identifiers(self):
+        for line, shown in (
+                ("module.db.aws_db_instance.this[0]: Creating...",
+                 "module.db.aws_db_instance.this[0]: Creating..."),
+                ("aws_vpc.this: Creation complete after 1m5s [id=vpc-0abc]",
+                 "aws_vpc.this: Creation complete after 1m5s"),
+                ("aws_security_group.a: Destroying... [id=sg-0abc]",
+                 "aws_security_group.a: Destroying..."),
+                ("aws_db_instance.a: Still creating... [05m00s elapsed]",
+                 "aws_db_instance.a: Still creating... 05m00s"),
+                ("aws_db_instance.a: Still creating... [05m10s elapsed]", None),
+                ("aws_vpc.this: Refreshing state... [id=vpc-0abc]", None),
+                ('url = "https://abc123.execute-api.us-east-1.amazonaws.com/qa"', None),
+                ("Apply complete! Resources: 3 added, 0 changed, 0 destroyed.",
+                 "Apply complete! Resources: 3 added, 0 changed, 0 destroyed.")):
+            with self.subTest(line=line):
+                self.assertEqual(shown, deploy.progress_of(line))
+
+    def test_a_command_can_be_followed_line_by_line(self):
+        lines = []
+        result = deploy.run([sys.executable, "-c", "print('one'); print('two')"],
+                            on_line=lines.append)
+        self.assertEqual((0, ["one", "two"]), (result.returncode, lines))
 
 
 class GuardTest(unittest.TestCase):

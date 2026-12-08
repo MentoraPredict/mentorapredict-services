@@ -52,6 +52,11 @@ PROTECTED = {"aws_api_gateway_rest_api", "aws_db_instance", "aws_ebs_volume", "a
              "aws_elasticache_replication_group", "aws_kms_key", "aws_lb", "aws_rds_cluster",
              "aws_s3_bucket", "aws_secretsmanager_secret", "aws_vpc"}
 PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+STEPS = 8
+# A line of terraform apply about one resource. What follows it can hold identifiers.
+PROGRESS = re.compile(r"(?P<address>\S+): (?P<what>(Still )?(Creating|Modifying|Destroying|creating|"
+                      r"modifying|destroying)\.\.\.|(Creation|Modifications|Destruction) complete)"
+                      r"(?P<rest>.*)")
 WINDOWS = os.name == "nt"
 
 
@@ -77,16 +82,44 @@ class Skipped(Exception):
 
 
 def say(line: str) -> None:
-    print(line, flush=True)
+    print(f"[{time.strftime('%H:%M:%S')}] {line}", flush=True)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as stream:
             stream.write(f"- {line}\n")
 
 
-def run(args: list[str], stdin: str | None = None, env: dict | None = None):
-    return subprocess.run(args, input=stdin, env=env, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", check=False)
+def step(number: int, title: str) -> None:
+    say(f"Step {number}/{STEPS}: {title}.")
+
+
+def progress_of(line: str) -> str | None:
+    """What of a line of terraform apply can be shown: never an identifier or an address."""
+    if line.startswith("Apply complete!"):
+        return line
+    found = PROGRESS.fullmatch(line)
+    if not found:
+        return None
+    shown = f"{found['address']}: {found['what']}"
+    if found["what"].startswith("Still"):
+        elapsed = re.search(r"([0-9hm]*m0{1,2}s) elapsed", found["rest"])
+        return f"{shown} {elapsed[1]}" if elapsed else None
+    after = re.match(r" after ([0-9hms]+)", found["rest"])
+    return f"{shown} after {after[1]}" if after else shown
+
+
+def run(args: list[str], stdin: str | None = None, env: dict | None = None, on_line=None):
+    text = {"text": True, "encoding": "utf-8", "errors": "replace"}
+    if on_line is None:
+        return subprocess.run(args, input=stdin, env=env, capture_output=True, check=False, **text)
+    # Line by line, to show the progress while the command works.
+    lines = []
+    with subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          **text) as process:
+        for line in process.stdout:
+            lines.append(line)
+            on_line(line.rstrip("\n"))
+    return subprocess.CompletedProcess(args, process.returncode, "".join(lines), "")
 
 
 def password(length: int = 32) -> str:
@@ -124,9 +157,15 @@ class Cloud:
             text = text.replace(value, "***")
         return text
 
+    def report(self, line: str) -> None:
+        shown = progress_of(line)
+        if shown:
+            print(f"    {self.redact(shown)}", flush=True)
+
     def command(self, args: list[str], what: str, stdin: str | None = None,
-                env: dict | None = None) -> str:
-        result = self.runner(args, stdin=stdin, env=env)
+                env: dict | None = None, on_line=None) -> str:
+        extra = {"on_line": on_line} if on_line else {}
+        result = self.runner(args, stdin=stdin, env=env, **extra)
         if result.returncode:
             detail = "\n".join((result.stderr or result.stdout).strip().splitlines()[-30:])
             raise DeployError(f"{what} failed with exit code {result.returncode}:\n"
@@ -154,7 +193,7 @@ class Cloud:
 
     # --- Terraform ---------------------------------------------------------------------------
 
-    def terraform(self, layer: str, *args: str) -> str:
+    def terraform(self, layer: str, *args: str, on_line=None) -> str:
         # The files Terraform writes belong to whoever runs the job.
         user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else "0:0"
         # A runner starts empty; on a machine, the providers are downloaded once and kept.
@@ -166,7 +205,7 @@ class Cloud:
                    "-e", f"TF_DATA_DIR=/work/data/{layer}",
                    "-v", f"{TERRAFORM_ROOT}:/src", "-v", f"{self.work}:/work",
                    "-w", f"/src/compositions/{layer}", TERRAFORM_IMAGE, *args]
-        return self.command(command, f"terraform {args[0]} of {layer}")
+        return self.command(command, f"terraform {args[0]} of {layer}", on_line=on_line)
 
     def init(self, layer: str) -> None:
         if layer in self.initialized:
@@ -193,7 +232,8 @@ class Cloud:
         self.terraform(layer, "plan", "-input=false", "-no-color",
                        f"-var-file=/work/{layer}.tfvars.json", f"-out=/work/{layer}.tfplan")
         check_plan(layer, json.loads(self.terraform(layer, "show", "-json", f"/work/{layer}.tfplan")))
-        self.terraform(layer, "apply", "-input=false", "-no-color", f"/work/{layer}.tfplan")
+        self.terraform(layer, "apply", "-input=false", "-no-color", f"/work/{layer}.tfplan",
+                       on_line=self.report)
         return self.outputs(layer)
 
     def resources(self, layer: str) -> list[dict]:
@@ -448,6 +488,7 @@ def ensure_web_bucket(cloud: Cloud) -> None:
 def until(what: str, attempt, seconds: int, pause: float = 5):
     """Repeats attempt until it returns something. Errors count as not yet."""
     deadline = time.monotonic() + seconds
+    told = time.monotonic()
     while True:
         try:
             result = attempt()
@@ -458,6 +499,9 @@ def until(what: str, attempt, seconds: int, pause: float = 5):
             last = f" Last error: {error}"
         if time.monotonic() >= deadline:
             raise DeployError(f"Timed out waiting for {what}.{last}")
+        if time.monotonic() - told >= 60:
+            say(f"Still waiting for {what}.")
+            told = time.monotonic()
         time.sleep(pause)
 
 
@@ -669,16 +713,20 @@ def apply_environment(cloud: Cloud, env) -> None:
     if not package.is_file():
         raise DeployError("AUTHORIZER_PACKAGE does not name the ZIP of the authorizer.")
     shutil.copy(package, cloud.work / "api-authorizer.zip")
+    step(1, "images of this code")
     # Before anything is created: without images there is nothing to deploy.
     images = resolve_images(cloud, env, running_images(cloud))
 
+    step(2, "network and bastion")
     net = cloud.apply("40-network", layers.network(s))
     bastion = cloud.apply("57-connectivity",
                           layers.connectivity(s, net, bastion_image(cloud)))
     instance = sorted(bastion["instance_ids"].values()
                       if isinstance(bastion["instance_ids"], dict) else bastion["instance_ids"])[0]
+    step(3, "databases and Valkey")
     identity = cloud.apply("66-identity-data", layers.identity_data(s, net, bastion))
     keycloak = cloud.apply("67-keycloak-data", layers.keycloak_data(s, net, bastion))
+    step(4, "secrets, bucket of the web and database roles")
     secrets, api_key_id = ensure_secrets(cloud, env, identity["valkey_secret_arn"])
     ensure_web_bucket(cloud)
     wait_for_bastion(cloud, instance)
@@ -692,6 +740,7 @@ def apply_environment(cloud: Cloud, env) -> None:
         return cloud.apply("70-edge", layers.edge(
             s, net, alb, identity, secrets, api_key_id, "/work/api-authorizer.zip"))
 
+    step(5, "services, load balancer and API Gateway")
     cluster = cloud.outputs("60-platform")
     public = cloud.outputs("70-edge")
     if not public.get("public_url"):
@@ -702,6 +751,7 @@ def apply_environment(cloud: Cloud, env) -> None:
     cluster = platform(public, cluster["alb"]["dns_name"])
     public = edge(cluster["alb"])
 
+    step(6, "Kafka, RabbitMQ, Eureka and n8n")
     cloud.apply("62-brokers", layers.brokers(s, net, cluster, images["eureka-server"], secrets))
     certificate = cloud.work / "rds-ca.pem"
     with urllib.request.urlopen(f"https://truststore.pki.rds.amazonaws.com/{s.region}/"
@@ -710,7 +760,9 @@ def apply_environment(cloud: Cloud, env) -> None:
     cloud.apply("65-n8n", layers.n8n(s, net, bastion, cluster, n8n_image(), secrets,
                                      "/work/rds-ca.pem"))
 
+    step(7, "waiting for the services to be stable, up to 15 minutes")
     wait_for_services(cloud, cluster["cluster_name"], images)
+    step(8, "institution, console of Keycloak and public check")
     load_institution_state(cloud, instance, identity, secrets)
     configure_console(cloud, instance, cluster["alb"]["dns_name"], secrets)
     check_public_api(public["public_url"])
