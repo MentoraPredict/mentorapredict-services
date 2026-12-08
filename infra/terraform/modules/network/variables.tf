@@ -23,3 +23,8 @@ variable "enable_interface_endpoints" {
   type        = bool
   default     = false
 }
+variable "nat_per_zone" {
+  description = "A NAT gateway in every zone, for production. Each one charges."
+  type        = bool
+  default     = false
+}

@@ -34,6 +34,7 @@ variable "services" {
     secrets       = optional(map(string), {})
 
     health_check_grace_seconds = optional(number)
+    cluster_ports              = optional(set(number), [])
   }))
 }
 
@@ -84,4 +85,14 @@ variable "bastion_security_group_id" {
   description = "Security group of the bastion, to reach the administration console of Keycloak through the ALB. Null opens nothing."
   type        = string
   default     = null
+}
+
+variable "environment" {
+  description = "Environment of the resources, which also names them."
+  type        = string
+  default     = "staging"
+  validation {
+    condition     = contains(["staging", "produccion"], var.environment)
+    error_message = "Use staging or produccion."
+  }
 }

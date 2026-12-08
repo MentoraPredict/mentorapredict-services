@@ -11,12 +11,28 @@ variable "confidentiality" { type = string }
 variable "infrastructure_version" { type = string }
 variable "vpc_id" { type = string }
 variable "data_subnet_ids" { type = list(string) }
+variable "database_engine" {
+  description = "rds for QA, aurora for production."
+  type        = string
+  default     = "rds"
+}
 variable "database_instance_class" {
-  type    = string
-  default = "db.t4g.micro"
+  description = "Null is the smallest class of the engine."
+  type        = string
+  default     = null
 }
 variable "bastion_security_group_id" {
   description = "Security group of the bastion of 57-connectivity, to administer the database. Null opens nothing."
   type        = string
   default     = null
+}
+
+variable "environment" {
+  description = "Environment of the resources, which also names them."
+  type        = string
+  default     = "staging"
+  validation {
+    condition     = contains(["staging", "produccion"], var.environment)
+    error_message = "Use staging or produccion."
+  }
 }

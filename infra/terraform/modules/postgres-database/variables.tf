@@ -30,9 +30,36 @@ variable "data_subnet_ids" {
   }
 }
 
+variable "engine" {
+  description = "rds for a QA, aurora for production."
+  type        = string
+  default     = "rds"
+  validation {
+    condition     = contains(["rds", "aurora"], var.engine)
+    error_message = "Use rds or aurora."
+  }
+}
+
 variable "instance_class" {
-  type    = string
-  default = "db.t4g.micro"
+  description = "Null is the smallest class of each engine."
+  type        = string
+  default     = null
+}
+
+variable "aurora_engine_version" {
+  description = "Check the versions of the region with aws rds describe-db-engine-versions."
+  type        = string
+  default     = "17.4"
+}
+
+variable "aurora_instances" {
+  description = "A writer and its readers, spread over the zones."
+  type        = number
+  default     = 2
+  validation {
+    condition     = var.aurora_instances >= 2
+    error_message = "Production needs at least a writer and a reader."
+  }
 }
 
 variable "engine_version" {

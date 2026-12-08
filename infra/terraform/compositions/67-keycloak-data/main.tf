@@ -1,6 +1,6 @@
 module "tags" {
   source                 = "../../modules/tags"
-  environment            = "staging"
+  environment            = var.environment
   region                 = var.region
   owner                  = var.owner
   cost_center            = var.cost_center
@@ -28,6 +28,7 @@ module "database" {
   vpc_id          = var.vpc_id
   data_subnet_ids = var.data_subnet_ids
   instance_class  = var.database_instance_class
+  engine          = var.database_engine
 }
 
 # The bastion reaches it to create the role Keycloak uses.

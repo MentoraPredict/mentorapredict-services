@@ -3,9 +3,10 @@
 The order in which production must be started for the first time, and what changes from
 [QA](qa-first-start.md).
 
-**Verification state:** production cannot be started yet. Its Terraform does not exist (MPC-350), so
-**no step of this guide has been verified**. Where a command exists it is linked; the others are
-marked as pending. Complete this guide together with MPC-350 and try it before the first real start.
+**Verification state:** production cannot be started yet, and **no step of this guide has been run**.
+The layers of QA accept production settings, checked offline only; the public edge, the brokers and
+the protection of the API are missing. Complete this guide with MPC-350 and try it before the first
+real start.
 
 ## What changes from QA
 
@@ -20,12 +21,33 @@ marked as pending. Complete this guide together with MPC-350 and try it before t
 | Recovery region | Not created | `us-west-2` |
 | Data | Fictitious test data | Real data only: **no test data and no test accounts** |
 
+## What the Terraform already accepts
+
+Production uses the layers and the order of QA, each with its own state and variables file.
+
+| Layer | Setting for production |
+| --- | --- |
+| `40-network` | `entorno = "produccion"` and three `zonas`: a NAT gateway in each zone |
+| `57-connectivity`, `60-platform`, `62-brokers`, `65-n8n`, `70-edge` | `environment = "produccion"`, which also names the resources `mp-prod-*` |
+| `66-identity-data` | [`prod.tfvars.example`](../terraform/compositions/66-identity-data/prod.tfvars.example): Aurora and a Valkey replica |
+| `67-keycloak-data` | [`prod.tfvars.example`](../terraform/compositions/67-keycloak-data/prod.tfvars.example): Aurora |
+| `60-platform`, Keycloak | Two tasks or more, with `cluster_ports = [7800, 57800]` so they share their sessions |
+
+Aurora is created with deletion protection, a final snapshot and seven days of backups. The brokers
+still run one node each: `environment` only changes their names.
+
+The scripts that prepare the secrets are those of QA, with another prefix:
+
+```powershell
+$env:MENTORA_SECRET_PREFIX = "mp-prod"
+```
+
 ## Open points before the first start
 
 | Needed | Task |
 | --- | --- |
-| Terraform of production, reusing the modules of QA, and deployment of the services by GitOps | MPC-350 |
-| How the pipeline signs in to the account, and promotion of the same image digest from QA | Not defined |
+| Variables of production for every layer, and deployment of the services by GitOps | MPC-350 |
+| The pipeline signs in with session credentials kept as secrets; a real account needs a role without long-lived keys | Not defined |
 | Domain and HTTPS certificate | MPC-553 |
 | Protection of the API origin and WAF | MPC-550 |
 | Authentication and TLS of the brokers | MPC-161, MPC-162, MPC-225, MPC-228 |
@@ -42,11 +64,11 @@ marked as pending. Complete this guide together with MPC-350 and try it before t
 | --- | --- | --- | --- |
 | 1 | Prepare the account: roles, MFA, budget alerts | The identity in use is the production role, not a personal administrator | Pending (MPC-350) |
 | 2 | Create the Terraform state with `00-bootstrap`, with its own names | State in S3, `plan` without changes, locking tried with two concurrent operations | In its README; not tried in production |
-| 3 | Create the image repositories and publish the images approved in QA | The digest in production is the one tested | Pending: promotion not implemented |
-| 4 | Create the network in three zones | Subnets and NAT gateways in each zone; nothing private has a public address | Pending (MPC-350) |
+| 3 | Create the image repositories and publish the images approved in QA | The digest in production is the one tested | [Promotion](../../.github/DEPLOY.md#production); not tried |
+| 4 | Create the network in three zones | Subnets and NAT gateways in each zone; nothing private has a public address | `40-network`; not tried |
 | 5 | Create the administrative access | A session opens and is logged; an unauthorized one is denied | Pending (MPC-350, MPC-536) |
 | 6 | Create the secrets, new ones ([list](#secrets-and-keys)) | Each exists in Secrets Manager; none appears in the repository or in a task definition | Pending |
-| 7 | Create Aurora, with backups and deletion protection, then an independent database and its roles for each service | `identity-service` has `idn_migrator` and `idn_app`, as in [its README](../../services/identity-service/README.md) | Pending (MPC-350, MPC-352) |
+| 7 | Create Aurora, with backups and deletion protection, then an independent database and its roles for each service | `identity-service` has `idn_migrator` and `idn_app`, as in [its README](../../services/identity-service/README.md) | `66` and `67`, then the database scripts of QA; not tried |
 | 8 | Create brokers and caches | Healthy in three zones; the cache of `identity-service` never evicts keys | Pending (MPC-350) |
 | 9 | Deploy the services | Migrations applied; `/actuator/health/readiness` answers `UP` | Pending (MPC-350) |
 | 10 | Create the [emergency administrator](#emergency-administrator) | Signing in with password and code works | API calls below; not tried |
@@ -69,8 +91,9 @@ such as the cache password: restrict who reads it.
 | API key of the usage plan | `usageKey` of the authorizer secret |
 | RabbitMQ user and password | Secrets of the brokers |
 
-How the files reach the container, and the script that generates the values, are built for QA in
-MPC-662.
+The scripts of QA generate them and the task definitions read them from Secrets Manager, as the
+[guide of QA](qa-first-start.md) shows. Keycloak adds the secrets of
+`qa-keycloak-secrets.ps1`.
 
 Losing the key of the second factors makes the emergency accounts unusable, and losing the signing
 key forces a new one. Keep a protected copy of both and write down who can recover them.

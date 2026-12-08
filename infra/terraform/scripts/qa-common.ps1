@@ -1,23 +1,26 @@
 # Shared by the qa-*.ps1 scripts. Dot-source it; it does nothing by itself.
 $ErrorActionPreference = "Stop"
 
+# QA by default. Production sets MENTORA_SECRET_PREFIX in its terminal, such as mp-prod.
+$SecretPrefix = if ($env:MENTORA_SECRET_PREFIX) { $env:MENTORA_SECRET_PREFIX } else { "mp-qa" }
+
 # Names of the secrets of identity-service in Secrets Manager.
 $SecretNames = @{
-    SigningKey        = "mp-qa/identity-service/signing-key"
-    EmergencyKey      = "mp-qa/identity-service/emergency-key"
-    ProviderKey       = "mp-qa/identity-service/provider-secrets-key"
-    AppPassword       = "mp-qa/identity-service/db-app-password"
-    MigrationPassword = "mp-qa/identity-service/db-migration-password"
-    AdminPassword     = "mp-qa/identity-service/first-administrator-password"
-    Authorizer        = "mp-qa/api-authorizer"
+    SigningKey        = "$SecretPrefix/identity-service/signing-key"
+    EmergencyKey      = "$SecretPrefix/identity-service/emergency-key"
+    ProviderKey       = "$SecretPrefix/identity-service/provider-secrets-key"
+    AppPassword       = "$SecretPrefix/identity-service/db-app-password"
+    MigrationPassword = "$SecretPrefix/identity-service/db-migration-password"
+    AdminPassword     = "$SecretPrefix/identity-service/first-administrator-password"
+    Authorizer        = "$SecretPrefix/api-authorizer"
 }
 
 # Names of the secrets of Keycloak.
 $KeycloakSecretNames = @{
-    DatabasePassword      = "mp-qa/keycloak/db-password"
-    ConsolePassword       = "mp-qa/keycloak/console-password"
-    ClientSecret          = "mp-qa/keycloak/identity-client-secret"
-    AdministratorPassword = "mp-qa/keycloak/first-administrator-password"
+    DatabasePassword      = "$SecretPrefix/keycloak/db-password"
+    ConsolePassword       = "$SecretPrefix/keycloak/console-password"
+    ClientSecret          = "$SecretPrefix/keycloak/identity-client-secret"
+    AdministratorPassword = "$SecretPrefix/keycloak/first-administrator-password"
 }
 
 function Assert-LastCommand([string]$What) {

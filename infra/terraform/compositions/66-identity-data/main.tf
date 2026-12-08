@@ -1,6 +1,6 @@
 module "tags" {
   source                 = "../../modules/tags"
-  environment            = "staging"
+  environment            = var.environment
   region                 = var.region
   owner                  = var.owner
   cost_center            = var.cost_center
@@ -25,6 +25,7 @@ module "valkey" {
   data_subnet_ids           = var.data_subnet_ids
   client_security_group_ids = var.client_security_group_ids
   node_type                 = var.valkey_node_type
+  num_cache_clusters        = var.valkey_nodes
 }
 
 module "database" {
@@ -36,6 +37,7 @@ module "database" {
   vpc_id          = var.vpc_id
   data_subnet_ids = var.data_subnet_ids
   instance_class  = var.database_instance_class
+  engine          = var.database_engine
 }
 
 # The bastion reaches the database to create its roles, and Valkey to load the state of the

@@ -1,6 +1,6 @@
 module "tags" {
   source                 = "../../modules/tags"
-  environment            = "staging"
+  environment            = var.environment
   region                 = var.region
   owner                  = var.owner
   cost_center            = var.cost_center

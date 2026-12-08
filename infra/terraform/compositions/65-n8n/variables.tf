@@ -37,3 +37,13 @@ variable "desired_count" {
   type    = number
   default = 1
 }
+
+variable "environment" {
+  description = "Environment of the resources, which also names them."
+  type        = string
+  default     = "staging"
+  validation {
+    condition     = contains(["staging", "produccion"], var.environment)
+    error_message = "Use staging or produccion."
+  }
+}
