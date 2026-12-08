@@ -43,6 +43,10 @@ tags:
     description: El Keycloak con el que ingresan las personas de la institución
   - name: history
     description: Cambios y notas de cada registro
+  - name: keycloak-accounts
+    description: Enlace de usuarios con cuentas que ya existen en Keycloak
+  - name: users
+    description: Búsqueda de usuarios
 paths:
   /v1/keycloak-configuration:
     get:
@@ -196,6 +200,225 @@ paths:
       description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
       security:
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryNoteRequest"
+      responses:
+        "204":
+          description: Nota guardada
+        "400":
+          description: La nota está vacía o es demasiado larga
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/keycloak-accounts:
+    get:
+      tags: [keycloak-accounts]
+      operationId: searchKeycloakAccounts
+      summary: Busca cuentas de Keycloak por usuario o correo exactos
+      description: Requiere el rol ADM. No cambia nada; sirve para elegir qué cuenta enlazar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: Cuentas encontradas; puede no haber ninguna
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeycloakAccountsResponse"
+        "400":
+          description: Falta el texto a buscar
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/users:
+    get:
+      tags: [users]
+      operationId: findUser
+      summary: Encuentra un usuario por su usuario local
+      description: Requiere el rol ADM.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: username
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 72
+      responses:
+        "200":
+          description: Usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserReference"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No hay un usuario local con ese nombre
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/users/{userId}/keycloak-account:
+    get:
+      tags: [keycloak-accounts]
+      operationId: readUserKeycloakAccount
+      summary: La cuenta de Keycloak enlazada con el usuario
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Enlace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserKeycloakAccount"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: El usuario no tiene ninguna cuenta enlazada
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [keycloak-accounts]
+      operationId: linkUserKeycloakAccount
+      summary: Enlaza el usuario con una cuenta que ya existe en Keycloak
+      description: |
+        Requiere el rol ADM. El enlace anterior se reemplaza y se cierran las sesiones del
+        usuario. Nunca se enlaza solo porque coincida el correo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeycloakAccountLinkRequest"
+      responses:
+        "204":
+          description: Enlazado
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: El usuario o la cuenta no existen
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakLinkProblem"
+        "409":
+          description: La cuenta ya está enlazada con otro usuario
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakLinkProblem"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    delete:
+      tags: [keycloak-accounts]
+      operationId: unlinkUserKeycloakAccount
+      summary: Quita el enlace y cierra las sesiones del usuario
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: El usuario no tiene cuenta de Keycloak enlazada
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No se encontró el usuario
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/users/{userId}/history:
+    get:
+      tags: [history]
+      operationId: readUserHistory
+      summary: Cambios y notas de un usuario
+      description: Requiere el rol ADM. Las 100 entradas más recientes primero.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Historial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [history]
+      operationId: addUserNote
+      summary: Añade una nota sobre un usuario
+      description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -1074,6 +1297,56 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    KeycloakAccountsResponse:
+      type: object
+      required: [accounts]
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeycloakAccountItem"
+    KeycloakAccountItem:
+      type: object
+      required: [subject, username]
+      properties:
+        subject:
+          type: string
+          description: Identificador de la cuenta en Keycloak
+        username: { type: string }
+        email: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        linkedUserId:
+          type: string
+          format: uuid
+          description: Usuario ya enlazado con esta cuenta, si lo hay
+    UserReference:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+    UserKeycloakAccount:
+      type: object
+      required: [subject, found]
+      properties:
+        subject: { type: string }
+        found:
+          type: boolean
+          description: false cuando el Keycloak en uso ya no tiene esa cuenta
+        username: { type: string }
+        email: { type: string }
+    KeycloakAccountLinkRequest:
+      type: object
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 255 }
+    KeycloakLinkProblem:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [USER_NOT_FOUND, ACCOUNT_NOT_FOUND, ACCOUNT_IN_USE]
     HistoryResponse:
       type: object
       required: [entries]

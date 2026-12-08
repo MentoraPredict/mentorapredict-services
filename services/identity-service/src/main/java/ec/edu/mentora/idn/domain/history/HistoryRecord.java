@@ -1,7 +1,9 @@
 package ec.edu.mentora.idn.domain.history;
 
+import ec.edu.mentora.idn.domain.account.KeycloakAccount;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** A change about to be written in the history, in the same transaction that makes it. */
 public record HistoryRecord(
@@ -26,5 +28,25 @@ public record HistoryRecord(
         authorId,
         HistoryAction.KEYCLOAK_RESTORED,
         changes);
+  }
+
+  /** The history of a user keeps identifiers and the user name, never other data of the account. */
+  public static HistoryRecord accountLinked(
+      UUID userId, UUID authorId, @Nullable String previous, KeycloakAccount account) {
+    return new HistoryRecord(
+        HistorySubject.user(userId),
+        authorId,
+        HistoryAction.KEYCLOAK_ACCOUNT_LINKED,
+        List.of(
+            new FieldChange("keycloakAccount", previous, account.subject()),
+            new FieldChange("username", null, account.username())));
+  }
+
+  public static HistoryRecord accountUnlinked(UUID userId, UUID authorId, String previous) {
+    return new HistoryRecord(
+        HistorySubject.user(userId),
+        authorId,
+        HistoryAction.KEYCLOAK_ACCOUNT_UNLINKED,
+        List.of(new FieldChange("keycloakAccount", previous, null)));
   }
 }

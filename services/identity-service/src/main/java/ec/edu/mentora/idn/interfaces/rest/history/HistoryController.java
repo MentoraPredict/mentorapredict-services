@@ -6,6 +6,7 @@ import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.api.HistoryApi;
 import ec.edu.mentora.idn.interfaces.rest.model.HistoryNoteRequest;
 import ec.edu.mentora.idn.interfaces.rest.model.HistoryResponse;
+import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,6 +29,16 @@ public class HistoryController implements HistoryApi {
   @Override
   public ResponseEntity<Void> addKeycloakConfigurationNote(HistoryNoteRequest request) {
     return write(HistorySubject.keycloakConfiguration(user.institutionId()), request);
+  }
+
+  @Override
+  public ResponseEntity<HistoryResponse> readUserHistory(UUID userId) {
+    return read(HistorySubject.user(userId));
+  }
+
+  @Override
+  public ResponseEntity<Void> addUserNote(UUID userId, HistoryNoteRequest request) {
+    return write(HistorySubject.user(userId), request);
   }
 
   private ResponseEntity<HistoryResponse> read(HistorySubject subject) {

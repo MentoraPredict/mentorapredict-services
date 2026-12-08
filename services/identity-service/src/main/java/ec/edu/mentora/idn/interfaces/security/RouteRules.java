@@ -17,7 +17,11 @@ final class RouteRules
     "/v1/users/{userId}/roles",
     "/v1/access-providers",
     "/v1/keycloak-configuration",
-    "/v1/keycloak-configuration/history"
+    "/v1/keycloak-configuration/history",
+    "/v1/keycloak-accounts",
+    "/v1/users",
+    "/v1/users/{userId}/keycloak-account",
+    "/v1/users/{userId}/history"
   };
   private static final String[] ADMINISTRATOR_POSTS = {
     "/v1/accounts",
@@ -27,7 +31,8 @@ final class RouteRules
     "/v1/users/{userId}/session-revocations",
     "/v1/access-providers",
     "/v1/keycloak-configuration/test",
-    "/v1/keycloak-configuration/history"
+    "/v1/keycloak-configuration/history",
+    "/v1/users/{userId}/history"
   };
   private static final String[] ENTRY = {
     "/v1/emergency-sessions",
@@ -65,10 +70,14 @@ final class RouteRules
             HttpMethod.PUT,
             "/v1/access-providers",
             "/v1/users/{userId}/roles/{role}",
-            "/v1/keycloak-configuration")
+            "/v1/keycloak-configuration",
+            "/v1/users/{userId}/keycloak-account")
         .hasRole("ADM")
         .requestMatchers(
-            HttpMethod.DELETE, "/v1/users/{userId}/roles/{role}", "/v1/keycloak-configuration")
+            HttpMethod.DELETE,
+            "/v1/users/{userId}/roles/{role}",
+            "/v1/keycloak-configuration",
+            "/v1/users/{userId}/keycloak-account")
         .hasRole("ADM")
         .requestMatchers(HttpMethod.GET, OPEN_READS)
         .permitAll()

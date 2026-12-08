@@ -185,6 +185,22 @@ cannot be read. Local Compose creates it in the `identity-keys` volume.
 Access tokens that Keycloak issues directly still follow the issuer settings of
 the installation, not this configuration.
 
+## Accounts that already exist in Keycloak
+
+Keycloak sign-in only knows the accounts linked to a user. Accounts created by
+this service are linked already. For an account that existed before, an
+administrator searches it (`GET /v1/keycloak-accounts?query=`, exact user name
+or email), and links it with `PUT /v1/users/{userId}/keycloak-account`. The user
+is found by identifier or by local user name (`GET /v1/users?username=`). Linking
+is never automatic.
+
+`DELETE` removes the link. Removing or replacing a link ends the sessions of the
+user. An account linked to another user is refused with `409`. Every link is
+written in the history of the user, `/v1/users/{userId}/history`, with the
+account identifier and user name.
+
+Access tokens that Keycloak issues directly are not affected by these links.
+
 ## History and notes
 
 `GET` and `POST /v1/keycloak-configuration/history` read the history of the
