@@ -182,6 +182,12 @@ is not available yet (MPC-675).
 the saved secret. Keep it with the database backups: without it the saved secret
 cannot be read. Local Compose creates it in the `identity-keys` volume.
 
+Where there are no files, as in ECS, the three keys can be given as text:
+`IDN_SIGNING_KEY`, `IDN_EMERGENCY_KEY` and `IDN_PROVIDER_SECRETS_KEY` take the
+content of the file that `IDN_SIGNING_KEY_FILE`, `IDN_EMERGENCY_KEY_FILE` and
+`IDN_PROVIDER_SECRETS_KEY_FILE` would name. On start the service writes each one to
+a temporary file only it can read. A file named in its variable wins.
+
 Access tokens that Keycloak issues directly still follow the issuer settings of
 the installation, not this configuration.
 
