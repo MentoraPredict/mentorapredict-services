@@ -1,0 +1,134 @@
+{
+  "realm": "mentora",
+  "enabled": true,
+  "displayName": "MentoraPredict",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "defaultSignatureAlgorithm": "RS256",
+  "accessTokenLifespan": 300,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "roles": {
+    "realm": [
+      {
+        "name": "ADM",
+        "description": "Institution administrator"
+      },
+      {
+        "name": "AUT",
+        "description": "Institution authority"
+      },
+      {
+        "name": "SEC",
+        "description": "Secretary"
+      },
+      {
+        "name": "INS",
+        "description": "Inspector"
+      },
+      {
+        "name": "DOC",
+        "description": "Teacher"
+      },
+      {
+        "name": "EST",
+        "description": "Student"
+      },
+      {
+        "name": "REP",
+        "description": "Legal representative"
+      },
+      {
+        "name": "DEC",
+        "description": "DECE counsellor"
+      },
+      {
+        "name": "FIN",
+        "description": "Financial staff"
+      },
+      {
+        "name": "CTE",
+        "description": "Technical education coordinator"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "identity-service",
+      "name": "identity-service accounts and sign-in",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "${MENTORA_IDENTITY_REDIRECT_URI}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "kc-admin-api"
+      ],
+      "optionalClientScopes": [],
+      "secret": "${MENTORA_IDENTITY_CLIENT_SECRET}"
+    }
+  ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "identity-service",
+        "roles": [
+          "manage-users"
+        ]
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "service-account-identity-service",
+      "enabled": true,
+      "serviceAccountClientId": "identity-service",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
+    },
+    {
+      "username": "${MENTORA_ADMINISTRATOR_USERNAME}",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MENTORA_ADMINISTRATOR_PASSWORD}",
+          "temporary": true
+        }
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"tid\",\"displayName\":\"Institution ID\",\"validations\":{\"pattern\":{\"pattern\":\"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\"}},\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false}]}"
+          ]
+        }
+      }
+    ]
+  }
+}

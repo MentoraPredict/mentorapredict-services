@@ -3,6 +3,20 @@ variable "name_prefix" {
   type        = string
 }
 
+variable "name_suffix" {
+  description = "Tells apart the databases of one environment, as in idn-db."
+  type        = string
+}
+
+variable "database_name" {
+  type = string
+}
+
+variable "admin_username" {
+  description = "Master user of RDS. Applications use their own roles, never this one."
+  type        = string
+}
+
 variable "vpc_id" {
   type = string
 }

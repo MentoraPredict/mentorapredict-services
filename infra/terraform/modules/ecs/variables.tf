@@ -40,6 +40,8 @@ variable "services" {
     task_role_arn = optional(string)
     environment   = optional(map(string), {})
     secrets       = optional(map(string), {})
+    # Seconds a new task has to start before the health checks of the load balancer count.
+    health_check_grace_seconds = optional(number)
   }))
   validation {
     condition = alltrue([

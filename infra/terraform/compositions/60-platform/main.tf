@@ -84,3 +84,29 @@ resource "aws_vpc_security_group_ingress_rule" "data" {
   from_port                    = each.value.port
   to_port                      = each.value.port
 }
+
+# Who reaches the ALB from inside, besides the VPC link that 70-edge opens.
+locals {
+  alb_clients = var.alb == null ? {} : merge(
+    { for name in var.alb_callers : name => module.ecs.task_security_group_ids[name] },
+    var.bastion_security_group_id == null ? {} : { bastion = var.bastion_security_group_id }
+  )
+}
+
+resource "aws_vpc_security_group_egress_rule" "to_alb" {
+  for_each                     = local.alb_clients
+  security_group_id            = each.value
+  referenced_security_group_id = module.alb[0].security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = var.alb.listener_port
+  to_port                      = var.alb.listener_port
+}
+
+resource "aws_vpc_security_group_ingress_rule" "from_clients" {
+  for_each                     = local.alb_clients
+  security_group_id            = module.alb[0].security_group_id
+  referenced_security_group_id = each.value
+  ip_protocol                  = "tcp"
+  from_port                    = var.alb.listener_port
+  to_port                      = var.alb.listener_port
+}

@@ -32,6 +32,8 @@ variable "services" {
     task_role_arn = optional(string)
     environment   = optional(map(string), {})
     secrets       = optional(map(string), {})
+
+    health_check_grace_seconds = optional(number)
   }))
 }
 
@@ -66,4 +68,20 @@ variable "data_connections" {
     condition     = alltrue([for connection in values(var.data_connections) : contains(keys(var.services), connection.service)])
     error_message = "Every data connection must start at a configured ECS service."
   }
+}
+
+variable "alb_callers" {
+  description = "Services that call the internal ALB themselves, such as identity-service to reach Keycloak."
+  type        = set(string)
+  default     = []
+  validation {
+    condition     = alltrue([for name in var.alb_callers : contains(keys(var.services), name)]) && (length(var.alb_callers) == 0 || var.alb != null)
+    error_message = "Every caller must be a configured ECS service and needs the ALB."
+  }
+}
+
+variable "bastion_security_group_id" {
+  description = "Security group of the bastion, to reach the administration console of Keycloak through the ALB. Null opens nothing."
+  type        = string
+  default     = null
 }

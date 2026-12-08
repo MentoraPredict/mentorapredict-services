@@ -22,6 +22,9 @@ enable_default_endpoint = true
 web_path   = "web"
 web_origin = "http://<bucket>.s3-website-us-east-1.amazonaws.com"
 
+# The sign-in pages of Keycloak under /auth. Its console is never published here.
+keycloak_realm = "mentora"
+
 authorizer_package_path  = "../../../../services/api-authorizer/build/lambda/api-authorizer.zip"
 authorizer_role_arn      = "<ARN of LabRole>"
 valkey_security_group_id = "<66-identity-data: valkey_security_group_id>"

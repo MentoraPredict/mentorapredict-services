@@ -5,3 +5,5 @@ output "vpc_link_id" { value = module.gateway.vpc_link_id }
 output "vpc_link_security_group_id" { value = module.gateway.vpc_link_security_group_id }
 output "origin" { value = module.gateway.origin }
 output "public_url" { value = module.gateway.public_url }
+# Address of Keycloak as browsers reach it: KC_HOSTNAME and IDN_KEYCLOAK_PUBLIC_URL.
+output "keycloak_url" { value = var.keycloak_realm == null ? null : "${module.gateway.public_url}/auth" }

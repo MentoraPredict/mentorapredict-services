@@ -60,11 +60,13 @@ The last command must answer with your laboratory account.
 | [4](#4-bastion) | Bastion | Can be done |
 | [5](#5-ecs-cluster) | ECS cluster | Can be done |
 | [6](#6-kafka-rabbitmq-and-eureka) | Kafka, RabbitMQ and Eureka | Written, never applied as a whole. Not needed to sign in |
-| [7](#7-data-of-identity-service) | RDS PostgreSQL and Valkey of `identity-service` | Written, never applied |
+| [7](#7-data-of-identity-service-and-keycloak) | RDS PostgreSQL of `identity-service` and of Keycloak, and Valkey | Written, never applied |
 | [8](#8-secrets-and-database-roles) | Secrets, API key and database roles | Written, never run |
 | [9](#9-identity-service-and-the-load-balancer) | `identity-service` and the internal ALB | Written, never applied |
 | [10](#10-bucket-of-the-web-and-api-gateway) | S3 bucket of the web, API Gateway and authorizer | Written, never applied |
-| [11](#11-publish-the-web-and-finish) | The web, its addresses and the state of the institution | Written, never run |
+| [11](#11-keycloak-the-web-and-their-addresses) | Keycloak, the web, their addresses and the state of the institution | Written, never applied. Keycloak was run locally behind a stand-in of the gateway |
+| [12](#12-first-sign-in-of-the-administrator) | First sign-in of the administrator | Written, never run |
+| [13](#13-n8n) | `n8n` | Written, never applied. Not needed to sign in |
 
 ### How every Terraform step works
 
@@ -134,6 +136,7 @@ In `infra\terraform\compositions\15-shared`, copy `backend.hcl.example` to `back
 repositories = {
   "eureka-server"    = { consumer_account_ids = [] }
   "identity-service" = { consumer_account_ids = [] }
+  "keycloak"         = { consumer_account_ids = [] }
 }
 ```
 
@@ -161,7 +164,14 @@ aws ecr describe-images --repository-name eureka-server --image-ids imageTag=$ta
 ```
 
 Keep the digest of the last command for step 6. Tags are immutable: an existing one is never
-overwritten.
+overwritten. Repeat it for `identity-service` (step 9). Keycloak has its own folder, with the realm
+it starts with (step 11):
+
+```powershell
+$repository = aws ecr describe-repositories --repository-names keycloak --query "repositories[0].repositoryUri" --output text
+docker buildx build --platform linux/amd64 --provenance=false -t "${repository}:$tag" --push infra/keycloak
+aws ecr describe-images --repository-name keycloak --image-ids imageTag=$tag --query "imageDetails[0].imageDigest" --output text
+```
 
 State: not verified. Earlier, a sample repository was created and a test image was pushed in a
 laboratory. Publication from GitHub to a real account has not been tried.
@@ -294,13 +304,15 @@ replacing it. This composition has not been applied.
 
 To sign in to the web, step 6 can be skipped: go on with step 7.
 
-### 7. Data of `identity-service`
+### 7. Data of `identity-service` and Keycloak
 
-Detail: [`66-identity-data`](../terraform/compositions/66-identity-data/README.md). RDS for
-PostgreSQL and a Valkey node, both of which charge. Production will use Aurora, which is not written.
+Detail: [`66-identity-data`](../terraform/compositions/66-identity-data/README.md) and
+[`67-keycloak-data`](../terraform/compositions/67-keycloak-data/README.md). Two RDS for PostgreSQL
+databases and a Valkey node, all of which charge.
 
 In `infra\terraform\compositions\66-identity-data`, copy `backend.hcl.example` to `backend.hcl` and
 `qa.tfvars.example` to `qa.tfvars`, with the outputs of steps 3 and 4. Apply it with `qa.tfvars`.
+Do the same in `67-keycloak-data`.
 
 Check:
 
@@ -308,8 +320,8 @@ Check:
 terraform output
 ```
 
-Expected: the address of the database, the endpoint of Valkey, their security groups and two secret
-ARNs. It can take ten minutes or more.
+Expected: the addresses of the databases, the endpoint of Valkey, their security groups and the
+secret ARNs. Each database can take ten minutes or more.
 
 State: not verified.
 
@@ -329,7 +341,15 @@ need. It never prints a secret. Then create the roles of the database through th
 .\infra\terraform\scripts\qa-identity-database.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<66: database_address>" -MasterSecretArn "<66: database_master_secret_arn>"
 ```
 
-Expected: `idn_app` and `idn_migrator`.
+Expected: `idn_app` and `idn_migrator`. Then the same for Keycloak; it asks for the temporary
+password the administrator uses once in Keycloak:
+
+```powershell
+.\infra\terraform\scripts\qa-keycloak-secrets.ps1
+.\infra\terraform\scripts\qa-keycloak-database.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<67: database_address>" -MasterSecretArn "<67: database_master_secret_arn>"
+```
+
+Expected: `keycloak`.
 
 State: not verified.
 
@@ -339,7 +359,9 @@ Publish the image of `identity-service` as in step 2.
 
 In `infra\terraform\compositions\60-platform`, replace `qa.tfvars` with a copy of
 `qa.tfvars.example` and fill it: the image by digest, the outputs of steps 3 and 7 and the ARNs of
-step 8. Leave `IDN_WEB_ORIGINS` and the two sign-in addresses empty. Apply it with `qa.tfvars`.
+step 8. Leave `IDN_WEB_ORIGINS` and the two sign-in addresses empty, delete the four `IDN_KEYCLOAK_*`
+and `IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` lines of its environment for now, and leave the
+blocks of Keycloak commented. Apply it with `qa.tfvars`.
 
 Check:
 
@@ -391,9 +413,10 @@ Expected: the sign-in methods, one key, and `401` for the last one, which has no
 
 State: not verified.
 
-### 11. Publish the web and finish
+### 11. Keycloak, the web and their addresses
 
-1. Publish the web from `mentorapredict-clients`, with the output `public_url` of `70-edge` and the
+1. Publish the image of Keycloak (step 2).
+2. Publish the web from `mentorapredict-clients`, with the output `public_url` of `70-edge` and the
    name of the bucket. It needs the support for `WEB_BASE_PATH` of MPC-662:
 
 ```powershell
@@ -405,38 +428,80 @@ python .github/scripts/publish-web.py upload
 Remove-Item Env:VITE_API_BASE_URL, Env:WEB_BASE_PATH, Env:WEB_BUCKET
 ```
 
-2. In `qa.tfvars` of `60-platform`, set `IDN_WEB_ORIGINS` to the output `origin` of `70-edge`,
-   `IDN_SIGN_IN_CALLBACK_URL` to `<public_url>/v1/redirect-sign-ins/callback` and
-   `IDN_SIGN_IN_RETURN_URLS` to `<public_url>/web/callback`. Apply `60-platform` again.
-3. Load the state of the institution, without which every request with a token is rejected:
+3. In `qa.tfvars` of `60-platform`:
+   - Set `IDN_WEB_ORIGINS` to the output `origin` of `70-edge`, `IDN_SIGN_IN_CALLBACK_URL` to
+     `<public_url>/v1/redirect-sign-ins/callback` and `IDN_SIGN_IN_RETURN_URLS` to
+     `<public_url>/web/callback`.
+   - Put back the `IDN_KEYCLOAK_*` and `IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` lines, with the
+     output `keycloak_url` of `70-edge`.
+   - Remove the comment marks of the three blocks of Keycloak and fill them.
+
+   Check every address before applying: Keycloak creates its realm on its first start and keeps it.
+4. Load the state of the institution, without which every request with a token is rejected:
 
 ```powershell
 .\infra\terraform\scripts\qa-institution-state.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<66: database_address>" -ValkeyAddress "<66: valkey_endpoint>" -ValkeySecretArn "<66: valkey_secret_arn>"
 ```
+
+Check. Keycloak needs some minutes the first time:
+
+```powershell
+$url = terraform -chdir=..\70-edge output -raw public_url
+Invoke-RestMethod "$url/auth/realms/mentora/.well-known/openid-configuration" | Select-Object issuer
+curl.exe -o NUL -w "%{http_code}" "$url/auth/realms/master/.well-known/openid-configuration"
+```
+
+Expected: the issuer `<public_url>/auth/realms/mentora`, and `404` for the master realm.
 
 Open `<public_url>/web/`. Loading another address of the web directly answers with status 404 and
 the application, which then shows the right screen: that is how an S3 website behaves.
 
 State: not verified.
 
-**An administrator cannot sign in yet.** In QA a password alone is not enough for the role of
-administrator, the second factor does not exist yet (MPC-84) and QA has no Keycloak.
+### 12. First sign-in of the administrator
+
+In QA a password alone is not enough for an administrator, so `adminmentorapredict` signs in through
+Keycloak with a second factor. `identity-service` links its account with the one of Keycloak by
+itself, as soon as Keycloak answers; its log says `First administrator linked`.
+
+Open `<public_url>/web/`, choose the sign-in with Keycloak and use the temporary password of step 8.
+Keycloak asks for a new password, an authenticator application (such as Google Authenticator or
+Microsoft Authenticator) and the name and email of the account.
+
+The administration console of Keycloak is not published. Open it through the bastion, and leave the
+command running:
+
+```powershell
+aws ssm start-session --target "<57: an instance id>" --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=<60: alb.dns_name>,portNumber=80,localPortNumber=8180"
+```
+
+Then open `http://localhost:8180/auth/admin/` with the user `admin` and the secret
+`mp-qa/keycloak/console-password`. Create your own administrator there and delete `admin`.
+
+State: not verified.
+
+### 13. `n8n`
+
+Detail: [`65-n8n`](../terraform/compositions/65-n8n/README.md), which lists its two secrets, its
+database and how to open it. It needs steps 3 to 5 and Terraform 1.11. It is not published through
+the gateway.
+
+State: not verified.
 
 ## Pending
 
 | What | Note |
 | --- | --- |
-| Sign-in of an administrator | See step 11. |
 | Domain and HTTPS | MPC-553. The web is then served from its bucket behind Cloudflare. |
+| Changes of the Keycloak realm | The image imports it only the first time; later changes are made in its console. |
+| Second factor of local accounts | MPC-84. Until then only Keycloak signs in administrators in QA. |
 | Automatic deployment | MPC-551, once these steps work from a machine. |
 | WAF and protection of the origin | MPC-550, postponed. |
-| Keycloak in QA | Not written. |
 | End-to-end check | MPC-548. |
 
-Optional and outside this order: [`n8n`](../terraform/compositions/65-n8n/README.md). The data layer
-of [module C](../terraform/compositions/80-modulo-c/README.md) reuses the Kafka node of
-[`62-brokers`](../terraform/compositions/62-brokers/README.md) and, in the laboratory, `LabRole` for
-every service. Set `create_service_roles = false`, provide `existing_service_role_arn`, and use the
+Outside this order: the data layer of [module C](../terraform/compositions/80-modulo-c/README.md)
+reuses the Kafka node of [`62-brokers`](../terraform/compositions/62-brokers/README.md) and, in the
+laboratory, `LabRole` for every service. Set `create_service_roles = false`, provide `existing_service_role_arn`, and use the
 `kafka_bootstrap_servers` output with `kafka_replication_factor = 1`.
 
 ## Between sessions

@@ -58,4 +58,5 @@ module "gateway" {
   public_routes           = var.public_routes
   web_path                = var.web_path
   web_origin              = var.web_origin
+  keycloak_realm          = var.keycloak_realm
 }

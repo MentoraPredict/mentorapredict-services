@@ -70,6 +70,12 @@ variable "allowed_origin" {
   type        = string
   default     = null
 }
+variable "keycloak_realm" {
+  description = "Realm whose sign-in pages are published under /auth. Null publishes no Keycloak."
+  type        = string
+  default     = null
+}
+
 variable "web_path" {
   description = "Segment under which the web is published through this API."
   type        = string

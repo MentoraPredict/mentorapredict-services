@@ -119,7 +119,7 @@ variable "web_path" {
   type        = string
   default     = null
   validation {
-    condition     = var.web_path == null ? true : can(regex("^[a-z][a-z0-9-]*$", var.web_path)) && !contains(["v1", "oauth2", "actuator"], var.web_path)
+    condition     = var.web_path == null ? true : can(regex("^[a-z][a-z0-9-]*$", var.web_path)) && !contains(["v1", "oauth2", "actuator", "auth"], var.web_path)
     error_message = "Use one lower case segment that is not part of an API."
   }
 }
@@ -131,5 +131,15 @@ variable "web_origin" {
   validation {
     condition     = (var.web_origin == null) == (var.web_path == null) && (var.web_origin == null ? true : can(regex("^https?://[a-zA-Z0-9.-]+$", var.web_origin)))
     error_message = "Set web_origin together with web_path, as an address without a path."
+  }
+}
+
+variable "keycloak_realm" {
+  description = "Realm whose sign-in pages are published under /auth, served by the same ALB. Null publishes no Keycloak."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.keycloak_realm == null ? true : can(regex("^[a-z][a-z0-9-]*$", var.keycloak_realm)) && var.keycloak_realm != "master"
+    error_message = "Use the lower case name of a realm; the master realm is never published."
   }
 }

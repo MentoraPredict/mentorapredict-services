@@ -91,6 +91,8 @@ resource "aws_ecs_service" "service" {
   task_definition = aws_ecs_task_definition.service[each.key].arn
   desired_count   = each.value.desired_count
   launch_type     = "FARGATE"
+  # Only a service behind a load balancer accepts it.
+  health_check_grace_period_seconds = contains(keys(var.target_group_arns), each.key) ? each.value.health_check_grace_seconds : null
 
   deployment_circuit_breaker {
     enable   = true

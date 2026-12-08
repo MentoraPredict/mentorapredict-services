@@ -28,8 +28,11 @@ module "valkey" {
 }
 
 module "database" {
-  source          = "../../modules/identity-database"
+  source          = "../../modules/postgres-database"
   name_prefix     = module.tags.name_prefix
+  name_suffix     = "idn-db"
+  database_name   = "identity"
+  admin_username  = "identity_admin"
   vpc_id          = var.vpc_id
   data_subnet_ids = var.data_subnet_ids
   instance_class  = var.database_instance_class

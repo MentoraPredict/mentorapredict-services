@@ -127,3 +127,30 @@ run "reject_a_web_over_the_api" {
   }
   expect_failures = [var.web_path]
 }
+
+run "only_the_sign_in_pages_of_keycloak_are_published" {
+  command = plan
+  variables {
+    keycloak_realm = "mentora"
+  }
+  assert {
+    condition     = toset([for integration in aws_api_gateway_integration.auth_pages : integration.uri]) == toset(["https://internal.example.test:443/auth/realms/mentora/{proxy}", "https://internal.example.test:443/auth/resources/{proxy}"])
+    error_message = "Only the realm of the institution and the styles of its pages reach Keycloak."
+  }
+  assert {
+    condition     = toset(keys(aws_api_gateway_method.auth_closed)) == toset(["auth", "auth/realms"]) && alltrue([for integration in aws_api_gateway_integration.auth_closed : integration.type == "MOCK"])
+    error_message = "The console and the master realm must not fall through to the protected proxy."
+  }
+  assert {
+    condition     = contains(aws_api_gateway_rest_api.this.binary_media_types, "*/*") && alltrue([for integration in aws_api_gateway_integration.preflight : integration.content_handling == "CONVERT_TO_TEXT"])
+    error_message = "Fonts and images must pass unchanged without breaking the preflight."
+  }
+}
+
+run "reject_publishing_the_master_realm" {
+  command = plan
+  variables {
+    keycloak_realm = "master"
+  }
+  expect_failures = [var.keycloak_realm]
+}
