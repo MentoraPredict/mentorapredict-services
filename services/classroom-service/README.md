@@ -23,6 +23,37 @@ It does not do: Content, assignments, grades, attendance or reports.
 | `mp.aul.anuncio.v1` | AnuncioPublicado |
 | `mp.aul.actividad.v1` | ActividadRegistrada |
 
+## REST API (MPC-421)
+
+The facade is generated from `libs/contracts/openapi/classroom-service.yaml` (OpenAPI 3.1) and
+served under `/v1`. Every route requires a bearer token issued by Module A; the actor, the
+institution and its roles come from the `sub`, `tid` and `roles` claims.
+
+| Method | Path | Who can call it |
+| --- | --- | --- |
+| `GET` | `/v1/aulas?anioLectivo=` | A teacher (own classrooms) or an administrator (the institution). |
+| `POST` | `/v1/aulas` | The titular teacher or an administrator. |
+| `GET` | `/v1/aulas/{aulaId}` | The titular teacher, an administrator, a member or a representative. |
+| `POST` | `/v1/aulas/{aulaId}/cierre` | The titular teacher or an administrator. |
+| `GET` | `/v1/aulas/{aulaId}/miembros` | The titular teacher, an administrator, a member or a representative. |
+| `POST` | `/v1/aulas/{aulaId}/miembros` | The titular teacher or an administrator. |
+| `DELETE` | `/v1/aulas/{aulaId}/miembros/{estudianteId}` | The titular teacher or an administrator. |
+
+`POST /v1/aulas` requires an `Idempotency-Key` header. A retry with the same key returns the
+classroom stored by the first request (`200`) instead of creating a second one. The natural key
+`(anio_lectivo, paralelo_id, asignatura_id)` is also idempotent, so two different keys that
+describe the same classroom return the same row. A new classroom answers `201`.
+
+A closed classroom keeps answering reads, but enrollment, withdrawal and a second closure answer
+`409`; repeating the closure is safe and emits no second event. Errors use RFC 9457 problem
+details (`application/problem+json`) with a stable `code`.
+
+Every write records its event in `aul.outbox` inside the same transaction. `OutboxAulRelay`
+publishes the pending rows to `mp.aul.aula.v1` as a CloudEvents-like JSON envelope, one partition
+key per classroom, and marks them published. The scheduled relay is disabled by default
+(`mentora.events.enabled=false`); the bean is always present so an operation can drain the outbox
+on demand with `OutboxAulRelay.publicarAhora()`.
+
 ## Consumed topics
 
 | Topic (default) | Purpose |
@@ -89,7 +120,9 @@ ec.edu.mentora.classroom/
 │       ├── in/              input ports and commands
 │       └── out/             output ports
 ├── infrastructure/          output adapters
-│   └── outbox/              transactional outbox adapter
+│   ├── outbox/              transactional outbox and its relay
+│   ├── persistence/aul/     jOOQ adapters of the schema
+│   └── security/            JWT actor provider and the stateless filter chain
 └── interfaces/              input adapters
     ├── events/              event consumers
     └── rest/                REST controllers of the module facade
@@ -106,14 +139,15 @@ ec.edu.mentora.classroom/
 ## Data
 
 The service owns the `aul` schema: classrooms, members, units, announcements, calendar and
-classroom activities, video-call links, the outbox/inbox tables and the local projections fed by
-Module A/B events. Flyway migrates it (`V1__aul.sql`, `V2__aul_proyecciones.sql`) and every table
-has forced row-level security by institution. The complete model, its indexes, the rollback
-scripts, the jOOQ regeneration command and the acceptance tests are described in
+classroom activities, video-call links, the outbox/inbox tables, the API idempotency ledger, the
+relay routing table and the local projections fed by Module A/B events. Flyway migrates it
+(`V1__aul.sql`, `V2__aul_proyecciones.sql`, `V3__aul_api.sql`) and every business table has forced
+row-level security by institution. The complete model, its indexes, the rollback scripts, the jOOQ
+regeneration command and the acceptance tests are described in
 [docs/aul-data-model.md](docs/aul-data-model.md).
 
 ```bash
-./gradlew :services:classroom-service:generateJooq   # after changing V1__aul.sql or V2__aul_proyecciones.sql
+./gradlew :services:classroom-service:generateJooq   # after changing a migration
 ```
 
 New projection tables are queried with plain jOOQ SQL in
@@ -122,7 +156,11 @@ them; rerun `generateJooq` when the schema stabilises.
 
 ## Contracts
 
-API and event contracts live in `libs/contracts` and are added when the service is implemented. The service never publishes directly to Kafka: it writes to the transactional outbox in the same transaction as the business change.
+The REST contract is `libs/contracts/openapi/classroom-service.yaml`; the generated server
+interfaces and DTOs are the only hand-free part of the `interfaces/rest` adapter. Event payloads
+are documented in `docs/aul-data-model.md` and the Module C event contracts. The service never
+publishes directly to Kafka: it writes to the transactional outbox in the same transaction as the
+business change, and the relay publishes the committed rows.
 
 ## Owner
 

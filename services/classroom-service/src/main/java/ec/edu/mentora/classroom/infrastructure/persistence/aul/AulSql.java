@@ -10,17 +10,18 @@ import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
 
 /**
- * Small helpers shared by the projection adapters.
+ * Small helpers shared by the persistence adapters.
  *
  * <p>Every transaction sets {@code app.tenant_id} before touching a table, because the RLS policy
  * of the schema reads it. Spring's transaction manager lets the nested jOOQ transaction join the
- * one opened by the consumer, so the inbox row and the projection commit together.
+ * one opened by the caller, so the outbox row and the change that produced it commit together.
  */
-final class AulSql {
+public final class AulSql {
 
   private AulSql() {}
 
-  static <T> T enTransaccion(DSLContext dsl, UUID tenantId, Function<DSLContext, T> trabajo) {
+  public static <T> T enTransaccion(
+      DSLContext dsl, UUID tenantId, Function<DSLContext, T> trabajo) {
     return dsl.transactionResult(
         configuration -> {
           DSLContext transaction = DSL.using(configuration);
@@ -29,7 +30,7 @@ final class AulSql {
         });
   }
 
-  static void ejecutar(DSLContext dsl, UUID tenantId, Consumer<DSLContext> trabajo) {
+  public static void ejecutar(DSLContext dsl, UUID tenantId, Consumer<DSLContext> trabajo) {
     dsl.transaction(
         configuration -> {
           DSLContext transaction = DSL.using(configuration);
@@ -46,7 +47,7 @@ final class AulSql {
    * value must cast the placeholder: {@code cast(? as timestamptz)}. The rendered value keeps its
    * offset, so the cast preserves the instant regardless of the session time zone.
    */
-  static OffsetDateTime hora(Instant instante) {
+  public static OffsetDateTime hora(Instant instante) {
     return OffsetDateTime.ofInstant(instante, ZoneOffset.UTC);
   }
 

@@ -1,0 +1,326 @@
+openapi: 3.1.0
+info:
+  title: Classroom Service
+  version: 1.0.0
+  description: >
+    API for creating and reading classrooms, enrolling and withdrawing students and closing a
+    classroom. Every write requires a bearer token from Module A and writes its events to the
+    transactional outbox.
+servers:
+  - url: /
+tags:
+  - name: aulas
+    description: Create, read and close classrooms
+  - name: miembros
+    description: Enroll, withdraw and list classroom members
+security:
+  - bearerAuth: []
+paths:
+  /v1/aulas:
+    get:
+      tags: [aulas]
+      operationId: listarAulas
+      summary: List the classrooms of the current institution
+      parameters:
+        - name: anioLectivo
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 2000
+            maximum: 2100
+      responses:
+        '200':
+          description: Classrooms visible to the authenticated actor
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [aulas]
+      operationId: crearAula
+      summary: Create a classroom as its titular teacher or an institution administrator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearAulaRequest'
+      responses:
+        '201':
+          description: Classroom created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AulaResponse'
+        '200':
+          description: The same idempotency key or natural key already produced this classroom
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AulaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}:
+    get:
+      tags: [aulas]
+      operationId: obtenerAula
+      summary: Read a classroom; a closed classroom stays readable
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Classroom found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/cierre:
+    post:
+      tags: [aulas]
+      operationId: cerrarAula
+      summary: Close a classroom; repeating the operation returns the same closed classroom
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Classroom closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/miembros:
+    get:
+      tags: [miembros]
+      operationId: listarMiembros
+      summary: List the active members of a classroom; a closed classroom stays readable
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Active members of the classroom
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MiembroAulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [miembros]
+      operationId: matricularEstudiante
+      summary: Enroll a student as its titular teacher or an institution administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatricularEstudianteRequest'
+      responses:
+        '201':
+          description: Student enrolled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MiembroAulaResponse'
+        '200':
+          description: The student was already an active member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MiembroAulaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/miembros/{estudianteId}:
+    delete:
+      tags: [miembros]
+      operationId: retirarEstudiante
+      summary: Withdraw a student; repeating the operation returns the same withdrawn member
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - name: estudianteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Student withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MiembroAulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    AulaId:
+      name: aulaId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated key that makes the creation safe to retry
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+  schemas:
+    CrearAulaRequest:
+      type: object
+      additionalProperties: false
+      required: [anioLectivo, paraleloId, asignaturaId, nombre, codigo]
+      properties:
+        anioLectivo:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+        paraleloId:
+          type: string
+          format: uuid
+        asignaturaId:
+          type: string
+          format: uuid
+        docenteId:
+          type: [string, 'null']
+          format: uuid
+          description: Titular teacher; a teacher may omit it and be assigned automatically
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 200
+        codigo:
+          type: string
+          minLength: 1
+          maxLength: 80
+    AulaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [id, anioLectivo, paraleloId, asignaturaId, docenteId, nombre, codigo, estado,
+         creadaEn, actualizadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        anioLectivo:
+          type: integer
+        paraleloId:
+          type: string
+          format: uuid
+        asignaturaId:
+          type: string
+          format: uuid
+        docenteId:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        codigo:
+          type: string
+        estado:
+          type: string
+          enum: [ACTIVA, ARCHIVADA]
+        creadaEn:
+          type: string
+          format: date-time
+        actualizadaEn:
+          type: string
+          format: date-time
+    MatricularEstudianteRequest:
+      type: object
+      additionalProperties: false
+      required: [estudianteId]
+      properties:
+        estudianteId:
+          type: string
+          format: uuid
+        nombreVisible:
+          type: [string, 'null']
+          maxLength: 200
+          description: Short display name only; never identification or contact data
+    MiembroAulaResponse:
+      type: object
+      additionalProperties: false
+      required: [aulaId, usuarioId, rol, estado, unidoEn]
+      properties:
+        aulaId:
+          type: string
+          format: uuid
+        usuarioId:
+          type: string
+          format: uuid
+        rol:
+          type: string
+          enum: [DOCENTE, ESTUDIANTE]
+        estado:
+          type: string
+          enum: [ACTIVO, RETIRADO]
+        nombreVisible:
+          type: [string, 'null']
+        unidoEn:
+          type: string
+          format: date-time
+        retiradoEn:
+          type: [string, 'null']
+          format: date-time
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+  responses:
+    Problem:
+      description: Error response using RFC 9457 Problem Details
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

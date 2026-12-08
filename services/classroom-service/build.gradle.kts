@@ -3,9 +3,8 @@ import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
     id("mentora.servicio")
+    id("mentora.openapi")
 }
-
-val libs = the<VersionCatalogsExtension>().named("libs")
 
 // Generated jOOQ sources are committed under src/jooq/java so the normal build needs no database.
 sourceSets {
@@ -15,19 +14,37 @@ sourceSets {
 }
 
 dependencies {
+    compileOnly(libs.spotbugs.annotations)
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-jooq")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation(project(":libs:platform"))
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
+    testCompileOnly(libs.spotbugs.annotations)
     testImplementation(project(":libs:arch-rules"))
     testImplementation(project(":libs:testing"))
     testImplementation("org.awaitility:awaitility")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
+
+    "integrationTestCompileOnly"(libs.spotbugs.annotations)
+    "integrationTestImplementation"("org.springframework.boot:spring-boot-starter-webmvc-test")
+    "integrationTestImplementation"("org.springframework.boot:spring-boot-starter-security-test")
+}
+
+// Contract first: see mentora.openapi.
+openApiGenerate {
+    apiPackage = "ec.edu.mentora.classroom.interfaces.rest.api"
+    modelPackage = "ec.edu.mentora.classroom.interfaces.rest.model"
+    // Creation answers 201 for a new classroom and 200 for an idempotent retry.
+    configOptions.put("useResponseEntity", "true")
 }
 
 // Code generation is not part of the build: it needs Docker and only runs when the schema
@@ -38,7 +55,7 @@ configurations["jooqGenImplementation"].extendsFrom(configurations["testImplemen
 
 dependencies {
     "jooqGenImplementation"(platform(SpringBootPlugin.BOM_COORDINATES))
-    "jooqGenImplementation"(platform(libs.findLibrary("testcontainers-bom").get()))
+    "jooqGenImplementation"(platform(libs.testcontainers.bom))
     "jooqGenImplementation"("org.jooq:jooq-codegen")
     "jooqGenImplementation"("org.flywaydb:flyway-core")
     "jooqGenImplementation"("org.flywaydb:flyway-database-postgresql")
@@ -68,8 +85,6 @@ tasks.named<Checkstyle>("checkstyleTest") {
         )
 }
 
-// The integration test drives Flyway, Spring, Testcontainers and JDBC at once. Its fan-out and
-// helper signatures are wider than production code, so this source set gets its own limits.
 tasks.named<Checkstyle>("checkstyleIntegrationTest") {
     configProperties =
         mapOf(
