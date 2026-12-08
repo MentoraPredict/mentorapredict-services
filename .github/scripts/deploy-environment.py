@@ -520,7 +520,7 @@ def psql(cloud: Cloud, user: str, secret: str, port: int, database: str, sql: st
 def create_database_roles(cloud: Cloud, bastion: str, identity: dict, keycloak: dict,
                           secrets: dict) -> None:
     databases = (
-        (identity, "identity", "identity-roles.sql",
+        (identity, layers.IDENTITY_DATABASE, "identity-roles.sql",
          {"__APP__": "DB_PASSWORD", "__MIGRATION__": "DB_MIGRATION_PASSWORD"}),
         (keycloak, "keycloak", "keycloak-roles.sql", {"__PASSWORD__": "KC_DB_PASSWORD"}),
     )
@@ -541,7 +541,7 @@ def load_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: 
     app = cloud.read_secret(secrets["DB_PASSWORD"])
     with tunnel(cloud, bastion, identity["database_address"], 5432, 15432):
         institution = until("identity-service to create the installation", lambda: psql(
-            cloud, "idn_app", app, 15432, "identity",
+            cloud, "idn_app", app, 15432, layers.IDENTITY_DATABASE,
             "select institution_id from idn.installation;"), 600, 15)
     if not re.fullmatch(r"[0-9a-f-]{36}", institution):
         raise DeployError("identity-service has not created the installation.")

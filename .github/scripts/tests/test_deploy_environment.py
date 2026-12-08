@@ -94,6 +94,17 @@ class LayersTest(unittest.TestCase):
                 with self.subTest(layer=layer):
                     self.assertGreaterEqual(lock.read_text(encoding="utf-8").count('"h1:'), 2)
 
+    def test_the_database_of_identity_has_one_name_that_rds_accepts(self):
+        name = deploy.layers.IDENTITY_DATABASE
+        self.assertNotEqual("identity", name)
+        for path, text in (
+                ("compositions/66-identity-data/main.tf", f'database_name   = "{name}"'),
+                ("compositions/60-platform/qa.tfvars.example", f":5432/{name}?"),
+                ("scripts/sql/identity-roles.sql", f"ON DATABASE {name} TO"),
+                ("scripts/qa-common.ps1", f'$Database = "{name}"')):
+            with self.subTest(path=path):
+                self.assertIn(text, (deploy.TERRAFORM_ROOT / path).read_text(encoding="utf-8"))
+
 
 class GuardTest(unittest.TestCase):
     def plan(self, kind, actions):

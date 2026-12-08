@@ -9,7 +9,7 @@ BEGIN
 END $$;
 ALTER ROLE idn_migrator PASSWORD '__MIGRATION__';
 ALTER ROLE idn_app PASSWORD '__APP__';
-GRANT CREATE ON DATABASE identity TO idn_migrator;
+GRANT CREATE ON DATABASE idn TO idn_migrator;
 GRANT USAGE, CREATE ON SCHEMA public TO idn_migrator;
 GRANT USAGE ON SCHEMA public TO idn_app;
 SELECT rolname FROM pg_roles WHERE rolname LIKE 'idn%' ORDER BY 1;

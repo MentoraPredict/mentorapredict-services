@@ -116,7 +116,7 @@ function Close-Tunnel($Process) {
 }
 
 # Runs SQL with the psql of a container. The password travels in the environment, never as argument.
-function Invoke-Psql([string]$User, [string]$Password, [int]$Port, [string]$Sql, [string]$Database = "identity") {
+function Invoke-Psql([string]$User, [string]$Password, [int]$Port, [string]$Sql, [string]$Database = "idn") {
     $env:PGPASSWORD = $Password
     try {
         $result = $Sql | docker run --rm -i -e PGPASSWORD postgres:17-alpine psql -v ON_ERROR_STOP=1 -tA `

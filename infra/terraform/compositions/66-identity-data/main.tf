@@ -32,7 +32,8 @@ module "database" {
   source          = "../../modules/postgres-database"
   name_prefix     = module.tags.name_prefix
   name_suffix     = "idn-db"
-  database_name   = "identity"
+  # RDS reserves the word "identity".
+  database_name   = "idn"
   admin_username  = "identity_admin"
   vpc_id          = var.vpc_id
   data_subnet_ids = var.data_subnet_ids

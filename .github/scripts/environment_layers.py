@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 ADMINISTRATOR = "adminmentorapredict"
 REALM = "mentora"
+# The database of identity-service in AWS: RDS reserves the word "identity".
+IDENTITY_DATABASE = "idn"
 # The port of the tunnel to the administration console of Keycloak.
 CONSOLE_PORT = 8180
 
@@ -146,7 +148,7 @@ def identity_service(settings: Settings, image: str, identity: dict, secrets: di
         "health_check_grace_seconds": 180,
         "environment": {
             "SPRING_PROFILES_ACTIVE": settings.name,
-            "DB_URL": f"jdbc:postgresql://{identity['database_address']}:5432/identity?sslmode=require",
+            "DB_URL": f"jdbc:postgresql://{identity['database_address']}:5432/{IDENTITY_DATABASE}?sslmode=require",
             "DB_USER": "idn_app",
             "DB_MIGRATION_USER": "idn_migrator",
             "IDN_ISSUER": settings.issuer,

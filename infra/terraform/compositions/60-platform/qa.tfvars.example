@@ -17,7 +17,7 @@ services = {
 
     environment = {
       SPRING_PROFILES_ACTIVE = "qa"
-      DB_URL                 = "jdbc:postgresql://<66-identity-data: database_address>:5432/identity?sslmode=require"
+      DB_URL                 = "jdbc:postgresql://<66-identity-data: database_address>:5432/idn?sslmode=require"
       DB_USER                = "idn_app"
       DB_MIGRATION_USER      = "idn_migrator"
 
