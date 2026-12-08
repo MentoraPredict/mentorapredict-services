@@ -5,6 +5,7 @@ Usage:
   deploy-environment.py apply      every other layer, secrets, database roles and checks
 
 Both can be run again: what exists is kept. See .github/DEPLOY.md.
+The workflow runs it on Linux; it also runs on Windows with Docker Desktop.
 
 Environment variables:
   ENTORNO                        qa or prod
@@ -51,6 +52,7 @@ PROTECTED = {"aws_api_gateway_rest_api", "aws_db_instance", "aws_ebs_volume", "a
              "aws_elasticache_replication_group", "aws_kms_key", "aws_lb", "aws_rds_cluster",
              "aws_s3_bucket", "aws_secretsmanager_secret", "aws_vpc"}
 PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+WINDOWS = os.name == "nt"
 
 
 def load(name: str, file: str):
@@ -83,7 +85,8 @@ def say(line: str) -> None:
 
 
 def run(args: list[str], stdin: str | None = None, env: dict | None = None):
-    return subprocess.run(args, input=stdin, env=env, capture_output=True, text=True, check=False)
+    return subprocess.run(args, input=stdin, env=env, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", check=False)
 
 
 def password(length: int = 32) -> str:
@@ -146,14 +149,18 @@ class Cloud:
     def document(self, name: str, content: dict) -> str:
         path = self.work / name
         path.write_text(json.dumps(content), encoding="utf-8")
-        return path.as_uri()
+        # Not path.as_uri(): the AWS CLI reads what follows file:// as it is.
+        return f"file://{path}"
 
     # --- Terraform ---------------------------------------------------------------------------
 
     def terraform(self, layer: str, *args: str) -> str:
         # The files Terraform writes belong to whoever runs the job.
         user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else "0:0"
-        command = ["docker", "run", "--rm", "--user", user,
+        # A runner starts empty; on a machine, the providers are downloaded once and kept.
+        cache = (["-v", "mp-tf-plugins:/plugins", "-e", "TF_PLUGIN_CACHE_DIR=/plugins"]
+                 if WINDOWS else [])
+        command = ["docker", "run", "--rm", "--user", user, *cache,
                    "-e", "AWS_ACCESS_KEY_ID", "-e", "AWS_SECRET_ACCESS_KEY",
                    "-e", "AWS_SESSION_TOKEN", "-e", "TF_IN_AUTOMATION=1",
                    "-e", f"TF_DATA_DIR=/work/data/{layer}",
@@ -480,17 +487,33 @@ def tunnel(cloud: Cloud, instance: str, host: str, port: int, local: int):
         until(f"the tunnel to {host}:{port}", listening, 60, 1)
         yield
     finally:
-        # aws starts the Session Manager plugin as a child: end both.
         if process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
-            process.wait(timeout=30)
+            end_tree(process)
+
+
+def end_tree(process) -> None:
+    """aws starts the Session Manager plugin as a child: end both."""
+    if WINDOWS:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                       capture_output=True, check=False)
+    else:
+        os.killpg(process.pid, signal.SIGTERM)
+    process.wait(timeout=30)
+
+
+def to_tunnel() -> tuple[list[str], str]:
+    """How a container reaches a port of this machine: Docker options and host name."""
+    if WINDOWS:
+        return [], "host.docker.internal"
+    return ["--network", "host"], "127.0.0.1"
 
 
 def psql(cloud: Cloud, user: str, secret: str, port: int, database: str, sql: str) -> str:
+    network, host = to_tunnel()
     return cloud.command(
-        ["docker", "run", "--rm", "-i", "--network", "host", "-e", "PGPASSWORD", POSTGRES_IMAGE,
+        ["docker", "run", "--rm", "-i", *network, "-e", "PGPASSWORD", POSTGRES_IMAGE,
          "psql", "-v", "ON_ERROR_STOP=1", "-tA",
-         f"host=127.0.0.1 port={port} dbname={database} user={user} sslmode=require"],
+         f"host={host} port={port} dbname={database} user={user} sslmode=require"],
         f"psql as {user}", stdin=sql, env=os.environ | {"PGPASSWORD": secret})
 
 
@@ -528,9 +551,10 @@ def load_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: 
     with tunnel(cloud, bastion, identity["valkey_endpoint"], 6379, 16379):
         # The certificate names the private address, not the end of the tunnel, so it is not
         # verified here; the tunnel itself is encrypted up to the bastion.
+        network, host = to_tunnel()
         cloud.command(
-            ["docker", "run", "--rm", "--network", "host", "-e", "REDISCLI_AUTH", VALKEY_IMAGE,
-             "valkey-cli", "--tls", "--insecure", "-e", "-h", "127.0.0.1", "-p", "16379", *user,
+            ["docker", "run", "--rm", *network, "-e", "REDISCLI_AUTH", VALKEY_IMAGE,
+             "valkey-cli", "--tls", "--insecure", "-e", "-h", host, "-p", "16379", *user,
              "SET", f"mp:authz:v1:institution:{institution}", "ACTIVE"],
             "writing the state of the institution",
             env=os.environ | {"REDISCLI_AUTH": cloud.hide(urllib.parse.unquote(url.password))})
