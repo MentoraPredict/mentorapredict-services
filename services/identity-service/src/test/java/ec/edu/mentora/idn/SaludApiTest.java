@@ -30,6 +30,7 @@ class SaludApiTest {
   @ParameterizedTest
   @ValueSource(strings = {"env", "beans", "configprops", "heapdump"})
   void sensitiveActuatorEndpointsAreNotExposed(String endpoint) throws Exception {
-    mvc.perform(get("/actuator/" + endpoint)).andExpect(status().isNotFound());
+    // Routes without a rule are denied before they reach Spring MVC.
+    mvc.perform(get("/actuator/" + endpoint)).andExpect(status().isUnauthorized());
   }
 }

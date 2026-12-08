@@ -31,6 +31,7 @@ variable "services" {
     desired_count = optional(number, 1)
     task_role_arn = optional(string)
     environment   = optional(map(string), {})
+    secrets       = optional(map(string), {})
   }))
 }
 
@@ -43,7 +44,7 @@ variable "alb" {
     routes = map(object({
       path_patterns     = list(string)
       priority          = number
-      health_check_path = optional(string, "/")
+      health_check_path = optional(string, "/actuator/health/readiness")
     }))
   })
   default = null

@@ -1,0 +1,24 @@
+// Event consumed by classroom-service from the ACA teaching-distribution aggregate
+// (topic mp.aca.distributivo.v1).
+//
+// The record describes the payload ("data"). The common CloudEvents envelope is DOC-ARQ-05
+// section 3.1 and its implementation belongs to MPC-133. The classroom is born here: one classroom
+// per subject of the section, with its titular teacher.
+@namespace("mentora.aca.v1")
+protocol DistributivoEvents {
+
+  record AsignacionDocente {
+    string asignaturaId;
+    string asignaturaNombre;
+    string docenteId;
+  }
+
+  /** The teaching distribution of a section was published. */
+  record DistributivoPublicado {
+    string anioId;
+    int anioLectivo;
+    string paraleloId;
+    union { null, string } paraleloNombre = null;
+    array<AsignacionDocente> asignaciones;
+  }
+}

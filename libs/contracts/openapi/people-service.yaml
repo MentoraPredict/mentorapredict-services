@@ -1,0 +1,302 @@
+openapi: 3.1.0
+info:
+  title: People Service
+  version: 1.0.0
+  description: API institucional para personas, perfiles y vínculos familiares.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: personas
+    description: Gestión institucional de personas.
+  - name: perfiles
+    description: Perfiles institucionales.
+  - name: vinculos
+    description: Vínculos de estudiantes con representantes.
+paths:
+  /v1/personas:
+    get:
+      tags: [personas]
+      operationId: listarPersonas
+      summary: Lista personas con filtros y paginación.
+      parameters:
+        - name: filtro
+          in: query
+          style: deepObject
+          explode: true
+          schema: {$ref: '#/components/schemas/PersonasFiltro'}
+      responses:
+        '200':
+          description: Página sin atributos personales cifrados.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaginaPersonas'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [personas]
+      operationId: crearPersona
+      summary: Crea una persona con atributos personales cifrados.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DatosCifrados'}
+      responses:
+        '201':
+          description: Persona creada.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonaResumen'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/personas/{personaId}:
+    parameters:
+      - {name: personaId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [personas]
+      operationId: obtenerPersona
+      summary: Consulta una persona de la institución activa.
+      responses:
+        '200':
+          description: Resumen sin atributos personales cifrados.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonaResumen'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    put:
+      tags: [personas]
+      operationId: actualizarDatosPersonales
+      summary: Reemplaza el bloque cifrado de atributos personales.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DatosCifrados'}
+      responses:
+        '200':
+          description: Datos actualizados.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonaResumen'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/personas/{personaId}/perfiles/estudiante:
+    parameters:
+      - {name: personaId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      tags: [perfiles]
+      operationId: registrarPerfilEstudiante
+      summary: Registra o actualiza el perfil de estudiante.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PerfilConCodigo'}
+      responses:
+        '200':
+          description: Perfil registrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonaResumen'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/personas/{personaId}/perfiles/docente:
+    parameters:
+      - {name: personaId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      tags: [perfiles]
+      operationId: registrarPerfilDocente
+      summary: Registra o actualiza el perfil de docente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PerfilConCodigo'}
+      responses:
+        '200':
+          description: Perfil registrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonaResumen'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/personas/{personaId}/perfiles/representante:
+    parameters:
+      - {name: personaId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      tags: [perfiles]
+      operationId: registrarPerfilRepresentante
+      summary: Registra o actualiza el perfil de representante.
+      responses:
+        '200':
+          description: Perfil registrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonaResumen'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/personas/{estudianteId}/representantes:
+    parameters:
+      - {name: estudianteId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [vinculos]
+      operationId: consultarRepresentantes
+      summary: Consulta los vínculos familiares del estudiante.
+      responses:
+        '200':
+          description: Vínculos de la institución activa.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/VinculoFamiliar'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [vinculos]
+      operationId: asociarRepresentante
+      summary: Asocia un representante con el estudiante.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CrearVinculoFamiliar'}
+      responses:
+        '201':
+          description: Vínculo registrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VinculoFamiliar'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    EstadoPersona:
+      type: string
+      enum: [ACTIVA, INACTIVA]
+    RolInstitucional:
+      type: string
+      enum: [ESTUDIANTE, DOCENTE, REPRESENTANTE]
+    TipoVinculo:
+      type: string
+      enum: [MADRE, PADRE, TUTOR_LEGAL, OTRO]
+    DatosCifrados:
+      type: object
+      additionalProperties: false
+      required: [datosCifrados]
+      properties:
+        datosCifrados:
+          type: string
+          format: byte
+          minLength: 1
+          description: Cifrado antes del envío; nunca enviar texto plano.
+    PerfilConCodigo:
+      type: object
+      additionalProperties: false
+      required: [codigoInstitucional]
+      properties:
+        codigoInstitucional:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: '.*\S.*'
+    CrearVinculoFamiliar:
+      type: object
+      additionalProperties: false
+      required: [representanteId, tipo]
+      properties:
+        representanteId: {type: string, format: uuid}
+        tipo: {$ref: '#/components/schemas/TipoVinculo'}
+        principal: {type: boolean, default: false}
+    PersonaResumen:
+      type: object
+      additionalProperties: false
+      required: [id, estado, roles]
+      properties:
+        id: {type: string, format: uuid}
+        estado: {$ref: '#/components/schemas/EstadoPersona'}
+        roles:
+          type: array
+          items: {$ref: '#/components/schemas/RolInstitucional'}
+    PaginaPersonas:
+      type: object
+      additionalProperties: false
+      required: [elementos, pagina, tamano, totalElementos, totalPaginas]
+      properties:
+        elementos:
+          type: array
+          items: {$ref: '#/components/schemas/PersonaResumen'}
+        pagina: {type: integer, minimum: 0}
+        tamano: {type: integer, minimum: 1}
+        totalElementos: {type: integer, format: int64, minimum: 0}
+        totalPaginas: {type: integer, minimum: 0}
+    PersonasFiltro:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        rol: {$ref: '#/components/schemas/RolInstitucional'}
+        estado: {$ref: '#/components/schemas/EstadoPersona'}
+        pagina: {type: integer, minimum: 0, default: 0}
+        tamano: {type: integer, minimum: 1, maximum: 100, default: 20}
+    VinculoFamiliar:
+      type: object
+      additionalProperties: false
+      required: [estudianteId, representanteId, tipo, principal]
+      properties:
+        estudianteId: {type: string, format: uuid}
+        representanteId: {type: string, format: uuid}
+        tipo: {$ref: '#/components/schemas/TipoVinculo'}
+        principal: {type: boolean}
+    Problema:
+      type: object
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string, description: Error sin datos personales ni trazas.}
+        instance: {type: string}
+  responses:
+    BadRequest:
+      description: Solicitud inválida.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problema'}
+    NotFound:
+      description: Recurso no encontrado en la institución activa.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problema'}
+    Conflict:
+      description: Conflicto con un código o vínculo existente.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problema'}
+    Unauthorized:
+      description: Token ausente o inválido.
+    Forbidden:
+      description: No autorizado en la institución activa.

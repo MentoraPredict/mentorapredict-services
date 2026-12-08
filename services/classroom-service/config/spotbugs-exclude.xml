@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  jOOQ generates the table, record and pojo classes from the database. They are not hand-written
+  code and are excluded from SpotBugs, like Error Prone and Checkstyle exclude them.
+-->
+<FindBugsFilter>
+    <Match>
+        <Package name="~ec\.edu\.mentora\.classroom\.infrastructure\.persistence\.jooq(\..*)?"/>
+    </Match>
+    <!--
+      The jOOQ DSLContext and the Jackson ObjectMapper are shared, thread-safe Spring beans. Storing
+      them in an adapter is the adapter's job; it never hands them back to callers.
+    -->
+    <Match>
+        <Package name="~ec\.edu\.mentora\.classroom\.infrastructure\.persistence\.aul"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="ec.edu.mentora.classroom.infrastructure.kafka.AnalizadorJson"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <!--
+      Spring Boot binds aul.eventos.* by filling these maps through the getters, so they must stay
+      mutable while the context starts. Consumers only read them through topico()/grupo().
+    -->
+    <Match>
+        <Class name="ec.edu.mentora.classroom.infrastructure.kafka.PropiedadesEventos"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+</FindBugsFilter>

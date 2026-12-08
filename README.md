@@ -39,7 +39,7 @@ Digitalize the full academic cycle of an institution and use its data to detect 
 
 ## Architecture Overview
 
-The server side is a set of **29 microservices** (Java 21 and Spring Boot) organized as a Gradle multiproject monorepo. The services are split into three work modules (A, B and C) that are developed separately and integrate only through events and asynchronous commands.
+The server side has a global baseline of **29 microservices** (Java 21 and Spring Boot) organized as a Gradle multiproject monorepo. The Module B owner has approved a target catalog of 32 (12 A, 10 B, 10 C), pending reconciliation with the global architecture. The services are split into three work modules (A, B and C) that are developed separately and integrate only through events and asynchronous commands. See the [Module B catalog review](services/module-b-catalog-proposal.md).
 
 - **Service design:** hexagonal structure (`domain`, `application`, `infrastructure`, `interfaces`), verified with ArchUnit. A service depends only on `libs/*`, never on another service.
 - **Communication:** each module exposes one REST facade (`tenant-service`, `people-service` and `classroom-service`) and talks to its own services with gRPC. Between modules there are no synchronous calls: only Kafka, RabbitMQ and MQTT messages.
@@ -84,7 +84,7 @@ The prediction supports people, it never replaces them: every alert is explainab
 mentorapredict-services/
 ├── settings.gradle.kts        includes every subproject
 ├── gradle/libs.versions.toml  single version catalog
-├── build-logic/               Gradle convention plugins (mentora.calidad, mentora.servicio, mentora.biblioteca)
+├── build-logic/               Gradle convention plugins (mentora.calidad, mentora.servicio, mentora.biblioteca, mentora.openapi)
 ├── config/checkstyle/         shared Checkstyle rules
 ├── libs/
 │   ├── contracts/             OpenAPI, Avro and gRPC (contracts between services)
@@ -166,6 +166,14 @@ class ArquitecturaHexagonalTest {
 
 `libs/arch-rules` has its own tests with deliberately broken fixtures, so each rule is proven to fail when it should.
 
+## Starting an environment
+
+| Guide | Use |
+| --- | --- |
+| [Local: test before AWS](infra/guides/local-first-start.md) | Try the platform base of module A on your machine, step by step |
+| [QA: first start of a laboratory](infra/guides/qa-first-start.md) | Bring up an empty or reset Learner Lab, in order, with a check for each step |
+| [Production: first start](infra/guides/production-first-start.md) | What changes from QA and the order of the first start; production cannot be started yet |
+
 ## Module C QA infrastructure
 
 The Module C data layer is added on top of the Module A QA infrastructure without modifying it. It lives in [`infra/terraform/compositions/80-modulo-c`](infra/terraform/compositions/80-modulo-c/README.md) and creates the shared PostgreSQL instance, Valkey, per-service IRSA roles, Secrets Manager entries, KMS keys, SSM parameters and the Kafka topic catalogue. The database and topic stages are in `81-modulo-c-databases` and `82-modulo-c-topics`. The Helm values that parameterize the Module A chart are in [`infra/helm/modulo-c`](infra/helm/modulo-c/README.md).
@@ -199,7 +207,7 @@ Check the setup with `./gradlew build`. Work branches start from `dev`. Before o
 
 ## Local environment
 
-`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft) and, when you ask for it, [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its containers `mentora-postgres` and `mentora-kafka`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
+`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft) and, when you ask for them, [RabbitMQ](#rabbitmq), [Eureka](#eureka) and [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its shared containers `mentora-postgres`, `mentora-kafka` and `mentora-rabbitmq`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
 
 ```bash
 docker compose up -d                          # PostgreSQL on localhost:5432 and Kafka on localhost:9092
@@ -208,6 +216,40 @@ docker compose down                           # stop them (add -v to delete the 
 ```
 
 `sample-service` needs the database to start, so run it with the `dev` profile (see below). The values in `compose.yml` are for local development only and are not secrets (administrator, password and database are all `mentora`; the roles of the service are in [Database migrations](#database-migrations)). To change a port or a value, copy `.env.example` to `.env`; `.env` is ignored by git. Never commit real passwords: **this repository is public**.
+
+### Kafka
+
+Kafka starts with `docker compose up -d`. To start only the broker, wait until it is healthy and list its topics:
+
+```bash
+docker compose up -d --wait kafka
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+```
+
+An empty list is normal on a new broker. It has no authentication and is for local development only.
+
+### RabbitMQ
+
+RabbitMQ is optional: it has the `rabbitmq` Compose profile and its own volume. No service uses it yet.
+
+```bash
+docker compose --profile rabbitmq up -d --wait rabbitmq
+docker compose --profile rabbitmq exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity
+docker compose --profile rabbitmq stop rabbitmq
+```
+
+AMQP listens on `localhost:5672` and the management interface on <http://localhost:15672>, both reachable only from your machine. The user and password are `mentora` unless your `.env` says otherwise, and are applied only when the data volume is new. Users per module, permissions, exchanges and queues are not configured yet.
+
+### Eureka
+
+The service registry is optional: it is [`eureka-server`](services/eureka-server/README.md), with the `eureka` Compose profile. No service registers yet. The first start builds its image, which downloads Gradle and the dependencies.
+
+```bash
+docker compose --profile eureka up -d --wait eureka-server
+docker compose --profile eureka stop eureka-server
+```
+
+The dashboard is on <http://localhost:8761>, reachable only from your machine. It has no authentication.
 
 ### Keycloak
 
@@ -234,9 +276,10 @@ On start, Keycloak creates the realm from [`infra/local/keycloak/mentora-realm.j
 
 | Item | Configuration |
 | --- | --- |
-| Tokens | RS256, access tokens last 5 minutes |
+| Tokens | RS256, access tokens last 5 minutes. Refresh tokens work once: using one again ends the session |
 | Roles | The 13 base codes of the catalogue, as realm roles. `CUSTOM:<uuid>` roles are not configured |
 | `mentora-web` | Public client with PKCE. Local redirect `http://localhost:5173/*` is a placeholder until the web application defines its own |
+| `mentora-mobile` | Public client with PKCE for the mobile application, with the same claims as `mentora-web`. Redirects: `mentorapredict://*` (installed application) and `exp://127.0.0.1:8082/*` (Expo Go on port 8082) |
 | `identity-service` | Confidential client, client credentials only, with `manage-users` of `realm-management`. Keycloak generates its secret on import: read it in the admin console and never commit it |
 | `aud` | `mentora-api` |
 | `roles` | Only catalogue roles; the token has no `realm_access`, name or email |
@@ -256,7 +299,26 @@ The realm file has no users, passwords or client secrets, apart from the entry t
 python -m unittest discover -s infra/local/keycloak-check -v
 ```
 
-It signs in through the real login page with `mentora-web` and PKCE, checks the signature and the claims of the access token, checks that wrong or reused credentials and codes are rejected, and checks that a user cannot read or change their own `tid`. It creates fictitious users with random passwords and deletes them at the end. It uses the administrator of your `.env`, never prints passwords or tokens, and only talks to this machine. It is not part of `./gradlew build` or of CI, and it does not test QA.
+It signs in through the real login page with `mentora-web` and `mentora-mobile`, both with PKCE, checks the signature and the claims of the access token, checks that wrong or reused credentials and codes are rejected, and checks that a user cannot read or change their own `tid`. It creates fictitious users with random passwords and deletes them at the end. It uses the administrator of your `.env`, never prints passwords or tokens, and only talks to this machine. It is not part of `./gradlew build` or of CI, and it does not test QA.
+
+**Reaching it from a phone:** Keycloak and `identity-service` are used as `localhost`, which is the
+issuer of the tokens, and `exp://127.0.0.1:8082` is only accepted from the same address. An Android
+phone connected by USB, or an emulator, reaches this machine that way after forwarding the ports,
+with Expo started with `--localhost`:
+
+```bash
+adb reverse tcp:8082 tcp:8082   # Expo
+adb reverse tcp:8180 tcp:8180   # Keycloak
+adb reverse tcp:8081 tcp:8081   # identity-service
+```
+
+Over Wi-Fi the address is another one and the sign-in is refused.
+
+The sign-in was completed on 2026-12-04 from an Android phone connected by USB, with Expo Go 58. It
+needs an application that asks to come back to the `exp://` address in Expo Go
+(`mentorapredict-clients`, MPC-667): Expo Go cannot open `mentorapredict://`. Close Expo Go
+completely before opening the project again; a second opening in the same session may fail with
+`Cannot find native module`. An emulator has not been tried.
 
 **Changing the file:** Keycloak skips the import when the realm already exists. To apply a change, delete the `mentora` realm in the admin console, which deletes its users and its generated secret, and run `docker compose --profile keycloak restart keycloak`.
 
@@ -372,6 +434,7 @@ plugins {
 | Plugin | Use it in | What it adds |
 | --- | --- | --- |
 | `mentora.servicio` | `services/<svc>-service` | `mentora.calidad`, the Spring Boot plugin and BOM (executable jar), `spring-boot-starter-test`, ArchUnit and the Testcontainers BOM |
+| `mentora.openapi` | services with an HTTP API | Generates the server interfaces and DTOs from `libs/contracts/openapi/<service>.yaml`; the service only names its packages |
 | `mentora.biblioteca` | `libs/*` | `mentora.calidad` and `java-library` (no Spring Boot executable, no business logic: rule H5), JUnit 5, AssertJ and ArchUnit |
 | `mentora.calidad` | applied by the two above; do not use it directly | The shared Java and quality setup described below |
 
@@ -391,19 +454,57 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 | SpotBugs | Bug patterns in the compiled code |
 | JUnit 5 and JaCoCo | Tests run on the JUnit platform; JaCoCo writes XML and HTML reports after them |
 
-### Module C CI workflow
+### Service CI workflow
 
-Pull requests targeting `dev` run `.github/workflows/module-c-ci.yml` when they change one of the ten Module C service folders or shared Gradle, architecture-rule or testing components. The workflow verifies all ten services in parallel with Java 21:
+One workflow, `.github/workflows/ci.yml`, verifies the services of every module (A, B and C). It checks only what a change can affect, as `.github/scripts/detect-changes.py` determines it:
 
-1. Runs the Gradle service build and its static quality checks.
-2. Runs unit tests, including the service's ArchUnit H1-H10 suite.
-3. Confirms that the architecture test suite produced a JUnit report.
-4. Runs the `integrationTest` source set with Testcontainers.
-5. Enforces at least 80% JaCoCo line coverage for executable classes in the `domain` package.
+| Change | Checked |
+| --- | --- |
+| A service | That service |
+| A library under `libs/` | The library, the projects that depend on it and, through `api` or `implementation`, the ones that depend on those |
+| `libs/contracts/openapi/<service>.yaml` | That service and `libs/contracts` |
+| `libs/contracts/identity/` | `identity-service` and `libs/contracts` |
+| A version or library of `gradle/libs.versions.toml` | The projects that use it, read from their `build.gradle.kts` |
+| A folder of `infra/local/` | The services whose build or sources name it |
+| `build-logic/`, `config/`, the rest of `gradle/`, the root build files, `ci.yml` or its scripts | Everything |
+| Anything whose effect cannot be determined, such as a removed service or a catalog entry that nobody or `build-logic` uses | Everything |
+| A `README.md` | Nothing |
 
-A service with no executable domain lines yet is reported as not applicable; once domain code exists, the 80% threshold is enforced. Any build, test, architecture, integration or coverage failure blocks the workflow.
+Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images that `build-images.yml` publishes follow their own rule: any change in `libs/`, `build-logic/`, `gradle/` or `config/` builds all of them.
 
-This workflow is a CI verification gate only. It does not publish images or deploy services. The current `gitops/` directory has no deployment manifests, so a GitOps deployment trigger must be integrated only after its owning deployment repository and manifest contract are available.
+The jobs run in this order. Unit and functional tests run in parallel after the static analysis, and the image check goes last: it does not start when an earlier job fails.
+
+| Job | What it does | Pull request to `dev` | Pull request to `qa` or `main` |
+| --- | --- | --- | --- |
+| 1. Detectar cambios | Selects the affected projects and images | Yes | Yes |
+| 2. Análisis estático | Spotless, compilation (Error Prone, NullAway) and Checkstyle; SpotBugs and contract checks in the full run | Without SpotBugs and contract checks | Full |
+| 3. Pruebas unitarias | `test`, including the ArchUnit suite, and the quality gates | Off | Yes |
+| 4. Pruebas funcionales | `integrationTest` with Testcontainers | Off | Yes |
+| 5. Comprobar imagen | Builds the image and starts it until it is ready; nothing is published | Off; when on, only if its Dockerfile or the build files change | `qa`: also when the service or a library changes. `main`: no |
+| 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
+| Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
+
+Tests and the image check are off in pull requests to `dev` to keep them short. To turn them on, set the repository variables `CI_UNITARIAS_EN_DEV`, `CI_FUNCIONALES_EN_DEV` or `CI_IMAGENES_EN_DEV` to `true` (**Settings > Secrets and variables > Actions > Variables**). While they are off, run `build` and `integrationTest` locally and, after changing how an image is built, `docker compose build <service>`; the pull request to `qa` checks the images again.
+
+A new push to a pull request cancels the runs it replaces (`concurrency`), both here and in the commit check.
+
+To repeat the static analysis of a pull request to `dev` for one service:
+
+```bash
+./gradlew :services:<service>:spotlessCheck :services:<service>:testClasses :services:<service>:integrationTestClasses :services:<service>:checkstyleMain :services:<service>:checkstyleTest :services:<service>:checkstyleIntegrationTest
+```
+
+In pull requests that target `qa` or `main`, with Java 21, for the selected projects (all of them except `sample-service` when everything is checked). Changed services are tested in a job each; when the change reaches a library, everything affected is tested in a single job named `AFECTADOS`.
+
+1. **Análisis estático** runs `check` without the unit tests.
+2. **Pruebas unitarias** runs `test`, including the service's ArchUnit H1-H10 suite, and **Pruebas funcionales** runs `integrationTest` with Testcontainers.
+3. The unit test job runs `.github/scripts/verify-quality-gates.py`, which reads the reports left by Gradle and requires:
+   - A JUnit report of `ArquitecturaHexagonalTest` with at least one executed test, so the architecture gate cannot disappear unnoticed.
+   - At least 80% JaCoCo line coverage for executable classes in the `domain` package.
+
+A service with no executable domain lines yet is reported as not applicable; once domain code exists, the 80% threshold is enforced. The script reports every service that fails, not only the first one. Any build, test, architecture, integration or coverage failure blocks the workflow.
+
+The workflow is a CI verification gate only. It does not publish images or deploy services; see [service image builds](.github/BUILD-IMAGES.md). The current `gitops/` directory has no deployment manifests, so a GitOps deployment trigger must be integrated only after its owning deployment repository and manifest contract are available.
 
 ### Rule H4: services never depend on services
 
