@@ -53,3 +53,17 @@ variable "alb" {
     error_message = "Every ALB route must reference a configured ECS service."
   }
 }
+
+variable "data_connections" {
+  description = "Data stores a service reaches, such as its database: the port is opened on both security groups."
+  type = map(object({
+    service           = string
+    security_group_id = string
+    port              = number
+  }))
+  default = {}
+  validation {
+    condition     = alltrue([for connection in values(var.data_connections) : contains(keys(var.services), connection.service)])
+    error_message = "Every data connection must start at a configured ECS service."
+  }
+}

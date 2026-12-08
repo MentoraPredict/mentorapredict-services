@@ -19,3 +19,12 @@ variable "valkey_node_type" {
   type    = string
   default = "cache.t4g.micro"
 }
+variable "database_instance_class" {
+  type    = string
+  default = "db.t4g.micro"
+}
+variable "bastion_security_group_id" {
+  description = "Security group of the bastion of 57-connectivity, to administer the data. Null opens nothing."
+  type        = string
+  default     = null
+}

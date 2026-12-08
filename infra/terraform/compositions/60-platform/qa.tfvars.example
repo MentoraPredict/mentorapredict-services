@@ -1,0 +1,75 @@
+region                 = "us-east-1"
+owner                  = "plataforma"
+cost_center            = "replace-me"
+confidentiality        = "interno"
+infrastructure_version = "replace-me"
+
+vpc_id             = "<40-network: vpc_id>"
+subnet_ids         = ["<40-network: subnet_ids_by_tier.aplicacion, first>", "<second>"]
+execution_role_arn = "<ARN of LabRole>"
+
+services = {
+  identity-service = {
+    image  = "<registry>/identity-service@sha256:<digest>"
+    port   = 8080
+    cpu    = 512
+    memory = 1024
+
+    environment = {
+      SPRING_PROFILES_ACTIVE = "qa"
+      DB_URL                 = "jdbc:postgresql://<66-identity-data: database_address>:5432/identity?sslmode=require"
+      DB_USER                = "idn_app"
+      DB_MIGRATION_USER      = "idn_migrator"
+
+      # A name, not an address: 70-edge must use the same value in identity_issuer.
+      IDN_ISSUER             = "https://identity.qa.mentorapredict.internal"
+      IDN_AUTHORIZER_ENABLED = "true"
+
+      IDN_FIRST_ADMINISTRATOR_USERNAME = "adminmentorapredict"
+
+      # API Gateway and the ALB each add one address to X-Forwarded-For.
+      IDN_FORWARDED_HOPS      = "2"
+      IDN_SESSION_COOKIE_PATH = "/qa/v1/sessions"
+
+      # Fill these after applying 70-edge, with its outputs, and apply this layer again. Until
+      # then the browser cannot sign in.
+      IDN_WEB_ORIGINS          = ""
+      IDN_SIGN_IN_CALLBACK_URL = ""
+      IDN_SIGN_IN_RETURN_URLS  = ""
+    }
+
+    # The ARNs that scripts/qa-identity-secrets.ps1 prints.
+    secrets = {
+      DB_PASSWORD                      = "<ARN>"
+      DB_MIGRATION_PASSWORD            = "<ARN>"
+      IDN_SIGNING_KEY                  = "<ARN>"
+      IDN_EMERGENCY_KEY                = "<ARN>"
+      IDN_PROVIDER_SECRETS_KEY         = "<ARN>"
+      IDN_FIRST_ADMINISTRATOR_PASSWORD = "<ARN>"
+      IDN_VALKEY_URL                   = "<66-identity-data: valkey_secret_arn>:url::"
+    }
+  }
+}
+
+alb = {
+  listener_port = 80
+  routes = {
+    identity-service = {
+      path_patterns = ["/v1/*", "/oauth2/*"]
+      priority      = 10
+    }
+  }
+}
+
+data_connections = {
+  identity-database = {
+    service           = "identity-service"
+    security_group_id = "<66-identity-data: database_security_group_id>"
+    port              = 5432
+  }
+  identity-valkey = {
+    service           = "identity-service"
+    security_group_id = "<66-identity-data: valkey_security_group_id>"
+    port              = 6379
+  }
+}

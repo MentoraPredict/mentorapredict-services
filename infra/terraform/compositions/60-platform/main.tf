@@ -66,3 +66,21 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_tasks" {
   from_port                    = var.services[each.key].port
   to_port                      = var.services[each.key].port
 }
+
+resource "aws_vpc_security_group_egress_rule" "data" {
+  for_each                     = var.data_connections
+  security_group_id            = module.ecs.task_security_group_ids[each.value.service]
+  referenced_security_group_id = each.value.security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+}
+
+resource "aws_vpc_security_group_ingress_rule" "data" {
+  for_each                     = var.data_connections
+  security_group_id            = each.value.security_group_id
+  referenced_security_group_id = module.ecs.task_security_group_ids[each.value.service]
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+}
