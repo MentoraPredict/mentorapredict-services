@@ -75,4 +75,19 @@ class TenantContextFilterTest {
         new MockHttpServletResponse(),
         (request, response) -> assertThat(TenantContext.current()).isEmpty());
   }
+
+  @Test
+  void clientSuppliedTenantCannotReplaceAuthenticatedClaim() throws Exception {
+    String tenant = "018f0000-0000-7000-8000-000000000001";
+    String other = "018f0000-0000-7000-8000-000000000002";
+    TenantFilterJwt.authenticated(tenant);
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.addHeader("X-Tenant-Id", other);
+    request.addParameter("tenantId", other);
+    filter.doFilter(
+        request,
+        new MockHttpServletResponse(),
+        (ignored, response) -> assertThat(TenantContext.require().toString()).isEqualTo(tenant));
+    assertThat(TenantContext.current()).isEmpty();
+  }
 }

@@ -39,6 +39,12 @@ class PersonasApiIT {
         .andExpect(jsonPath("$.id").value(id));
     mvc.perform(get("/v1/personas/{id}", id).with(usuario(UUID.randomUUID())))
         .andExpect(status().isNotFound());
+    mvc.perform(
+            get("/v1/personas/{id}", id)
+                .with(usuario(UUID.randomUUID()))
+                .header("X-Tenant-Id", tenantA.toString())
+                .param("tenantId", tenantA.toString()))
+        .andExpect(status().isNotFound());
   }
 
   private RequestPostProcessor usuario(UUID tenantId) {
