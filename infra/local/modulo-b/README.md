@@ -1,5 +1,16 @@
 # Module B local image validation (MPC-571)
 
+> Historical evidence below predates merge `56721487995cc9e5c0a1563eab08e84b56e4fb1e`.
+> PEO, ACA and the skeletons are now present in that merge; old image tags and
+> startup diagnoses must not be treated as validation of the merged source.
+> The current Compose layout is described in the profile table below. PEO and
+> ACA each require an explicit image only when their Compose file is included.
+>
+> ACA defaults to the historical `classpath:db/migration` location. Only for a
+> **new, empty** ACA database provisioned with `aca_app` and `aca_migrator`, set
+> `ACA_FLYWAY_LOCATIONS=classpath:db/aca-fresh`. Do not switch an existing
+> database's Flyway history to that location without an approved migration plan.
+
 This section records the MPC-571 image-build assessment. MPC-572 adds the separate Compose configuration described below. No application code or shared Dockerfile is changed. The services are in separate, unmerged branches; a build of one isolated branch is not an integration of the branches.
 
 ## Existing image patterns and CI
@@ -91,7 +102,7 @@ Future MPC-572/573 work must supply isolated databases, reachable broker and ide
 
 ## Module B Compose (MPC-572)
 
-[`compose.modulo-b.yml`](../../../compose.modulo-b.yml) is an independent Compose project connecting its services to the existing external `mentora-local_default` network. Override its name with `B_SHARED_NETWORK` when the actual shared network differs. Unlike the Module C overlay, this file is not merged with `compose.yml`: it cannot automatically start or wait for the other project's dependencies. Start and verify those dependencies separately. No database, role, volume, broker or Keycloak is created here. Existing databases and application/migration roles must be provisioned independently per service in MPC-573, including Flyway and RLS permissions. Do not use the PostgreSQL administrator as an application role.
+[`compose.modulo-b.yml`](../../../compose.modulo-b.yml) contains the skeletons and network; add [`compose.modulo-b.peo.yml`](../../../compose.modulo-b.peo.yml) and/or [`compose.modulo-b.aca.yml`](../../../compose.modulo-b.aca.yml) for core services. These files connect to the existing external `mentora-local_default` network, configurable with `B_SHARED_NETWORK`. They cannot start or wait for the other project's dependencies. Start and verify those separately. No database, role, volume, broker or Keycloak is created here. Provision independent databases and roles; do not use the PostgreSQL administrator as an application role.
 
 The default `postgres:5432` DNS name is the shared Compose PostgreSQL service. PEO additionally uses `kafka:29092` and Keycloak's internal JWK endpoint. **The base `compose.yml` Kafka advertises `localhost:9092`, which does not work for a container client.** The existing Module C overlay configures the internal `kafka:29092` listener; coordinate with its owner before applying that overlay or changing an already-running broker. Merely changing the bootstrap address without a correctly advertised listener is insufficient. The default issuer `http://localhost:8180/realms/mentora` must match the issuer in real tokens; the default JWK URI uses container DNS. Confirm Keycloak's reachable hostname and issuer before testing authentication. Kafka delivery, JWT authorization and cross-service communication have not been verified.
 
@@ -104,28 +115,45 @@ Compose profiles are independent of the Spring profile (`B_SPRING_PROFILE`, defa
 | `modulo-b-core` | PEO and ACA | PEO only |
 | `modulo-b-skeletons` | ADM, ENR, SCH, MSG, FAM, WEL, CNV and DOC | none |
 
+| Profile | Compose files, in order | Required image variables |
+| --- | --- | --- |
+| `peo` | base, PEO | `PEO_IMAGE` |
+| `aca` | base, ACA | `ACA_IMAGE` |
+| `modulo-b-core` | base, PEO, ACA | `PEO_IMAGE`, `ACA_IMAGE` |
+| `modulo-b-skeletons` | base only | none for PEO or ACA |
+
+The base file alone does not define PEO or ACA: `config --services` for one of
+their profiles with only the base file returns an empty list. Always include
+the corresponding file and check the selected service list before starting.
+Compose interpolates every included file, so including both core files requires
+both image variables even if only one of their profiles is selected. Skeleton
+image defaults are historical mutable tags; choose and verify suitable images
+with the corresponding `*_IMAGE` variables before starting them.
+
 All applications listen on their image's internal port 8080. Only PEO is published by this configuration; other services are reachable on the shared Docker network, not publicly exposed on the host. Port 8082 was free in the local check and does not match the defaults in the inspected A/C Compose files, but another process can claim it later; set `PEO_PORT` as needed. The readiness health check uses BusyBox `wget` and `grep`, verified in the MPC-571 runtime images. A healthy skeleton is not proof of business functionality. PEO/ACA readiness includes their database.
 
-`PEO_DB_NAME`, `PEO_DB_USER`, `PEO_DB_PASSWORD`, `PEO_DB_MIGRATION_USER` and `PEO_DB_MIGRATION_PASSWORD` configure PEO; corresponding `ACA_` variables configure ACA. Defaults use different database and role names but empty passwords; these names do not create roles or grant rights. Supply local credentials privately through the environment, not source control. `B_KAFKA_BOOTSTRAP_SERVERS`, `B_OIDC_ISSUER_URI`, `B_OIDC_JWK_SET_URI`, `B_OIDC_AUDIENCE` and `B_JAVA_TOOL_OPTIONS` configure PEO integration or JVM operation. The ten `*_IMAGE` variables can select alternative images; default tags are the ten MPC-571 tags documented above. Those tags are mutable: verify each local image against its recorded source before use. Spring profile, image overrides and network settings apply only to this local configuration.
+`PEO_DB_NAME`, `PEO_DB_USER`, `PEO_DB_PASSWORD`, `PEO_DB_MIGRATION_USER` and `PEO_DB_MIGRATION_PASSWORD` configure PEO; corresponding `ACA_` variables configure ACA. Defaults use different database and role names but empty passwords; these names do not create roles or grant rights. Supply local credentials privately through the environment, not source control. `B_KAFKA_BOOTSTRAP_SERVERS`, `B_OIDC_ISSUER_URI`, `B_OIDC_JWK_SET_URI`, `B_OIDC_AUDIENCE` and `B_JAVA_TOOL_OPTIONS` configure PEO integration or JVM operation. PEO and ACA require explicitly selected image tags; verify their provenance before use.
 
 After the prerequisites and verified images exist, from the repository root:
 
 ```powershell
-docker compose -f compose.modulo-b.yml config --quiet
-docker compose -f compose.modulo-b.yml --profile peo up -d --pull never
-docker compose -f compose.modulo-b.yml --profile aca up -d --pull never
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml --profile peo up -d --pull never
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.aca.yml --profile aca up -d --pull never
 # Alternatively, select both without starting the skeletons:
-docker compose -f compose.modulo-b.yml --profile modulo-b-core up -d --pull never
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml -f compose.modulo-b.aca.yml --profile modulo-b-core up -d --pull never
 docker compose -f compose.modulo-b.yml --profile modulo-b-skeletons up -d --pull never
-docker compose -f compose.modulo-b.yml --profile modulo-b-core --profile modulo-b-skeletons ps -a
-docker compose -f compose.modulo-b.yml --profile peo logs --tail 100 people-service
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml -f compose.modulo-b.aca.yml --profile modulo-b-core --profile modulo-b-skeletons ps -a
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml --profile peo logs --tail 100 people-service
 Invoke-RestMethod http://127.0.0.1:8082/actuator/health/readiness
-docker compose -f compose.modulo-b.yml --profile modulo-b-core --profile modulo-b-skeletons stop
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml -f compose.modulo-b.aca.yml --profile modulo-b-core --profile modulo-b-skeletons stop
 ```
 
 If `PEO_PORT` is overridden, use its value in the URL. Select one internal service explicitly for diagnosis with `docker compose ... exec <service> wget -qO- http://127.0.0.1:8080/actuator/health`; use `/liveness` or `/readiness` below `/actuator/health`. Stopping this project does not remove volumes. Do not run the commands above expecting PEO/ACA readiness before databases, separate roles and credentials exist.
 
 ### MPC-572 execution evidence
+
+The commands in this historical section describe the former single-file layout;
+use the current multi-file commands above for new runs.
 
 On the inspected machine Docker Engine 29.8.2 and Compose 5.6.0 were available; `docker ps` initially listed no running containers. The network `mentora-local_default` was absent. The Compose config resolved successfully and a JSON assertion confirmed ten services, only one loopback host port, one external network and no volumes. Profile resolution selected exactly PEO, ACA, both, or the eight skeletons respectively.
 

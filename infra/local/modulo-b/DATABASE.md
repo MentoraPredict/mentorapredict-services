@@ -29,16 +29,17 @@ Use a PostgreSQL 17 container already authorized for Module B. Do not test an un
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File infra/local/modulo-b/provision.ps1 -PostgresContainer <postgres-container> -AdminUser <admin-user>
-docker compose -f compose.modulo-b.yml --profile peo up -d --pull never
-docker compose -f compose.modulo-b.yml --profile aca up -d --pull never
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml --profile peo up -d --pull never
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.aca.yml --profile aca up -d --pull never
 ```
 
-The execution-policy override is limited to that PowerShell process. Do not pass credentials as command arguments. Spring and Flyway receive the service variables from Compose. Ensure the actual database host, credentials, roles and permissions match before starting services. Images are from separate branches, not integrated in `dev`.
+The execution-policy override is limited to that PowerShell process. Do not pass credentials as command arguments. Spring and Flyway receive the service variables from Compose. Ensure the actual database host, credentials, roles and permissions match before starting services. Set `PEO_IMAGE` and/or `ACA_IMAGE` to images built from the intended integrated revision, as described in [README.md](README.md).
 
-For ACA, after its migration issue is approved and resolved, an owner can apply the narrow grant and explicitly opt in to synthetic seeds. The commands below require private `PGPASSWORD` in the caller's process, use an authorized PostgreSQL container and do not put the password into arguments:
+For a new, empty isolated ACA database using `ACA_FLYWAY_LOCATIONS=classpath:db/aca-fresh`, the migrations grant the four tables to `aca_app`; the additional grant below is unnecessary. For other histories, an owner must first agree a migration and permissions strategy. The optional synthetic seed commands require private `PGPASSWORD` in the caller's process and an authorized isolated PostgreSQL container:
 
 ```powershell
-Get-Content -Raw infra/local/modulo-b/grant-aca-app.sql | docker exec -i -e PGPASSWORD <postgres-container> psql -X -h 127.0.0.1 -U aca_migrator -d academic -v ON_ERROR_STOP=1
+# Only after owner approval where an additional grant is necessary:
+# Get-Content -Raw infra/local/modulo-b/grant-aca-app.sql | docker exec -i -e PGPASSWORD <postgres-container> psql -X -h 127.0.0.1 -U aca_migrator -d academic -v ON_ERROR_STOP=1
 docker cp infra/local/modulo-b/seed-aca.sql <postgres-container>:/tmp/seed-aca.sql
 docker cp infra/local/modulo-b/seed-aca-tenant.sql <postgres-container>:/tmp/seed-aca-tenant.sql
 $env:MPC573_ALLOW_SEED = 'local'
@@ -52,7 +53,7 @@ Seeds are explicit opt-in, require `academic` and `aca_app`, use two fixed ficti
 
 PostgreSQL 17 Alpine ran in `mpc573-postgres-validation` on the dedicated test network, with fictitious test-only credentials. No shared PostgreSQL data was accessed. Source commits: PEO `3c5ad0aafc4c7e4b0e3c0c0ae7e14ecb22d08ac5`, ACA `72f5fd148701ea1c2dbb19cb22b344e17fc9c1a5`; images were built in MPC-571 from these commits. Ten databases and twenty login roles were created. Re-running provisioning after seed insertion preserved the seeded rows. The first development run failed on a boolean cast and was corrected before these results; initial PowerShell invocation was blocked by local script policy and the process-only override worked.
 
-PEO Flyway applied V1–V3 successfully, but the application failed startup due to a missing `TenantContextFilter` bean; report to PEO/MPC-484. ACA initially failed V1 because `svc_app` did not exist. A **NOLOGIN fixture role created only in the isolated cluster** allowed ACA V1–V2 to run; the service became healthy. The owner then ran `grant-aca-app.sql` and `aca_app` inserted two sets of four academic records. Re-running seeds inserted zero duplicates. This fixture does not resolve the shared migration conflict or authorize changing other teams' roles.
+Historically, PEO Flyway applied V1–V3 successfully, but the application failed startup due to a missing `TenantContextFilter` bean. The integrated code now declares the bean; rerun startup and tests before drawing conclusions. ACA initially failed V1 because `svc_app` did not exist. A **NOLOGIN fixture role created only in the isolated cluster** allowed ACA V1–V2 to run; the service became healthy. The owner then ran `grant-aca-app.sql` and `aca_app` inserted two sets of four academic records. Re-running seeds inserted zero duplicates. This fixture does not resolve the shared migration conflict or authorize changing other teams' roles. The integrated `classpath:db/aca-fresh` location targets `aca_app` for new, empty databases only; it is not a migration strategy for existing Flyway histories.
 
 All twenty roles authenticated to their own databases. `peo_app` could not connect to `academic`, and `aca_app` could not connect to `people` (PostgreSQL denied CONNECT); `peo_app` could not create a table in its own public schema (SQLSTATE `42501`). The four priority roles were verified NOSUPERUSER, NOCREATEDB, NOCREATEROLE and NOBYPASSRLS. All four ACA domain tables had ENABLE and FORCE RLS. `verify-aca-rls.sql`, run as `aca_app`, confirmed tenant A/B visibility, zero updates to B from A, rejected B insertion from A (`42501`), no visibility when context was empty and rejection of a cross-tenant course reference (`23503`). It rolls back attempted modifications. Run it only on an isolated database seeded as above; it expects exactly one period per tenant. The application role itself can set `app.tenant_id`, so this RLS mechanism does not authenticate a tenant against a hostile holder of the database credentials. It tests the SQL context mechanism, not Java `TenantContext` lifecycle or authentication. PEO RLS with real encrypted records, remaining skeleton persistence, and security integration remain pending.
 

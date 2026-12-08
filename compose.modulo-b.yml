@@ -1,4 +1,4 @@
-# Module B only. Supply images built from the separate service branches; this is not a merge.
+# Skeleton profiles. Add the PEO and/or ACA Compose files for core services.
 # The shared network and infrastructure must already exist. See infra/local/modulo-b/README.md.
 name: mentora-b
 
@@ -18,40 +18,6 @@ x-b-skeleton: &b-skeleton
   networks: [shared]
 
 services:
-  people-service:
-    profiles: [peo, modulo-b-core]
-    image: ${PEO_IMAGE:-mentorapredict/mpc571-people:local}
-    environment:
-      SPRING_PROFILES_ACTIVE: ${B_SPRING_PROFILE:-dev}
-      DB_URL: jdbc:postgresql://postgres:5432/${PEO_DB_NAME:-people}
-      DB_USER: ${PEO_DB_USER:-peo_app}
-      DB_PASSWORD: ${PEO_DB_PASSWORD:-}
-      DB_MIGRATION_USER: ${PEO_DB_MIGRATION_USER:-peo_migrator}
-      DB_MIGRATION_PASSWORD: ${PEO_DB_MIGRATION_PASSWORD:-}
-      KAFKA_BOOTSTRAP_SERVERS: ${B_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
-      OIDC_ISSUER_URI: ${B_OIDC_ISSUER_URI:-http://localhost:8180/realms/mentora}
-      OIDC_JWK_SET_URI: ${B_OIDC_JWK_SET_URI:-http://keycloak:8080/realms/mentora/protocol/openid-connect/certs}
-      MENTORA_API_AUDIENCE: ${B_OIDC_AUDIENCE:-mentora-api}
-      JAVA_TOOL_OPTIONS: ${B_JAVA_TOOL_OPTIONS:-}
-    ports:
-      - "127.0.0.1:${PEO_PORT:-8082}:8080"
-    healthcheck: *b-health
-    networks: [shared]
-
-  academic-service:
-    profiles: [aca, modulo-b-core]
-    image: ${ACA_IMAGE:-mentorapredict/mpc571-academic:local}
-    environment:
-      SPRING_PROFILES_ACTIVE: ${B_SPRING_PROFILE:-dev}
-      DB_URL: jdbc:postgresql://postgres:5432/${ACA_DB_NAME:-academic}
-      DB_USER: ${ACA_DB_USER:-aca_app}
-      DB_PASSWORD: ${ACA_DB_PASSWORD:-}
-      DB_MIGRATION_USER: ${ACA_DB_MIGRATION_USER:-aca_migrator}
-      DB_MIGRATION_PASSWORD: ${ACA_DB_MIGRATION_PASSWORD:-}
-      JAVA_TOOL_OPTIONS: ${B_JAVA_TOOL_OPTIONS:-}
-    healthcheck: *b-health
-    networks: [shared]
-
   admissions-service:
     <<: *b-skeleton
     image: ${ADM_IMAGE:-mentorapredict/mpc571-admissions:local}

@@ -1,6 +1,168 @@
 # Module B local environment validation (MPC-574)
 
-Status: **PARTIALLY VALIDATED; not ready for integration**. The three service branches remain separate. This report does not assert that their combination exists in `dev`, that the business workflows work, or that Kafka, gRPC or JWT integration has passed.
+> Historical report: the results below were obtained before merge
+> `56721487995cc9e5c0a1563eab08e84b56e4fb1e` and do not establish the
+> current behavior of PEO or ACA. In the merged code, PEO declares the filter
+> bean and ACA includes a separate fresh-database Flyway location. Neither
+> observation alone establishes successful startup or integration.
+
+## Current-source recheck (2026-12-07)
+
+### Compose profile correction
+
+Work found that the previous single-file layout interpolated required PEO and
+ACA image variables even for skeleton-only commands. The current layout uses
+the base file for skeletons and separate PEO/ACA files. `config --services`
+passed with no core image variables for `modulo-b-skeletons` (eight services).
+With just its own image variable and file, `peo` selected people-service and
+`aca` selected academic-service. With both images and both files,
+`modulo-b-core` selected the two services. The relevant core file failed as
+expected without its image; core also failed when either image was missing.
+The base file alone with `peo`, `aca` or `modulo-b-core` returned success but
+an **empty** list; include the required files rather than treating that as a
+valid core selection. With both core files and both variables, the skeleton
+profile also selected exactly eight services.
+These are configuration checks, not new container startup tests. See the
+profile/file table in [README.md](README.md).
+
+### Integration tests after the profile correction
+
+With explicit authorization for Testcontainers to remove only its newly
+created temporary resources, the merged source was tested from the isolated
+archive, with `TESTCONTAINERS_REUSE_ENABLE=false`:
+
+```powershell
+.\gradlew.bat :services:people-service:integrationTest :services:academic-service:integrationTest --no-daemon --max-workers=2
+```
+
+The build passed: PEO 11 tests and ACA 8 tests, no failures, errors or skips.
+The fixtures create PostgreSQL containers, PEO uses Kafka, and Testcontainers
+uses Ryuk. During execution, two PostgreSQL and two Ryuk containers were
+observed. The inventory before and after showed no missing pre-existing
+containers (47), networks (7), volumes (13) or image IDs (33), and no new
+resources remained after automatic cleanup. An intermediate check did find a
+temporary PostgreSQL container, Ryuk and volume before cleanup completed.
+These tests do not establish PEO–Identity or ACA–consumer interoperability.
+
+Source: merge `56721487995cc9e5c0a1563eab08e84b56e4fb1e`, with the
+local Compose changes in this working tree. Jira MPC-556 and MPC-571 through
+MPC-574 were all `Por hacer` when queried. The worktree had no tracked changes
+before this recheck; existing untracked files were preserved.
+
+Compose config passed with explicit image variables: `peo` selects PEO, `aca`
+selects ACA, `modulo-b-core` selects both and `modulo-b-skeletons` selects eight
+skeletons. This is a configuration check, not a startup check. The historical
+`mpc571` PEO/ACA images have the IDs recorded below and predate the merge.
+The integrated PEO security configuration declares the previously missing
+filter bean, disables its servlet registration and places it after the bearer
+filter. ACA's historical V1 grants `svc_app`; `db/aca-fresh` grants `aca_app`.
+
+An isolated PostgreSQL 17 container `mpc556-02e64afc-postgres` was created on
+new network `mpc556-02e64afc`, with its data directory in tmpfs and synthetic
+test credentials. Provisioning completed for ten databases and twenty roles.
+Queries confirmed ten database names, the four priority roles without
+superuser/create-database/create-role/bypass-RLS privileges, cross-service
+CONNECT denied in both directions, and CREATE denied on both public schemas.
+These checks do not verify application-level tenant authentication or RLS.
+
+Current execution results:
+
+- Both `bootJar` targets and both local images built successfully from a
+  `git archive` of the merge. Image IDs are PEO
+  `sha256:2626196bcf464332648c7f17d4af52652fb5547264c5f45ca5d38d1cfefc6512`
+  and ACA `sha256:eae8f4e7b1732d3cbb98b47c9d8e8a758912273dd74a4aa63d6ea44c938ace1a`.
+  Both ran `id` as UID/GID 10001. The build resolved mutable Temurin tags;
+  a successful build does not establish bit-for-bit reproducibility or CI support.
+- PEO applied Flyway V1–V3 and ACA applied V1–V2 using `db/aca-fresh`.
+  Both started, and health, liveness and readiness returned `UP` inside their
+  containers. No cross-module integration is implied.
+- ACA synthetic seeds and `verify-aca-rls.sql` passed. Wrong-tenant insertion
+  was rejected with `42501` and a cross-tenant reference with `23503`. A
+  holder of application credentials can set the tenant variable; this is not
+  proof of authenticated tenant propagation.
+- Gradle `test` passed for PEO (42 tests) and ACA (32 tests), with no failures,
+  errors or skips, from the isolated source copy. The first attempt inside the
+  restricted sandbox failed downloading Gradle due to network permissions; the
+  authorized retry succeeded. At that time `integrationTest` was not run;
+  the subsequently authorized execution is recorded above.
+- New resources: network `mpc556-02e64afc`; running containers
+  `mpc556-02e64afc-postgres`, `mpc556-02e64afc-people-service-1` and
+  `mpc556-02e64afc-academic-service-1`; stopped inspection containers
+  `mpc556-02e64afc-id-peo` and `mpc556-02e64afc-id-aca`; the two image tags
+  `mentorapredict/mpc556-people:5672148` and
+  `mentorapredict/mpc556-academic:5672148`. PostgreSQL uses tmpfs: its test
+  data are ephemeral. No existing Docker resource was removed.
+
+Build from an isolated archive of the chosen commit in a new empty directory:
+
+```powershell
+$source = Join-Path $env:TEMP ('mpc556-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $source | Out-Null
+git archive --format=tar --output="$source\source.tar" HEAD
+tar -xf "$source\source.tar" -C $source
+docker build -f "$source\infra\local\modulo-c\Dockerfile" --build-arg 'SERVICES=people-service academic-service' --build-arg SERVICE=people-service -t mentorapredict/mpc556-people:current "$source"
+docker build -f "$source\infra\local\modulo-c\Dockerfile" --build-arg 'SERVICES=people-service academic-service' --build-arg SERVICE=academic-service -t mentorapredict/mpc556-academic:current "$source"
+Push-Location $source
+.\gradlew.bat :services:people-service:test :services:academic-service:test --no-daemon --max-workers=2
+Pop-Location
+```
+
+Reproduce the configuration checks from the repository root after building
+images from the intended source revision:
+
+```powershell
+$env:PEO_IMAGE = '<your-current-peo-image>'
+$env:ACA_IMAGE = '<your-current-aca-image>'
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml -f compose.modulo-b.aca.yml --profile modulo-b-core config --quiet
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml -f compose.modulo-b.aca.yml --profile modulo-b-core config --services
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.peo.yml --profile peo config --services
+docker compose -f compose.modulo-b.yml -f compose.modulo-b.aca.yml --profile aca config --services
+docker compose -f compose.modulo-b.yml --profile modulo-b-skeletons config --services
+```
+
+Use a newly named Docker network and a new empty PostgreSQL instance for an
+isolated run. Set `B_SHARED_NETWORK` to that network and supply the twenty
+synthetic password environment variables before invoking `provision.ps1` as
+documented in [DATABASE.md](DATABASE.md). For a new empty ACA database only,
+set `ACA_FLYWAY_LOCATIONS=classpath:db/aca-fresh`; never apply that instruction
+to an existing Flyway history. These steps must not point at a shared database.
+
+For example, after confirming these example names are unused and Docker is
+reachable, the isolated setup can be repeated as follows. Replace the synthetic
+password placeholder for the session; do not use real credentials. Do not run
+this against a pre-existing container or network.
+
+```powershell
+$env:MPC556_TEST_PASSWORD = '<synthetic-test-only-password>'
+$prefixes = 'PEO','ACA','ADM','ENR','SCH','MSG','FAM','WEL','CNV','DOC'
+foreach ($prefix in $prefixes) {
+  [Environment]::SetEnvironmentVariable("${prefix}_DB_PASSWORD", $env:MPC556_TEST_PASSWORD, 'Process')
+  [Environment]::SetEnvironmentVariable("${prefix}_DB_MIGRATION_PASSWORD", $env:MPC556_TEST_PASSWORD, 'Process')
+}
+docker network create mpc556-example
+docker run -d --name mpc556-example-postgres --network mpc556-example --network-alias postgres --mount type=tmpfs,destination=/var/lib/postgresql/data -e POSTGRES_PASSWORD=$env:MPC556_TEST_PASSWORD postgres:17-alpine
+# Wait until docker exec mpc556-example-postgres pg_isready -U postgres succeeds.
+powershell -NoProfile -ExecutionPolicy Bypass -File infra/local/modulo-b/provision.ps1 -PostgresContainer mpc556-example-postgres -AdminUser postgres
+$env:PEO_IMAGE = 'mentorapredict/mpc556-people:current'
+$env:ACA_IMAGE = 'mentorapredict/mpc556-academic:current'
+$env:B_SHARED_NETWORK = 'mpc556-example'
+$env:ACA_FLYWAY_LOCATIONS = 'classpath:db/aca-fresh'
+$env:PEO_PORT = '0'
+docker compose -p mpc556-example -f compose.modulo-b.yml -f compose.modulo-b.peo.yml -f compose.modulo-b.aca.yml --profile modulo-b-core up -d --pull never --no-recreate
+docker exec mpc556-example-people-service-1 wget -qO- http://127.0.0.1:8080/actuator/health/readiness
+docker exec mpc556-example-academic-service-1 wget -qO- http://127.0.0.1:8080/actuator/health/readiness
+```
+
+The historical ACA seed and RLS commands in [DATABASE.md](DATABASE.md) can be
+used only after migration in this isolated database. Do not put secrets into
+the PowerShell history or repository. No Kafka, Identity, consumer contract or
+end-to-end tenant-authentication checks were performed in this run.
+
+## Historical pre-merge report
+
+The following status and commands describe the earlier single-file layout and
+separate branches. They are retained as history and are not current operating
+instructions. Status at that time: **PARTIALLY VALIDATED; not ready for integration**.
 
 ## Sources and environment
 
