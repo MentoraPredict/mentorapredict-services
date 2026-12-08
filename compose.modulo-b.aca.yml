@@ -1,0 +1,20 @@
+services:
+  academic-service:
+    profiles: [aca, modulo-b-core]
+    image: ${ACA_IMAGE:?Set ACA_IMAGE to an image built from the intended source revision}
+    environment:
+      SPRING_PROFILES_ACTIVE: ${B_SPRING_PROFILE:-dev}
+      DB_URL: jdbc:postgresql://postgres:5432/${ACA_DB_NAME:-academic}
+      DB_USER: ${ACA_DB_USER:-aca_app}
+      DB_PASSWORD: ${ACA_DB_PASSWORD:-}
+      DB_MIGRATION_USER: ${ACA_DB_MIGRATION_USER:-aca_migrator}
+      DB_MIGRATION_PASSWORD: ${ACA_DB_MIGRATION_PASSWORD:-}
+      SPRING_FLYWAY_LOCATIONS: ${ACA_FLYWAY_LOCATIONS:-classpath:db/migration}
+      JAVA_TOOL_OPTIONS: ${B_JAVA_TOOL_OPTIONS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+    networks: [shared]

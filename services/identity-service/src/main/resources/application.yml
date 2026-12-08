@@ -63,7 +63,11 @@ mentora:
     available: ${IDN_ACCESS_PROVIDERS_AVAILABLE:KEYCLOAK}
   events:
     enabled: ${IDN_EVENTS_ENABLED:false}
-    tenant-id: ${IDN_INSTITUTION_ID:}
+  # State the API Gateway authorizer reads from Valkey. The address may carry a password, as in
+  # rediss://:password@host:6379, so pass it as a secret.
+  authorizer:
+    enabled: ${IDN_AUTHORIZER_ENABLED:false}
+    valkey-url: ${IDN_VALKEY_URL:redis://localhost:6380}
   security:
     access-token:
       issuer: ${IDN_TOKEN_ISSUER:}
@@ -76,10 +80,9 @@ mentora:
     signing-key: ${IDN_SIGNING_KEY_FILE:}
     published-keys: ${IDN_PUBLISHED_KEY_FILES:}
   # Emergency administrators. Without the key file there are none. The bootstrap secret creates the
-  # first one of one institution and stops working once that account is active.
+  # first one and stops working once that account is active.
   emergency:
     secrets-key-file: ${IDN_EMERGENCY_KEY_FILE:}
-    bootstrap-institution: ${IDN_EMERGENCY_BOOTSTRAP_INSTITUTION:}
     bootstrap-secret: ${IDN_EMERGENCY_BOOTSTRAP_SECRET:}
 
 # The local documentation interface is enabled only by the dev profile.

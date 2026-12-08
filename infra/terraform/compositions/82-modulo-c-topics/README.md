@@ -1,10 +1,11 @@
 # Module C Kafka topics
 
-This composition creates the eleven Module C topics on the Module A MSK cluster. It does not create brokers, storage or the cluster.
+This composition creates the eleven Module C topics on the QA Kafka node produced by
+[`62-brokers`](../62-brokers/README.md). It does not create brokers, storage or the node.
 
 The topic catalogue is defined once in `../../modules/modulo-c-catalog`:
 
-| Topic | Partitions | Replication | Retention | Cleanup |
+| Topic | Partitions | Replication (production) | Retention | Cleanup |
 | --- | ---: | ---: | ---: | --- |
 | `mp.aul.aula.v1` | 6 | 3 | 90 days | delete |
 | `mp.aul.contenido.v1` | 6 | 3 | 30 days | delete |
@@ -18,11 +19,14 @@ The topic catalogue is defined once in `../../modules/modulo-c-catalog`:
 | `mp.rsk.riesgo-conductual.v1` | 6 | 3 | 90 days | delete |
 | `mp.rsk.alerta-conductual.v1` | 6 | 3 | 90 days | delete |
 
-Every topic sets `min.insync.replicas = 2`, matching `DOC-C-ARQ-05`.
+`min.insync.replicas` follows the replication factor: `2` with three replicas and `1` on the
+single-node QA broker.
 
 ## Apply
 
-Use the MSK IAM bootstrap brokers (port 9098) and a principal with `kafka-cluster:*` on the cluster.
+Use the output `kafka_bootstrap_servers` of `62-brokers`: an internal NLB address on port
+9092, without authentication or TLS. Keep `kafka_replication_factor = 1` while QA has one
+broker.
 
 ```bash
 cp backend.hcl.example backend.hcl
@@ -32,4 +36,5 @@ terraform plan -var-file=qa.tfvars -out=82-modulo-c-topics.tfplan
 terraform apply 82-modulo-c-topics.tfplan
 ```
 
-The provider uses `sasl_mechanism = "aws-iam"` and the standard AWS credential chain. Set `kafka_admin_role_arn` to assume a dedicated role; leave it empty to use the runner credentials. No static Kafka password is stored.
+Production keeps three replicas, enables TLS and adds authentication through MSK with IAM
+in MPC-161, MPC-162, MPC-225 and MPC-228. No static Kafka password is stored.

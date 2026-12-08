@@ -25,7 +25,7 @@ class RevokedSessionTest {
   @Autowired private TestApi api;
   @MockitoBean private SessionRevocationStorePort store;
 
-  private final UUID institution = UUID.randomUUID();
+  private final UUID institution = TestInstallation.INSTITUTION;
   private final UUID user = UUID.randomUUID();
   private final Map<String, Object> claims = TestAuthority.claims(institution);
   private final Instant issuedAt =

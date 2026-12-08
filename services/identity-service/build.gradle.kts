@@ -13,6 +13,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation(libs.springdoc.webmvc.ui)
+    // Writes the state the API Gateway authorizer reads from Valkey.
+    implementation("io.lettuce:lettuce-core")
     // Spring Security hashes passwords with Argon2id through BouncyCastle.
     runtimeOnly(libs.bouncycastle.provider)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")

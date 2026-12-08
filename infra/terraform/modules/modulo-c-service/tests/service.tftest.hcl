@@ -49,8 +49,7 @@ variables {
   db_port                 = 5432
   valkey_endpoint         = "valkey.modulo-c.internal"
   valkey_secret_arn       = "arn:aws:secretsmanager:us-east-1:123456789012:secret:valkey"
-  kafka_bootstrap_brokers = "b-1.example.kafka.us-east-1.amazonaws.com:9098"
-  kafka_cluster_arn       = "arn:aws:kafka:us-east-1:123456789012:cluster/mp-stg-use1-msk/11111111-2222-3333-4444-555555555555"
+  kafka_bootstrap_brokers = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
   data_kms_key_arn        = "arn:aws:kms:us-east-1:123456789012:key/modulo-c-data"
   ssm_prefix              = "/mentora/staging/modulo-c"
   tags = {
@@ -71,5 +70,19 @@ run "plans_service_role" {
   assert {
     condition     = output.service_account_name == "mentora-qa-aul"
     error_message = "The IRSA role must bind to the service account."
+  }
+}
+
+run "reuses_existing_role" {
+  command = plan
+
+  variables {
+    create_iam_role   = false
+    existing_role_arn = "arn:aws:iam::123456789012:role/LabRole"
+  }
+
+  assert {
+    condition     = output.role_arn == "arn:aws:iam::123456789012:role/LabRole"
+    error_message = "The service must reuse the supplied role when role creation is disabled."
   }
 }

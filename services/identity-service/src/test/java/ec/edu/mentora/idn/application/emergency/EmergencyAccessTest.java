@@ -100,7 +100,7 @@ class EmergencyAccessTest {
 
   private EmergencyActivationResult begin(String username, String password, String secret) {
     return new BeginEmergencyActivation(
-            store, (id, given) -> SECRET.equals(given), new EmergencyEnrolment(store, fakes, fakes))
+            store, SECRET::equals, new EmergencyEnrolment(store, fakes, fakes))
         .execute(institution, credentials(username, password), secret);
   }
 

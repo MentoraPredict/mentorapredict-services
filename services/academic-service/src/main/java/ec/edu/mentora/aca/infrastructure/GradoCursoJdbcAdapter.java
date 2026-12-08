@@ -1,0 +1,72 @@
+package ec.edu.mentora.aca.infrastructure;
+
+import ec.edu.mentora.aca.application.port.out.GradoCursoRepositoryPort;
+import ec.edu.mentora.aca.domain.GradoCurso;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+/** PostgreSQL persistence adapter for grades and courses. */
+@Component
+@Profile("!test")
+public class GradoCursoJdbcAdapter implements GradoCursoRepositoryPort {
+  private final TenantJdbc jdbc;
+  private final TenantJdbcQuery consultas;
+
+  public GradoCursoJdbcAdapter(TenantJdbc jdbc, TenantJdbcQuery consultas) {
+    this.jdbc = jdbc;
+    this.consultas = consultas;
+  }
+
+  @Override
+  public void guardar(GradoCurso curso) {
+    jdbc.update(
+        "insert into grado_curso (tenant_id, id, nivel_id, codigo, nombre, orden, estado) values (?, ?, ?, ?, ?, ?, ?)",
+        curso.id(),
+        curso.nivelEducativoId(),
+        curso.codigo().valor(),
+        curso.nombre(),
+        curso.orden(),
+        curso.estado().name());
+  }
+
+  @Override
+  public Optional<GradoCurso> buscar(UUID id) {
+    return consultas
+        .query(
+            "select id, nivel_id, codigo, nombre, orden, estado from grado_curso where tenant_id = ? and id = ?",
+            GradoCursoMapper.ROW_MAPPER,
+            id)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public List<GradoCurso> listarPorNivel(UUID nivelEducativoId) {
+    return consultas.query(
+        "select id, nivel_id, codigo, nombre, orden, estado from grado_curso where tenant_id = ? and nivel_id = ? order by orden",
+        GradoCursoMapper.ROW_MAPPER,
+        nivelEducativoId);
+  }
+
+  @Override
+  public List<GradoCurso> listar() {
+    return consultas.query(
+        "select id, nivel_id, codigo, nombre, orden, estado from grado_curso where tenant_id = ? order by nivel_id, orden",
+        GradoCursoMapper.ROW_MAPPER);
+  }
+
+  @Override
+  public int actualizar(GradoCurso curso) {
+    return jdbc.update(
+        "with tenant as (select ?::uuid as tenant_id) update grado_curso c set nivel_id = ?, codigo = ?, nombre = ?, orden = ?, estado = ? from tenant where c.tenant_id = tenant.tenant_id and c.id = ?",
+        curso.nivelEducativoId(),
+        curso.codigo().valor(),
+        curso.nombre(),
+        curso.orden(),
+        curso.estado().name(),
+        curso.id());
+  }
+}

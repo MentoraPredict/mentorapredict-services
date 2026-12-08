@@ -82,6 +82,14 @@ class QualityGatesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn("quiz-service", output)
 
+    def test_several_services_are_checked_and_no_other(self):
+        self.good("risk-service")
+        self.good("identity-service")
+        self.service("quiz-service")  # no reports: it must not be checked
+        code, output, _ = self.run_main("identity-service risk-service")
+        self.assertEqual(code, 0)
+        self.assertIn("passed for 2 service(s)", output)
+
     def test_missing_architecture_report_fails(self):
         self.service("risk-service", {"TEST-Other.xml": suite("Other")}, jacoco((90, 10)))
         code, _, errors = self.run_main("risk-service")
@@ -153,7 +161,8 @@ class QualityGatesTest(unittest.TestCase):
     def test_rejects_unknown_excluded_and_malformed_names(self):
         self.service("risk-service")
         self.service("sample-service")
-        for selection in ("missing-service", "sample-service", "../risk-service", "Risk"):
+        for selection in ("missing-service", "sample-service", "../risk-service", "Risk", "",
+                          "risk-service missing-service"):
             with self.subTest(selection=selection):
                 code, _, errors = self.run_main(selection)
                 self.assertEqual(code, 1)

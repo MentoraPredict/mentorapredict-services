@@ -1,6 +1,7 @@
-# Local development environment: identity-service, PostgreSQL, Kafka and Keycloak (DOC-ARQ-13).
+# Local development environment: identity-service, PostgreSQL, Kafka, RabbitMQ, Eureka and
+# Keycloak (DOC-ARQ-13).
 #
-#   docker compose up -d      start them (without Keycloak)
+#   docker compose up -d      start them (without the optional ones below)
 #   docker compose down       stop them (add -v to also delete the data)
 #
 # Keycloak is optional and has the "keycloak" profile. It needs its passwords in .env:
@@ -8,12 +9,27 @@
 #   docker compose --profile keycloak up -d keycloak     start Keycloak and its database
 #   docker compose --profile keycloak down               stop everything, Keycloak included
 #
+# RabbitMQ is optional too, with the "rabbitmq" profile:
+#
+#   docker compose --profile rabbitmq up -d --wait rabbitmq   start it and wait until it is healthy
+#   docker compose --profile rabbitmq down                    stop everything, RabbitMQ included
+#
+# Valkey for the API Gateway authorizer is optional too, with the "authorizer" profile; set
+# IDN_AUTHORIZER_ENABLED=true so identity-service writes to it:
+#
+#   docker compose --profile authorizer up -d --wait identity-valkey   start it
+#
+# The Eureka server is optional too, with the "eureka" profile. The first start builds its image:
+#
+#   docker compose --profile eureka up -d --wait eureka-server   start it and wait until it is healthy
+#   docker compose --profile eureka down                         stop everything, Eureka included
+#
 # The values below are for local development only and are not secrets. Override any of them with
 # environment variables or a local .env file (see .env.example); .env is never committed.
 # Keep the image versions in line with the Testcontainers tests in the services.
 #
-# The group is called "mentora-local" and its containers "mentora-postgres" and "mentora-kafka",
-# so they are easy to find in Docker Desktop and in `docker ps`.
+# The group is called "mentora-local" and its shared containers "mentora-postgres", "mentora-kafka"
+# and "mentora-rabbitmq", so they are easy to find in Docker Desktop and in `docker ps`.
 name: mentora-local
 
 services:
@@ -29,11 +45,49 @@ services:
       # name. Keycloak is only needed when a request carries a token.
       IDN_TOKEN_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/mentora
       IDN_TOKEN_JWKS_URI: http://keycloak:8080/realms/mentora/protocol/openid-connect/certs
+      IDN_AUTHORIZER_ENABLED: ${IDN_AUTHORIZER_ENABLED:-false}
+      IDN_VALKEY_URL: redis://identity-valkey:6379
+      # identity-service also signs tokens, today those of the emergency administrators. identity-keys
+      # creates the keys it needs. The bootstrap secret is only needed to create the first
+      # administrator: leave it empty otherwise.
+      IDN_ISSUER: http://localhost:${IDENTITY_PORT:-8081}
+      IDN_SIGNING_KEY_FILE: /keys/identity-signing.pem
+      IDN_EMERGENCY_KEY_FILE: /keys/identity-emergency.key
+      IDN_EMERGENCY_BOOTSTRAP_SECRET: ${IDN_EMERGENCY_BOOTSTRAP_SECRET:-}
+    volumes:
+      - identity-keys:/keys:ro
     ports:
       - "${IDENTITY_PORT:-8081}:8080"
     depends_on:
       identity-postgres:
         condition: service_healthy
+      identity-keys:
+        condition: service_completed_successfully
+
+  # Creates the local keys of identity-service once and keeps them in a volume, never in the
+  # repository. It uses the openssl of the image of the service, which has no network here. Deleting
+  # the volume without the database leaves the emergency accounts unusable.
+  identity-keys:
+    image: mentorapredict/identity-service:local
+    pull_policy: never
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cd /keys
+        if [ ! -s identity-signing.pem ]; then
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out signing.tmp
+          mv signing.tmp identity-signing.pem
+        fi
+        if [ ! -s identity-emergency.key ]; then
+          openssl rand -base64 -out emergency.tmp 32
+          mv emergency.tmp identity-emergency.key
+        fi
+        chown 10001:10001 identity-signing.pem identity-emergency.key
+        chmod 400 identity-signing.pem identity-emergency.key
+    volumes:
+      - identity-keys:/keys
 
   identity-postgres:
     image: postgres:17-alpine
@@ -54,6 +108,38 @@ services:
       retries: 10
       # Creating a new database can take more than a minute on a slow machine or runner.
       start_period: 120s
+
+  # State the API Gateway authorizer reads. It must not evict keys (authorizer contract).
+  identity-valkey:
+    profiles: [authorizer]
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--maxmemory-policy", "noeviction", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${IDENTITY_VALKEY_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Independent database instance for Module B PEO; local credentials only.
+  people-postgres:
+    image: postgres:17-alpine
+    container_name: mentora-people-postgres
+    environment:
+      POSTGRES_USER: peo_local_admin
+      POSTGRES_PASSWORD: peo_local_admin
+      POSTGRES_DB: people
+    ports:
+      - "${PEO_DB_PORT:-5434}:5432"
+    volumes:
+      - people-postgres-data:/var/lib/postgresql/data
+      - ./infra/local/people-postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peo_local_admin -d people"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # Local identity provider (ADR-0007). "start-dev" serves plain HTTP: never use it outside your
   # machine. Its data lives in keycloak-postgres, so it survives recreating the containers.
@@ -154,10 +240,57 @@ services:
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
+      # The check starts a JVM, so it needs room on a busy small machine.
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
       interval: 10s
-      timeout: 10s
+      timeout: 30s
       retries: 10
+      start_period: 60s
+
+  # Broker for work queues (ADR-0028), with the "rabbitmq" profile: no service uses it yet. This is
+  # only the base image; users per module, permissions and queues are configured separately.
+  rabbitmq:
+    profiles: [rabbitmq]
+    image: rabbitmq:4.4.1-management-alpine
+    container_name: mentora-rabbitmq
+    # RabbitMQ stores its data under the node name, which comes from the host name: keep it fixed,
+    # or a recreated container starts empty.
+    hostname: mentora-rabbitmq
+    environment:
+      # Applied only when the data volume is new.
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-mentora}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-mentora}
+    ports:
+      # Only reachable from this machine: AMQP and the management interface.
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 15s
+      timeout: 30s
+      retries: 10
+      start_period: 60s
+
+  # Service registry, with the "eureka" profile: no service registers yet. This is only the base
+  # server, without authentication.
+  eureka-server:
+    profiles: [eureka]
+    build:
+      context: .
+      dockerfile: services/eureka-server/Dockerfile
+    image: mentorapredict/eureka-server:local
+    ports:
+      # Only reachable from this machine: registry API and dashboard.
+      - "127.0.0.1:${EUREKA_PORT:-8761}:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      # A JVM can take more than a minute to start on a slow machine or runner.
+      start_period: 120s
 
   # Internal automation (ADR-0021), with the "n8n" profile: docker compose --profile n8n up -d n8n
   # It keeps its workflows and credentials in the n8n-data volume. In AWS it uses PostgreSQL:
@@ -180,8 +313,11 @@ services:
       - ./gitops/n8n-flujos:/workflows:ro
 
 volumes:
+  people-postgres-data:
   identity-postgres-data:
+  identity-keys:
   keycloak-postgres-data:
   postgres-data:
   kafka-data:
+  rabbitmq-data:
   n8n-data:

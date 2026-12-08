@@ -11,8 +11,8 @@ on:
         description: Nombre del servicio, por ejemplo identity-service
         required: true
         type: string
-      account:
-        description: Cuenta del laboratorio de AWS
+      laboratorio:
+        description: Laboratorio de AWS donde publicar
         required: true
         type: choice
         options: [A, B, C]
@@ -27,7 +27,7 @@ jobs:
     if: github.ref == 'refs/heads/qa'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: qa
+    environment: MOD-${{ inputs.laboratorio }}-QA
     steps:
       - name: Descargar el código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,17 +52,18 @@ jobs:
           sha="$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' <<< "$run")"
           attempt="$(jq -er '.run_attempt | select(type == "number")' <<< "$run")"
           gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
-            | jq -e --arg name "Construir ($SERVICE)" 'any(.[].jobs[]; .name == $name and .conclusion == "success")' >/dev/null
+            | jq -e --arg name "3. Construir ($SERVICE)" --arg former "Construir ($SERVICE)" \
+              'any(.[].jobs[]; (.name == $name or .name == $former) and .conclusion == "success")' >/dev/null
           printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
       - name: Descargar la imagen verificada
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image-${{ inputs.service }}-${{ steps.source.outputs.sha }}
           path: ${{ runner.temp }}/scanned-image
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
       - name: Descargar la identidad del escaneo
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scan-${{ inputs.service }}-${{ steps.source.outputs.sha }}
           path: ${{ runner.temp }}/scan-identity
@@ -76,34 +77,27 @@ jobs:
           fi
       - name: Publicar la imagen en ECR
         env:
-          A_AWS_ACCESS_KEY_ID: ${{ secrets.A_AWS_ACCESS_KEY_ID }}
-          A_AWS_SECRET_ACCESS_KEY: ${{ secrets.A_AWS_SECRET_ACCESS_KEY }}
-          A_AWS_SESSION_TOKEN: ${{ secrets.A_AWS_SESSION_TOKEN }}
-          A_AWS_REGION: ${{ vars.A_AWS_REGION }}
-          A_AWS_ACCOUNT_ID: ${{ vars.A_AWS_ACCOUNT_ID }}
-          B_AWS_ACCESS_KEY_ID: ${{ secrets.B_AWS_ACCESS_KEY_ID }}
-          B_AWS_SECRET_ACCESS_KEY: ${{ secrets.B_AWS_SECRET_ACCESS_KEY }}
-          B_AWS_SESSION_TOKEN: ${{ secrets.B_AWS_SESSION_TOKEN }}
-          B_AWS_REGION: ${{ vars.B_AWS_REGION }}
-          B_AWS_ACCOUNT_ID: ${{ vars.B_AWS_ACCOUNT_ID }}
-          C_AWS_ACCESS_KEY_ID: ${{ secrets.C_AWS_ACCESS_KEY_ID }}
-          C_AWS_SECRET_ACCESS_KEY: ${{ secrets.C_AWS_SECRET_ACCESS_KEY }}
-          C_AWS_SESSION_TOKEN: ${{ secrets.C_AWS_SESSION_TOKEN }}
-          C_AWS_REGION: ${{ vars.C_AWS_REGION }}
-          C_AWS_ACCOUNT_ID: ${{ vars.C_AWS_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
           SERVICE: ${{ inputs.service }}
-          ACCOUNT: ${{ inputs.account }}
           COMMIT: ${{ steps.source.outputs.sha }}
+          LAB: ${{ inputs.laboratorio }}
         run: |
-          python3 .github/scripts/publish-ecr-accounts.py \
+          python3 .github/scripts/publish-ecr.py \
             --archive "$RUNNER_TEMP/scanned-image/$SERVICE.tar" \
             --identity "$RUNNER_TEMP/scan-identity/image-identity.txt" \
-            --service "$SERVICE" --commit "$COMMIT" --account "$ACCOUNT" \
+            --service "$SERVICE" --commit "$COMMIT" \
+            --region "$AWS_REGION" --account "$AWS_ACCOUNT_ID" --lab "$LAB" \
             --evidence "$RUNNER_TEMP/publication/image.json"
+      # Fails if the chosen laboratory was skipped: there is no evidence to keep.
       - name: Guardar la evidencia de publicación
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: publication-${{ inputs.service }}-${{ steps.source.outputs.sha }}-${{ inputs.account }}
+          name: publication-${{ inputs.service }}-${{ inputs.laboratorio }}-${{ steps.source.outputs.sha }}
           path: ${{ runner.temp }}/publication/image.json
           if-no-files-found: error
           retention-days: 14

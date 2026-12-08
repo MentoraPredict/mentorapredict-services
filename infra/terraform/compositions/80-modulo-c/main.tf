@@ -23,6 +23,13 @@ module "catalog" {
   source = "../../modules/modulo-c-catalog"
 }
 
+check "service_role_source" {
+  assert {
+    condition     = var.create_service_roles || var.existing_service_role_arn != null
+    error_message = "Set existing_service_role_arn when create_service_roles is false."
+  }
+}
+
 module "data" {
   source = "../../modules/modulo-c-data"
 
@@ -75,8 +82,8 @@ module "service" {
   valkey_endpoint             = each.value.valkey_enabled ? module.data.valkey_endpoint : ""
   valkey_secret_arn           = each.value.valkey_enabled ? module.data.valkey_secret_arn : ""
   kafka_bootstrap_brokers     = var.kafka_bootstrap_brokers
-  kafka_cluster_arn           = var.kafka_cluster_arn
-  kafka_secret_arn            = var.kafka_secret_arn
+  create_iam_role             = var.create_service_roles
+  existing_role_arn           = var.existing_service_role_arn
   s3_bucket_arns              = each.value.s3_enabled ? var.content_bucket_arns : []
   s3_kms_key_arns             = each.value.s3_enabled ? var.content_kms_key_arns : []
   data_kms_key_arn            = module.data.kms_key_arn

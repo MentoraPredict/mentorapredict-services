@@ -18,8 +18,6 @@ paths:
       tags: [sesiones]
       operationId: abrirSesion
       summary: Open an attendance session for a classroom and date
-      parameters:
-        - $ref: '#/components/parameters/TenantId'
       requestBody:
         required: true
         content:
@@ -43,7 +41,6 @@ paths:
       operationId: obtenerSesion
       summary: Read an attendance session
       parameters:
-        - $ref: '#/components/parameters/TenantId'
         - name: sesionId
           in: path
           required: true
@@ -65,7 +62,6 @@ paths:
       operationId: cerrarSesion
       summary: Close an attendance session; the operation is idempotent
       parameters:
-        - $ref: '#/components/parameters/TenantId'
         - name: sesionId
           in: path
           required: true
@@ -86,8 +82,6 @@ paths:
       tags: [asistencias]
       operationId: registrarAsistencia
       summary: Record a student's attendance state in an open session
-      parameters:
-        - $ref: '#/components/parameters/TenantId'
       requestBody:
         required: true
         content:
@@ -113,7 +107,6 @@ paths:
       operationId: listarAsistencias
       summary: List explicit attendance records for a session
       parameters:
-        - $ref: '#/components/parameters/TenantId'
         - name: sesionId
           in: path
           required: true
@@ -135,8 +128,6 @@ paths:
       operationId: createEvidenceUploadUrl
       summary: Create a direct-to-S3 evidence upload URL
       security: [{ bearerAuth: [] }]
-      parameters:
-        - $ref: '#/components/parameters/TenantId'
       requestBody:
         required: true
         content:
@@ -156,8 +147,6 @@ paths:
       operationId: requestJustification
       summary: Submit an absence justification with uploaded evidence
       security: [{ bearerAuth: [] }]
-      parameters:
-        - $ref: '#/components/parameters/TenantId'
       requestBody:
         required: true
         content:
@@ -179,7 +168,6 @@ paths:
       summary: Read a justification
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/TenantId'
         - name: id
           in: path
           required: true
@@ -199,7 +187,6 @@ paths:
       summary: Approve a pending justification as a teacher or tutor
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/TenantId'
         - name: id
           in: path
           required: true
@@ -219,7 +206,6 @@ paths:
       summary: Reject a pending justification as a teacher or tutor
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/TenantId'
         - name: id
           in: path
           required: true
@@ -249,7 +235,6 @@ paths:
       summary: Create an audited signed evidence download URL
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/TenantId'
         - name: id
           in: path
           required: true
@@ -275,15 +260,6 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-  parameters:
-    TenantId:
-      name: X-Tenant-Id
-      in: header
-      required: true
-      description: Institution identifier injected by the authenticated gateway
-      schema:
-        type: string
-        format: uuid
   schemas:
     CreateEvidenceUploadUrlRequest:
       type: object

@@ -4,13 +4,17 @@ locals {
   service_account = var.service_account_name != "" ? var.service_account_name : "${var.role_name_prefix}-${local.service_lower}"
   replicas_min    = var.level == 1 ? 3 : 2
   tags            = merge(var.tags, { servicio = var.service })
-  kafka_topic_arns = [
-    for topic in var.topics : "${replace(var.kafka_cluster_arn, ":cluster/", ":topic/")}/${topic}"
-  ]
-  kafka_group_arns = [
-    "${replace(var.kafka_cluster_arn, ":cluster/", ":group/")}/modulo-c.${local.service_lower}.consumidor.*"
-  ]
-  kafka_transactional_id_arn = "${replace(var.kafka_cluster_arn, ":cluster/", ":transactional-id/")}/*"
+
+  # The Learner Lab only provides LabRole. When roles cannot be created, every
+  # service reuses the ARN supplied by the composition instead of an IRSA role.
+  service_role_arn = var.create_iam_role ? one(aws_iam_role.service[*].arn) : var.existing_role_arn
+}
+
+check "service_role_source" {
+  assert {
+    condition     = var.create_iam_role || var.existing_role_arn != null
+    error_message = "Set existing_role_arn when create_iam_role is false."
+  }
 }
 
 resource "aws_kms_key" "service" {
@@ -101,6 +105,8 @@ resource "aws_secretsmanager_secret_rotation" "db_owner" {
 }
 
 data "aws_iam_policy_document" "assume_role" {
+  count = var.create_iam_role ? 1 : 0
+
   statement {
     sid     = "AllowModuleCServiceAccount"
     effect  = "Allow"
@@ -126,6 +132,8 @@ data "aws_iam_policy_document" "assume_role" {
 }
 
 data "aws_iam_policy_document" "service" {
+  count = var.create_iam_role ? 1 : 0
+
   statement {
     sid       = "ReadOwnDatabaseSecret"
     effect    = "Allow"
@@ -174,58 +182,6 @@ data "aws_iam_policy_document" "service" {
   }
 
   dynamic "statement" {
-    for_each = var.kafka_secret_arn == "" ? [] : [1]
-
-    content {
-      sid       = "ReadKafkaSecret"
-      effect    = "Allow"
-      actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-      resources = [var.kafka_secret_arn]
-    }
-  }
-
-  dynamic "statement" {
-    for_each = var.kafka_cluster_arn == "" || length(var.topics) == 0 ? [] : [1]
-
-    content {
-      sid       = "ConnectToKafkaCluster"
-      effect    = "Allow"
-      actions   = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
-      resources = [var.kafka_cluster_arn]
-    }
-  }
-
-  dynamic "statement" {
-    for_each = var.kafka_cluster_arn == "" || length(var.topics) == 0 ? [] : [1]
-
-    content {
-      sid    = "UseModuleCTopics"
-      effect = "Allow"
-      actions = [
-        "kafka-cluster:DescribeTopic",
-        "kafka-cluster:ReadData",
-        "kafka-cluster:WriteData",
-        "kafka-cluster:WriteDataIdempotently"
-      ]
-      resources = concat(local.kafka_topic_arns, [local.kafka_transactional_id_arn])
-    }
-  }
-
-  dynamic "statement" {
-    for_each = var.kafka_cluster_arn == "" || length(var.topics) == 0 ? [] : [1]
-
-    content {
-      sid    = "UseModuleCConsumerGroups"
-      effect = "Allow"
-      actions = [
-        "kafka-cluster:DescribeGroup",
-        "kafka-cluster:AlterGroup"
-      ]
-      resources = local.kafka_group_arns
-    }
-  }
-
-  dynamic "statement" {
     for_each = length(var.s3_bucket_arns) > 0 ? [1] : []
 
     content {
@@ -265,29 +221,35 @@ data "aws_iam_policy_document" "service" {
 }
 
 resource "aws_iam_role" "service" {
+  count = var.create_iam_role ? 1 : 0
+
   name               = "${var.role_name_prefix}-${local.service_lower}"
-  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+  assume_role_policy = data.aws_iam_policy_document.assume_role[0].json
 
   tags = local.tags
 }
 
 resource "aws_iam_policy" "service" {
+  count = var.create_iam_role ? 1 : 0
+
   name        = "${var.role_name_prefix}-${local.service_lower}"
   description = "Least-privilege access for Module C ${var.service_name}"
-  policy      = data.aws_iam_policy_document.service.json
+  policy      = data.aws_iam_policy_document.service[0].json
 
   tags = local.tags
 }
 
 resource "aws_iam_role_policy_attachment" "service" {
-  role       = aws_iam_role.service.name
-  policy_arn = aws_iam_policy.service.arn
+  count = var.create_iam_role ? 1 : 0
+
+  role       = aws_iam_role.service[0].name
+  policy_arn = aws_iam_policy.service[0].arn
 }
 
 resource "aws_ssm_parameter" "role_arn" {
   name  = "${var.ssm_prefix}/services/${local.service_lower}/role_arn"
   type  = "String"
-  value = aws_iam_role.service.arn
+  value = local.service_role_arn
 
   tags = local.tags
 }

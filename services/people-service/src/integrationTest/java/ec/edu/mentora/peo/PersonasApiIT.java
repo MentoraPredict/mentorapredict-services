@@ -1,0 +1,49 @@
+package ec.edu.mentora.peo;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+@PruebaDeIntegracion
+class PersonasApiIT {
+  @Autowired private MockMvc mvc;
+
+  @Test
+  void creaPersonaYElRlsLaOcultaALaInstitucionAjena() throws Exception {
+    UUID tenantA = UUID.randomUUID();
+    MvcResult creado =
+        mvc.perform(
+                post("/v1/personas")
+                    .with(usuario(tenantA))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"datosCifrados\":\"AQIDBA==\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.datosCifrados").doesNotExist())
+            .andReturn();
+    String id = JsonPath.read(creado.getResponse().getContentAsString(), "$.id");
+
+    mvc.perform(get("/v1/personas/{id}", id).with(usuario(tenantA)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id));
+    mvc.perform(get("/v1/personas/{id}", id).with(usuario(UUID.randomUUID())))
+        .andExpect(status().isNotFound());
+  }
+
+  private RequestPostProcessor usuario(UUID tenantId) {
+    return jwt()
+        .jwt(token -> token.claim("tid", tenantId.toString()))
+        .authorities(new SimpleGrantedAuthority("ROLE_ADM"));
+  }
+}

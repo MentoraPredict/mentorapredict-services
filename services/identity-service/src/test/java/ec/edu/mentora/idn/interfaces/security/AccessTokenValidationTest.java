@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class AccessTokenValidationTest {
   @Autowired private TestApi api;
 
-  private final Map<String, Object> claims = TestAuthority.claims(UUID.randomUUID());
+  private final Map<String, Object> claims = TestAuthority.claims(TestInstallation.INSTITUTION);
 
   @ParameterizedTest
   @ValueSource(strings = {"iss", "aud", "exp", "iat", "sub"})

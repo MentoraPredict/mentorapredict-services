@@ -19,9 +19,14 @@ final class PersonProjectionConsumer {
     this.institutionId = institutionId;
   }
 
+  /** The institution whose people this consumer follows; it also names its consumer group. */
+  public UUID institutionId() {
+    return institutionId;
+  }
+
   @KafkaListener(
       topics = "mp.b.persona.v1",
-      groupId = "identity-people-${mentora.events.tenant-id}")
+      groupId = "identity-people-#{__listener.institutionId()}")
   public void project(ConsumerRecord<String, String> message) {
     String payload = message.value();
     if (payload == null) {

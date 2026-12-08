@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eux
+# The data volume is attached after the instance starts. ECS starts only when this script ends.
+DEVICE=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_serial}
+until [ -e "$DEVICE" ]; do sleep 5; done
+# Format only an empty volume, so a new instance keeps the data.
+blkid "$DEVICE" || mkfs.xfs "$DEVICE"
+mkdir -p /mnt/data
+echo "UUID=$(blkid -s UUID -o value "$DEVICE") /mnt/data xfs defaults,nofail 0 2" >> /etc/fstab
+mount /mnt/data
+# Docker would create a missing directory as root, so the broker fails if the volume is not mounted.
+mkdir -p /mnt/data/store
+chown ${data_owner} /mnt/data/store
+echo "ECS_CLUSTER=${cluster_name}" >> /etc/ecs/ecs.config
+echo 'ECS_INSTANCE_ATTRIBUTES={"mentora.node":"${node_attribute}"}' >> /etc/ecs/ecs.config
+dnf install -y amazon-ssm-agent
+systemctl enable --now amazon-ssm-agent
