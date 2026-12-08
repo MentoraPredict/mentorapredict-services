@@ -75,9 +75,10 @@ services = {
       KC_DB_URL      = "jdbc:postgresql://<67-keycloak-data: database_address>:5432/keycloak?sslmode=require"
       KC_DB_USERNAME = "keycloak"
 
-      # The ALB speaks HTTP; API Gateway gives the browser HTTPS.
+      # The ALB speaks HTTP; API Gateway gives the browser HTTPS and says so in the header
+      # Forwarded. X-Forwarded-Proto would not do: the ALB writes http in it.
       KC_HTTP_ENABLED  = "true"
-      KC_PROXY_HEADERS = "xforwarded"
+      KC_PROXY_HEADERS = "forwarded"
       KC_HOSTNAME      = "<70-edge: keycloak_url>"
       # The console is opened through a tunnel to the ALB, on this local port.
       KC_HOSTNAME_ADMIN = "http://localhost:8180/auth"

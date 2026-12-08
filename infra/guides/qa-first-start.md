@@ -468,8 +468,14 @@ Open `<public_url>/web/`, choose the sign-in with Keycloak and use the temporary
 Keycloak asks for a new password, an authenticator application (such as Google Authenticator or
 Microsoft Authenticator) and the name and email of the account.
 
-The administration console of Keycloak is not published. Open it through the bastion, and leave the
-command running:
+The administration console of Keycloak is not published; it is opened through the bastion. The first
+time, give it the address of that tunnel, or its sign-in goes to the public address and answers 404:
+
+```powershell
+.\infra\terraform\scripts\qa-keycloak-console.ps1 -BastionInstanceId "<57: an instance id>" -AlbAddress "<60: alb.dns_name>"
+```
+
+Then open the tunnel and leave the command running:
 
 ```powershell
 aws ssm start-session --target "<57: an instance id>" --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=<60: alb.dns_name>,portNumber=80,localPortNumber=8180"

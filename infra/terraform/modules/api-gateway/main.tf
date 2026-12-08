@@ -425,6 +425,9 @@ resource "aws_api_gateway_integration" "auth_pages" {
   request_parameters = {
     "integration.request.path.proxy"         = "method.request.path.proxy"
     "integration.request.header.X-Tenant-Id" = "'none'"
+    # The ALB is reached over HTTP and says so in X-Forwarded-Proto. Without this Keycloak would
+    # send its session cookies to the browser without Secure.
+    "integration.request.header.Forwarded" = "'proto=https'"
   }
 }
 

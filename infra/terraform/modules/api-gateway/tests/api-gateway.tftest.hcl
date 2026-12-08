@@ -138,6 +138,10 @@ run "only_the_sign_in_pages_of_keycloak_are_published" {
     error_message = "Only the realm of the institution and the styles of its pages reach Keycloak."
   }
   assert {
+    condition     = alltrue([for integration in aws_api_gateway_integration.auth_pages : integration.request_parameters["integration.request.header.Forwarded"] == "'proto=https'"])
+    error_message = "Keycloak must know that the browser came over HTTPS."
+  }
+  assert {
     condition     = toset(keys(aws_api_gateway_method.auth_closed)) == toset(["auth", "auth/realms"]) && alltrue([for integration in aws_api_gateway_integration.auth_closed : integration.type == "MOCK"])
     error_message = "The console and the master realm must not fall through to the protected proxy."
   }
