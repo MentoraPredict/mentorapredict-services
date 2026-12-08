@@ -45,7 +45,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
             """
             insert into sesion_asistencia
               (tenant_id, id, aula_id, fecha, estado, abierta_en)
-            values (?, ?, ?, ?, 'ABIERTA', ?)
+            values (?, ?, ?, ?, 'ABIERTA', cast(? as timestamptz))
             on conflict do nothing
             returning id, tenant_id, aula_id, fecha, estado, abierta_en, cerrada_en
             """,
@@ -118,7 +118,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
               """
               insert into registro_asistencia
                 (tenant_id, id, sesion_id, estudiante_id, estado, registrada_en)
-              values (?, ?, ?, ?, ?, ?)
+              values (?, ?, ?, ?, ?, cast(? as timestamptz))
               on conflict do nothing
               returning id, tenant_id, sesion_id, estudiante_id, estado, registrada_en
               """,
@@ -188,7 +188,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
               insert into attendance_justification
                 (tenant_id, id, attendance_record_id, representative_id, reason,
                  evidence_object_key, status, requested_at)
-              values (?, ?, ?, ?, ?, ?, 'REQUESTED', ?)
+              values (?, ?, ?, ?, ?, ?, 'REQUESTED', cast(? as timestamptz))
               returning tenant_id, id, attendance_record_id, representative_id, reason,
                 evidence_object_key, status, requested_at, reviewer_id, reviewed_at, rejection_reason
               """,
@@ -239,7 +239,8 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
             .fetchOne(
                 """
                 update attendance_justification
-                set status = ?, reviewer_id = ?, reviewed_at = ?, rejection_reason = nullif(?, '')
+                set status = ?, reviewer_id = ?, reviewed_at = cast(? as timestamptz),
+                  rejection_reason = nullif(?, '')
                 where tenant_id = ? and id = ? and status = 'REQUESTED'
                 returning id
                 """,
@@ -260,7 +261,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
         tx.fetchOne(
             """
             update sesion_asistencia
-            set estado = 'CERRADA', cerrada_en = ?
+            set estado = 'CERRADA', cerrada_en = cast(? as timestamptz)
             where tenant_id = ? and id = ? and estado = 'ABIERTA'
             returning id
             """,

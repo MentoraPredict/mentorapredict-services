@@ -32,7 +32,7 @@ class AuditJooqAdapter implements AuditPort {
               """
           insert into justification_audit
             (tenant_id, id, justification_id, actor_id, action, occurred_at, details)
-          values (?, ?, ?, ?, ?, ?, cast(? as jsonb))
+          values (?, ?, ?, ?, ?, cast(? as timestamptz), cast(? as jsonb))
           """,
               tenantId,
               UUID.randomUUID(),

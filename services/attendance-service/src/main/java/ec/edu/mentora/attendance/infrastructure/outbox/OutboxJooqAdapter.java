@@ -32,7 +32,7 @@ class OutboxJooqAdapter implements EventoOutboxPort {
               """
           insert into outbox
             (tenant_id, id, aggregate_type, aggregate_id, event_type, payload, occurred_at)
-          values (?, ?, ?, ?, ?, cast(? as jsonb), ?)
+          values (?, ?, ?, ?, ?, cast(? as jsonb), cast(? as timestamptz))
           """,
               tenantId,
               event.eventId(),
