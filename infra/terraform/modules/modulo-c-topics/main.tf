@@ -8,7 +8,7 @@ resource "kafka_topic" "this" {
   config = {
     "cleanup.policy"      = each.value.cleanup_policy
     "retention.ms"        = tostring(each.value.retention_ms)
-    "min.insync.replicas" = "2"
+    "min.insync.replicas" = tostring(min(each.value.replication_factor, 2))
     "compression.type"    = "producer"
   }
 }

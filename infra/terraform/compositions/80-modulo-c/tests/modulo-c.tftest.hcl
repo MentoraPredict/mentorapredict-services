@@ -62,8 +62,7 @@ variables {
   client_security_group_ids = ["sg-0123456789abcdef0"]
   oidc_provider_arn         = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE123"
   oidc_issuer               = "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE123"
-  kafka_bootstrap_brokers   = "b-1.example.kafka.us-east-1.amazonaws.com:9098"
-  kafka_cluster_arn         = "arn:aws:kafka:us-east-1:123456789012:cluster/mp-stg-use1-msk/11111111-2222-3333-4444-555555555555"
+  kafka_bootstrap_brokers   = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
 }
 
 run "plans_module_c_data" {
@@ -114,5 +113,19 @@ run "publishes_topics" {
   assert {
     condition     = length(output.topic_names) == 11
     error_message = "Module C owns eleven Kafka topics."
+  }
+}
+
+run "reuses_existing_role" {
+  command = plan
+
+  variables {
+    create_service_roles      = false
+    existing_service_role_arn = "arn:aws:iam::123456789012:role/LabRole"
+  }
+
+  assert {
+    condition     = output.service_role_arns["AUL"] == "arn:aws:iam::123456789012:role/LabRole"
+    error_message = "Every service must reuse the supplied role when role creation is disabled."
   }
 }
