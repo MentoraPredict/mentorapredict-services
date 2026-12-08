@@ -1,0 +1,446 @@
+"""Select the Gradle services and images that a change affects.
+
+Usage:
+  detect-changes.py ci       ci.yml: services to check and images to build before a merge
+  detect-changes.py images   build-images.yml: services to test, build and publish after a push
+
+Prints key=value lines for $GITHUB_OUTPUT.
+
+ci.yml checks only what a change can affect: the changed services and libraries, the projects that
+depend on them or that use a changed entry of the version catalog, and the services whose tests
+read a changed folder of infra/local. When that cannot be determined, it checks everything.
+
+Environment:
+  EVENTO    github.event_name
+  BASE      commit to compare with: base of the pull request, or previous tip of the branch
+  RAMA      base branch of the pull request (ci)
+  SERVICIO  a service name or ALL-SERVICES: selects it without comparing
+"""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tomllib
+
+
+ALL = "ALL-SERVICES"
+EXAMPLE = "sample-service"
+SERVICE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+CATALOG = "gradle/libs.versions.toml"
+LOCAL_FOLDER = "infra/local/"
+# One entry of the test matrix that runs several projects in a single job.
+AFFECTED = "AFECTADOS"
+LIBRARY_PREFIX = "libs:"
+# A dependency declared on a library, such as: testImplementation(project(":libs:testing"))
+LIBRARY_DEPENDENCY = re.compile(
+    r'''^[ \t]*"?(\w+)"?\(.*?project\(\s*":libs:([a-z0-9-]+)"\s*\)''', re.MULTILINE
+)
+# Dependencies of these configurations do not reach the projects that depend on the library.
+TEST_CONFIGURATIONS = ("test", "integrationTest")
+
+# What every service is built from. The selections below start from these lists.
+SHARED_FOLDERS = ("libs/", "build-logic/", "gradle/", "config/")
+BUILD_FILES = {"settings.gradle.kts", "build.gradle.kts", "gradle.properties", "gradlew"}
+GRADLE_FILES = BUILD_FILES | {"gradlew.bat"}
+THIS_SCRIPT = ".github/scripts/detect-changes.py"
+SMOKE_TEST = ".github/scripts/smoke-test-image.py"
+
+# A change in one of these files affects every service:
+# in the checks of ci.yml, together with the folders that define the rules of every project (a
+# change in libs/ or in the version catalog is followed to the projects that use it),
+CHECK_FOLDERS = ("build-logic/", "gradle/", "config/")
+CHECK_FILES = GRADLE_FILES | {
+    THIS_SCRIPT, ".github/workflows/ci.yml", ".github/scripts/verify-quality-gates.py",
+}
+# in the images that build-images.yml builds and publishes,
+PUBLISH_FILES = GRADLE_FILES | {
+    THIS_SCRIPT, SMOKE_TEST, ".dockerignore", ".github/workflows/build-images.yml",
+}
+# and in the images that ci.yml builds to prove that they can still be built. Sources do not
+# count here, so the shared folders are only those that define the build.
+IMAGE_FOLDERS = ("build-logic/", "gradle/")
+IMAGE_FILES = BUILD_FILES | {
+    THIS_SCRIPT, SMOKE_TEST, ".dockerignore", "compose.yml", ".github/workflows/ci.yml",
+}
+OWN_IMAGE_FILES = ("Dockerfile", "Dockerfile.dockerignore", "build.gradle.kts")
+
+# Gradle tasks of the static analysis, one group per step. The first three are the quick checks of
+# a pull request to dev; "completo" is run with the unit tests excluded.
+CHECKS = {
+    "formato": ("spotlessCheck",),
+    "compilacion": ("testClasses", "integrationTestClasses"),
+    "lint": ("checkstyleMain", "checkstyleTest", "checkstyleIntegrationTest"),
+    "completo": ("check", "testClasses", "integrationTestClasses"),
+}
+# Libraries have no integration tests.
+SERVICE_ONLY_TASKS = ("integrationTestClasses", "checkstyleIntegrationTest", "integrationTest")
+
+
+def without_readmes(paths: list[str]) -> list[str]:
+    # A README is not part of any build. Other Markdown files can be contracts that tests read.
+    return [path for path in paths if path.rsplit("/", 1)[-1] != "README.md"]
+
+
+def candidates(root: Path) -> list[str]:
+    """Every service of the repository, without the example."""
+    services = sorted(
+        item.name for item in (root / "services").iterdir()
+        if item.is_dir() and item.name != EXAMPLE and (item / "build.gradle.kts").is_file()
+    )
+    invalid = [name for name in services if not SERVICE_NAME.fullmatch(name)]
+    if invalid:
+        raise ValueError(f"Invalid service directories: {', '.join(invalid)}")
+    return services
+
+
+def with_dockerfile(names: list[str], root: Path) -> list[str]:
+    return [name for name in names if (root / "services" / name / "Dockerfile").is_file()]
+
+
+def build_files(root: Path) -> dict[str, str]:
+    """Build script of every service and library, without its comment lines."""
+    files = {}
+    for group, prefix in (("services", ""), ("libs", LIBRARY_PREFIX)):
+        for file in sorted((root / group).glob("*/build.gradle.kts")):
+            files[prefix + file.parent.name] = without_comments(file.read_text(encoding="utf-8"))
+    return files
+
+
+def without_comments(script: str) -> str:
+    return "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("//"))
+
+
+def convention_scripts(root: Path) -> str:
+    """Every Gradle script of build-logic, whose use of a library reaches every project."""
+    return "\n".join(
+        without_comments(file.read_text(encoding="utf-8"))
+        for file in sorted((root / "build-logic").rglob("*.kts"))
+        if "build" not in file.relative_to(root / "build-logic").parts[:-1]
+    )
+
+
+def with_dependents(libraries: set[str], root: Path) -> set[str] | None:
+    """The libraries plus every project that depends on them. None when it cannot be determined."""
+    if not libraries:
+        return set()
+    if ":libs:" in convention_scripts(root):
+        return None
+    declared = []
+    for project, script in build_files(root).items():
+        found = LIBRARY_DEPENDENCY.findall(script)
+        # A reference written in another way would be missed.
+        if len(found) != script.count(":libs:"):
+            return None
+        declared += [(project, how, LIBRARY_PREFIX + name) for how, name in found]
+    affected = set(libraries)
+    pending = list(libraries)
+    followed = set(libraries)
+    while pending:
+        library = pending.pop()
+        for project, configuration, target in declared:
+            if target != library:
+                continue
+            affected.add(project)
+            if (project.startswith(LIBRARY_PREFIX) and project not in followed
+                    and not configuration.startswith(TEST_CONFIGURATIONS)):
+                followed.add(project)
+                pending.append(project)
+    return affected
+
+
+def usage(accessor: str, method: str, name: str) -> re.Pattern[str]:
+    """How a Gradle script names an entry of the catalog: libs.a.b or findLibrary("a-b")."""
+    dotted = re.escape(re.sub(r"[-_]", ".", name))
+    return re.compile(
+        rf"\b{accessor}\.{dotted}(?![A-Za-z0-9])(?!\.(?!get\b)[A-Za-z0-9])"
+        rf'|{method}\("{re.escape(name)}"\)'
+    )
+
+
+def catalog_users(previous: str | None, root: Path) -> set[str] | None:
+    """Projects that use what changed in the version catalog. None when it cannot be determined."""
+    if previous is None or not (root / CATALOG).is_file():
+        return None
+    old = tomllib.loads(previous)
+    new = tomllib.loads((root / CATALOG).read_text(encoding="utf-8"))
+    # Only versions and libraries are followed; plugins and bundles would reach any project.
+    if any(old.get(key) != new.get(key) for key in (old.keys() | new.keys())
+           - {"versions", "libraries"}):
+        return None
+
+    def changed(section: str) -> set[str]:
+        before, after = old.get(section, {}), new.get(section, {})
+        return {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+
+    scripts = build_files(root)
+    conventions = convention_scripts(root)
+    libraries = changed("libraries")
+    users: set[str] = set()
+    for version in changed("versions"):
+        pattern = usage("libs\\.versions", "findVersion", version)
+        if pattern.search(conventions):
+            return None
+        direct = {project for project, script in scripts.items() if pattern.search(script)}
+        referring = {
+            name for catalog in (old, new) for name, entry in catalog.get("libraries", {}).items()
+            if isinstance(entry, dict) and isinstance(entry.get("version"), dict)
+            and entry["version"].get("ref") == version
+        }
+        if not direct and not referring:
+            return None
+        users |= direct
+        libraries |= referring
+    for library in libraries:
+        pattern = usage("libs", "findLibrary", library)
+        if pattern.search(conventions):
+            return None
+        found = {project for project, script in scripts.items() if pattern.search(script)}
+        if not found:
+            return None
+        users |= found
+    return users
+
+
+def local_readers(folder: str, root: Path) -> set[str]:
+    """Services whose build or sources name a folder of infra/local."""
+    mention = re.compile(rf"{LOCAL_FOLDER}{re.escape(folder)}(?![A-Za-z0-9_-])")
+    readers = set()
+    for name in candidates(root):
+        service = root / "services" / name
+        files = [service / "build.gradle.kts", *(service / "src").rglob("*")]
+        if any(
+            file.suffix in (".java", ".kts", ".yml", ".yaml", ".properties") and file.is_file()
+            and mention.search(file.read_text(encoding="utf-8", errors="replace"))
+            for file in files
+        ):
+            readers.add(name)
+    return readers
+
+
+def select_projects(paths: list[str], root: Path, previous_catalog: str | None = None) -> list[str]:
+    """Services and libraries that ci.yml checks. Libraries are written as libs:<name>."""
+    selected: set[str] = set()
+    libraries: set[str] = set()
+    for path in without_readmes(paths):
+        parts = path.split("/")
+        if path == CATALOG:
+            users = catalog_users(previous_catalog, root)
+            if users is None:
+                return [ALL]
+            libraries |= {user for user in users if user.startswith(LIBRARY_PREFIX)}
+            selected |= users
+        elif path.startswith(CHECK_FOLDERS) or path in CHECK_FILES:
+            return [ALL]
+        elif parts[0] == "libs":
+            # A file outside a library, or a removed library, can affect anything.
+            if len(parts) < 3 or not (root / "libs" / parts[1] / "build.gradle.kts").is_file():
+                return [ALL]
+            libraries.add(LIBRARY_PREFIX + parts[1])
+            if parts[1] == "contracts" and len(parts) == 4:
+                # The code of a service is generated from its OpenAPI contract.
+                if parts[2] == "openapi" and parts[3].endswith(".yaml"):
+                    service = parts[3].removesuffix(".yaml")
+                    if (root / "services" / service / "build.gradle.kts").is_file():
+                        selected.add(service)
+            # Tests of identity-service read these contracts.
+            if parts[1:3] == ["contracts", "identity"]:
+                selected.add("identity-service")
+        elif len(parts) >= 3 and parts[0] == "services":
+            name = parts[1]
+            if name == EXAMPLE:
+                continue
+            if not SERVICE_NAME.fullmatch(name):
+                raise ValueError(f"Invalid service name: {name!r}")
+            # A removed or renamed service can break the others.
+            if not (root / "services" / name / "build.gradle.kts").is_file():
+                return [ALL]
+            selected.add(name)
+        elif path.startswith(LOCAL_FOLDER) and len(parts) >= 4:
+            selected |= local_readers(parts[2], root)
+    affected = with_dependents(libraries, root)
+    if affected is None:
+        return [ALL]
+    return sorted((selected | affected) - {EXAMPLE})
+
+
+def select_published(paths: list[str], root: Path) -> list[str]:
+    """Services that build-images.yml selects for these changes, with or without a Dockerfile."""
+    services = candidates(root)
+    paths = without_readmes(paths)
+    if any(path.startswith(SHARED_FOLDERS) or path in PUBLISH_FILES for path in paths):
+        return services
+    return sorted({
+        parts[1] for path in paths if len(parts := path.split("/")) >= 3
+        and parts[0] == "services" and parts[1] in services
+    })
+
+
+def select_images(paths: list[str], root: Path) -> list[str]:
+    """Services whose image must be built and started because the way it is built changed."""
+    with_image = sorted(path.parent.name for path in root.glob("services/*/Dockerfile"))
+    selected: set[str] = set()
+    for path in without_readmes(paths):
+        library_build = path.startswith("libs/") and path.endswith("/build.gradle.kts")
+        if path.startswith(IMAGE_FOLDERS) or path in IMAGE_FILES or library_build:
+            return with_image
+        parts = path.split("/")
+        if len(parts) == 3 and parts[0] == "services" and parts[2] in OWN_IMAGE_FILES:
+            if parts[1] in with_image:
+                selected.add(parts[1])
+    return sorted(selected)
+
+
+def pull_request_images(paths: list[str], root: Path, branch: str) -> list[str]:
+    """Images to build and start before merging into a branch.
+
+    dev: only when the way an image is built changes. qa: also every image that will be built after
+    the merge. Other branches: none, images are not built from them.
+    """
+    if branch not in ("dev", "qa"):
+        return []
+    selected = set(select_images(paths, root))
+    if branch == "qa":
+        selected.update(with_dockerfile(select_published(paths, root), root))
+    return sorted(selected)
+
+
+def gradle_tasks(project: str, tasks: tuple[str, ...]) -> list[str]:
+    """Paths of the tasks that a service or a library has."""
+    library = project.startswith(LIBRARY_PREFIX)
+    path = f":{project}" if library else f":services:{project}"
+    return [f"{path}:{task}" for task in tasks if not (library and task in SERVICE_ONLY_TASKS)]
+
+
+def check_tasks(projects: list[str], check: str) -> list[str]:
+    """Gradle tasks of one check for the selected projects."""
+    tasks = CHECKS[check]
+    if projects == [ALL]:
+        return list(tasks)
+    return [path for project in projects for path in gradle_tasks(project, tasks)]
+
+
+def plan_tests(projects: list[str]) -> dict[str, dict[str, str]]:
+    """The entries of the test matrix of ci.yml, with what each one runs.
+
+    Services that changed get a job each. A change that reaches a library runs everything it
+    affects in a single job, so Java and Gradle are not prepared once per dependent service.
+    """
+    def entry(unit: list[str], functional: list[str], services: list[str]) -> dict[str, str]:
+        return {
+            "unitarias": " ".join(unit),
+            "funcionales": " ".join(functional),
+            "servicios": " ".join(services),
+        }
+
+    def run(selected: list[str]) -> dict[str, str]:
+        return entry(
+            [path for project in selected for path in gradle_tasks(project, ("test",))],
+            [path for project in selected for path in gradle_tasks(project, ("integrationTest",))],
+            [project for project in selected if not project.startswith(LIBRARY_PREFIX)],
+        )
+
+    if projects == [ALL]:
+        return {ALL: entry(
+            ["test", "-x", f":services:{EXAMPLE}:test"],
+            ["integrationTest", "-x", f":services:{EXAMPLE}:integrationTest"],
+            [ALL],
+        )}
+    if any(project.startswith(LIBRARY_PREFIX) for project in projects):
+        return {AFFECTED: run(projects)}
+    return {project: run([project]) for project in projects}
+
+
+def changed_paths(base: str) -> list[str]:
+    return subprocess.check_output(
+        ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD"]
+    ).decode("utf-8").split("\0")
+
+
+def previous_file(base: str, path: str) -> str | None:
+    """Content that a file had in the commit to compare with, or None when it did not exist."""
+    try:
+        return subprocess.check_output(["git", "show", f"{base}:{path}"]).decode("utf-8")
+    except subprocess.CalledProcessError:
+        return None
+
+
+def output(key: str, value: list[str] | dict[str, dict[str, str]]) -> None:
+    print(f"{key}=" + json.dumps(value, separators=(",", ":")))
+
+
+def ci(root: Path) -> None:
+    service = os.environ.get("SERVICIO", "")
+    images: list[str] = []
+    if service == ALL:
+        projects = [ALL]
+    elif service:
+        if not SERVICE_NAME.fullmatch(service):
+            raise ValueError("Invalid service name")
+        if service == EXAMPLE:
+            raise ValueError(f"{EXAMPLE} is excluded from CI selection")
+        if not (root / "services" / service / "build.gradle.kts").is_file():
+            raise ValueError(f"Unknown service: {service}")
+        projects = [service]
+    elif os.environ.get("EVENTO") == "pull_request":
+        base = os.environ["BASE"]
+        paths = changed_paths(base)
+        previous = previous_file(base, CATALOG) if CATALOG in paths else None
+        projects = select_projects(paths, root, previous)
+        images = pull_request_images(paths, root, os.environ["RAMA"])
+    else:
+        projects = [ALL]
+    plan = plan_tests(projects)
+    output("proyectos", list(plan))
+    output("seleccion", projects)
+    output("pruebas", plan)
+    for check in CHECKS:
+        print(f"{check}=" + " ".join(check_tasks(projects, check)))
+    output("imagenes", images)
+
+
+def images(root: Path) -> None:
+    requested = os.environ.get("SERVICIO", "")
+    services = candidates(root)
+    if requested:
+        if requested == ALL:
+            selected = services
+        elif requested in services:
+            selected = [requested]
+        else:
+            raise ValueError(f"Unknown or excluded service: {requested}")
+    elif os.environ.get("EVENTO") == "push":
+        base = os.environ["BASE"]
+        if not base or set(base) == {"0"}:
+            selected = services
+        else:
+            selected = select_published(changed_paths(base), root)
+    else:
+        selected = services
+    buildable = with_dockerfile(selected, root)
+    output("servicios", buildable)
+    output("sin_dockerfile", [name for name in selected if name not in buildable])
+    output("pruebas", [ALL] if selected and selected == services else selected)
+
+
+COMMANDS = {"ci": (ci, "CI projects"), "images": (images, "image builds")}
+
+
+def main(arguments: list[str]) -> int:
+    if len(arguments) != 1 or arguments[0] not in COMMANDS:
+        print(f"Usage: detect-changes.py {'|'.join(COMMANDS)}", file=sys.stderr)
+        return 2
+    command, what = COMMANDS[arguments[0]]
+    try:
+        command(Path.cwd())
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+        print(f"Cannot select {what}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

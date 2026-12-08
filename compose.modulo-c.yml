@@ -1,0 +1,367 @@
+# Module C local environment: the ten Module C services and the dependencies that Module A does
+# not provide (Valkey, local S3 and an antivirus stub).
+#
+# It is an overlay: compose.yml is not modified. Use it with:
+#
+#   docker compose -f compose.yml -f compose.modulo-c.yml --profile modulo-c up -d --build
+#
+# The `make up-c`, `make seed` and `make down` targets wrap these commands.
+#
+# Every value below is for local development only and is not a secret. The S3 credentials are
+# dummy values that LocalStack accepts; no AWS account is needed.
+name: mentora-local
+
+x-modulo-c-build: &modulo-c-build
+  context: .
+  dockerfile: infra/local/modulo-c/Dockerfile
+
+x-modulo-c-environment: &modulo-c-environment
+  SPRING_PROFILES_ACTIVE: dev
+  SERVER_PORT: "8080"
+  # Module A PostgreSQL: db-init creates the Module C database in the same instance.
+  DB_URL: jdbc:postgresql://postgres:5432/modulo_c
+  DB_USER: svc_app
+  DB_PASSWORD: svc_app
+  DB_MIGRATION_USER: svc_migrator
+  DB_MIGRATION_PASSWORD: svc_migrator
+  # Module A Kafka. The overlay adds an internal listener so containers do not use localhost.
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  # Local dependencies added by this profile.
+  VALKEY_HOST: valkey
+  VALKEY_PORT: "6379"
+  S3_ENDPOINT: http://localstack:4566
+  S3_BUCKET: ${S3_BUCKET:-mentora-local-content}
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_EC2_METADATA_DISABLED: "true"
+  ANTIVIRUS_URL: http://antivirus-stub:8080
+  # Empty by default. On a small machine, cap every service JVM from .env, for example:
+  # MODULO_C_JAVA_TOOL_OPTIONS=-Xmx128m -XX:MaxMetaspaceSize=96m
+  JAVA_TOOL_OPTIONS: ${MODULO_C_JAVA_TOOL_OPTIONS:-}
+
+x-modulo-c-healthcheck: &modulo-c-healthcheck
+  test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+  interval: 10s
+  timeout: 10s
+  retries: 18
+  # Ten JVMs on a small machine start slowly; a cold first start can take more than a minute.
+  start_period: 120s
+
+x-modulo-c-depends: &modulo-c-depends
+  postgres:
+    condition: service_healthy
+  kafka:
+    condition: service_healthy
+  seed:
+    condition: service_completed_successfully
+
+services:
+  classroom-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: classroom-service
+    image: mentorapredict/classroom-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${CLASSROOM_PORT:-8090}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+      valkey:
+        condition: service_healthy
+    healthcheck: *modulo-c-healthcheck
+
+  content-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: content-service
+    image: mentorapredict/content-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${CONTENT_PORT:-8091}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+      valkey:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+      antivirus-stub:
+        condition: service_healthy
+    healthcheck: *modulo-c-healthcheck
+
+  assignment-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: assignment-service
+    image: mentorapredict/assignment-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${ASSIGNMENT_PORT:-8092}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+      localstack:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+      antivirus-stub:
+        condition: service_healthy
+    healthcheck: *modulo-c-healthcheck
+
+  quiz-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: quiz-service
+    image: mentorapredict/quiz-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${QUIZ_PORT:-8093}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+    healthcheck: *modulo-c-healthcheck
+
+  grading-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: grading-service
+    image: mentorapredict/grading-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${GRADING_PORT:-8094}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+    healthcheck: *modulo-c-healthcheck
+
+  attendance-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: attendance-service
+    image: mentorapredict/attendance-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${ATTENDANCE_PORT:-8095}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+      antivirus-stub:
+        condition: service_healthy
+    healthcheck: *modulo-c-healthcheck
+
+  attendance-compliance-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: attendance-compliance-service
+    image: mentorapredict/attendance-compliance-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${ATTENDANCE_COMPLIANCE_PORT:-8096}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+    healthcheck: *modulo-c-healthcheck
+
+  analytics-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: analytics-service
+    image: mentorapredict/analytics-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${ANALYTICS_PORT:-8097}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+      localstack:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    healthcheck: *modulo-c-healthcheck
+
+  reporting-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: reporting-service
+    image: mentorapredict/reporting-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${REPORTING_PORT:-8098}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+      localstack:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    healthcheck: *modulo-c-healthcheck
+
+  risk-service:
+    profiles: [modulo-c]
+    build:
+      <<: *modulo-c-build
+      args:
+        SERVICE: risk-service
+    image: mentorapredict/risk-service:local
+    environment: *modulo-c-environment
+    ports:
+      - "${RISK_PORT:-8099}:8080"
+    depends_on:
+      <<: *modulo-c-depends
+    healthcheck: *modulo-c-healthcheck
+
+  # Cache for classroom-service and content-service (catalog: valkey_enabled).
+  valkey:
+    profiles: [modulo-c]
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Local S3. It is not AWS and needs no account: LocalStack accepts any credentials.
+  localstack:
+    profiles: [modulo-c]
+    image: localstack/localstack:4
+    environment:
+      SERVICES: s3
+      DEBUG: "0"
+      PERSISTENCE: "1"
+      AWS_DEFAULT_REGION: us-east-1
+    ports:
+      - "127.0.0.1:${LOCALSTACK_PORT:-4566}:4566"
+    volumes:
+      - localstack-data:/var/lib/localstack
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # Creates the content bucket. It is idempotent: an existing bucket is left untouched.
+  s3-init:
+    profiles: [modulo-c]
+    image: amazon/aws-cli:2.15.0
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      S3_BUCKET: ${S3_BUCKET:-mentora-local-content}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          if aws --endpoint-url=http://localstack:4566 s3api head-bucket --bucket "$$S3_BUCKET" >/dev/null 2>&1; then
+            exit 0
+          fi
+          if aws --endpoint-url=http://localstack:4566 s3 mb "s3://$$S3_BUCKET" >/dev/null 2>&1; then
+            exit 0
+          fi
+          sleep 2
+        done
+        exit 1
+    depends_on:
+      localstack:
+        condition: service_healthy
+    restart: "no"
+
+  # Local stub for the antivirus verdict. It never scans bytes: it always answers "clean".
+  # Never use it outside local development.
+  antivirus-stub:
+    profiles: [modulo-c]
+    build:
+      context: infra/local/modulo-c/antivirus-stub
+      dockerfile: Dockerfile
+    image: mentorapredict/antivirus-stub:local
+    ports:
+      - "127.0.0.1:${ANTIVIRUS_PORT:-8085}:8080"
+    healthcheck:
+      # The check starts a Python interpreter; give it room on a busy small machine.
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8080/health')\""]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # Creates the Module C database inside the Module A PostgreSQL instance. It is idempotent.
+  db-init:
+    profiles: [modulo-c]
+    image: postgres:17-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-mentora}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-mentora}
+      PGDATABASE: ${POSTGRES_DB:-mentora}
+    volumes:
+      - ./infra/local/modulo-c/db-init.sql:/db-init.sql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["psql -v ON_ERROR_STOP=1 -f /db-init.sql"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # Applies the Flyway seeds. The history table makes a second run a no-op; the inserts also use
+  # ON CONFLICT DO NOTHING, so data is never duplicated.
+  seed:
+    profiles: [modulo-c]
+    image: flyway/flyway:11-alpine
+    command: ["migrate"]
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/modulo_c
+      FLYWAY_USER: svc_migrator
+      FLYWAY_PASSWORD: svc_migrator
+      FLYWAY_SCHEMAS: public
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_CONNECT_RETRIES: "30"
+      FLYWAY_CLEAN_DISABLED: "true"
+      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+    volumes:
+      - ./infra/local/modulo-c/seeds:/flyway/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # Module A Kafka, extended with an internal listener for containers. Host clients keep using
+  # localhost:9092; Module C services use kafka:29092. Nothing in Module A's files changes.
+  kafka:
+    environment:
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,INTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:${KAFKA_PORT:-9092},INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # A single idle broker for local development does not need the default 1 GiB heap.
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx256m}
+    healthcheck:
+      # The broker API check starts a JVM, so it needs more room on a busy small machine.
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 30s
+      retries: 20
+      start_period: 60s
+
+volumes:
+  localstack-data:

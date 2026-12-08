@@ -23,7 +23,8 @@ class OpenApiDevTest {
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.openapi").value(org.hamcrest.Matchers.startsWith("3.1.")))
-        .andExpect(jsonPath("$.paths['/actuator/health']").exists());
+        .andExpect(jsonPath("$.paths['/actuator/health']").exists())
+        .andExpect(jsonPath("$.paths['/v1/accounts'].post.responses['201']").exists());
     mvc.perform(get("/swagger-ui.html")).andExpect(status().is3xxRedirection());
   }
 }

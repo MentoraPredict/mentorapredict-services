@@ -1,6 +1,6 @@
 # Academic service gRPC contract candidate
 
-This versioned contract describes the existing ACA application ports on `feat/MPC-485-aca-academic-structure-service` (MPC-498/499). It requires review with the service and Module A owners before implementation or publication. `people-service` remains the Module B REST facade. Communication across modules remains asynchronous. No server, client, interception, authorization or persistence behavior is implemented by this file.
+This versioned candidate describes the existing ACA application ports integrated in `origin/dev` (26cb503) (MPC-498/499). It requires review with the service and Module A owners before implementation or publication. `people-service` remains the Module B REST facade. Communication across modules remains asynchronous. No server, client, interception, authorization or persistence behavior is implemented by this file.
 
 | RPC | ACA input port and behavior |
 | --- | --- |
@@ -37,6 +37,6 @@ Proposed status mapping, subject to the shared error contract:
 
 ## Compatibility and integration
 
-The contract follows `libs/contracts/README.md`: `proto/<svc>/v1/<svc>.proto` and a versioned package. Field numbers are stable once accepted; remove fields only by reserving their numbers and names. Do not change their types or reuse numbers. Coordinate Buf lint/breaking checks, a pinned `protoc` and Java gRPC plugin, generated-code dependencies and registry integration under MPC-134/135 with their owners. The repo currently has no shared gRPC generation configuration. `java_multiple_files` generates message classes, while gRPC Java stubs also require the separate `protoc-gen-grpc-java` plugin.
+The contract follows `libs/contracts/README.md`: `proto/<svc>/v1/<svc>.proto` and a versioned package. Field numbers are stable once accepted; remove fields only by reserving their numbers and names. Do not change their types or reuse numbers. Coordinate Buf lint/breaking checks, a pinned `protoc` and Java gRPC plugin, generated-code dependencies and registry integration under MPC-134/135 with their owners. The Gradle build and CI do not configure protobuf discovery or gRPC generation for this path; the candidate is not wired into a service build. All 17 RPCs lack gRPC server and client implementations, even where corresponding application ports exist. `java_multiple_files` generates message classes, while gRPC Java stubs also require the separate `protoc-gen-grpc-java` plugin.
 
 Capacity reservation, release and compensation for ENR's enrollment saga require a separate agreed contract. No admission, enrollment, schedule or teacher-assignment RPC is included. The approved Module B catalog documents those boundaries, while the global architecture reconciliation and the ACA adapter remain pending.

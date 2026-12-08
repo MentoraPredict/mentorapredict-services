@@ -40,4 +40,11 @@ protocol PersonaEvents {
     string tipo;
     boolean principal;
   }
+
+  /** Registration state used by identity-service. No contact or profile data. */
+  record PersonaRegistroActualizado {
+    string personId;
+    long revision;
+    boolean registered;
+  }
 }

@@ -15,7 +15,35 @@ variable "alb_arn" { type = string }
 variable "alb_security_group_id" { type = string }
 variable "backend_uri" { type = string }
 variable "backend_port" { type = number }
-variable "authorizer_lambda_arn" { type = string }
+variable "authorizer_package_path" {
+  description = "ZIP of the authorizer, built with gradlew :services:api-authorizer:lambdaZip."
+  type        = string
+}
+variable "authorizer_role_arn" {
+  description = "Existing IAM role of the function."
+  type        = string
+}
+variable "authorizer_secret_arn" {
+  description = "Existing secret with valkeyUrl and usageKey."
+  type        = string
+}
+variable "valkey_security_group_id" { type = string }
+variable "trusted_issuers" {
+  description = "Trusted token issuers, keyed by the exact iss value."
+  type = map(object({
+    jwks_uri             = string
+    audience             = string
+    max_lifetime_seconds = number
+  }))
+}
+variable "public_routes" {
+  type = map(string)
+  default = {
+    "/v1/login-methods"      = "GET"
+    "/oauth2/jwks"           = "GET"
+    "/v1/emergency-sessions" = "POST"
+  }
+}
 variable "enable_default_endpoint" {
   type    = bool
   default = false

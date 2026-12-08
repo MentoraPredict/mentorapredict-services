@@ -1,2 +1,5 @@
 region                  = "us-east-1"
-kafka_bootstrap_brokers = "replace-with-the-msk-iam-bootstrap-brokers"
+kafka_bootstrap_brokers = "replace-with-the-62-brokers-kafka_bootstrap_servers"
+# QA runs a single Kafka node, so topics cannot use the catalogue's three replicas.
+kafka_replication_factor = 1
+kafka_tls_enabled        = false

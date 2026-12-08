@@ -1,5 +1,35 @@
 data "aws_partition" "current" {}
 
+locals {
+  cors_headers = {
+    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'${var.allowed_origin}'"
+    "gatewayresponse.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type'"
+    "gatewayresponse.header.Access-Control-Allow-Methods" = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+  }
+
+  public_segments = { for path, method in var.public_routes : path => split("/", trimprefix(path, "/")) }
+  first_level     = toset([for segments in values(local.public_segments) : segments[0]])
+  second_level    = toset([for segments in values(local.public_segments) : join("/", slice(segments, 0, 2))])
+  third_level     = toset([for segments in values(local.public_segments) : join("/", segments) if length(segments) == 3])
+  # Folders between the root and a public route. Each one gets its own protected proxy, so the
+  # other routes below it stay behind the authorizer.
+  folders = setunion(
+    local.first_level,
+    toset([for segments in values(local.public_segments) : join("/", slice(segments, 0, 2)) if length(segments) == 3])
+  )
+  resource_ids = merge(
+    { for path, resource in aws_api_gateway_resource.first_level : path => resource.id },
+    { for path, resource in aws_api_gateway_resource.second_level : path => resource.id },
+    { for path, resource in aws_api_gateway_resource.third_level : path => resource.id }
+  )
+  public_resource_ids = { for path, segments in local.public_segments : path => local.resource_ids[join("/", segments)] }
+  # Resources besides the root proxy that need to answer the browser preflight.
+  preflight_resource_ids = merge(
+    local.public_resource_ids,
+    { for folder, resource in aws_api_gateway_resource.folder_proxy : "/${folder}/{proxy+}" => resource.id }
+  )
+}
+
 resource "aws_security_group" "vpc_link" {
   name_prefix = "${var.name}-vpclink-"
   description = "API Gateway VPC Link traffic to the internal ALB"
@@ -38,7 +68,7 @@ resource "aws_api_gateway_rest_api" "this" {
 }
 
 resource "aws_api_gateway_authorizer" "this" {
-  name                             = "keycloak"
+  name                             = "access-token"
   rest_api_id                      = aws_api_gateway_rest_api.this.id
   type                             = "TOKEN"
   identity_source                  = "method.request.header.Authorization"
@@ -130,15 +160,150 @@ resource "aws_api_gateway_integration_response" "options" {
   depends_on = [aws_api_gateway_integration.options]
 }
 
-resource "aws_api_gateway_gateway_response" "cors" {
-  for_each      = toset(["DEFAULT_4XX", "DEFAULT_5XX"])
+# Routes that are called without a token: published without authorizer or API key. The header that
+# carries the institution is always replaced, so a client cannot send its own.
+resource "aws_api_gateway_resource" "first_level" {
+  for_each    = local.first_level
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_rest_api.this.root_resource_id
+  path_part   = each.value
+}
+
+resource "aws_api_gateway_resource" "second_level" {
+  for_each    = local.second_level
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_resource.first_level[split("/", each.value)[0]].id
+  path_part   = split("/", each.value)[1]
+}
+
+resource "aws_api_gateway_resource" "third_level" {
+  for_each    = local.third_level
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_resource.second_level[join("/", slice(split("/", each.value), 0, 2))].id
+  path_part   = split("/", each.value)[2]
+}
+
+resource "aws_api_gateway_method" "public" {
+  for_each      = var.public_routes
   rest_api_id   = aws_api_gateway_rest_api.this.id
-  response_type = each.value
-  response_parameters = {
-    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'${var.allowed_origin}'"
-    "gatewayresponse.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type'"
-    "gatewayresponse.header.Access-Control-Allow-Methods" = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+  resource_id   = local.public_resource_ids[each.key]
+  http_method   = each.value
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_integration" "public" {
+  for_each                = var.public_routes
+  rest_api_id             = aws_api_gateway_rest_api.this.id
+  resource_id             = local.public_resource_ids[each.key]
+  http_method             = aws_api_gateway_method.public[each.key].http_method
+  integration_http_method = each.value
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.this.id
+  integration_target      = var.alb_arn
+  uri                     = "${var.backend_uri}${each.key}"
+  request_parameters = {
+    "integration.request.header.X-Tenant-Id" = "'none'"
   }
+}
+
+resource "aws_api_gateway_resource" "folder_proxy" {
+  for_each    = local.folders
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = local.resource_ids[each.value]
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "folder_proxy" {
+  for_each         = local.folders
+  rest_api_id      = aws_api_gateway_rest_api.this.id
+  resource_id      = aws_api_gateway_resource.folder_proxy[each.value].id
+  http_method      = "ANY"
+  authorization    = "CUSTOM"
+  authorizer_id    = aws_api_gateway_authorizer.this.id
+  api_key_required = true
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "folder_proxy" {
+  for_each                = local.folders
+  rest_api_id             = aws_api_gateway_rest_api.this.id
+  resource_id             = aws_api_gateway_resource.folder_proxy[each.value].id
+  http_method             = aws_api_gateway_method.folder_proxy[each.value].http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.this.id
+  integration_target      = var.alb_arn
+  uri                     = "${var.backend_uri}/${each.value}/{proxy}"
+  request_parameters = {
+    "integration.request.path.proxy"         = "method.request.path.proxy"
+    "integration.request.header.X-Tenant-Id" = "context.authorizer.tenantId"
+  }
+}
+
+resource "aws_api_gateway_method" "preflight" {
+  for_each      = toset(concat(keys(var.public_routes), [for folder in local.folders : "/${folder}/{proxy+}"]))
+  rest_api_id   = aws_api_gateway_rest_api.this.id
+  resource_id   = local.preflight_resource_ids[each.value]
+  http_method   = "OPTIONS"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_integration" "preflight" {
+  for_each    = aws_api_gateway_method.preflight
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  resource_id = each.value.resource_id
+  http_method = each.value.http_method
+  type        = "MOCK"
+  request_templates = {
+    "application/json" = jsonencode({ statusCode = 200 })
+  }
+}
+
+resource "aws_api_gateway_method_response" "preflight" {
+  for_each    = aws_api_gateway_method.preflight
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  resource_id = each.value.resource_id
+  http_method = each.value.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin"  = true
+    "method.response.header.Access-Control-Allow-Headers" = true
+    "method.response.header.Access-Control-Allow-Methods" = true
+  }
+}
+
+resource "aws_api_gateway_integration_response" "preflight" {
+  for_each    = aws_api_gateway_method_response.preflight
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  resource_id = each.value.resource_id
+  http_method = each.value.http_method
+  status_code = each.value.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin"  = "'${var.allowed_origin}'"
+    "method.response.header.Access-Control-Allow-Headers" = "'Authorization,Content-Type'"
+    "method.response.header.Access-Control-Allow-Methods" = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+  }
+  depends_on = [aws_api_gateway_integration.preflight]
+}
+
+resource "aws_api_gateway_gateway_response" "cors" {
+  for_each            = toset(["DEFAULT_4XX", "DEFAULT_5XX"])
+  rest_api_id         = aws_api_gateway_rest_api.this.id
+  response_type       = each.value
+  response_parameters = local.cors_headers
+}
+
+# The authorizer fails on purpose when it cannot decide: the contract answers that with 503.
+resource "aws_api_gateway_gateway_response" "authorizer" {
+  for_each            = toset(["AUTHORIZER_FAILURE", "AUTHORIZER_CONFIGURATION_ERROR"])
+  rest_api_id         = aws_api_gateway_rest_api.this.id
+  response_type       = each.value
+  status_code         = "503"
+  response_parameters = local.cors_headers
 }
 
 resource "aws_api_gateway_deployment" "this" {
@@ -151,6 +316,10 @@ resource "aws_api_gateway_deployment" "this" {
       authorizer  = aws_api_gateway_authorizer.this
       options     = aws_api_gateway_integration_response.options
       errors      = aws_api_gateway_gateway_response.cors
+      failures    = aws_api_gateway_gateway_response.authorizer
+      public      = aws_api_gateway_integration.public
+      folders     = aws_api_gateway_integration.folder_proxy
+      preflights  = aws_api_gateway_integration_response.preflight
     }))
   }
   lifecycle {

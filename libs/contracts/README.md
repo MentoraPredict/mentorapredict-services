@@ -10,7 +10,7 @@ libs/contracts/
 
 ## HTTP API
 
-Each service generates its server interfaces and DTOs **only from its own file**, at build time, with openapi-generator. The generated code lives in `build/generated` and is never edited or committed. `services/sample-service/build.gradle.kts` shows the setup, and its `MuestraController` implements the generated `MuestrasApi`.
+Each service generates its server interfaces and DTOs **only from its own file**, at build time, with openapi-generator. The generated code lives in `build/generated` and is never edited or committed. The `mentora.openapi` plugin holds the generator settings; `services/sample-service/build.gradle.kts` shows how a service applies it, and its `MuestraController` implements the generated `MuestrasApi`.
 
 To change the API, edit the YAML first and then build: if the interface changed, the code stops compiling until it follows the contract. The major version goes in the path (`/v1`); compatible changes do not change it.
 
@@ -27,6 +27,8 @@ The sample is simplified: it does not use UUID v7 identifiers or `ETag`/`If-Matc
 ## Events
 
 `avro/mp.smp.muestra.v1.avdl` is the example event. Topics are named `mp.<svc>.<aggregate>.v<N>`. The template does not generate Java classes from it, so the schema has not been compiled yet. The common event envelope belongs to MPC-133, and the compatibility checks in CI to MPC-135.
+
+[Account provisioning events v1](identity/account-events-v1.md) defines the registration snapshot consumed by Identity and the account creation event.
 
 ## Identity and institution contracts (MPC-101)
 
@@ -47,3 +49,45 @@ MPC-138 tracks review with modules B and C. Topic names and partition-key
 encoding remain to be agreed. The common event envelope and automated
 compatibility checks remain in MPC-133 and MPC-135. The `v1` file names identify
 the proposed major version; they do not mean compatibility checks are active.
+
+
+## Module C Kafka topic catalogue (MPC-410)
+
+The canonical list of the 17 Module C Kafka topics is maintained in
+[`events/module-c-topics.json`](events/module-c-topics.json), based on
+DOC-C-ARQ-05 section 3. Each entry records its producer, aggregate, partition
+key, partition count and retention period. The catalogue is metadata for
+contract review; it does not create Kafka topics or register Avro payload
+schemas.
+
+Topic names must follow `mp.<svc>.<aggregate>.v<N>`. The producer code in the
+topic must match the catalogue owner. Topic names must be unique, and the
+partition key must identify the aggregate rather than `tenantId`. The
+catalogue validator also rejects missing or undocumented entries, invalid
+partition counts and invalid retention values.
+
+The checks run as part of the contracts library's Gradle `check` task:
+
+```bash
+./gradlew :libs:contracts:check
+```
+
+The validator requires Python 3 on the machine running Gradle. To select a
+different executable, pass `-PpythonExecutable=/path/to/python`.
+
+### Shared event envelope ownership
+
+Module C does not define a second CloudEvents envelope. The common envelope is
+owned by the Module A contract registry (MPC-98 / MPC-133). The common
+architecture document specifies CloudEvents 1.0 fields including `specversion`,
+`id`, `source`, `type`, `time`, `datacontenttype`, `dataschema`,
+`tenantid`, `subject`, `correlationid`, `causationid` and
+`traceparent`, with `aggregateversion` and `actor` where applicable.
+The canonical field casing and exact schema must be consumed from the Module A
+registry once it is published; this catalogue intentionally does not duplicate
+that schema.
+
+The 17 Avro payload schemas are tracked separately by MPC-411. Compatibility
+validation against the registry is also dependent on the Module A registry and
+CI work; this topic-name check does not claim to provide Avro backward
+compatibility validation.

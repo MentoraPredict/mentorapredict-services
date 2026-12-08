@@ -1,0 +1,14 @@
+# Local development values only. Override them with environment variables when needed.
+# The Module C compose file sets DB_URL and the credentials explicitly; these defaults are for
+# running the service from an IDE against `make seed`.
+
+spring:
+  flyway:
+    # The demo classrooms are only part of the local environment, never of QA or production.
+    locations: classpath:db/migration,classpath:db/seed
+
+DB_URL: jdbc:postgresql://localhost:${CLASSROOM_DB_PORT:5432}/modulo_c
+DB_USER: svc_app
+DB_PASSWORD: svc_app
+DB_MIGRATION_USER: svc_migrator
+DB_MIGRATION_PASSWORD: svc_migrator

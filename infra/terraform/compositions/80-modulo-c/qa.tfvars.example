@@ -9,7 +9,9 @@ data_subnet_ids         = ["replace-with-data-subnet-a", "replace-with-data-subn
 client_security_group_ids = ["replace-with-the-eks-node-security-group-id"]
 oidc_provider_arn       = "replace-with-the-eks-oidc-provider-arn"
 oidc_issuer             = "oidc.eks.us-east-1.amazonaws.com/id/replace-with-the-cluster-id"
-kafka_bootstrap_brokers = "replace-with-the-msk-tls-bootstrap-brokers"
-kafka_cluster_arn       = "replace-with-the-msk-cluster-arn"
-content_bucket_arns     = []
-content_kms_key_arns    = []
+kafka_bootstrap_brokers = "replace-with-the-62-brokers-kafka_bootstrap_servers"
+# The Learner Lab only provides LabRole. Remove these two lines on a full account.
+create_service_roles       = false
+existing_service_role_arn  = "arn:aws:iam::replace-with-the-account-id:role/LabRole"
+content_bucket_arns        = []
+content_kms_key_arns       = []

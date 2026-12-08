@@ -1,0 +1,26 @@
+region                 = "us-east-1"
+owner                  = "plataforma"
+cost_center            = "REPLACE"
+confidentiality        = "interno"
+infrastructure_version = "REPLACE"
+
+vpc_id                 = "vpc-REPLACE"                              # 40-network: vpc_id
+application_subnet_ids = ["subnet-REPLACE_A", "subnet-REPLACE_B"]   # 40-network: subnet_ids_by_tier.aplicacion
+cluster_name           = "REPLACE"                                  # 60-platform: cluster_name
+execution_role_arn     = "arn:aws:iam::ACCOUNT:role/LabRole"        # same role as 60-platform
+
+# 60-platform: task_security_group_ids. Only these services can connect.
+client_security_group_ids = {
+  # identity = "sg-REPLACE"
+}
+
+# ARNs only. Never write a secret value in this file. Without them RabbitMQ has no remote user.
+# rabbitmq = {
+#   user_secret_arn     = "arn:aws:secretsmanager:us-east-1:ACCOUNT:secret:REPLACE"
+#   password_secret_arn = "arn:aws:secretsmanager:us-east-1:ACCOUNT:secret:REPLACE"
+# }
+
+# Needs the eureka-server image in ECR, identified by digest.
+# eureka = {
+#   image = "ACCOUNT.dkr.ecr.us-east-1.amazonaws.com/eureka-server@sha256:REPLACE"
+# }
