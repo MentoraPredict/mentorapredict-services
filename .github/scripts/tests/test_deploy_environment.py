@@ -85,6 +85,15 @@ class LayersTest(unittest.TestCase):
             if example.is_file():
                 self.assertIn(f'"{key}"', example.read_text(encoding="utf-8"), layer)
 
+    def test_the_locks_accept_the_providers_of_linux_and_windows(self):
+        # The script reads the locks and never writes them. One checksum per platform is needed,
+        # or Terraform rejects the provider it has just installed.
+        for layer in deploy.layers.STATE_KEYS:
+            lock = deploy.TERRAFORM_ROOT / "compositions" / layer / ".terraform.lock.hcl"
+            if lock.is_file():
+                with self.subTest(layer=layer):
+                    self.assertGreaterEqual(lock.read_text(encoding="utf-8").count('"h1:'), 2)
+
 
 class GuardTest(unittest.TestCase):
     def plan(self, kind, actions):
