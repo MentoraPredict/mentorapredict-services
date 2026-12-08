@@ -64,12 +64,14 @@ class ConfigureAccessProvidersTest {
   }
 
   @Test
-  void anInstitutionThatNeverSavedCanOnlyArrangeItsKeycloakAccounts() {
+  void anInstitutionThatNeverSavedCanArrangeItsInitialProviders() {
     UUID other = UUID.randomUUID();
-    UUID initial = AccessProviders.initial(other).providers().getFirst().id();
+    ProviderSetting[] initial =
+        AccessProviders.initial(other).providers().stream()
+            .map(provider -> setting(provider, true))
+            .toArray(ProviderSetting[]::new);
 
-    assertThat(configure.execute(other, change(new ProviderSetting(initial, true))).status())
-        .isEqualTo(Status.SAVED);
+    assertThat(configure.execute(other, change(initial)).status()).isEqualTo(Status.SAVED);
   }
 
   @Test

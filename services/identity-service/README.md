@@ -150,7 +150,8 @@ Starting to offer another provider turns the local accounts off, unless the
 request sends `keepLocalAccounts: true`. The emergency administrator does not
 depend on this list. A kind can only be enabled when it is listed in
 `IDN_ACCESS_PROVIDERS_AVAILABLE` (`KEYCLOAK,LOCAL` by default), and an
-institution that never saved its providers still offers its Keycloak accounts.
+institution that never saved its providers offers its Keycloak accounts and the
+local ones.
 
 ## Sign-in with Keycloak
 
@@ -207,6 +208,18 @@ taken) and a temporary password that the system generates. It is shown only that
 once. Sending the request again while the password is still temporary issues a
 new one.
 
+### Administrators
+
+An administrator account belongs to no person and no service hears about it.
+
+- **The first one** is created when the service starts with
+  `IDN_FIRST_ADMINISTRATOR_USERNAME` and `IDN_FIRST_ADMINISTRATOR_PASSWORD`, if
+  that user name is free. Later starts change nothing.
+- **Others** are created by an administrator with
+  `POST /v1/administrative-accounts`, which answers a temporary password.
+
+Both passwords are temporary: the first sign-in asks to change them.
+
 ### Sign-in
 
 `POST /v1/sessions` takes the identifier of the local method, as
@@ -229,6 +242,9 @@ new one.
 - Users with the role `ADM` or a platform role cannot sign in with a password
   alone until a second factor exists (MPC-84): they use the emergency account or
   another provider.
+- Temporary exception: `IDN_ADMIN_PASSWORD_SIGN_IN=true` lets `ADM` in with a
+  password alone. It is off by default and on in the local Compose. Never turn it
+  on in QA or production.
 - Attempts are recorded in `idn.local_sign_ins`, without passwords.
 
 ### Sessions

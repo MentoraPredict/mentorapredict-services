@@ -39,19 +39,27 @@ public record AccessProviders(List<AccessProvider> providers) {
   }
 
   /**
-   * What an institution has before it saves anything: its Keycloak accounts. The identifier depends
-   * only on the institution, so it stays the same until it is saved.
+   * What an institution has before it saves anything: its Keycloak accounts and the local ones. The
+   * identifiers depend only on the institution, so they stay the same until they are saved.
    */
   public static AccessProviders initial(UUID institutionId) {
-    UUID id = ownAccountsId(institutionId);
     return new AccessProviders(
-        List.of(new AccessProvider(id, ProviderKind.KEYCLOAK, "Cuentas propias", true)));
+        List.of(
+            new AccessProvider(
+                ownAccountsId(institutionId), ProviderKind.KEYCLOAK, "Cuentas propias", true),
+            new AccessProvider(
+                localAccountsId(institutionId), ProviderKind.LOCAL, "Cuentas locales", true)));
   }
 
   /** The identifier of the provider that holds the Keycloak accounts of an institution. */
   public static UUID ownAccountsId(UUID institutionId) {
     return UUID.nameUUIDFromBytes(
         ("mentora:keycloak:" + institutionId).getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static UUID localAccountsId(UUID institutionId) {
+    return UUID.nameUUIDFromBytes(
+        ("mentora:local:" + institutionId).getBytes(StandardCharsets.UTF_8));
   }
 
   /** Tells whether at least one provider is offered, which every institution must keep. */

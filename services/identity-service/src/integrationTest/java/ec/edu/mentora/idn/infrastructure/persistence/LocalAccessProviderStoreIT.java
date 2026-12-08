@@ -8,6 +8,7 @@ import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.platform.tenant.TenantContext;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,15 +37,17 @@ class LocalAccessProviderStoreIT {
 
     TenantContext.set(institution);
     try {
-      store.save(institution, AccessProviders.initial(institution).with(local));
+      AccessProvider own = AccessProviders.initial(institution).providers().getFirst();
+      store.save(institution, new AccessProviders(List.of(own, local)));
 
       assertThat(store.find(institution).orElseThrow().providers()).contains(local);
       assertThatThrownBy(
               () ->
                   store.save(
                       institution,
-                      AccessProviders.initial(institution)
-                          .with(new AccessProvider(UUID.randomUUID(), LOCAL, "Otras", false))))
+                      new AccessProviders(
+                          List.of(
+                              own, new AccessProvider(UUID.randomUUID(), LOCAL, "Otras", false)))))
           .isInstanceOf(ServiceUnavailableException.class);
     } finally {
       TenantContext.clear();

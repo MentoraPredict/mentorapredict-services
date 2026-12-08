@@ -20,17 +20,20 @@ public final class SessionIssuer {
   private final UserRoleStorePort roles;
   private final SessionTokens tokens;
   private final Clock clock;
+  private final SignInPolicy policy;
 
-  public SessionIssuer(UserRoleStorePort roles, SessionTokens tokens, Clock clock) {
+  public SessionIssuer(
+      UserRoleStorePort roles, SessionTokens tokens, Clock clock, SignInPolicy policy) {
     this.roles = roles;
     this.tokens = tokens;
     this.clock = clock;
+    this.policy = policy;
   }
 
   /** Empty when the roles of the user ask for more than that way of signing in gives. */
   Optional<SessionRoles> rolesFor(UUID institutionId, UUID userId, SessionSource source) {
     Set<String> held = roles.find(institutionId, userId).orElseGet(Set::of);
-    return source.admits(held)
+    return source.admits(held, policy.administratorPassword())
         ? Optional.of(new SessionRoles(userId, held, source))
         : Optional.empty();
   }

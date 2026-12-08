@@ -11,6 +11,8 @@ servers:
 tags:
   - name: accounts
     description: Cuentas institucionales
+  - name: administrative-accounts
+    description: Cuentas que administran el sistema, sin persona
   - name: local-accounts
     description: Cuentas con usuario y contraseña que guarda identity-service
   - name: roles
@@ -195,6 +197,48 @@ paths:
           description: No se encontró la persona en la institución
         "409":
           description: La solicitud entra en conflicto con una cuenta existente
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/administrative-accounts:
+    post:
+      tags: [administrative-accounts]
+      operationId: createAdministrativeAccount
+      summary: Crea una cuenta local que administra el sistema, sin persona
+      description: |
+        Requiere el rol ADM. La cuenta recibe el rol ADM, no se vincula a ninguna persona ni se
+        anuncia a otros servicios. La contraseña temporal se devuelve una sola vez y debe cambiarse
+        en el primer ingreso. Mientras no se haya cambiado, repetir la solicitud entrega otra y
+        anula la anterior. Esa cuenta ingresa solo donde la instalación admite que un
+        administrador use únicamente contraseña.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAdministrativeAccountRequest"
+      responses:
+        "201":
+          description: Cuenta creada con el rol ADM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocalAccountResponse"
+        "200":
+          description: Otra contraseña temporal para una cuenta que aún no la cambió
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocalAccountResponse"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la creación en una institución
+        "409":
+          description: El nombre de usuario pertenece a otra cuenta
         "503":
           description: No se pudo completar la operación. Reintente con la misma solicitud.
   /v1/local-accounts:
@@ -967,6 +1011,16 @@ components:
           minLength: 1
           maxLength: 60
           description: Primer apellido; si es compuesto, sus partes se unen en el usuario
+    CreateAdministrativeAccountRequest:
+      type: object
+      required: [username]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 72
+          pattern: "^[a-z]+([1-9][0-9]*)?$"
+          description: Nombre con el que ingresa; letras minúsculas y, al final, quizá un número
     LocalAccountResponse:
       type: object
       required: [userId, username, temporaryPassword]

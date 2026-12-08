@@ -48,8 +48,9 @@ class ListLoginMethodsTest {
   }
 
   @Test
-  void anInstitutionThatNeverSavedOffersItsKeycloakAccounts() {
-    assertThat(list.execute(institution)).containsExactly(keycloak);
+  void anInstitutionThatNeverSavedOffersItsKeycloakAndLocalAccounts() {
+    assertThat(list.execute(institution))
+        .containsExactlyElementsOf(AccessProviders.initial(institution).providers());
   }
 
   @Test

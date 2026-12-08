@@ -19,7 +19,7 @@ class AccessProvidersTest {
   private final AccessProviders providers = new AccessProviders(List.of(google, microsoft));
 
   @Test
-  void startsWithTheKeycloakAccountsUnderAStableIdentifier() {
+  void startsWithTheKeycloakAndLocalAccountsUnderStableIdentifiers() {
     UUID institution = UUID.randomUUID();
 
     AccessProviders initial = AccessProviders.initial(institution);
@@ -27,9 +27,8 @@ class AccessProvidersTest {
     assertThat(initial).isEqualTo(AccessProviders.initial(institution));
     assertThat(initial).isNotEqualTo(AccessProviders.initial(UUID.randomUUID()));
     assertThat(initial.providers())
-        .singleElement()
         .extracting(AccessProvider::kind)
-        .isEqualTo(KEYCLOAK);
+        .containsExactly(KEYCLOAK, LOCAL);
     assertThat(initial.hasEnabledProvider()).isTrue();
   }
 

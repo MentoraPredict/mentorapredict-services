@@ -67,7 +67,13 @@ mentora:
   # Sign-in with user name and password. Refused attempts of one address are limited within fifteen
   # minutes. Behind proxies, forwarded-hops is how many entries they add to X-Forwarded-For; with
   # zero the address of the connection is used, which behind a proxy is the same for everybody.
+  # Created when the service starts, only if both are set and the user name is free.
+  first-administrator:
+    username: ${IDN_FIRST_ADMINISTRATOR_USERNAME:}
+    password: ${IDN_FIRST_ADMINISTRATOR_PASSWORD:}
   sign-in:
+    # Temporary exception until the second factor of MPC-84: never turn it on in QA or production.
+    administrator-password: ${IDN_ADMIN_PASSWORD_SIGN_IN:false}
     # Sign-in on the page of a provider: the address of this service the provider sends people back
     # to, and the only addresses of the applications they may be returned to, separated by commas.
     callback-url: ${IDN_SIGN_IN_CALLBACK_URL:}

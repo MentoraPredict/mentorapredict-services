@@ -12,6 +12,7 @@ import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult.Sta
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +31,10 @@ class AddAccessProviderTest {
     assertThat(store.find(institution).orElseThrow().providers())
         .extracting(AccessProvider::name, AccessProvider::enabled)
         .containsExactly(
-            tuple("Cuentas propias", true), tuple("Google", false), tuple("Microsoft", false));
+            tuple("Cuentas propias", true),
+            tuple("Cuentas locales", true),
+            tuple("Google", false),
+            tuple("Microsoft", false));
   }
 
   @Test
@@ -59,7 +63,11 @@ class AddAccessProviderTest {
 
   @Test
   void addsTheLocalAccountsOnlyOnce() {
-    assertThat(add.execute(institution, ProviderKind.LOCAL, "Cuentas locales").status())
+    store.save(
+        institution,
+        new AccessProviders(List.of(AccessProviders.initial(institution).providers().getFirst())));
+
+    assertThat(add.execute(institution, ProviderKind.LOCAL, "Locales").status())
         .isEqualTo(Status.ADDED);
     assertThat(add.execute(institution, ProviderKind.LOCAL, "Otras cuentas").status())
         .isEqualTo(Status.LOCAL_ACCOUNTS_PRESENT);
@@ -67,7 +75,7 @@ class AddAccessProviderTest {
 
   @Test
   void stopsAtTheMaximum() {
-    for (int number = 1; number < AccessProviders.MAX_PROVIDERS; number++) {
+    for (int number = 1; number < AccessProviders.MAX_PROVIDERS - 1; number++) {
       add.execute(institution, OIDC, "Provider " + number);
     }
 

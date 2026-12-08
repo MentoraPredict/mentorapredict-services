@@ -62,6 +62,10 @@ services:
       IDN_KEYCLOAK_BASE_URL: http://keycloak:8080
       IDN_KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8180}
       IDN_KEYCLOAK_CLIENT_SECRET: ${IDN_KEYCLOAK_CLIENT_SECRET:-}
+      # Local machine only: the administrator signs in with a password alone (MPC-84).
+      IDN_ADMIN_PASSWORD_SIGN_IN: ${IDN_ADMIN_PASSWORD_SIGN_IN:-true}
+      IDN_FIRST_ADMINISTRATOR_USERNAME: ${IDN_FIRST_ADMINISTRATOR_USERNAME:-adminmentorapredict}
+      IDN_FIRST_ADMINISTRATOR_PASSWORD: ${IDN_FIRST_ADMINISTRATOR_PASSWORD:-}
       IDN_SIGN_IN_CALLBACK_URL: http://localhost:${IDENTITY_PORT:-8081}/v1/redirect-sign-ins/callback
       IDN_SIGN_IN_RETURN_URLS: ${IDN_SIGN_IN_RETURN_URLS:-http://localhost:5173/callback,mentorapredict://callback}
     volumes:

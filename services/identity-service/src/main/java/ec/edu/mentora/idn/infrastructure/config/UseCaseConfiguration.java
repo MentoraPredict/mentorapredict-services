@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.infrastructure.config;
 
 import ec.edu.mentora.idn.application.session.RedirectSignInSettings;
 import ec.edu.mentora.idn.application.session.SignInLimits;
+import ec.edu.mentora.idn.application.session.SignInPolicy;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.net.URI;
 import java.time.Clock;
@@ -36,6 +37,12 @@ class UseCaseConfiguration {
             .filter(address -> !address.isBlank())
             .map(URI::create)
             .collect(Collectors.toSet()));
+  }
+
+  @Bean
+  SignInPolicy signInPolicy(
+      @Value("${mentora.sign-in.administrator-password:false}") boolean administratorPassword) {
+    return new SignInPolicy(administratorPassword);
   }
 
   @Bean

@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.domain.session;
 
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.idn.domain.role.BaseRole;
 import ec.edu.mentora.idn.domain.role.SecondFactorRoles;
 import java.util.Collection;
 import java.util.List;
@@ -41,8 +42,19 @@ public record SessionSource(ProviderKind method, List<String> authenticationMeth
    * factor. Platform roles never go into a session of an institution.
    */
   public boolean admits(Collection<String> roles) {
+    return admits(roles, false);
+  }
+
+  /**
+   * The same, for an installation that may let the administrator in with a local password alone.
+   * Support and platform roles are never part of that exception.
+   */
+  public boolean admits(Collection<String> roles, boolean administratorPassword) {
     if (method == ProviderKind.LOCAL) {
-      return !SecondFactorRoles.anyAmong(roles);
+      return !SecondFactorRoles.anyAmong(
+          roles.stream()
+              .filter(role -> !(administratorPassword && role.equals(BaseRole.ADM.name())))
+              .toList());
     }
     return roles.stream().noneMatch(role -> role.startsWith(PLATFORM_PREFIX));
   }

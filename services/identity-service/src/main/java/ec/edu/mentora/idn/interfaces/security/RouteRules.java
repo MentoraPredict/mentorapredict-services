@@ -16,6 +16,7 @@ final class RouteRules
   };
   private static final String[] ADMINISTRATOR_POSTS = {
     "/v1/accounts",
+    "/v1/administrative-accounts",
     "/v1/local-accounts",
     "/v1/roles",
     "/v1/users/{userId}/session-revocations",

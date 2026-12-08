@@ -15,6 +15,8 @@ class SessionSourceTest {
   void aPasswordAloneDoesNotAdmitAnAdministrator() {
     assertThat(SessionSource.OWN_PASSWORD.admits(List.of("DOC"))).isTrue();
     assertThat(SessionSource.OWN_PASSWORD.admits(List.of("DOC", "ADM"))).isFalse();
+    assertThat(SessionSource.OWN_PASSWORD.admits(List.of("DOC", "ADM"), true)).isTrue();
+    assertThat(SessionSource.OWN_PASSWORD.admits(List.of("ADM", "PLT_ADMIN"), true)).isFalse();
   }
 
   @Test
