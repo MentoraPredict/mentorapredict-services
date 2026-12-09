@@ -27,7 +27,6 @@ run "plans_one_private_fargate_service" {
     role_name_prefix                = "mentora-test"
     ssm_prefix                      = "/mentora/staging/modulo-c"
     tags                            = { Environment = "staging" }
-
     services = {
       "classroom-service" = {
         service_code                      = "AUL"
@@ -51,6 +50,7 @@ run "plans_one_private_fargate_service" {
         kafka_enabled                     = false
         kafka_cluster_arn                 = ""
         kafka_topics                      = []
+        kafka_additional_read_topics      = []
         kafka_consumer_group_prefix       = ""
         s3_enabled                        = false
         s3_bucket_arns                    = []

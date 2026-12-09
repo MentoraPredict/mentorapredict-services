@@ -117,6 +117,7 @@ variable "services" {
     kafka_enabled                     = bool
     kafka_cluster_arn                 = string
     kafka_topics                      = list(string)
+    kafka_additional_read_topics      = list(string)
     kafka_consumer_group_prefix       = string
     s3_enabled                        = bool
     s3_bucket_arns                    = list(string)

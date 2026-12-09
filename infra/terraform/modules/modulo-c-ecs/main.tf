@@ -13,6 +13,13 @@ locals {
       format("%s/%s", replace(service.kafka_cluster_arn, ":cluster/", ":topic/"), topic)
     ]
   }
+  kafka_additional_read_topic_arns = {
+    for name, service in var.services : name =>
+    service.kafka_cluster_arn == "" ? [] : [
+      for topic in service.kafka_additional_read_topics :
+      format("%s/%s", replace(service.kafka_cluster_arn, ":cluster/", ":topic/"), topic)
+    ]
+  }
   kafka_group_arns = {
     for name, service in var.services : name =>
     service.kafka_cluster_arn == "" || service.kafka_consumer_group_prefix == "" ? [] : [
@@ -100,7 +107,6 @@ resource "aws_security_group" "task" {
     servicio = each.value.service_code
   })
 }
-
 resource "aws_vpc_security_group_egress_rule" "database" {
   for_each = var.services
   security_group_id            = aws_security_group.task[each.key].id
@@ -286,7 +292,7 @@ data "aws_iam_policy_document" "task" {
     content {
       sid       = "ConnectToKafkaCluster"
       effect    = "Allow"
-      actions   = ["kafka-cluster:Connect"]
+      actions   = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
       resources = [each.value.kafka_cluster_arn]
     }
   }
@@ -297,6 +303,15 @@ data "aws_iam_policy_document" "task" {
       effect    = "Allow"
       actions   = ["kafka-cluster:DescribeTopic", "kafka-cluster:ReadData", "kafka-cluster:WriteData"]
       resources = local.kafka_topic_arns[each.key]
+    }
+  }
+  dynamic "statement" {
+    for_each = each.value.kafka_enabled && length(local.kafka_additional_read_topic_arns[each.key]) > 0 ? [1] : []
+    content {
+      sid       = "ReadUpstreamKafkaTopics"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:DescribeTopic", "kafka-cluster:ReadData"]
+      resources = local.kafka_additional_read_topic_arns[each.key]
     }
   }
   dynamic "statement" {
@@ -367,7 +382,6 @@ resource "aws_ecs_task_definition" "service" {
     operating_system_family = "LINUX"
     cpu_architecture        = "X86_64"
   }
-
   container_definitions = jsonencode([{
     name      = each.key
     image     = each.value.image
@@ -392,7 +406,6 @@ resource "aws_ecs_task_definition" "service" {
       }
     }
   }])
-
   tags = merge(var.tags, { servicio = each.value.service_code })
   lifecycle { create_before_destroy = true }
 }
@@ -417,18 +430,15 @@ resource "aws_ecs_service" "service" {
   enable_execute_command  = false
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent        = 200
-
   deployment_circuit_breaker {
     enable   = true
     rollback = true
   }
-
   network_configuration {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.task[each.key].id]
     assign_public_ip = false
   }
-
   service_connect_configuration {
     enabled   = true
     namespace = aws_service_discovery_http_namespace.modulo_c.arn
@@ -441,7 +451,6 @@ resource "aws_ecs_service" "service" {
       }
     }
   }
-
   dynamic "load_balancer" {
     for_each = lookup(var.target_group_arns, each.key, null) == null ? [] : [var.target_group_arns[each.key]]
     content {
@@ -450,10 +459,8 @@ resource "aws_ecs_service" "service" {
       container_port   = each.value.port
     }
   }
-
   health_check_grace_period_seconds = lookup(var.target_group_arns, each.key, null) == null ? null : each.value.health_check_grace_period_seconds
   tags = merge(var.tags, { servicio = each.value.service_code })
-
   depends_on = [aws_iam_role_policy.task, aws_vpc_security_group_ingress_rule.database]
   lifecycle { ignore_changes = [desired_count] }
 }
@@ -466,7 +473,6 @@ resource "aws_appautoscaling_target" "service" {
   scalable_dimension = "ecs:service:DesiredCount"
   service_namespace  = "ecs"
 }
-
 resource "aws_appautoscaling_policy" "cpu" {
   for_each = var.services
   name               = format("%s-%s-cpu", var.name_prefix, each.key)
@@ -483,7 +489,6 @@ resource "aws_appautoscaling_policy" "cpu" {
     }
   }
 }
-
 resource "aws_appautoscaling_policy" "memory" {
   for_each = var.services
   name               = format("%s-%s-memory", var.name_prefix, each.key)
@@ -500,7 +505,6 @@ resource "aws_appautoscaling_policy" "memory" {
     }
   }
 }
-
 resource "aws_cloudwatch_metric_alarm" "below_minimum_tasks" {
   for_each = var.services
   alarm_name          = format("%s-%s-below-minimum-tasks", var.name_prefix, each.key)

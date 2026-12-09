@@ -29,6 +29,19 @@ data "terraform_remote_state" "modulo_c_data" {
     region = var.data_state_region
   }
 }
+data "aws_subnet" "private" {
+  for_each = toset(var.private_subnet_ids)
+  id       = each.value
+}
+check "private_subnet_contract" {
+  assert {
+    condition = (
+      alltrue([for subnet in data.aws_subnet.private : subnet.vpc_id == var.vpc_id]) &&
+      length(toset([for subnet in data.aws_subnet.private : subnet.availability_zone])) == length(var.private_subnet_ids)
+    )
+    error_message = "Application subnets must belong to the supplied VPC and use distinct availability zones."
+  }
+}
 
 locals {
   enabled_catalog = {
@@ -55,10 +68,11 @@ locals {
       data_kms_key_arn       = data.terraform_remote_state.modulo_c_data.outputs.data_kms_key_arn
       valkey_enabled         = service.valkey_enabled
       valkey_secret_arn      = service.valkey_enabled ? data.terraform_remote_state.modulo_c_data.outputs.valkey_secret_arn : ""
-      kafka_enabled          = length(service.topics) > 0
+      kafka_enabled          = length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0
       kafka_cluster_arn      = var.kafka_cluster_arn
       kafka_topics           = service.topics
-      kafka_consumer_group   = try(var.service_profiles[code].kafka_consumer_group_prefix, "")
+      kafka_additional_read_topics = lookup(var.additional_kafka_read_topics, code, [])
+      kafka_consumer_group_prefix = try(var.service_profiles[code].kafka_consumer_group_prefix, "")
       s3_enabled             = service.s3_enabled
       s3_bucket_arns         = length(try(var.service_profiles[code].s3_bucket_arns, [])) > 0 ? var.service_profiles[code].s3_bucket_arns : (service.s3_enabled ? var.content_bucket_arns : [])
       s3_kms_key_arns        = length(try(var.service_profiles[code].s3_kms_key_arns, [])) > 0 ? var.service_profiles[code].s3_kms_key_arns : (service.s3_enabled ? var.content_kms_key_arns : [])
@@ -79,6 +93,7 @@ locals {
             data.terraform_remote_state.modulo_c_data.outputs.rds_port,
             service.database_name
           )
+          DB_POOL_MAX = tostring(var.service_profiles[code].db_pool_max)
           SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE = tostring(var.service_profiles[code].db_pool_max)
         },
         service.valkey_enabled ? {
@@ -86,7 +101,7 @@ locals {
           SPRING_DATA_REDIS_PORT        = tostring(data.terraform_remote_state.modulo_c_data.outputs.valkey_port)
           SPRING_DATA_REDIS_SSL_ENABLED = "true"
         } : {},
-        length(service.topics) > 0 ? {
+        length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0 ? {
           KAFKA_BOOTSTRAP_SERVERS = var.kafka_bootstrap_brokers
           SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL = var.environment == "production" ? "SASL_SSL" : "PLAINTEXT"
           SPRING_KAFKA_PROPERTIES_SASL_MECHANISM = var.environment == "production" ? "AWS_MSK_IAM" : ""
@@ -153,7 +168,7 @@ check "production_consumer_group_contract" {
   assert {
     condition = var.environment != "production" || alltrue([
       for code, service in local.enabled_catalog :
-      length(service.topics) == 0 ||
+      length(service.topics) == 0 && length(lookup(var.additional_kafka_read_topics, code, [])) == 0 ||
       (
         try(var.service_profiles[code].kafka_consumer_group_prefix, "") != "" &&
         !startswith(lower(try(var.service_profiles[code].kafka_consumer_group_prefix, "")), "replace")

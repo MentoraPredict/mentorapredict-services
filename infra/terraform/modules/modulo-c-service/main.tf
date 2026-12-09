@@ -1,41 +1,35 @@
 locals {
-  oidc_issuer     = replace(var.oidc_issuer, "https://", "")
-  service_lower   = lower(var.service)
-  service_account = var.service_account_name != "" ? var.service_account_name : format("%s-%s", var.role_name_prefix, local.service_lower)
-  replicas_min    = var.level == 1 ? 3 : 2
-  tags            = merge(var.tags, { servicio = var.service })
+  oidc_issuer      = replace(var.oidc_issuer, "https://", "")
+  service_lower    = lower(var.service)
+  service_account  = var.service_account_name != "" ? var.service_account_name : format("%s-%s", var.role_name_prefix, local.service_lower)
+  replicas_min     = var.level == 1 ? 3 : 2
+  tags             = merge(var.tags, { servicio = var.service })
   service_role_arn = var.create_iam_role ? one(aws_iam_role.service[*].arn) : var.existing_role_arn
 }
-
 check "service_role_source" {
   assert {
     condition     = var.create_iam_role || var.existing_role_arn != null || var.environment == "production"
     error_message = "Set existing_role_arn when disabling role creation outside production."
   }
 }
-
 resource "aws_kms_key" "service" {
   description             = format("%s-modulo-c-%s", var.name_prefix, local.service_lower)
   enable_key_rotation     = true
   deletion_window_in_days = var.kms_deletion_window_in_days
   tags                    = local.tags
 }
-
 resource "aws_kms_alias" "service" {
   name          = format("alias/%s-modulo-c-%s", var.name_prefix, local.service_lower)
   target_key_id = aws_kms_key.service.key_id
 }
-
 resource "random_password" "db" {
   length  = 40
   special = false
 }
-
 resource "random_password" "db_owner" {
   length  = 40
   special = false
 }
-
 resource "aws_secretsmanager_secret" "db" {
   name                    = format("%s-%s-db", var.role_name_prefix, local.service_lower)
   description             = format("PostgreSQL runtime credentials for Module C %s", var.service_name)
@@ -43,7 +37,6 @@ resource "aws_secretsmanager_secret" "db" {
   recovery_window_in_days = 7
   tags                    = local.tags
 }
-
 resource "aws_secretsmanager_secret_version" "db" {
   secret_id = aws_secretsmanager_secret.db.id
   secret_string = jsonencode({
@@ -55,7 +48,6 @@ resource "aws_secretsmanager_secret_version" "db" {
     sslmode  = var.db_sslmode
   })
 }
-
 resource "aws_secretsmanager_secret" "db_owner" {
   name                    = format("%s-%s-db-owner", var.role_name_prefix, local.service_lower)
   description             = format("PostgreSQL migration credentials for Module C %s", var.service_name)
@@ -63,7 +55,6 @@ resource "aws_secretsmanager_secret" "db_owner" {
   recovery_window_in_days = 7
   tags                    = local.tags
 }
-
 resource "aws_secretsmanager_secret_version" "db_owner" {
   secret_id = aws_secretsmanager_secret.db_owner.id
   secret_string = jsonencode({
@@ -75,25 +66,22 @@ resource "aws_secretsmanager_secret_version" "db_owner" {
     sslmode  = var.db_sslmode
   })
 }
-
 resource "aws_secretsmanager_secret_rotation" "db" {
-  count = var.rotation_lambda_arn == null ? 0 : 1
+  count               = var.rotation_lambda_arn == null ? 0 : 1
   secret_id           = aws_secretsmanager_secret.db.id
   rotation_lambda_arn = var.rotation_lambda_arn
   rotation_rules {
     automatically_after_days = 30
   }
 }
-
 resource "aws_secretsmanager_secret_rotation" "db_owner" {
-  count = var.rotation_lambda_arn == null ? 0 : 1
+  count               = var.rotation_lambda_arn == null ? 0 : 1
   secret_id           = aws_secretsmanager_secret.db_owner.id
   rotation_lambda_arn = var.rotation_lambda_arn
   rotation_rules {
     automatically_after_days = 30
   }
 }
-
 data "aws_iam_policy_document" "assume_role" {
   count = var.create_iam_role ? 1 : 0
   statement {
@@ -116,7 +104,6 @@ data "aws_iam_policy_document" "assume_role" {
     }
   }
 }
-
 data "aws_iam_policy_document" "service" {
   count = var.create_iam_role ? 1 : 0
   statement {
@@ -189,14 +176,12 @@ data "aws_iam_policy_document" "service" {
     }
   }
 }
-
 resource "aws_iam_role" "service" {
   count              = var.create_iam_role ? 1 : 0
   name               = format("%s-%s", var.role_name_prefix, local.service_lower)
   assume_role_policy = data.aws_iam_policy_document.assume_role[0].json
   tags               = local.tags
 }
-
 resource "aws_iam_policy" "service" {
   count       = var.create_iam_role ? 1 : 0
   name        = format("%s-%s", var.role_name_prefix, local.service_lower)
@@ -204,13 +189,11 @@ resource "aws_iam_policy" "service" {
   policy      = data.aws_iam_policy_document.service[0].json
   tags        = local.tags
 }
-
 resource "aws_iam_role_policy_attachment" "service" {
   count      = var.create_iam_role ? 1 : 0
   role       = aws_iam_role.service[0].name
   policy_arn = aws_iam_policy.service[0].arn
 }
-
 resource "aws_ssm_parameter" "role_arn" {
   count  = local.service_role_arn == null ? 0 : 1
   name   = format("%s/services/%s/role_arn", var.ssm_prefix, local.service_lower)
@@ -218,7 +201,6 @@ resource "aws_ssm_parameter" "role_arn" {
   value  = local.service_role_arn
   tags   = local.tags
 }
-
 resource "aws_ssm_parameter" "db_secret_arn" {
   name  = format("%s/services/%s/db_secret_arn", var.ssm_prefix, local.service_lower)
   type  = "String"
@@ -256,10 +238,11 @@ resource "aws_ssm_parameter" "replicas_min" {
   tags  = local.tags
 }
 resource "aws_ssm_parameter" "service_account" {
-  name  = format("%s/services/%s/service_account", var.ssm_prefix, local.service_lower)
-  type  = "String"
-  value = local.service_account
-  tags  = local.tags
+  count  = var.environment == "production" ? 0 : 1
+  name   = format("%s/services/%s/service_account", var.ssm_prefix, local.service_lower)
+  type   = "String"
+  value  = local.service_account
+  tags   = local.tags
 }
 resource "aws_ssm_parameter" "valkey_endpoint" {
   count = var.valkey_enabled ? 1 : 0

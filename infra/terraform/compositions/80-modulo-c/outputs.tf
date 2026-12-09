@@ -51,7 +51,7 @@ output "service_secret_arns" {
   value       = { for code, service in module.service : code => service.db_secret_arn }
 }
 output "service_owner_secret_arns" {
-  description = "Migration database secret ARNs keyed by service code. Do not inject these into runtime tasks."
+  description = "Migration secret ARNs required by the current Flyway-at-startup application configuration. Replace with a dedicated migration task to remove runtime access."
   value       = { for code, service in module.service : code => service.db_owner_secret_arn }
 }
 output "service_kms_key_arns" {

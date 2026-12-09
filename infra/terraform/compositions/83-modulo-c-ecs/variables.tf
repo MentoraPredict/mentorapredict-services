@@ -66,8 +66,13 @@ variable "service_profiles" {
   }))
 }
 variable "common_environment" {
-  description = "Environment variables shared by the Module C services, such as the Module A JWT issuer/JWKS endpoints."
+  description = "Environment variables shared by Module C services, such as Module A JWT issuer/JWKS endpoints."
   type        = map(string)
+  default     = {}
+}
+variable "additional_kafka_read_topics" {
+  description = "Upstream Module A/B topic names consumed by C services, keyed by service code. These are granted read-only access."
+  type        = map(list(string))
   default     = {}
 }
 variable "database_max_connections" { type = number }

@@ -5,7 +5,6 @@ owner                   = "module-c"
 cost_center             = "engineering"
 infrastructure_version = "replace-with-commit-sha"
 
-# Replace with actual shared QA platform outputs.
 cluster_name       = "replace-with-shared-qa-ecs-cluster"
 execution_role_arn = "arn:aws:iam::123456789012:role/replace-with-qa-task-execution-role"
 vpc_id             = "vpc-00000000000000000"
@@ -20,8 +19,6 @@ image_uris = {
   AUL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/classroom-service:replace-with-qa-sha"
   ATT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-service:replace-with-qa-sha"
 }
-
-# QA starting test settings; not production SLOs.
 service_profiles = {
   AUL = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
   ATT = {
@@ -36,6 +33,7 @@ common_environment = {
   JWT_ISSUER_URI = "replace-with-qa-jwt-issuer-uri"
   JWT_JWK_SET_URI = "replace-with-qa-jwks-uri"
 }
+additional_kafka_read_topics = {}
 database_max_connections = 50
 
 kafka_bootstrap_brokers = "replace-with-qa-kafka-bootstrap:9092"
