@@ -130,7 +130,14 @@ jobs:
         if: env.RAPIDO != 'true'
         env:
           TAREAS: ${{ needs.cambios.outputs.completo }}
-        run: ./gradlew $TAREAS -x test -x :services:sample-service:check --continue
+        run: |
+          # Gradle fails when it is told to exclude a task that does not exist, and qa and main
+          # do not have the example service.
+          EXCLUIR=()
+          if [ -f services/sample-service/build.gradle.kts ]; then
+            EXCLUIR=(-x :services:sample-service:check)
+          fi
+          ./gradlew $TAREAS -x test "${EXCLUIR[@]}" --continue
       - name: Guardar reportes si falla el trabajo
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

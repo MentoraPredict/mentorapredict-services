@@ -433,7 +433,18 @@ def check_tasks(projects: list[str], check: str) -> list[str]:
     return [path for project in projects for path in gradle_tasks(project, tasks)]
 
 
-def plan_tests(projects: list[str]) -> dict[str, dict[str, str]]:
+def example_exclusion(root: Path, task: str) -> list[str]:
+    """Gradle arguments that leave the example out of a task, or nothing if it does not exist.
+
+    Gradle fails when an excluded task is not found, so a repository without the example (qa and
+    main do not have it) cannot name it.
+    """
+    if (root / "services" / EXAMPLE / "build.gradle.kts").is_file():
+        return ["-x", f":services:{EXAMPLE}:{task}"]
+    return []
+
+
+def plan_tests(projects: list[str], root: Path) -> dict[str, dict[str, str]]:
     """The entries of the test matrix of ci.yml, with what each one runs.
 
     Services that changed get a job each. A change that reaches a library runs everything it
@@ -455,8 +466,8 @@ def plan_tests(projects: list[str]) -> dict[str, dict[str, str]]:
 
     if projects == [ALL]:
         return {ALL: entry(
-            ["test", "-x", f":services:{EXAMPLE}:test"],
-            ["integrationTest", "-x", f":services:{EXAMPLE}:integrationTest"],
+            ["test", *example_exclusion(root, "test")],
+            ["integrationTest", *example_exclusion(root, "integrationTest")],
             [ALL],
         )}
     if any(project.startswith(LIBRARY_PREFIX) for project in projects):
@@ -509,7 +520,7 @@ def ci(root: Path) -> None:
     else:
         projects = [ALL]
         reason = "**Se revisa todo.** No hay un cambio con el que comparar."
-    plan = plan_tests(projects)
+    plan = plan_tests(projects, root)
     output("proyectos", list(plan))
     output("seleccion", projects)
     output("pruebas", plan)
