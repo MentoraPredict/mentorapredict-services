@@ -142,6 +142,25 @@ services:
       timeout: 3s
       retries: 10
 
+  # Independent database instance for Module B PEO; local credentials only.
+  people-postgres:
+    image: postgres:17-alpine
+    container_name: mentora-people-postgres
+    environment:
+      POSTGRES_USER: peo_local_admin
+      POSTGRES_PASSWORD: peo_local_admin
+      POSTGRES_DB: people
+    ports:
+      - "${PEO_DB_PORT:-5434}:5432"
+    volumes:
+      - people-postgres-data:/var/lib/postgresql/data
+      - ./infra/local/people-postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peo_local_admin -d people"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # Local identity provider (ADR-0007). "start-dev" serves plain HTTP: never use it outside your
   # machine. Its data lives in keycloak-postgres, so it survives recreating the containers.
   # The passwords have no default on purpose. An empty default instead of a required variable keeps
@@ -313,7 +332,141 @@ services:
       - n8n-data:/home/node/.n8n
       - ./gitops/n8n-flujos:/workflows:ro
 
+
+  # Module C service images are declared here because the shared image smoke test resolves
+  # services and their dependencies from this Compose file. This profile remains local-only.
+  classroom-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/classroom-service/Dockerfile
+    image: mentorapredict/classroom-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/mentora
+      DB_USER: svc_app
+      DB_PASSWORD: svc_app
+      DB_MIGRATION_USER: svc_migrator
+      DB_MIGRATION_PASSWORD: svc_migrator
+      AUL_KAFKA_LISTENERS_ENABLED: "false"
+      AUL_EVENTS_ENABLED: "false"
+    ports:
+      - "${CLASSROOM_PORT:-8090}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  attendance-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/attendance-service/Dockerfile
+    image: mentorapredict/attendance-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/mentora
+      DB_USER: svc_app
+      DB_PASSWORD: svc_app
+      DB_MIGRATION_USER: svc_migrator
+      DB_MIGRATION_PASSWORD: svc_migrator
+    ports:
+      - "${ATTENDANCE_PORT:-8095}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The remaining Module C services only expose actuator at this stage, so they need no database,
+  # broker or object storage to answer the readiness probe.
+  content-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
+    image: mentorapredict/content-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${CONTENT_PORT:-8091}:8080"
+
+  assignment-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/assignment-service/Dockerfile
+    image: mentorapredict/assignment-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ASSIGNMENT_PORT:-8092}:8080"
+
+  quiz-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/quiz-service/Dockerfile
+    image: mentorapredict/quiz-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${QUIZ_PORT:-8093}:8080"
+
+  grading-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/grading-service/Dockerfile
+    image: mentorapredict/grading-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${GRADING_PORT:-8094}:8080"
+
+  attendance-compliance-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/attendance-compliance-service/Dockerfile
+    image: mentorapredict/attendance-compliance-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ATTENDANCE_COMPLIANCE_PORT:-8096}:8080"
+
+  analytics-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    image: mentorapredict/analytics-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ANALYTICS_PORT:-8097}:8080"
+
+  reporting-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/reporting-service/Dockerfile
+    image: mentorapredict/reporting-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${REPORTING_PORT:-8098}:8080"
+
+  risk-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/risk-service/Dockerfile
+    image: mentorapredict/risk-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${RISK_PORT:-8099}:8080"
+
 volumes:
+  people-postgres-data:
   identity-postgres-data:
   identity-keys:
   keycloak-postgres-data:

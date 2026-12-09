@@ -7,6 +7,10 @@
     <Match>
         <Package name="~ec\.edu\.mentora\.classroom\.infrastructure\.persistence\.jooq(\..*)?"/>
     </Match>
+    <!-- Code generated from the OpenAPI contract is not ours to fix. -->
+    <Match>
+        <Package name="~ec\.edu\.mentora\.[^.]+\.interfaces\.rest\..*"/>
+    </Match>
     <!--
       The jOOQ DSLContext and the Jackson ObjectMapper are shared, thread-safe Spring beans. Storing
       them in an adapter is the adapter's job; it never hands them back to callers.
@@ -17,6 +21,13 @@
     </Match>
     <Match>
         <Class name="ec.edu.mentora.classroom.infrastructure.kafka.AnalizadorJson"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <!--
+      The Redis client is a shared, thread-safe Spring bean. The cache adapter never returns it.
+    -->
+    <Match>
+        <Package name="~ec\.edu\.mentora\.classroom\.infrastructure\.cache"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <!--

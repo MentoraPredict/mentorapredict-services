@@ -1,23 +1,24 @@
 package ec.edu.mentora.attendance.application;
 
 import ec.edu.mentora.attendance.application.port.out.ActorProvider.Actor;
-import ec.edu.mentora.attendance.application.port.out.ActorProvider.Role;
 import ec.edu.mentora.attendance.application.port.out.AsistenciaRepositoryPort;
 import ec.edu.mentora.attendance.application.port.out.AuditPort.AuditEntry;
 import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort;
 import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort.DownloadGrant;
 import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort.UploadGrant;
-import ec.edu.mentora.attendance.application.port.out.JustificationContextPort;
 import ec.edu.mentora.attendance.application.port.out.JustificationEventsPort;
 import ec.edu.mentora.attendance.application.port.out.OutboxEvent;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
 import ec.edu.mentora.attendance.domain.Justification;
 import ec.edu.mentora.attendance.domain.JustificationDecision;
 import ec.edu.mentora.attendance.domain.RegistroAsistencia;
+import ec.edu.mentora.attendance.domain.SesionAsistencia;
+import ec.edu.mentora.platform.tenant.TenantScope;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,13 +27,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class JustificationService {
   private static final long MAX_BYTES = 10 * 1024 * 1024;
   private final AsistenciaRepositoryPort repository;
-  private final JustificationContextPort context;
+  private final ContextoAsistencia context;
   private final EvidenceStoragePort storage;
   private final JustificationEventsPort events;
 
   public JustificationService(
       AsistenciaRepositoryPort repository,
-      JustificationContextPort context,
+      ContextoAsistencia context,
       EvidenceStoragePort storage,
       JustificationEventsPort events) {
     this.repository = repository;
@@ -43,36 +44,45 @@ public class JustificationService {
 
   @Transactional
   public UploadGrant createEvidenceUploadGrant(
-      UUID tenantId, UUID recordId, String contentType, long size) {
-    Actor actor = requireActor(tenantId, Role.REPRESENTATIVE);
+      @Nullable UUID tenantDeclarado, UUID recordId, String contentType, long size) {
     validateContentType(contentType);
-    if (size <= 0 || size > MAX_BYTES) {
-      throw new IllegalArgumentException("Evidence must be 1 byte to 10 MiB");
-    }
+    validateEvidenceSize(size);
+    Actor actor = context.actor(tenantDeclarado);
+    return TenantScope.enTenant(
+        actor.tenantId(), () -> uploadGrant(actor, recordId, contentType, size));
+  }
+
+  private UploadGrant uploadGrant(Actor actor, UUID recordId, String contentType, long size) {
     RegistroAsistencia record = repository.obtenerRegistro(recordId);
-    requireRepresented(actor, record.estudianteId());
+    context.autorizacion().exigirRepresentanteDe(actor, record.estudianteId());
     requireUnjustifiedAbsence(record);
-    String key = "tenants/" + tenantId + "/attendance/" + recordId + "/" + context.newId();
+    String key = "tenants/" + actor.tenantId() + "/attendance/" + recordId + "/" + context.newId();
     UploadGrant grant = storage.createUploadGrant(key, contentType, size);
-    events.audit(
-        new AuditEntry(
-            tenantId,
-            actor.actorId(),
-            null,
-            "EVIDENCE_UPLOAD_URL_ISSUED",
-            context.now(),
-            Map.of("attendanceRecordId", recordId, "objectKey", key)));
+    audit(
+        actor,
+        null,
+        "EVIDENCE_UPLOAD_URL_ISSUED",
+        Map.of("attendanceRecordId", recordId, "objectKey", key));
     return grant;
   }
 
   @Transactional
-  public Justification request(UUID tenantId, UUID recordId, String reason, String evidenceKey) {
-    Actor actor = requireActor(tenantId, Role.REPRESENTATIVE);
+  public Justification request(
+      @Nullable UUID tenantDeclarado, UUID recordId, String reason, String evidenceKey) {
     validateSubmission(reason, evidenceKey);
-    requireEligibleRecord(actor, recordId);
-    validateUploadedEvidence(tenantId, recordId, evidenceKey);
+    Actor actor = context.actor(tenantDeclarado);
+    String trimmedReason = reason.trim();
+    return TenantScope.enTenant(
+        actor.tenantId(), () -> solicitar(actor, recordId, trimmedReason, evidenceKey));
+  }
+
+  private Justification solicitar(Actor actor, UUID recordId, String reason, String evidenceKey) {
+    RegistroAsistencia record = repository.obtenerRegistro(recordId);
+    context.autorizacion().exigirRepresentanteDe(actor, record.estudianteId());
+    requireUnjustifiedAbsence(record);
+    validateUploadedEvidence(actor.tenantId(), recordId, evidenceKey);
     return persistRequest(
-        new SubmissionContext(tenantId, recordId, actor, reason.trim(), evidenceKey));
+        new SubmissionContext(actor.tenantId(), recordId, actor, reason, evidenceKey));
   }
 
   private static void validateSubmission(String reason, String evidenceKey) {
@@ -84,10 +94,10 @@ public class JustificationService {
     }
   }
 
-  private void requireEligibleRecord(Actor actor, UUID recordId) {
-    RegistroAsistencia record = repository.obtenerRegistro(recordId);
-    requireRepresented(actor, record.estudianteId());
-    requireUnjustifiedAbsence(record);
+  private static void validateEvidenceSize(long size) {
+    if (size <= 0 || size > MAX_BYTES) {
+      throw new IllegalArgumentException("Evidence must be 1 byte to 10 MiB");
+    }
   }
 
   private void validateUploadedEvidence(UUID tenantId, UUID recordId, String evidenceKey) {
@@ -155,48 +165,69 @@ public class JustificationService {
   }
 
   @Transactional
-  public Justification approve(UUID tenantId, UUID id) {
-    return decide(tenantId, id, Justification.Status.APPROVED, Optional.empty());
+  public Justification approve(@Nullable UUID tenantDeclarado, UUID id) {
+    return decide(tenantDeclarado, id, Justification.Status.APPROVED, Optional.empty());
   }
 
   @Transactional
-  public Justification reject(UUID tenantId, UUID id, String reason) {
+  public Justification reject(@Nullable UUID tenantDeclarado, UUID id, String reason) {
     if (reason == null || reason.isBlank()) {
       throw new IllegalArgumentException("A rejection reason is required");
     }
-    return decide(tenantId, id, Justification.Status.REJECTED, Optional.of(reason.trim()));
+    return decide(tenantDeclarado, id, Justification.Status.REJECTED, Optional.of(reason.trim()));
   }
 
-  @Transactional(readOnly = true)
-  public Justification get(UUID tenantId, UUID id) {
-    Actor actor = requireAnyRole(tenantId);
+  @Transactional
+  public Justification get(@Nullable UUID tenantDeclarado, UUID id) {
+    Actor actor = context.actor(tenantDeclarado);
+    return TenantScope.enTenant(actor.tenantId(), () -> read(actor, id));
+  }
+
+  private Justification read(Actor actor, UUID id) {
     Justification item = repository.findJustificationById(id);
-    requireAccess(actor, item);
+    RegistroAsistencia record = repository.obtenerRegistro(item.attendanceRecordId());
+    SesionAsistencia sesion = repository.obtenerSesion(record.sesionId());
+    context
+        .autorizacion()
+        .exigirLecturaDeJustificacion(actor, sesion.aulaId(), record.estudianteId());
+    audit(actor, id, "JUSTIFICATION_READ", Map.of("attendanceRecordId", record.id()));
     return item;
   }
 
   @Transactional
-  public DownloadGrant createEvidenceDownloadGrant(UUID tenantId, UUID id) {
-    Actor actor = requireAnyRole(tenantId);
+  public DownloadGrant createEvidenceDownloadGrant(@Nullable UUID tenantDeclarado, UUID id) {
+    Actor actor = context.actor(tenantDeclarado);
+    return TenantScope.enTenant(actor.tenantId(), () -> download(actor, id));
+  }
+
+  private DownloadGrant download(Actor actor, UUID id) {
     Justification item = repository.findJustificationById(id);
-    requireAccess(actor, item);
+    RegistroAsistencia record = repository.obtenerRegistro(item.attendanceRecordId());
+    SesionAsistencia sesion = repository.obtenerSesion(record.sesionId());
+    context
+        .autorizacion()
+        .exigirLecturaDeJustificacion(actor, sesion.aulaId(), record.estudianteId());
     DownloadGrant grant = storage.createDownloadGrant(item.evidenceObjectKey());
-    Instant now = context.now();
-    events.audit(
-        new AuditEntry(
-            tenantId,
-            actor.actorId(),
-            id,
-            "EVIDENCE_DOWNLOAD_URL_ISSUED",
-            now,
-            Map.of("attendanceRecordId", item.attendanceRecordId())));
+    audit(actor, id, "EVIDENCE_DOWNLOAD_URL_ISSUED", Map.of("attendanceRecordId", record.id()));
     return grant;
   }
 
   private Justification decide(
-      UUID tenantId, UUID id, Justification.Status target, Optional<String> rejectionReason) {
-    Actor actor = requireReviewer(tenantId);
+      @Nullable UUID tenantDeclarado,
+      UUID id,
+      Justification.Status target,
+      Optional<String> rejectionReason) {
+    Actor actor = context.actor(tenantDeclarado);
+    return TenantScope.enTenant(
+        actor.tenantId(), () -> applyDecision(actor, id, target, rejectionReason));
+  }
+
+  private Justification applyDecision(
+      Actor actor, UUID id, Justification.Status target, Optional<String> rejectionReason) {
     Justification current = repository.findJustificationById(id);
+    RegistroAsistencia record = repository.obtenerRegistro(current.attendanceRecordId());
+    SesionAsistencia sesion = repository.obtenerSesion(record.sesionId());
+    context.autorizacion().exigirDecision(actor, sesion.aulaId());
     if (current.status() == target) {
       return current;
     }
@@ -208,7 +239,8 @@ public class JustificationService {
       return resolveConcurrentDecision(id, target);
     }
     applyApproval(target, current.attendanceRecordId());
-    publishDecision(new DecisionContext(tenantId, actor, current, target, rejectionReason, now));
+    publishDecision(
+        new DecisionContext(actor.tenantId(), actor, current, target, rejectionReason, now));
     return repository.findJustificationById(id);
   }
 
@@ -296,53 +328,6 @@ public class JustificationService {
       Optional<String> rejectionReason,
       Instant now) {}
 
-  private Actor requireActor(UUID tenantId, Role role) {
-    Actor actor = authenticatedActor(tenantId);
-    if (!actor.hasRole(role)) {
-      throw new SecurityException("The authenticated user has no required role");
-    }
-    return actor;
-  }
-
-  private Actor requireReviewer(UUID tenantId) {
-    Actor actor = authenticatedActor(tenantId);
-    if (!actor.hasRole(Role.TEACHER)) {
-      throw new SecurityException("Only teachers or tutors can decide justifications");
-    }
-    return actor;
-  }
-
-  private Actor requireAnyRole(UUID tenantId) {
-    Actor actor = authenticatedActor(tenantId);
-    if (!actor.hasRole(Role.REPRESENTATIVE) && !actor.hasRole(Role.TEACHER)) {
-      throw new SecurityException("Role is not authorized");
-    }
-    return actor;
-  }
-
-  private Actor authenticatedActor(UUID tenantId) {
-    Actor actor = context.currentActor();
-    if (!actor.tenantId().equals(tenantId)) {
-      throw new SecurityException("Tenant mismatch");
-    }
-    repository.establecerTenant(tenantId);
-    return actor;
-  }
-
-  private static void requireRepresented(Actor actor, UUID studentId) {
-    if (!actor.represents(studentId)) {
-      throw new SecurityException("Student is not represented by this user");
-    }
-  }
-
-  private static void requireAccess(Actor actor, Justification item) {
-    if (actor.hasRole(Role.REPRESENTATIVE)
-        && !actor.hasRole(Role.TEACHER)
-        && !item.representativeId().equals(actor.actorId())) {
-      throw new SecurityException("Representatives can only access their own justifications");
-    }
-  }
-
   private static void requireUnjustifiedAbsence(RegistroAsistencia record) {
     if (record.estado() != EstadoAsistencia.FALTA_INJUSTIFICADA) {
       throw new ConflictoAsistenciaException("Only an unjustified absence can be justified");
@@ -355,5 +340,12 @@ public class JustificationService {
         || contentType.equals("image/png"))) {
       throw new IllegalArgumentException("Evidence must be a PDF, JPEG or PNG file");
     }
+  }
+
+  private void audit(
+      Actor actor, @Nullable UUID justificationId, String action, Map<String, Object> details) {
+    events.audit(
+        new AuditEntry(
+            actor.tenantId(), actor.actorId(), justificationId, action, context.now(), details));
   }
 }

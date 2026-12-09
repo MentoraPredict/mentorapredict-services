@@ -29,6 +29,8 @@ x-modulo-c-environment: &modulo-c-environment
   # Local dependencies added by this profile.
   VALKEY_HOST: valkey
   VALKEY_PORT: "6379"
+  # classroom-service caches its classroom views in Valkey; without it the no-op adapter is used.
+  CACHE_ENABLED: "true"
   S3_ENDPOINT: http://localstack:4566
   S3_BUCKET: ${S3_BUCKET:-mentora-local-content}
   AWS_ACCESS_KEY_ID: test

@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.UUID;
 
 public interface AsistenciaRepositoryPort {
-  void establecerTenant(UUID tenantId);
-
   SesionAsistencia abrirSesion(SesionAsistencia sesion);
 
   SesionAsistencia obtenerSesion(UUID sesionId);

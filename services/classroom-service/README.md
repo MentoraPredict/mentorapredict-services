@@ -23,6 +23,81 @@ It does not do: Content, assignments, grades, attendance or reports.
 | `mp.aul.anuncio.v1` | AnuncioPublicado |
 | `mp.aul.actividad.v1` | ActividadRegistrada |
 
+## REST API
+
+The facade is generated from `libs/contracts/openapi/classroom-service.yaml` (OpenAPI 3.1) and
+served under `/v1`. Every route requires a bearer token issued by Module A; the actor, the
+institution and its roles come from the `sub`, `tid` and `roles` claims.
+
+| Method | Path | Who can call it |
+| --- | --- | --- |
+| `GET` | `/v1/aulas?anioLectivo=` | A teacher (own classrooms) or an administrator (the institution). |
+| `POST` | `/v1/aulas` | The titular teacher or an administrator. |
+| `GET` | `/v1/aulas/{aulaId}` | The titular teacher, an administrator, a member or a representative. |
+| `POST` | `/v1/aulas/{aulaId}/cierre` | The titular teacher or an administrator. |
+| `GET` | `/v1/aulas/{aulaId}/miembros` | The titular teacher, an administrator, a member or a representative. |
+| `POST` | `/v1/aulas/{aulaId}/miembros` | The titular teacher or an administrator. |
+| `DELETE` | `/v1/aulas/{aulaId}/miembros/{estudianteId}` | The titular teacher or an administrator. |
+
+### Units, announcements, calendar and activity (MPC-422)
+
+| Method | Path | Who can call it |
+| --- | --- | --- |
+| `GET` | `/v1/aulas/{aulaId}/unidades` | A member, the titular teacher or an administrator. |
+| `POST` | `/v1/aulas/{aulaId}/unidades` | The titular teacher or an administrator. |
+| `GET` | `/v1/aulas/{aulaId}/anuncios` | A member, the titular teacher or an administrator. Representatives are excluded. |
+| `POST` | `/v1/aulas/{aulaId}/anuncios` | The titular teacher or an administrator. |
+| `GET` | `/v1/aulas/{aulaId}/calendario-del-aula?desde=&hasta=` | A member, a representative, the titular teacher or an administrator. |
+| `POST` | `/v1/aulas/{aulaId}/calendario-del-aula` | The titular teacher or an administrator. |
+| `GET` | `/v1/calendario-del-aula?desde=&hasta=` | The agenda of every classroom visible to the actor. |
+| `GET` | `/v1/aulas/{aulaId}/actividad-del-aula?desde=&hasta=` | The titular teacher or an administrator. |
+| `POST` | `/v1/aulas/{aulaId}/actividad-del-aula` | A member, the titular teacher or an administrator. Representatives are excluded. |
+
+The three `POST` routes that create a resource require an `Idempotency-Key` header, exactly like
+`POST /v1/aulas`. Activity counters are an increment of the current hour, so they use no key.
+Every write is rejected with `409` when the classroom is closed.
+
+Announcements are only visible to the members of the classroom: the titular teacher, the enrolled
+students and the administrators. A representative can read the classroom, its members and its
+calendar, but not its announcements. The announcement event carries only a summary (`anuncioId`,
+`aulaId`, `autorId`, `titulo`, `fijado`, `publicadoEn`); the messaging service decides the
+notification and the full text never leaves the service. The event carries no recipient list: a
+consumer resolves the classroom ACL through the AUL API (members, titular teacher, administrators)
+and must never derive the audience from the payload.
+
+`POST /v1/aulas/{aulaId}/actividad-del-aula` adds aggregate counters of the whole classroom to the
+current hour. The payload has no text, IP address, device or student identifier, and at least one
+counter must be greater than zero. `GET` returns the same per-hour counters, restricted to the
+titular teacher and the administrators.
+
+`POST` of a unit, an announcement or a calendar entry invalidates the cached views of that
+classroom through `CacheAulaPort`. The Valkey adapter is enabled with
+`mentora.cache.habilitado=true` (`CACHE_ENABLED`); without Valkey a no-op adapter is used and the
+service behaves the same.
+
+A closed classroom keeps answering reads, but enrollment, withdrawal, content changes and a
+second closure answer `409`; repeating the closure is safe and emits no second event. Errors use
+RFC 9457 problem details (`application/problem+json`) with a stable `code`.
+
+Every write records its event in `aul.outbox`, with the topic of its aggregate, inside the same
+transaction. `OutboxAulRelay` publishes each pending row to the topic named by the row
+(`mp.aul.aula.v1`, `mp.aul.unidad.v1`, `mp.aul.anuncio.v1` or `mp.aul.actividad.v1`) as a
+CloudEvents-like JSON envelope, one partition key per classroom, and marks it published. The
+scheduled relay is disabled by default (`mentora.events.enabled=false`); the bean is always
+present so an operation can drain the outbox on demand with `OutboxAulRelay.publicarAhora()`.
+
+### Hourly activity batch
+
+Clicks of the current hour keep incrementing one open bucket in `aul.actividad_hora`. The batch
+`LoteActividadService` publishes only closed buckets (`hora` earlier than the start of the current
+hour), writing exactly one `ActividadRegistrada` event per classroom and hour. It is disabled
+by default (`mentora.activity.batch-enabled=false`); when enabled, `ActividadBatchScheduler` runs
+it every `mentora.activity.batch-delay-ms` (one hour by default). The publication mark and the
+outbox row commit together, so a broker failure leaves the bucket pending for the next run without
+duplicating the event. `aul.actividad_tenant` lists the institutions with buckets, which lets the
+batch find them without reading the RLS-protected table first.
+
+
 ## Consumed topics
 
 | Topic (default) | Purpose |
@@ -89,7 +164,9 @@ ec.edu.mentora.classroom/
 │       ├── in/              input ports and commands
 │       └── out/             output ports
 ├── infrastructure/          output adapters
-│   └── outbox/              transactional outbox adapter
+│   ├── outbox/              transactional outbox and its relay
+│   ├── persistence/aul/     jOOQ adapters of the schema
+│   └── security/            JWT actor provider and the stateless filter chain
 └── interfaces/              input adapters
     ├── events/              event consumers
     └── rest/                REST controllers of the module facade
@@ -106,14 +183,16 @@ ec.edu.mentora.classroom/
 ## Data
 
 The service owns the `aul` schema: classrooms, members, units, announcements, calendar and
-classroom activities, video-call links, the outbox/inbox tables and the local projections fed by
-Module A/B events. Flyway migrates it (`V1__aul.sql`, `V2__aul_proyecciones.sql`) and every table
-has forced row-level security by institution. The complete model, its indexes, the rollback
-scripts, the jOOQ regeneration command and the acceptance tests are described in
-[docs/aul-data-model.md](docs/aul-data-model.md).
+classroom activities, the hourly activity aggregate, video-call links, the outbox/inbox tables,
+the API idempotency ledger, the relay routing tables and the local projections fed by Module A/B
+events. Flyway migrates it (`V1__aul.sql`, `V2__aul_proyecciones.sql`, `V3__aul_api.sql`,
+`V4__aul_contenido.sql`) and every business table has forced row-level security by institution. The
+hourly aggregate carries counters only: no text, IP address, device or student identifier. The
+complete model, its indexes, the rollback scripts, the jOOQ regeneration command and the acceptance
+tests are described in [docs/aul-data-model.md](docs/aul-data-model.md).
 
 ```bash
-./gradlew :services:classroom-service:generateJooq   # after changing V1__aul.sql or V2__aul_proyecciones.sql
+./gradlew :services:classroom-service:generateJooq   # after changing a migration
 ```
 
 New projection tables are queried with plain jOOQ SQL in
@@ -122,7 +201,11 @@ them; rerun `generateJooq` when the schema stabilises.
 
 ## Contracts
 
-API and event contracts live in `libs/contracts` and are added when the service is implemented. The service never publishes directly to Kafka: it writes to the transactional outbox in the same transaction as the business change.
+The REST contract is `libs/contracts/openapi/classroom-service.yaml`; the generated server
+interfaces and DTOs are the only hand-free part of the `interfaces/rest` adapter. Event payloads
+are documented in `docs/aul-data-model.md` and the Module C event contracts. The service never
+publishes directly to Kafka: it writes to the transactional outbox in the same transaction as the
+business change, and the relay publishes the committed rows.
 
 ## Owner
 

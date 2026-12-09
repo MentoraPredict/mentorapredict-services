@@ -1,0 +1,177 @@
+package ec.edu.mentora.classroom.infrastructure.outbox;
+
+import ec.edu.mentora.classroom.application.TopicosAul;
+import ec.edu.mentora.classroom.infrastructure.persistence.aul.AulSql;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.jooq.DSLContext;
+import org.jooq.Record;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Publishes the committed events of {@code aul.outbox}.
+ *
+ * <p>Each tenant is visited in turn. The outbox row is locked while it is sent, and the publication
+ * is marked in the same transaction, so two relay instances never publish the same row at once and
+ * a retry keeps the event identifier of the first attempt. A broker failure leaves the row pending
+ * with one more attempt and stops that tenant until the next tick.
+ */
+@SuppressWarnings("checkstyle:ClassFanOutComplexity")
+public final class OutboxAulRelay {
+
+  public static final String TOPIC = TopicosAul.AULA;
+
+  private static final int MAX_EVENTOS_POR_TENANT = 1_000;
+  private static final int MAX_LONGITUD_ERROR = 500;
+  private static final Duration ESPERA_ENVIO = Duration.ofSeconds(5);
+
+  private static final String RECLAMAR =
+      "select id, agregado_tipo, agregado_id, evento_tipo, topico, correlation_id,"
+          + "       payload::text as payload, ocurrido_en"
+          + " from aul.outbox"
+          + " where tenant_id = ? and publicado_en is null"
+          + " order by ocurrido_en, id"
+          + " limit 1"
+          + " for update skip locked";
+
+  private static final String MARCAR_PUBLICADO =
+      "update aul.outbox set publicado_en = now(), ultimo_error = null"
+          + " where tenant_id = ? and id = ?";
+
+  private static final String MARCAR_FALLO =
+      "update aul.outbox set intentos = intentos + 1, ultimo_error = ?"
+          + " where tenant_id = ? and id = ? and publicado_en is null";
+
+  private static final String TENANTS =
+      "select tenant_id from aul.outbox_tenant order by tenant_id";
+
+  private final DSLContext dsl;
+  private final KafkaTemplate<String, String> kafka;
+  private final ObjectMapper json;
+
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      justification =
+          "The query service, the Kafka client and the mapper are injected collaborators.")
+  public OutboxAulRelay(DSLContext dsl, KafkaTemplate<String, String> kafka, ObjectMapper json) {
+    this.dsl = dsl;
+    this.kafka = kafka;
+    this.json = json;
+  }
+
+  @Scheduled(fixedDelayString = "${mentora.events.outbox-delay-ms:1000}")
+  public void publicarPendientes() {
+    publicarAhora();
+  }
+
+  /**
+   * Publishes every pending event of every known tenant.
+   *
+   * @return the number of events published by this call
+   */
+  public int publicarAhora() {
+    int publicados = 0;
+    for (UUID tenantId : tenants()) {
+      publicados += publicarTenant(tenantId);
+    }
+    return publicados;
+  }
+
+  private List<UUID> tenants() {
+    return dsl.fetch(TENANTS).map(record -> record.get("tenant_id", UUID.class));
+  }
+
+  private int publicarTenant(UUID tenantId) {
+    int publicados = 0;
+    for (int intento = 0; intento < MAX_EVENTOS_POR_TENANT; intento++) {
+      int resultado = AulSql.enTransaccion(dsl, tenantId, tx -> publicarUno(tx, tenantId));
+      if (resultado <= 0) {
+        return publicados;
+      }
+      publicados++;
+    }
+    return publicados;
+  }
+
+  private int publicarUno(DSLContext transaction, UUID tenantId) {
+    Optional<Pendiente> pendiente =
+        transaction.fetchOptional(RECLAMAR, tenantId).map(OutboxAulRelay::toPendiente);
+    if (pendiente.isEmpty()) {
+      return 0;
+    }
+    Pendiente evento = pendiente.get();
+    try {
+      kafka
+          .send(evento.topico(), evento.agregadoId().toString(), sobre(evento, tenantId))
+          .get(ESPERA_ENVIO.toSeconds(), TimeUnit.SECONDS);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      marcarFallo(transaction, tenantId, evento.id(), "Publication interrupted");
+      return -1;
+    } catch (ExecutionException | TimeoutException | RuntimeException failed) {
+      marcarFallo(transaction, tenantId, evento.id(), String.valueOf(failed.getMessage()));
+      return -1;
+    }
+    transaction.execute(MARCAR_PUBLICADO, tenantId, evento.id());
+    return 1;
+  }
+
+  private String sobre(Pendiente evento, UUID tenantId) {
+    Map<String, Object> sobre = new LinkedHashMap<>();
+    sobre.put("specversion", "1.0");
+    sobre.put("id", evento.id().toString());
+    sobre.put("type", evento.eventoTipo());
+    sobre.put("source", "urn:mentora:classroom-service");
+    sobre.put("subject", evento.agregadoTipo() + "/" + evento.agregadoId());
+    sobre.put("tenantid", tenantId.toString());
+    if (evento.correlationId() != null) {
+      sobre.put("correlationid", evento.correlationId());
+    }
+    sobre.put("time", evento.ocurridoEn().toString());
+    sobre.put("datacontenttype", "application/json");
+    sobre.put("data", json.readTree(evento.payload()));
+    return json.writeValueAsString(sobre);
+  }
+
+  private static void marcarFallo(
+      DSLContext transaction, UUID tenantId, UUID eventoId, String error) {
+    String detalle = error == null || error.isBlank() ? "Unknown publication error" : error;
+    if (detalle.length() > MAX_LONGITUD_ERROR) {
+      detalle = detalle.substring(0, MAX_LONGITUD_ERROR);
+    }
+    transaction.execute(MARCAR_FALLO, detalle, tenantId, eventoId);
+  }
+
+  private static Pendiente toPendiente(Record record) {
+    return new Pendiente(
+        record.get("id", UUID.class),
+        record.get("agregado_tipo", String.class),
+        record.get("agregado_id", UUID.class),
+        record.get("evento_tipo", String.class),
+        record.get("topico", String.class),
+        record.get("correlation_id", String.class),
+        record.get("payload", String.class),
+        record.get("ocurrido_en", OffsetDateTime.class).toInstant());
+  }
+
+  private record Pendiente(
+      UUID id,
+      String agregadoTipo,
+      UUID agregadoId,
+      String eventoTipo,
+      String topico,
+      String correlationId,
+      String payload,
+      java.time.Instant ocurridoEn) {}
+}

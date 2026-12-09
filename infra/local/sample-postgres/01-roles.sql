@@ -13,4 +13,11 @@ CREATE ROLE svc_app LOGIN PASSWORD 'svc_app' NOSUPERUSER NOCREATEDB NOCREATEROLE
 
 GRANT USAGE, CREATE ON SCHEMA public TO svc_migrator;
 GRANT USAGE ON SCHEMA public TO svc_app;
+-- Module C services create their own schema inside the shared database (for example "aul" in
+-- classroom-service). Creating a schema needs CREATE on the database, not only on the public schema.
+DO $$
+BEGIN
+    EXECUTE format('GRANT CREATE ON DATABASE %I TO svc_migrator', current_database());
+END
+$$;
 -- Table privileges are granted by each migration, table by table.

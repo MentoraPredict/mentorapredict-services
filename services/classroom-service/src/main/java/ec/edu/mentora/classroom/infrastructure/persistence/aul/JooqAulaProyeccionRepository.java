@@ -10,18 +10,26 @@ import java.util.UUID;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
-/** jOOQ adapter of the classrooms created by a teaching distribution. */
+/**
+ * jOOQ adapter of the classrooms created by a teaching distribution.
+ *
+ * <p>The insert and the update are separated so the adapter can report whether the classroom is
+ * new: only a new classroom produces {@code AulaCreada}.
+ */
 @Repository
 public class JooqAulaProyeccionRepository implements AulaProyeccion {
 
-  private static final String UPSERT =
+  private static final String INSERTAR =
       "insert into aul.aula"
           + " (tenant_id, id, anio_lectivo, paralelo_id, asignatura_id, docente_id, nombre,"
           + "  codigo, estado)"
           + " values (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVA')"
-          + " on conflict (tenant_id, anio_lectivo, paralelo_id, asignatura_id) do update"
-          + " set docente_id = excluded.docente_id, nombre = excluded.nombre,"
-          + "     estado = 'ACTIVA', actualizada_en = now()"
+          + " on conflict (tenant_id, anio_lectivo, paralelo_id, asignatura_id) do nothing"
+          + " returning id";
+
+  private static final String ACTUALIZAR =
+      "update aul.aula set docente_id = ?, nombre = ?, estado = 'ACTIVA', actualizada_en = now()"
+          + " where tenant_id = ? and anio_lectivo = ? and paralelo_id = ? and asignatura_id = ?"
           + " returning id";
 
   private static final String POR_PARALELO =
@@ -29,7 +37,8 @@ public class JooqAulaProyeccionRepository implements AulaProyeccion {
 
   private static final String CAMBIAR_ESTADO =
       "update aul.aula set estado = ?, actualizada_en = now()"
-          + " where anio_lectivo = ? and estado <> ?";
+          + " where anio_lectivo = ? and estado <> ?"
+          + " returning id";
 
   private final DSLContext dsl;
 
@@ -38,25 +47,43 @@ public class JooqAulaProyeccionRepository implements AulaProyeccion {
   }
 
   @Override
-  public UUID crear(AulaDistribuida aula) {
+  public Resultado crear(AulaDistribuida aula) {
     UUID tenantId = TenantContext.require();
     return AulSql.enTransaccion(
         dsl,
         tenantId,
-        transaction ->
-            Objects.requireNonNull(
-                transaction
-                    .fetchSingle(
-                        UPSERT,
-                        tenantId,
-                        aula.id(),
-                        (short) aula.anioLectivo(),
-                        aula.paraleloId(),
-                        aula.asignaturaId(),
-                        aula.docenteId(),
-                        aula.nombre(),
-                        aula.codigo())
-                    .get("id", UUID.class)));
+        transaction -> {
+          UUID insertada =
+              transaction
+                  .fetchOptional(
+                      INSERTAR,
+                      tenantId,
+                      aula.id(),
+                      (short) aula.anioLectivo(),
+                      aula.paraleloId(),
+                      aula.asignaturaId(),
+                      aula.docenteId(),
+                      aula.nombre(),
+                      aula.codigo())
+                  .map(record -> Objects.requireNonNull(record.get("id", UUID.class)))
+                  .orElse(null);
+          if (insertada != null) {
+            return new Resultado(insertada, true);
+          }
+          UUID existente =
+              Objects.requireNonNull(
+                  transaction
+                      .fetchSingle(
+                          ACTUALIZAR,
+                          aula.docenteId(),
+                          aula.nombre(),
+                          tenantId,
+                          (short) aula.anioLectivo(),
+                          aula.paraleloId(),
+                          aula.asignaturaId())
+                      .get("id", UUID.class));
+          return new Resultado(existente, false);
+        });
   }
 
   @Override
@@ -72,12 +99,14 @@ public class JooqAulaProyeccionRepository implements AulaProyeccion {
   }
 
   @Override
-  public void cambiarEstadoPorAnio(int anioLectivo, EstadoAula estado) {
+  public List<UUID> cambiarEstadoPorAnio(int anioLectivo, EstadoAula estado) {
     UUID tenantId = TenantContext.require();
-    AulSql.ejecutar(
+    return AulSql.enTransaccion(
         dsl,
         tenantId,
         transaction ->
-            transaction.execute(CAMBIAR_ESTADO, estado.name(), (short) anioLectivo, estado.name()));
+            transaction
+                .fetch(CAMBIAR_ESTADO, estado.name(), (short) anioLectivo, estado.name())
+                .map(record -> Objects.requireNonNull(record.get("id", UUID.class))));
   }
 }

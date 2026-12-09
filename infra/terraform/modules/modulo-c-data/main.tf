@@ -28,6 +28,7 @@ resource "aws_security_group" "postgres" {
   name        = "${local.name}-modulo-c-postgres"
   description = "PostgreSQL access for Module C workloads"
   vpc_id      = var.vpc_id
+  egress      = []
 
   tags = local.common_tags
 }
@@ -124,6 +125,7 @@ resource "aws_security_group" "valkey" {
   name        = "${local.name}-modulo-c-valkey"
   description = "Valkey access for Module C workloads"
   vpc_id      = var.vpc_id
+  egress      = []
 
   tags = local.common_tags
 }

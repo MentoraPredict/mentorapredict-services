@@ -24,9 +24,11 @@ The OpenAPI 3.1 contract is libs/contracts/openapi/attendance-service.yaml.
 
 ## Authentication and authorization
 
-Business routes require a valid bearer JWT and X-Tenant-Id. The shared identity contract defines sub as the actor identifier, tid as the active institution identifier, and REP/DOC as representative/teacher role codes. A tutor is a DOC with a separate assignment, not a separate TUT role. The current representative-membership adapter still expects a trusted represented_student_ids relationship extension; this extension is not part of access-token-v1 and must be agreed and supplied by the relationship authority tracked as MPC-402 before production deployment. Clients cannot provide identity or relationship claims.
+Business routes require a valid bearer JWT. The shared identity contract defines sub as the actor identifier, tid as the active institution identifier, and REP/DOC as representative/teacher role codes. A tutor is a DOC with a separate assignment, not a separate TUT role. The tenant always comes from the validated tid claim; an optional X-Tenant-Id header is accepted only when it matches tid and is rejected with HTTP 403 otherwise. Clients cannot select or override the institution.
 
-The gateway injects or overwrites X-Tenant-Id from the verified tenant claim. PostgreSQL applies forced row-level security using transaction-local app.tenant_id.
+The service applies RBAC together with object-level rules on every operation: a teacher must be assigned to the classroom, a student must be enrolled in it, and a representative must be linked to the student. Inspectors, authorities and administrators have read-only institutional visibility and cannot decide a justification. The relationships come from a tenant-scoped local projection populated from an authorized module B contract; the unconfirmed represented_student_ids token claim is not used. When a required relationship or the tenant context is missing, the operation is denied (fail closed).
+
+PostgreSQL applies forced row-level security using transaction-local app.tenant_id for every tenant-owned table, including the academic-relationship projection.
 
 ## Justification and evidence workflow
 

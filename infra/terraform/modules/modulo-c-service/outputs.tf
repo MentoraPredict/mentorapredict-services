@@ -1,16 +1,16 @@
 output "role_arn" {
-  description = "ARN of the IRSA role assumed by the service."
-  value       = aws_iam_role.service.arn
+  description = "ARN of the role assumed by the service: the created IRSA role or the reused role."
+  value       = local.service_role_arn
 }
 
 output "role_name" {
-  description = "Name of the IRSA role assumed by the service."
-  value       = aws_iam_role.service.name
+  description = "Name of the created IRSA role, or null when an existing role is reused."
+  value       = try(aws_iam_role.service[0].name, null)
 }
 
 output "policy_arn" {
-  description = "ARN of the least-privilege IAM policy."
-  value       = aws_iam_policy.service.arn
+  description = "ARN of the least-privilege IAM policy, or null when an existing role is reused."
+  value       = try(aws_iam_policy.service[0].arn, null)
 }
 
 output "db_secret_arn" {

@@ -5,6 +5,7 @@ import ec.edu.mentora.classroom.application.evento.EstadoMatricula;
 import ec.edu.mentora.classroom.application.port.out.AulaProyeccion;
 import ec.edu.mentora.classroom.application.port.out.MatriculaProyeccion;
 import ec.edu.mentora.classroom.application.port.out.MiembroProyeccion;
+import ec.edu.mentora.classroom.domain.RolMiembro;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;

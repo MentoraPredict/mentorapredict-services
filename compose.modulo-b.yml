@@ -1,0 +1,49 @@
+# Skeleton profiles. Add the PEO and/or ACA Compose files for core services.
+# The shared network and infrastructure must already exist. See infra/local/modulo-b/README.md.
+name: mentora-b
+
+x-b-health: &b-health
+  test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 120s
+
+x-b-skeleton: &b-skeleton
+  profiles: [modulo-b-skeletons]
+  environment:
+    SPRING_PROFILES_ACTIVE: ${B_SPRING_PROFILE:-dev}
+    JAVA_TOOL_OPTIONS: ${B_JAVA_TOOL_OPTIONS:-}
+  healthcheck: *b-health
+  networks: [shared]
+
+services:
+  admissions-service:
+    <<: *b-skeleton
+    image: ${ADM_IMAGE:-mentorapredict/mpc571-admissions:local}
+  enrollment-service:
+    <<: *b-skeleton
+    image: ${ENR_IMAGE:-mentorapredict/mpc571-enrollment-service:local}
+  schedule-service:
+    <<: *b-skeleton
+    image: ${SCH_IMAGE:-mentorapredict/mpc571-schedule-service:local}
+  messaging-service:
+    <<: *b-skeleton
+    image: ${MSG_IMAGE:-mentorapredict/mpc571-messaging-service:local}
+  family-engagement-service:
+    <<: *b-skeleton
+    image: ${FAM_IMAGE:-mentorapredict/mpc571-family-engagement-service:local}
+  wellbeing-service:
+    <<: *b-skeleton
+    image: ${WEL_IMAGE:-mentorapredict/mpc571-wellbeing-service:local}
+  coexistence-service:
+    <<: *b-skeleton
+    image: ${CNV_IMAGE:-mentorapredict/mpc571-coexistence-service:local}
+  official-document-service:
+    <<: *b-skeleton
+    image: ${DOC_IMAGE:-mentorapredict/mpc571-official-document-service:local}
+
+networks:
+  shared:
+    name: ${B_SHARED_NETWORK:-mentora-local_default}
+    external: true
