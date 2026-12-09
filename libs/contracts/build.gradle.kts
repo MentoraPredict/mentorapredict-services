@@ -27,6 +27,34 @@ val testModuleCTopicLinter by tasks.registering(Exec::class) {
     )
 }
 
+val lintModuleCContracts by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Validates Module C Avro payloads, CloudEvents metadata and topic ACLs."
+    workingDir = rootProject.projectDir
+    commandLine(pythonExecutable.get(), ".github/scripts/lint_module_c_contracts.py")
+}
+
+val testModuleCContractsLinter by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Tests the Module C contract and envelope validator."
+    workingDir = rootProject.projectDir
+    commandLine(
+        pythonExecutable.get(),
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        ".github/scripts/tests",
+        "-p",
+        "test_module_c_contracts.py",
+    )
+}
+
 tasks.named("check") {
-    dependsOn(lintModuleCTopics, testModuleCTopicLinter)
+    dependsOn(
+        lintModuleCTopics,
+        testModuleCTopicLinter,
+        lintModuleCContracts,
+        testModuleCContractsLinter,
+    )
 }
