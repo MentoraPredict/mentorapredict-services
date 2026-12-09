@@ -1,0 +1,81 @@
+region                 = "us-east-1"
+environment            = "staging"
+account_id             = "123456789012"
+owner                  = "module-c"
+cost_center            = "engineering"
+infrastructure_version = "replace-with-commit-sha"
+
+cluster_name       = "replace-with-shared-qa-ecs-cluster"
+execution_role_arn = "arn:aws:iam::123456789012:role/replace-with-qa-task-execution-role"
+vpc_id             = "vpc-00000000000000000"
+vpc_cidr_block     = "replace-with-shared-vpc-primary-cidr"
+private_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002"]
+
+data_state_bucket = "replace-with-terraform-state-bucket"
+data_state_key    = "80-modulo-c/terraform.tfstate"
+data_state_region = "us-east-1"
+
+# QA reuses the per-service databases, secrets and KMS keys that 80-modulo-c and
+# 81-modulo-c-databases already provision for all ten catalogue services.
+enabled_services = ["AUL", "CNT", "ASG", "CUE", "GRD", "ATT", "ATC", "ANL", "RPT", "RSK"]
+image_uris = {
+  AUL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/classroom-service:replace-with-qa-sha"
+  CNT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/content-service:replace-with-qa-sha"
+  ASG = "123456789012.dkr.ecr.us-east-1.amazonaws.com/assignment-service:replace-with-qa-sha"
+  CUE = "123456789012.dkr.ecr.us-east-1.amazonaws.com/quiz-service:replace-with-qa-sha"
+  GRD = "123456789012.dkr.ecr.us-east-1.amazonaws.com/grading-service:replace-with-qa-sha"
+  ATT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-service:replace-with-qa-sha"
+  ATC = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-compliance-service:replace-with-qa-sha"
+  ANL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/analytics-service:replace-with-qa-sha"
+  RPT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/reporting-service:replace-with-qa-sha"
+  RSK = "123456789012.dkr.ecr.us-east-1.amazonaws.com/risk-service:replace-with-qa-sha"
+}
+# QA keeps one task per service, smaller CPU/memory for level-2 services and a bounded
+# Hikari pool so the ten services fit the shared QA database connection budget.
+service_profiles = {
+  AUL = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  CNT = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  ASG = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  CUE = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  GRD = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  ATT = {
+    port            = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
+    target_cpu      = 60, target_memory = 70, db_pool_max = 5,
+    s3_bucket_arns  = ["arn:aws:s3:::replace-with-qa-attendance-evidence"],
+    s3_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-qa-attendance-key"],
+    environment     = { ATTENDANCE_EVIDENCE_BUCKET = "replace-with-qa-attendance-evidence" }
+  }
+  ATC = { port = 8080, cpu = 256, memory = 512, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  ANL = { port = 8080, cpu = 256, memory = 512, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  RPT = { port = 8080, cpu = 256, memory = 512, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  RSK = { port = 8080, cpu = 256, memory = 512, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+}
+common_environment = {
+  JWT_ISSUER_URI  = "replace-with-qa-jwt-issuer-uri"
+  JWT_JWK_SET_URI = "replace-with-qa-jwks-uri"
+}
+additional_kafka_read_topics = {}
+# Ten services x 5 connections fits the QA database budget exactly.
+database_max_connections = 50
+
+kafka_bootstrap_brokers = "replace-with-qa-kafka-bootstrap:9092"
+kafka_cluster_arn       = ""
+kafka_security_group_id = "sg-00000000000000001"
+kafka_port              = 9092
+
+# Shared content/analytics/reporting/assignment bucket used by CNT, ASG, ANL and RPT.
+# ATT keeps its own attendance-evidence bucket in its profile above.
+content_bucket_arns  = ["arn:aws:s3:::replace-with-qa-module-c-content"]
+content_kms_key_arns = []
+s3_prefix_list_id    = "pl-00000000000000000"
+
+vpc_endpoint_security_group_ids = []
+alb_security_group_id           = null
+target_group_arns               = {}
+service_dependencies            = {}
+
+log_retention_days = 30
+log_kms_key_arn    = null
+alarm_topic_arn    = null
+role_name_prefix   = "mentora-qa"
+ssm_prefix         = "/mentora/staging/modulo-c"
