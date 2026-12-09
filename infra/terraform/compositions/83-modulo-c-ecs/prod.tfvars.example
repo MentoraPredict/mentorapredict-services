@@ -18,15 +18,15 @@ data_state_region = "us-east-1"
 enabled_services = ["AUL", "CNT", "ASG", "CUE", "GRD", "ATT", "ATC", "ANL", "RPT", "RSK"]
 image_uris = {
   AUL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/classroom-service:replace-after-image-build"
-  CNT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/content-service:replace-after-mpc-646"
-  ASG = "123456789012.dkr.ecr.us-east-1.amazonaws.com/assignment-service:replace-after-mpc-646"
-  CUE = "123456789012.dkr.ecr.us-east-1.amazonaws.com/quiz-service:replace-after-mpc-646"
-  GRD = "123456789012.dkr.ecr.us-east-1.amazonaws.com/grading-service:replace-after-mpc-646"
+  CNT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/content-service:replace-after-image-build"
+  ASG = "123456789012.dkr.ecr.us-east-1.amazonaws.com/assignment-service:replace-after-image-build"
+  CUE = "123456789012.dkr.ecr.us-east-1.amazonaws.com/quiz-service:replace-after-image-build"
+  GRD = "123456789012.dkr.ecr.us-east-1.amazonaws.com/grading-service:replace-after-image-build"
   ATT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-service:replace-after-image-build"
-  ATC = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-compliance-service:replace-after-mpc-646"
-  ANL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/analytics-service:replace-after-mpc-646"
-  RPT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/reporting-service:replace-after-mpc-646"
-  RSK = "123456789012.dkr.ecr.us-east-1.amazonaws.com/risk-service:replace-after-mpc-646"
+  ATC = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-compliance-service:replace-after-image-build"
+  ANL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/analytics-service:replace-after-image-build"
+  RPT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/reporting-service:replace-after-image-build"
+  RSK = "123456789012.dkr.ecr.us-east-1.amazonaws.com/risk-service:replace-after-image-build"
 }
 
 # Initial load-test hypothesis only. Replace with measured per-institution capacity before production apply.

@@ -1,4 +1,12 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  # aws_iam_policy_document is a data source, so the default mock returns a random
+  # string and the IAM policy resource rejects it. Return a valid empty document.
+  mock_data "aws_iam_policy_document" {
+    defaults = {
+      json = "{}"
+    }
+  }
+}
 
 run "plans_one_private_fargate_service" {
   command = plan

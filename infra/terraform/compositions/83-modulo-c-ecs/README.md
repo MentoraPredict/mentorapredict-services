@@ -20,9 +20,13 @@ A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners
 
 Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and explicitly declared service-to-service calls. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so this composition temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
 
+## Images
+
+Every Module C service owns a multi-stage `services/<name>/Dockerfile` and a `Dockerfile.dockerignore`. They use the pinned `eclipse-temurin:21-jdk`/`21-jre` images, the Module A Gradle packaging (`:services:<name>:bootJar`), run as UID/GID `10001` and expose port `8080` with a `/actuator/health/readiness` health check. The shared `build-images.yml` workflow builds them for `linux/amd64`/`X86_64`, scans them, starts them with the Compose dependencies and publishes only SHA-tagged images to the existing ECR repositories. No `latest` tag is used and no second pipeline, ECR, cluster or ALB is created.
+
 ## QA
 
-The QA example enables AUL and ATT because their Dockerfiles are included in MPC-677 and MPC-678. The other eight services remain disabled until their images/task-definition inputs from MPC-646 are available. QA uses two private AZ subnets, one minimum task per service, lower CPU/memory and the single-broker plaintext Kafka listener. The attendance evidence bucket and its KMS key must already exist or be provisioned by the approved owner.
+The QA example enables all ten catalogue services because each one now has a versioned Dockerfile and its task-definition inputs. QA reuses the per-service databases, secrets and KMS keys already created by `80-modulo-c` and `81-modulo-c-databases`, the shared Module A ECS cluster and the single QA Kafka broker. It uses two private AZ subnets, one task per service, 512/1024 for level-1 services, 256/512 for level-2 services, a Hikari pool of five per service (ten services fit the 50-connection budget) and the single-broker plaintext Kafka listener. The attendance evidence bucket and the shared content bucket must already exist or be provisioned by the approved owner; this composition creates neither.
 
 ## Production
 
