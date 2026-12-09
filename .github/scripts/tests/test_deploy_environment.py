@@ -107,6 +107,14 @@ class LayersTest(unittest.TestCase):
             if example.is_file():
                 self.assertIn(f'"{key}"', example.read_text(encoding="utf-8"), layer)
 
+    def test_every_layer_declares_the_backend_that_keeps_its_state(self):
+        # Without the block, init ignores the settings of the bucket and the state stays in the
+        # folder of the layer: the next runner would not find it and would create everything again.
+        for layer in layers.STATE_KEYS:
+            with self.subTest(layer=layer):
+                files = (deploy.TERRAFORM_ROOT / "compositions" / layer).glob("*.tf")
+                self.assertTrue(any('backend "s3"' in f.read_text(encoding="utf-8") for f in files))
+
     def test_the_locks_accept_the_providers_of_linux_and_windows(self):
         # The script reads the locks and never writes them. One checksum per platform is needed,
         # or Terraform rejects the provider it has just installed.
