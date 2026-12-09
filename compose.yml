@@ -355,6 +355,96 @@ services:
       postgres:
         condition: service_healthy
 
+  # The remaining Module C services only expose actuator at this stage, so they need no database,
+  # broker or object storage to answer the readiness probe.
+  content-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
+    image: mentorapredict/content-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${CONTENT_PORT:-8091}:8080"
+
+  assignment-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/assignment-service/Dockerfile
+    image: mentorapredict/assignment-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ASSIGNMENT_PORT:-8092}:8080"
+
+  quiz-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/quiz-service/Dockerfile
+    image: mentorapredict/quiz-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${QUIZ_PORT:-8093}:8080"
+
+  grading-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/grading-service/Dockerfile
+    image: mentorapredict/grading-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${GRADING_PORT:-8094}:8080"
+
+  attendance-compliance-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/attendance-compliance-service/Dockerfile
+    image: mentorapredict/attendance-compliance-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ATTENDANCE_COMPLIANCE_PORT:-8096}:8080"
+
+  analytics-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    image: mentorapredict/analytics-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ANALYTICS_PORT:-8097}:8080"
+
+  reporting-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/reporting-service/Dockerfile
+    image: mentorapredict/reporting-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${REPORTING_PORT:-8098}:8080"
+
+  risk-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/risk-service/Dockerfile
+    image: mentorapredict/risk-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${RISK_PORT:-8099}:8080"
+
 volumes:
   people-postgres-data:
   identity-postgres-data:
