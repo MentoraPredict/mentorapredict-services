@@ -91,6 +91,8 @@ def without_readmes(paths: list[str]) -> list[str]:
 
 def candidates(root: Path) -> list[str]:
     """Every service of the repository, without the example."""
+    if not (root / "services").is_dir():
+        return []
     services = sorted(
         item.name for item in (root / "services").iterdir()
         if item.is_dir() and item.name != EXAMPLE and (item / "build.gradle.kts").is_file()
@@ -425,11 +427,14 @@ def gradle_tasks(project: str, tasks: tuple[str, ...]) -> list[str]:
     return [f"{path}:{task}" for task in tasks if not (library and task in SERVICE_ONLY_TASKS)]
 
 
-def check_tasks(projects: list[str], check: str) -> list[str]:
+def check_tasks(projects: list[str], check: str, root: Path) -> list[str]:
     """Gradle tasks of one check for the selected projects."""
     tasks = CHECKS[check]
     if projects == [ALL]:
-        return list(tasks)
+        # Only the convention plugin of the services has integration tests, and Gradle fails when
+        # no project has a task of that name. A repository that has only libraries (qa while it is
+        # being promoted) must not ask for them.
+        return [task for task in tasks if candidates(root) or task not in SERVICE_ONLY_TASKS]
     return [path for project in projects for path in gradle_tasks(project, tasks)]
 
 
@@ -464,6 +469,10 @@ def plan_tests(projects: list[str], root: Path) -> dict[str, dict[str, str]]:
             [project for project in selected if not project.startswith(LIBRARY_PREFIX)],
         )
 
+    if projects == [ALL] and not candidates(root):
+        # Libraries only: as in a selection of libraries, there is nothing functional to run and
+        # no service to measure.
+        return {ALL: entry(["test", *example_exclusion(root, "test")], [], [])}
     if projects == [ALL]:
         return {ALL: entry(
             ["test", *example_exclusion(root, "test")],
@@ -525,7 +534,7 @@ def ci(root: Path) -> None:
     output("seleccion", projects)
     output("pruebas", plan)
     for check in CHECKS:
-        print(f"{check}=" + " ".join(check_tasks(projects, check)))
+        print(f"{check}=" + " ".join(check_tasks(projects, check, root)))
     output("imagenes", images)
     write_summary(summary(projects, rows, root, images, reason))
 
