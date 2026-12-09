@@ -57,12 +57,18 @@ class TopicCatalogueTests(unittest.TestCase):
                 }
             )
         return {
-            "sourceDocument": "DOC-C-ARQ-05 section 3",
+            "sourceDocument": "DOC-ARQ-05 v1.4.0 section 3",
             "topics": topics,
         }
 
     def test_accepts_all_seventeen_documented_topics(self):
         self.assertEqual(17, validate_catalog(self.valid_catalog()))
+
+    def test_rejects_source_document_without_general_reference(self):
+        catalog = self.valid_catalog()
+        catalog["sourceDocument"] = "DOC-C-ARQ-05 section 3"
+        with self.assertRaisesRegex(ValueError, "DOC-ARQ-05"):
+            validate_catalog(catalog)
 
     def test_rejects_tenant_id_as_partition_key(self):
         catalog = self.valid_catalog()

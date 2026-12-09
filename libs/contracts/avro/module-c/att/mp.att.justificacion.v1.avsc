@@ -1,0 +1,114 @@
+[
+  {
+    "type": "record",
+    "name": "JustificacionSolicitada",
+    "namespace": "ec.mentora.modulec.att.v1",
+    "doc": "An attendance justification was requested. Supporting documents and free-text explanations remain in the protected file workflow.",
+    "fields": [
+      {
+        "name": "justificacionId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Justification identifier and partition key."
+      },
+      {
+        "name": "registroId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Attendance record identifier."
+      },
+      {
+        "name": "solicitadaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Request timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "JustificacionAprobada",
+    "namespace": "ec.mentora.modulec.att.v1",
+    "doc": "An attendance justification was approved.",
+    "fields": [
+      {
+        "name": "justificacionId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Justification identifier and partition key."
+      },
+      {
+        "name": "registroId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Attendance record identifier."
+      },
+      {
+        "name": "decididaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Decision timestamp in UTC."
+      },
+      {
+        "name": "decisorId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Authorized reviewer identifier."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "JustificacionRechazada",
+    "namespace": "ec.mentora.modulec.att.v1",
+    "doc": "An attendance justification was rejected. The private explanation is not propagated.",
+    "fields": [
+      {
+        "name": "justificacionId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Justification identifier and partition key."
+      },
+      {
+        "name": "registroId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Attendance record identifier."
+      },
+      {
+        "name": "decididaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Decision timestamp in UTC."
+      },
+      {
+        "name": "decisorId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Authorized reviewer identifier."
+      }
+    ]
+  }
+]

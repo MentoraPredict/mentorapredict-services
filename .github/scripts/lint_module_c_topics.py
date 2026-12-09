@@ -1,4 +1,4 @@
-"""Validate the Module C Kafka topic catalogue against DOC-C-ARQ-05."""
+"""Validate the Module C Kafka topic catalogue against the general DOC-ARQ-05."""
 
 from __future__ import annotations
 
@@ -53,9 +53,10 @@ def validate_catalog(catalog: dict[str, Any]) -> int:
     if not isinstance(catalog, dict):
         raise ValueError("catalogue root must be a JSON object")
 
-    if catalog.get("sourceDocument") != "DOC-C-ARQ-05 section 3":
+    source_document = catalog.get("sourceDocument")
+    if not isinstance(source_document, str) or "DOC-ARQ-05" not in source_document:
         raise ValueError(
-            "catalogue sourceDocument must reference DOC-C-ARQ-05 section 3"
+            "catalogue sourceDocument must reference the general DOC-ARQ-05"
         )
 
     topics = catalog.get("topics")

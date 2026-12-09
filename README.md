@@ -46,7 +46,7 @@ The server side has a global baseline of **29 microservices** (Java 21 and Sprin
 - **Contracts:** OpenAPI, Avro and gRPC definitions live in `libs/contracts`. The clients generate their types from the same files.
 - **Data:** PostgreSQL with multi-tenancy by institution (row level security). Each database cluster serves services of a single module.
 - **Identity:** Keycloak (OIDC and OAuth 2) with optional federation to each institution's identity system or Active Directory.
-- **Delivery:** Terraform for infrastructure, Kubernetes (EKS) for runtime and Argo CD for GitOps. Observability uses OpenTelemetry, with the module as a label on every metric, log and trace.
+- **Delivery:** Terraform for infrastructure and ECS/Fargate for the initial runtime, with the shared internal ALB and ECS task roles; EKS/Helm/IRSA is a later phase. Observability uses OpenTelemetry, with the module as a label on every metric, log and trace.
 - **Machine learning:** the risk inference service and the data analysis code are written in Python and live in `ml/`.
 
 ## Core Platform Capabilities

@@ -26,7 +26,7 @@ It does not do: Notifying or intervening by itself.
 | `mp.grd.nota.v1` | Academic signal: official grades. |
 | `mp.asg.entrega.v1` | Academic signal: late or missing submissions. |
 | `mp.att.asistencia.v1` | Academic signal: attendance. |
-| `mp.b.conducta.v1` | Behavioral signal, never mixed with academic risk. |
+| `mp.cnv.falta.v1` | Behavioral signal, never mixed with academic risk. |
 | `mp.aul.actividad.v1` | Aggregated classroom activity under the activity ACL. |
 
 ## Structure
