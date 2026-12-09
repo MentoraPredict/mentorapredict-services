@@ -276,6 +276,12 @@ def edge(settings: Settings, net: dict, alb: dict, identity: dict, secrets: dict
 
 def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
             secrets: dict) -> dict:
+    # Production replicates over its three zones; QA keeps one node of each.
+    nodes = 3 if settings.production else 1
+    rabbitmq = {"nodes": nodes, "user_secret_arn": secrets["rabbitmq_user"],
+                "password_secret_arn": secrets["rabbitmq_password"]}
+    if settings.production:
+        rabbitmq["cookie_secret_arn"] = secrets["rabbitmq_cookie"]
     return platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "application_subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
@@ -284,8 +290,8 @@ def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
         "instance_profile_name": "LabInstanceProfile",
         "client_security_group_ids": {
             "identity-service": cluster["task_security_group_ids"]["identity-service"]},
-        "rabbitmq": {"user_secret_arn": secrets["rabbitmq_user"],
-                     "password_secret_arn": secrets["rabbitmq_password"]},
+        "kafka": {"nodes": nodes},
+        "rabbitmq": rabbitmq,
         "eureka": {"image": eureka_image},
     }
 

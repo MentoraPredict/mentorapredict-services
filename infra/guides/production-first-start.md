@@ -6,7 +6,7 @@ The order in which production must be started for the first time, and what chang
 **Verification state:** **nothing here has been run**. A merge into `main` creates production in a
 Learner Lab ([continuous delivery](../../.github/DEPLOY.md#configure-production)), checked offline
 only. It is not ready for real data: the domain, the protection of the API, brokers with
-authentication and replicas, and the recovery region are missing. Complete this guide with MPC-350
+authentication, and the recovery region are missing. Complete this guide with MPC-350
 before the first real start.
 
 ## What changes from QA
@@ -30,12 +30,13 @@ Production uses the layers and the order of QA, each with its own state and vari
 | --- | --- |
 | `40-network` | `entorno = "produccion"` and three `zonas`: a NAT gateway in each zone |
 | `57-connectivity`, `60-platform`, `62-brokers`, `65-n8n`, `70-edge` | `environment = "produccion"`, which also names the resources `mp-prod-*` |
+| `62-brokers`, brokers | `kafka = { nodes = 3 }` and `rabbitmq` with `nodes = 3` and `cookie_secret_arn` ([three nodes](../terraform/compositions/62-brokers/README.md#three-nodes)) |
 | `66-identity-data` | [`prod.tfvars.example`](../terraform/compositions/66-identity-data/prod.tfvars.example): Aurora and a Valkey replica |
 | `67-keycloak-data` | [`prod.tfvars.example`](../terraform/compositions/67-keycloak-data/prod.tfvars.example): Aurora |
 | `60-platform`, Keycloak | Two tasks or more, with `cluster_ports = [7800, 57800]` so they share their sessions |
 
-Aurora is created with deletion protection, a final snapshot and seven days of backups. The brokers
-still run one node each: `environment` only changes their names.
+Aurora is created with deletion protection, a final snapshot and seven days of backups. The delivery
+passes the three nodes of each broker; applying by hand needs them in the variables file.
 
 The scripts that prepare the secrets are those of QA, with another prefix:
 
@@ -90,7 +91,7 @@ such as the cache password: restrict who reads it.
 | Random secret of at least 32 characters, only for the first start | `IDN_EMERGENCY_BOOTSTRAP_SECRET` |
 | Address and password of the cache of `identity-service` | `IDN_VALKEY_URL`, and `valkeyUrl` of the authorizer secret |
 | API key of the usage plan | `usageKey` of the authorizer secret |
-| RabbitMQ user and password | Secrets of the brokers |
+| RabbitMQ user, password and Erlang cookie | Secrets of the brokers |
 
 The scripts of QA generate them and the task definitions read them from Secrets Manager, as the
 [guide of QA](qa-first-start.md) shows. Keycloak adds the secrets of

@@ -89,6 +89,17 @@ class LayersTest(unittest.TestCase):
         self.assertEqual((2, [7800, 57800]), (keycloak["desired_count"], keycloak["cluster_ports"]))
         self.assertEqual(3, len(layers.network(settings("prod"))["zonas"]))
 
+    def test_only_production_replicates_the_brokers(self):
+        for name, nodes in (("qa", 1), ("prod", 3)):
+            with self.subTest(name=name):
+                variables = layers.brokers(settings(name), NET,
+                                           {"cluster_name": "c",
+                                            "task_security_group_ids": {"identity-service": "sg"}},
+                                           "image", Secrets())
+                self.assertEqual((nodes, nodes),
+                                 (variables["kafka"]["nodes"], variables["rabbitmq"]["nodes"]))
+                self.assertEqual(name == "prod", "cookie_secret_arn" in variables["rabbitmq"])
+
     def test_every_layer_has_its_state_key(self):
         for layer, key in layers.STATE_KEYS.items():
             example = (deploy.TERRAFORM_ROOT / "compositions" / layer / "backend.hcl.example")

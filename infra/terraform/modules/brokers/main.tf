@@ -1,27 +1,34 @@
 locals {
   cluster_name = element(split("/", var.cluster_arn), 1)
 
-  # One node per broker. Only what is known before apply goes here: it is used in for_each.
-  nodes = {
+  # What every node of one broker has in common. Only what is known before apply goes here and in
+  # nodes: both are used in for_each.
+  brokers = {
     kafka = {
+      count         = var.kafka.nodes
+      first_zone    = 0
       image         = var.kafka.image
       instance_type = var.kafka.instance_type
       memory        = var.kafka.memory
       volume_size   = var.kafka.data_volume_size
-      subnet_id     = var.subnet_ids[0]
       port          = 9092
+      cluster_ports = [9093, 29092] # controllers and replication
       data_path     = "/var/lib/kafka/data"
       data_owner    = "1000:1000"
       user          = null
-      health_check  = "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 > /dev/null 2>&1"
+      # The tool that asks for the API versions contacts every broker, so in a cluster a node
+      # would look broken whenever another one is down.
+      health_check = var.kafka.nodes > 1 ? "nc -z localhost 29092" : "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 > /dev/null 2>&1"
     }
     rabbitmq = {
+      count         = var.rabbitmq.nodes
+      first_zone    = 1
       image         = var.rabbitmq.image
       instance_type = var.rabbitmq.instance_type
       memory        = var.rabbitmq.memory
       volume_size   = var.rabbitmq.data_volume_size
-      subnet_id     = var.subnet_ids[1]
       port          = 5672
+      cluster_ports = [4369, 25672] # node discovery and replication
       data_path     = "/var/lib/rabbitmq"
       data_owner    = "100:101"
       # As root, a health check that runs before the server creates its cookie leaves it unreadable.
@@ -30,39 +37,105 @@ locals {
     }
   }
 
-  environment = {
-    kafka = {
-      CLUSTER_ID          = "5L6g3nShT-eMCtK--X86sw"
-      KAFKA_NODE_ID       = "1"
-      KAFKA_PROCESS_ROLES = "broker,controller"
-      # The broker talks to itself on localhost: only clients go through the load balancer.
-      KAFKA_LISTENERS                                = "CLIENT://:9092,INTERNAL://localhost:29092,CONTROLLER://localhost:9093"
-      KAFKA_ADVERTISED_LISTENERS                     = "CLIENT://${aws_lb.this.dns_name}:9092,INTERNAL://localhost:29092"
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP           = "CLIENT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
-      KAFKA_INTER_BROKER_LISTENER_NAME               = "INTERNAL"
-      KAFKA_CONTROLLER_LISTENER_NAMES                = "CONTROLLER"
-      KAFKA_CONTROLLER_QUORUM_VOTERS                 = "1@localhost:9093"
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR         = "1"
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR = "1"
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR            = "1"
-      KAFKA_LOG_DIRS                                 = "/var/lib/kafka/data"
+  # One entry per instance. The first node of a broker is named after it, so that going from one
+  # node to three adds nodes instead of replacing the one that exists.
+  nodes = merge([
+    for broker, settings in local.brokers : {
+      for index in range(settings.count) :
+      (index == 0 ? broker : "${broker}-${index + 1}") => merge(settings, {
+        broker = broker
+        id     = index + 1
+        host   = "${broker}-${index + 1}"
+        # Each node in a different zone.
+        subnet_id = var.subnet_ids[(settings.first_zone + index) % length(var.subnet_ids)]
+      })
     }
-    # The data directory is named after the node: a fixed name keeps it on a new instance.
-    rabbitmq = {
-      RABBITMQ_NODENAME = "rabbit@localhost"
+  ]...)
+
+  clusters = { for broker, settings in local.brokers : broker => settings if settings.count > 1 }
+
+  cluster_rules = merge([
+    for broker, settings in local.clusters : {
+      for port in settings.cluster_ports : "${broker}-${port}" => { broker = broker, port = port }
+    }
+  ]...)
+
+  # A Kafka client connects to the broker that leads each partition, so every broker needs a port of
+  # its own on the load balancer. 9092 stays as the address to start from.
+  kafka_broker_ports = { for key, node in local.nodes : key => 9100 + node.id if node.broker == "kafka" && node.count > 1 }
+
+  # The nodes of a broker find each other by name; the names follow their private addresses.
+  peers = {
+    for broker, settings in local.clusters : broker => [
+      for key, node in local.nodes :
+      { hostname = node.host, ipAddress = aws_instance.node[key].private_ip } if node.broker == broker
+    ]
+  }
+
+  environment = {
+    for key, node in local.nodes : key => node.broker == "kafka" ? merge(
+      {
+        CLUSTER_ID          = "5L6g3nShT-eMCtK--X86sw"
+        KAFKA_NODE_ID       = tostring(node.id)
+        KAFKA_PROCESS_ROLES = "broker,controller"
+        # A single node talks to itself on localhost: only clients go through the load balancer.
+        KAFKA_LISTENERS                                = node.count > 1 ? "CLIENT://:9092,INTERNAL://:29092,CONTROLLER://:9093" : "CLIENT://:9092,INTERNAL://localhost:29092,CONTROLLER://localhost:9093"
+        KAFKA_ADVERTISED_LISTENERS                     = node.count > 1 ? "CLIENT://${aws_lb.this.dns_name}:${9100 + node.id},INTERNAL://${node.host}:29092" : "CLIENT://${aws_lb.this.dns_name}:9092,INTERNAL://localhost:29092"
+        KAFKA_LISTENER_SECURITY_PROTOCOL_MAP           = "CLIENT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
+        KAFKA_INTER_BROKER_LISTENER_NAME               = "INTERNAL"
+        KAFKA_CONTROLLER_LISTENER_NAMES                = "CONTROLLER"
+        KAFKA_CONTROLLER_QUORUM_VOTERS                 = node.count > 1 ? join(",", [for id in range(1, node.count + 1) : "${id}@kafka-${id}:9093"]) : "1@localhost:9093"
+        KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR         = tostring(node.count)
+        KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR = tostring(node.count)
+        KAFKA_TRANSACTION_STATE_LOG_MIN_ISR            = node.count > 1 ? "2" : "1"
+        KAFKA_LOG_DIRS                                 = "/var/lib/kafka/data"
+      },
+      # A message is confirmed once two zones have it, so one node can be lost.
+      { for name, value in {
+        KAFKA_DEFAULT_REPLICATION_FACTOR = tostring(node.count)
+        KAFKA_MIN_INSYNC_REPLICAS        = "2"
+        KAFKA_BROKER_RACK                = data.aws_subnet.node[key].availability_zone
+      } : name => value if node.count > 1 }
+      ) : {
+      # The data directory is named after the node: a fixed name keeps it on a new instance.
+      RABBITMQ_NODENAME = node.count > 1 ? "rabbit@${node.host}" : "rabbit@localhost"
     }
   }
 
   secrets = {
     kafka = {}
-    rabbitmq = var.rabbitmq.user_secret_arn == null ? {} : {
-      RABBITMQ_DEFAULT_USER = var.rabbitmq.user_secret_arn
-      RABBITMQ_DEFAULT_PASS = var.rabbitmq.password_secret_arn
-    }
+    rabbitmq = merge(
+      var.rabbitmq.user_secret_arn == null ? {} : {
+        RABBITMQ_DEFAULT_USER = var.rabbitmq.user_secret_arn
+        RABBITMQ_DEFAULT_PASS = var.rabbitmq.password_secret_arn
+      },
+      var.rabbitmq.nodes > 1 ? { MENTORA_ERLANG_COOKIE = var.rabbitmq.cookie_secret_arn } : {}
+    )
   }
 
+  # The official image takes neither the shared cookie nor the list of nodes from its environment.
+  rabbitmq_cluster_start = join("\n", concat(
+    [
+      "set -e",
+      "umask 077",
+      "rm -f /var/lib/rabbitmq/.erlang.cookie",
+      "printf %s \"$MENTORA_ERLANG_COOKIE\" > /var/lib/rabbitmq/.erlang.cookie",
+      "chmod 400 /var/lib/rabbitmq/.erlang.cookie",
+      "cat > /etc/rabbitmq/conf.d/20-cluster.conf <<'END'",
+      "cluster_formation.peer_discovery_backend = classic_config",
+    ],
+    [for id in range(1, var.rabbitmq.nodes + 1) : "cluster_formation.classic_config.nodes.${id} = rabbit@rabbitmq-${id}"],
+    [
+      # Quorum queues keep a copy on every node. A queue declared as classic does not.
+      "default_queue_type = quorum",
+      "END",
+      "exec docker-entrypoint.sh rabbitmq-server",
+    ]
+  ))
+
   published_ports = merge(
-    { for name, node in local.nodes : name => node.port },
+    { for broker, settings in local.brokers : broker => settings.port },
+    { for key, port in local.kafka_broker_ports : local.nodes[key].host => port },
     var.eureka == null ? {} : { eureka = local.eureka_port }
   )
 
@@ -117,7 +190,7 @@ resource "aws_lb" "this" {
 }
 
 resource "aws_lb_target_group" "node" {
-  for_each             = local.nodes
+  for_each             = local.brokers
   name_prefix          = "mp-brk"
   port                 = each.value.port
   protocol             = "TCP"
@@ -134,7 +207,7 @@ resource "aws_lb_target_group" "node" {
 }
 
 resource "aws_lb_listener" "node" {
-  for_each          = local.nodes
+  for_each          = local.brokers
   load_balancer_arn = aws_lb.this.arn
   port              = each.value.port
   protocol          = "TCP"
@@ -146,9 +219,45 @@ resource "aws_lb_listener" "node" {
 
 resource "aws_lb_target_group_attachment" "node" {
   for_each         = local.nodes
-  target_group_arn = aws_lb_target_group.node[each.key].arn
+  target_group_arn = aws_lb_target_group.node[each.value.broker].arn
   target_id        = aws_instance.node[each.key].id
   port             = each.value.port
+}
+
+# The address of each Kafka broker of a cluster.
+resource "aws_lb_target_group" "kafka_broker" {
+  for_each             = local.kafka_broker_ports
+  name_prefix          = "mp-kfk"
+  port                 = local.nodes[each.key].port
+  protocol             = "TCP"
+  target_type          = "instance"
+  vpc_id               = var.vpc_id
+  preserve_client_ip   = false
+  deregistration_delay = 30
+  health_check {
+    protocol = "TCP"
+  }
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_lb_listener" "kafka_broker" {
+  for_each          = local.kafka_broker_ports
+  load_balancer_arn = aws_lb.this.arn
+  port              = each.value
+  protocol          = "TCP"
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.kafka_broker[each.key].arn
+  }
+}
+
+resource "aws_lb_target_group_attachment" "kafka_broker" {
+  for_each         = local.kafka_broker_ports
+  target_group_arn = aws_lb_target_group.kafka_broker[each.key].arn
+  target_id        = aws_instance.node[each.key].id
+  port             = local.nodes[each.key].port
 }
 
 # One EC2 instance and one data volume per broker.
@@ -188,6 +297,32 @@ resource "aws_vpc_security_group_egress_rule" "node_https" {
   to_port           = 443
 }
 
+# The nodes of a cluster also talk to each other.
+resource "aws_security_group" "cluster" {
+  for_each    = local.clusters
+  name_prefix = "${var.name}-${each.key}-cluster-"
+  description = "Traffic between the ${each.key} nodes."
+  vpc_id      = var.vpc_id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "cluster" {
+  for_each                     = local.cluster_rules
+  security_group_id            = aws_security_group.cluster[each.value.broker].id
+  referenced_security_group_id = aws_security_group.cluster[each.value.broker].id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+}
+
+resource "aws_vpc_security_group_egress_rule" "cluster" {
+  for_each                     = local.cluster_rules
+  security_group_id            = aws_security_group.cluster[each.value.broker].id
+  referenced_security_group_id = aws_security_group.cluster[each.value.broker].id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+}
+
 # Separate from the instance, so the data survives when the instance is replaced.
 resource "aws_ebs_volume" "data" {
   for_each          = local.nodes
@@ -203,7 +338,7 @@ resource "aws_instance" "node" {
   ami                         = nonsensitive(data.aws_ssm_parameter.ecs_ami.value)
   instance_type               = each.value.instance_type
   subnet_id                   = each.value.subnet_id
-  vpc_security_group_ids      = [aws_security_group.node[each.key].id]
+  vpc_security_group_ids      = concat([aws_security_group.node[each.key].id], each.value.count > 1 ? [aws_security_group.cluster[each.value.broker].id] : [])
   associate_public_ip_address = false
   iam_instance_profile        = var.instance_profile_name
   user_data_replace_on_change = true
@@ -260,7 +395,7 @@ resource "aws_ecs_task_definition" "node" {
   }
 
   container_definitions = jsonencode([merge({
-    name         = each.key
+    name         = each.value.broker
     image        = each.value.image
     essential    = true
     memory       = each.value.memory
@@ -280,12 +415,15 @@ resource "aws_ecs_task_definition" "node" {
       options = {
         awslogs-group         = aws_cloudwatch_log_group.node[each.key].name
         awslogs-region        = var.region
-        awslogs-stream-prefix = each.key
+        awslogs-stream-prefix = each.value.broker
       }
     }
     },
     { for key in ["user"] : key => each.value.user if each.value.user != null },
-    { for key in ["secrets"] : key => [for name, reference in local.secrets[each.key] : { name = name, valueFrom = reference }] if length(local.secrets[each.key]) > 0 }
+    { for key in ["secrets"] : key => [for name, reference in local.secrets[each.value.broker] : { name = name, valueFrom = reference }] if length(local.secrets[each.value.broker]) > 0 },
+    { for key in ["extraHosts"] : key => local.peers[each.value.broker] if each.value.count > 1 },
+    { for key in ["entryPoint"] : key => ["sh", "-c"] if each.value.broker == "rabbitmq" && each.value.count > 1 },
+    { for key in ["command"] : key => [local.rabbitmq_cluster_start] if each.value.broker == "rabbitmq" && each.value.count > 1 }
   )])
 }
 

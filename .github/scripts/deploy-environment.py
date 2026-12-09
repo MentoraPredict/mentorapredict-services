@@ -442,6 +442,8 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
             f"{prefix}/keycloak/first-administrator-password", first),
         "rabbitmq_user": cloud.secret(f"{prefix}/rabbitmq/user", lambda: "mp" + password(10)),
         "rabbitmq_password": cloud.secret(f"{prefix}/rabbitmq/password", password),
+        # What lets the nodes of a RabbitMQ cluster trust each other.
+        "rabbitmq_cookie": cloud.secret(f"{prefix}/rabbitmq/erlang-cookie", password),
         "n8n_encryption_key": cloud.secret(f"{prefix}/n8n/encryption-key", lambda: password(48)),
         "n8n_db_password": cloud.secret(f"{prefix}/n8n/db-password", password),
     }
