@@ -110,11 +110,10 @@ run "rabbitmq_user_by_reference" {
   }
 }
 
-run "three_nodes_per_broker_in_three_zones" {
+run "three_nodes_per_broker_over_two_zones" {
   command = apply
   variables {
-    subnet_ids = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1", "subnet-0123456789abcdef2"]
-    kafka      = { nodes = 3 }
+    kafka = { nodes = 3 }
     rabbitmq = {
       nodes               = 3
       user_secret_arn     = "arn:aws:secretsmanager:us-east-1:123456789012:secret:mp/rabbitmq/user-abc123"
@@ -127,8 +126,8 @@ run "three_nodes_per_broker_in_three_zones" {
     error_message = "Each of the six nodes needs its instance, volume and service."
   }
   assert {
-    condition     = length(distinct([for key in ["kafka", "kafka-2", "kafka-3"] : aws_instance.node[key].subnet_id])) == 3 && length(distinct([for key in ["rabbitmq", "rabbitmq-2", "rabbitmq-3"] : aws_instance.node[key].subnet_id])) == 3
-    error_message = "The nodes of a broker must be in different zones."
+    condition     = [for key in ["kafka", "kafka-2", "kafka-3", "rabbitmq", "rabbitmq-2", "rabbitmq-3"] : index(var.subnet_ids, aws_instance.node[key].subnet_id)] == [0, 1, 0, 1, 0, 0]
+    error_message = "Both brokers must use the two zones and have their majority in the first one."
   }
   assert {
     condition     = toset([for listener in aws_lb_listener.node : listener.port]) == toset([9092, 5672]) && toset([for listener in aws_lb_listener.kafka_broker : listener.port]) == toset([9101, 9102, 9103])
@@ -172,8 +171,7 @@ run "reject_two_nodes" {
 run "reject_cluster_without_cookie" {
   command = plan
   variables {
-    subnet_ids = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1", "subnet-0123456789abcdef2"]
-    rabbitmq   = { nodes = 3 }
+    rabbitmq = { nodes = 3 }
   }
   expect_failures = [var.rabbitmq]
 }

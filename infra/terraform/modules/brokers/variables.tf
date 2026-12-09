@@ -12,7 +12,7 @@ variable "vpc_id" {
 }
 
 variable "subnet_ids" {
-  description = "Private application subnets with outbound access, in different zones."
+  description = "Private application subnets with outbound access, in different zones. The nodes of a broker are spread over them."
   type        = list(string)
   validation {
     condition     = length(var.subnet_ids) >= 2 && length(distinct(var.subnet_ids)) == length(var.subnet_ids)
@@ -65,10 +65,6 @@ variable "kafka" {
     error_message = "Kafka runs with one node, or with three that replicate."
   }
   validation {
-    condition     = var.kafka.nodes <= length(var.subnet_ids)
-    error_message = "Each Kafka node needs a zone of its own."
-  }
-  validation {
     condition     = can(regex("^.+(:[^/:]+|@sha256:[a-f0-9]{64})$", var.kafka.image)) && !endswith(lower(var.kafka.image), ":latest")
     error_message = "The Kafka image must have an explicit version."
   }
@@ -90,10 +86,6 @@ variable "rabbitmq" {
   validation {
     condition     = contains([1, 3], var.rabbitmq.nodes)
     error_message = "RabbitMQ runs with one node, or with three that form a cluster."
-  }
-  validation {
-    condition     = var.rabbitmq.nodes <= length(var.subnet_ids)
-    error_message = "Each RabbitMQ node needs a zone of its own."
   }
   validation {
     condition     = var.rabbitmq.nodes == 1 || var.rabbitmq.cookie_secret_arn != null

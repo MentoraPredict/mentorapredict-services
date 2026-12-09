@@ -75,7 +75,7 @@ come from:
 Production never builds the services: it takes the images that QA published from the same code, with
 the same digest. A merge into `main` of code that QA never published fails.
 
-Production in a Learner Lab has three zones, Aurora, a Valkey replica, three nodes of each broker and
+Production in a Learner Lab has two zones, Aurora, a Valkey replica, three nodes of each broker and
 two tasks of `identity-service` and Keycloak. It is **not ready for real data**: it has no domain, no
 WAF and no authentication in the brokers (see the
 [production guide](../infra/guides/production-first-start.md)). Rebuilding it in another region is in

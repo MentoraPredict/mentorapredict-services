@@ -87,7 +87,7 @@ class LayersTest(unittest.TestCase):
                          (data["database_engine"], data["valkey_nodes"], data["environment"]))
         keycloak = platform(PUBLIC, "prod")["services"]["keycloak"]
         self.assertEqual((2, [7800, 57800]), (keycloak["desired_count"], keycloak["cluster_ports"]))
-        self.assertEqual(3, len(layers.network(settings("prod"))["zonas"]))
+        self.assertEqual(2, len(layers.network(settings("prod"))["zonas"]))
 
     def test_only_production_replicates_the_brokers(self):
         for name, nodes in (("qa", 1), ("prod", 3)):

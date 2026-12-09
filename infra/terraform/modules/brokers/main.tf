@@ -46,8 +46,9 @@ locals {
         broker = broker
         id     = index + 1
         host   = "${broker}-${index + 1}"
-        # Each node in a different zone.
-        subnet_id = var.subnet_ids[(settings.first_zone + index) % length(var.subnet_ids)]
+        # With fewer zones than nodes, the extra node goes to the first zone, so that both brokers
+        # have their majority there and losing any other zone stops neither.
+        subnet_id = var.subnet_ids[index < length(var.subnet_ids) ? (settings.first_zone + index) % length(var.subnet_ids) : 0]
       })
     }
   ]...)
@@ -90,7 +91,7 @@ locals {
         KAFKA_TRANSACTION_STATE_LOG_MIN_ISR            = node.count > 1 ? "2" : "1"
         KAFKA_LOG_DIRS                                 = "/var/lib/kafka/data"
       },
-      # A message is confirmed once two zones have it, so one node can be lost.
+      # A message is confirmed once two nodes have it, so one node can be lost.
       { for name, value in {
         KAFKA_DEFAULT_REPLICATION_FACTOR = tostring(node.count)
         KAFKA_MIN_INSYNC_REPLICAS        = "2"

@@ -33,19 +33,21 @@ Fill in both copies first; they are ignored by Git. The two instances (`t3.mediu
 
 ## Three nodes
 
-`kafka = { nodes = 3 }` and `rabbitmq = { nodes = 3, cookie_secret_arn = "..." }` need three subnets in different zones. The deployment of production sets both.
+`kafka = { nodes = 3 }` and `rabbitmq = { nodes = 3, cookie_secret_arn = "..." }` are spread over the subnets given. The deployment of production sets both and has two zones: Kafka places its nodes in the first, second and first zone, and RabbitMQ in the second, first and first.
 
 | | Kafka | RabbitMQ |
 |---|---|---|
 | Copies | Three per partition; a write is confirmed by two | Quorum queues, one copy per node |
 | One node lost | Reads and writes continue | Reads and writes continue |
 | Two nodes lost | Writes stop | The queues stop |
+| Second zone lost | Reads and writes continue | Reads and writes continue |
+| First zone lost | Writes stop | The queues stop |
 | Client address | `kafka_bootstrap_servers` to start; then ports 9101 to 9103 of the same balancer | `rabbitmq_address` |
 
 - The nodes find each other by name (`kafka-1`, `rabbitmq-2`), written from their private addresses. Replacing one instance changes its address, so the other nodes of that broker restart too.
 - A queue declared as `classic` is not replicated: it is unavailable while its node is down.
 - Choose the number of nodes before the first apply. Going from one to three on volumes with data is not supported.
-- Production runs six broker instances besides its three bastions: nine, which is the usual limit of a Learner Lab region.
+- Production runs six broker instances besides its two bastions: eight, close to the usual limit of nine in a Learner Lab region.
 
 ## Connect
 

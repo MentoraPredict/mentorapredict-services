@@ -91,7 +91,7 @@ class Settings:
 
     @property
     def zones(self) -> list[str]:
-        return [self.region + letter for letter in ("abc" if self.production else "ab")]
+        return [self.region + letter for letter in "ab"]
 
     @property
     def issuer(self) -> str:
@@ -301,7 +301,7 @@ def edge(settings: Settings, net: dict, alb: dict, identity: dict, secrets: dict
 
 def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
             secrets: dict) -> dict:
-    # Production replicates over its three zones; QA keeps one node of each.
+    # Production replicates three nodes over its two zones; QA keeps one node of each.
     nodes = 3 if settings.production else 1
     rabbitmq = {"nodes": nodes, "user_secret_arn": secrets["rabbitmq_user"],
                 "password_secret_arn": secrets["rabbitmq_password"]}

@@ -15,12 +15,20 @@ with MPC-350 before the first real start.
 | --- | --- | --- |
 | Account and permissions | Learner Lab, `LabRole` | Own account, isolated from QA, with roles of least privilege |
 | Terraform state | Bucket created by a script | The [`00-bootstrap`](../terraform/compositions/00-bootstrap/README.md) composition, with access restricted to the Terraform role |
-| Availability zones | 2 | 3, with one NAT gateway per zone |
+| Availability zones | 2, with one NAT gateway | 2, with one NAT gateway per zone ([pending to reconcile](#two-zones-pending-to-reconcile)) |
 | Databases, independent for each service | RDS PostgreSQL | Aurora PostgreSQL |
-| Kafka and RabbitMQ | One node each, without authentication or TLS | Three nodes in three zones, with replication, authentication and TLS |
+| Kafka and RabbitMQ | One node each, without authentication or TLS | Three nodes over two zones, with replication, authentication and TLS |
 | Secrets and keys | Of the laboratory | New ones; **none is copied from QA** |
 | Recovery region | Not created | Backups, images and secrets copied to `us-west-2`, [rebuilt there](recovery.md) when needed |
 | Data | Fictitious test data | Real data only: **no test data and no test accounts** |
+
+### Two zones, pending to reconcile
+
+Decided on 2026-12-08 to keep the current phase simple: production uses two availability zones, while
+the architecture documents (DOC-INF-01, DOC-INF-02 and DOC-INF-05) ask for three. Kafka and RabbitMQ
+keep working if the second zone is lost, but stop if the first one is, because two of their three
+nodes are there. So `RNF-FIA-007` (zone failure: no data lost, recovered in 5 minutes) is not met by
+the messaging. Review it before operating with real data.
 
 ## What the Terraform already accepts
 
@@ -28,7 +36,7 @@ Production uses the layers and the order of QA, each with its own state and vari
 
 | Layer | Setting for production |
 | --- | --- |
-| `40-network` | `entorno = "produccion"` and three `zonas`: a NAT gateway in each zone |
+| `40-network` | `entorno = "produccion"` and two `zonas`: a NAT gateway in each zone |
 | `57-connectivity`, `60-platform`, `62-brokers`, `65-n8n`, `70-edge` | `environment = "produccion"`, which also names the resources `mp-prod-*` |
 | `62-brokers`, brokers | `kafka = { nodes = 3 }` and `rabbitmq` with `nodes = 3` and `cookie_secret_arn` ([three nodes](../terraform/compositions/62-brokers/README.md#three-nodes)) |
 | `68-backups` | `database_arns` of `65`, `66` and `67`, `role_arn` and `copy_region = "us-west-2"` |
@@ -68,11 +76,11 @@ $env:MENTORA_SECRET_PREFIX = "mp-prod"
 | 1 | Prepare the account: roles, MFA, budget alerts | The identity in use is the production role, not a personal administrator | Pending (MPC-350) |
 | 2 | Create the Terraform state with `00-bootstrap`, with its own names | State in S3, `plan` without changes, locking tried with two concurrent operations | In its README; not tried in production |
 | 3 | Create the image repositories and publish the images approved in QA | The digest in production is the one tested | [Done by the workflow](../../.github/DEPLOY.md#configure-production); not tried |
-| 4 | Create the network in three zones | Subnets and NAT gateways in each zone; nothing private has a public address | `40-network`; not tried |
+| 4 | Create the network in two zones | Subnets and NAT gateways in each zone; nothing private has a public address | `40-network`; not tried |
 | 5 | Create the administrative access | A session opens and is logged; an unauthorized one is denied | Pending (MPC-350, MPC-536) |
 | 6 | Create the secrets, new ones ([list](#secrets-and-keys)) | Each exists in Secrets Manager; none appears in the repository or in a task definition | Pending |
 | 7 | Create Aurora, with backups and deletion protection, then an independent database and its roles for each service | `identity-service` has `idn_migrator` and `idn_app`, as in [its README](../../services/identity-service/README.md) | `66` and `67`, then the database scripts of QA; not tried |
-| 8 | Create brokers and caches | Healthy in three zones; the cache of `identity-service` never evicts keys | Pending (MPC-350) |
+| 8 | Create brokers and caches | Healthy in two zones; the cache of `identity-service` never evicts keys | Pending (MPC-350) |
 | 9 | Deploy the services | Migrations applied; `/actuator/health/readiness` answers `UP` | Pending (MPC-350) |
 | 10 | Create the [emergency administrator](#emergency-administrator) | Signing in with password and code works | API calls below; not tried |
 | 11 | Publish the edge: domain, certificate, API Gateway, authorizer, origin protection | An authorized request passes, a rejected one does not, and the activation routes are not reachable | Pending (MPC-553, MPC-550) |
