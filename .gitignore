@@ -67,3 +67,6 @@ venv/
 *.bak
 *.swp
 /tmp/
+
+# Reports of the load tests (k6 --summary-export)
+tests/load/results/
