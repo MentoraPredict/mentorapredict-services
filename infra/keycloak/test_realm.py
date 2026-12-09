@@ -40,9 +40,10 @@ class DeployedRealmTest(unittest.TestCase):
         self.assertEqual(LOCAL["clientScopeMappings"], DEPLOYED["clientScopeMappings"])
         self.assertEqual(LOCAL["users"][0], DEPLOYED["users"][0])
 
-    def test_asks_the_administrator_for_a_new_password_and_a_second_factor(self):
+    def test_asks_the_administrator_only_for_a_new_password(self):
         _, administrator = DEPLOYED["users"]
-        self.assertEqual(["UPDATE_PASSWORD", "CONFIGURE_TOTP"], administrator["requiredActions"])
+        # The second factor comes back with MPC-84.
+        self.assertEqual(["UPDATE_PASSWORD"], administrator["requiredActions"])
         self.assertEqual("${MENTORA_ADMINISTRATOR_PASSWORD}", administrator["credentials"][0]["value"])
         self.assertNotIn("realmRoles", administrator)
         self.assertNotIn("clientRoles", administrator)

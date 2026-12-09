@@ -114,8 +114,7 @@
         }
       ],
       "requiredActions": [
-        "UPDATE_PASSWORD",
-        "CONFIGURE_TOTP"
+        "UPDATE_PASSWORD"
       ]
     }
   ],

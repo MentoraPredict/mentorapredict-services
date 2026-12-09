@@ -31,8 +31,8 @@ class AddAccessProviderTest {
     assertThat(store.find(institution).orElseThrow().providers())
         .extracting(AccessProvider::name, AccessProvider::enabled)
         .containsExactly(
-            tuple("Cuentas propias", true),
             tuple("Cuentas locales", true),
+            tuple("Keycloak", true),
             tuple("Google", false),
             tuple("Microsoft", false));
   }
@@ -49,8 +49,7 @@ class AddAccessProviderTest {
 
   @Test
   void refusesANameAlreadyUsed() {
-    assertThat(add.execute(institution, OIDC, "cuentas PROPIAS").status())
-        .isEqualTo(Status.NAME_TAKEN);
+    assertThat(add.execute(institution, OIDC, "keyCLOAK").status()).isEqualTo(Status.NAME_TAKEN);
     assertThat(store.find(institution)).isEmpty();
   }
 
@@ -64,8 +63,7 @@ class AddAccessProviderTest {
   @Test
   void addsTheLocalAccountsOnlyOnce() {
     store.save(
-        institution,
-        new AccessProviders(List.of(AccessProviders.initial(institution).providers().getFirst())));
+        institution, new AccessProviders(List.of(AccessProviders.keycloakAccounts(institution))));
 
     assertThat(add.execute(institution, ProviderKind.LOCAL, "Locales").status())
         .isEqualTo(Status.ADDED);

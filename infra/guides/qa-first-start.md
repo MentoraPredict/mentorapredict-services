@@ -464,13 +464,13 @@ State: not verified.
 
 ### 12. First sign-in of the administrator
 
-In QA a password alone is not enough for an administrator, so `adminmentorapredict` signs in through
-Keycloak with a second factor. `identity-service` links its account with the one of Keycloak by
-itself, as soon as Keycloak answers; its log says `First administrator linked`.
+`adminmentorapredict` signs in with its user name and password. There is no second factor until
+MPC-84. `identity-service` also links its account with the one of Keycloak by itself, as soon as
+Keycloak answers; its log says `First administrator linked`.
 
-Open `<public_url>/web/`, choose the sign-in with Keycloak and use the temporary password of step 8.
-Keycloak asks for a new password, an authenticator application (such as Google Authenticator or
-Microsoft Authenticator) and the name and email of the account.
+Open `<public_url>/web/` and use the temporary password of step 8: it asks for a new one. The sign-in
+with Keycloak has its own password, which starts equal and also has to be changed; Keycloak then
+asks for the name and email of the account.
 
 The administration console of Keycloak is not published; it is opened through the bastion. The first
 time, give it the address of that tunnel, or its sign-in goes to the public address and answers 404:
@@ -504,7 +504,7 @@ State: not verified.
 | --- | --- |
 | Domain and HTTPS | MPC-553. The web is then served from its bucket behind Cloudflare. |
 | Changes of the Keycloak realm | The image imports it only the first time; later changes are made in its console. |
-| Second factor of local accounts | MPC-84. Until then only Keycloak signs in administrators in QA. |
+| Second factor of the administrator | MPC-84. Until then a password alone is enough. |
 | WAF and protection of the origin | MPC-550, postponed. |
 | End-to-end check | MPC-548. |
 

@@ -26,6 +26,8 @@ services = {
       IDN_AUTHORIZER_ENABLED = "true"
 
       IDN_FIRST_ADMINISTRATOR_USERNAME = "adminmentorapredict"
+      # The administrator signs in with a password alone until MPC-84 adds a second factor.
+      IDN_ADMIN_PASSWORD_SIGN_IN = "true"
 
       # API Gateway and the ALB each add one address to X-Forwarded-For.
       IDN_FORWARDED_HOPS      = "2"

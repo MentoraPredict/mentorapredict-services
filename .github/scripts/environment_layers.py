@@ -154,6 +154,8 @@ def identity_service(settings: Settings, image: str, identity: dict, secrets: di
             "IDN_ISSUER": settings.issuer,
             "IDN_AUTHORIZER_ENABLED": "true",
             "IDN_FIRST_ADMINISTRATOR_USERNAME": ADMINISTRATOR,
+            # The administrator signs in with a password alone until MPC-84 adds a second factor.
+            "IDN_ADMIN_PASSWORD_SIGN_IN": "true",
             # API Gateway and the ALB each add one address to X-Forwarded-For.
             "IDN_FORWARDED_HOPS": "2",
             "IDN_SESSION_COOKIE_PATH": f"/{settings.name}/v1/sessions",

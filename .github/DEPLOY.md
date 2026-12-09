@@ -83,7 +83,8 @@ node per broker and no recovery region (see the
 - Public address: in the console of API Gateway, the API `mp-...-api`, stage `qa` or `prod`. The run
   does not print it, because the logs of this repository are public. The web needs it, with its
   bucket, to be published from `mentorapredict-clients`.
-- Sign in with `adminmentorapredict` through Keycloak: it asks for a new password and a second factor.
+- Sign in with `adminmentorapredict`, its user name and password: the first time it asks for a new
+  one. There is no second factor until MPC-84, in QA nor in production.
 - The console of Keycloak and `n8n` are reached only through the bastion, as in the manual guide. The
   password of the console is the secret `mp-qa/keycloak/console-password`.
 

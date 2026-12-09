@@ -19,8 +19,7 @@ import org.junit.jupiter.api.Test;
 class ConfigureAccessProvidersTest {
   private final UUID institution = UUID.randomUUID();
   private final InMemoryProviderStore store = new InMemoryProviderStore();
-  private final AccessProvider keycloak =
-      AccessProviders.initial(institution).providers().getFirst();
+  private final AccessProvider keycloak = AccessProviders.keycloakAccounts(institution);
   private final AccessProvider google =
       new AccessProvider(UUID.randomUUID(), OIDC, "Google", false);
   private boolean oidcAvailable = true;

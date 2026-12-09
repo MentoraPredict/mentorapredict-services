@@ -130,8 +130,8 @@ The secret only connects both services. To sign in, somebody needs a linked acco
 2. In that user, **Credentials**, **Set password**, with **Temporary** off.
 3. In the web, **Enlazar con Keycloak** (section of users): choose the user, for example
    `adminmentorapredict`, search the account you created and link it.
-4. Sign out and sign in with **Cuentas propias**, which is Keycloak. **Cuentas locales** is the user
-   name and password that `identity-service` keeps.
+4. Sign out and sign in with **Continuar con Keycloak**. The form with user name and password is
+   the one of the local accounts that `identity-service` keeps.
 
 State: the connection was saved from the web on 2026-12-08. Linking and signing in have not been
 verified.

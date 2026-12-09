@@ -61,6 +61,11 @@ class LayersTest(unittest.TestCase):
         self.assertEqual("http://alb.internal/auth",
                          services["identity-service"]["environment"]["IDN_KEYCLOAK_BASE_URL"])
 
+    def test_the_administrator_signs_in_with_a_password_alone(self):
+        # Temporary, until MPC-84 adds the second factor.
+        environment = platform(PUBLIC)["services"]["identity-service"]["environment"]
+        self.assertEqual("true", environment["IDN_ADMIN_PASSWORD_SIGN_IN"])
+
     def test_variables_match_the_ones_of_the_manual_guide(self):
         # The guide fills 60-platform from this file: a variable added to one must reach the other.
         example = (deploy.TERRAFORM_ROOT / "compositions/60-platform/qa.tfvars.example").read_text(

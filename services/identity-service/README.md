@@ -284,8 +284,8 @@ An administrator account belongs to no person and no service hears about it.
 
 Both passwords are temporary: the first sign-in asks to change them.
 
-Where a password alone is not enough for an administrator, as in QA, the first one signs in
-through Keycloak. `IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` names its account there, and the
+The first one can also sign in through Keycloak.
+`IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` names its account there, and the
 service links both once Keycloak answers. It does it only once: a link removed later is not made
 again, and the account of a person is never linked this way.
 
@@ -312,8 +312,8 @@ again, and the account of a person is never linked this way.
   alone until a second factor exists (MPC-84): they use the emergency account or
   another provider.
 - Temporary exception: `IDN_ADMIN_PASSWORD_SIGN_IN=true` lets `ADM` in with a
-  password alone. It is off by default and on in the local Compose. Never turn it
-  on in QA or production.
+  password alone. It is off by default; the local Compose, QA and production turn
+  it on until MPC-84 adds the second factor.
 - Attempts are recorded in `idn.local_sign_ins`, without passwords.
 
 ### Sessions
