@@ -1,0 +1,47 @@
+[
+  {
+    "type": "record",
+    "name": "AnuncioPublicado",
+    "namespace": "ec.mentora.modulec.aul.v1",
+    "doc": "A classroom announcement was published. The body is deliberately excluded from this event.",
+    "fields": [
+      {
+        "name": "anuncioId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Announcement identifier."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier and partition key."
+      },
+      {
+        "name": "autorId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Author identifier."
+      },
+      {
+        "name": "titulo",
+        "type": "string",
+        "doc": "Announcement title."
+      },
+      {
+        "name": "publicadoEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Publication timestamp in UTC."
+      }
+    ]
+  }
+]

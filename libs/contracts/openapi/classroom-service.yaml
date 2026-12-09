@@ -1,0 +1,790 @@
+openapi: 3.1.0
+info:
+  title: Classroom Service
+  version: 1.0.0
+  description: >
+    API for creating and reading classrooms, enrolling and withdrawing students and closing a
+    classroom. Every write requires a bearer token from Module A and writes its events to the
+    transactional outbox.
+servers:
+  - url: /
+tags:
+  - name: aulas
+    description: Create, read and close classrooms
+  - name: miembros
+    description: Enroll, withdraw and list classroom members
+security:
+  - bearerAuth: []
+paths:
+  /v1/aulas:
+    get:
+      tags: [aulas]
+      operationId: listarAulas
+      summary: List the classrooms of the current institution
+      parameters:
+        - name: anioLectivo
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 2000
+            maximum: 2100
+      responses:
+        '200':
+          description: Classrooms visible to the authenticated actor
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [aulas]
+      operationId: crearAula
+      summary: Create a classroom as its titular teacher or an institution administrator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearAulaRequest'
+      responses:
+        '201':
+          description: Classroom created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AulaResponse'
+        '200':
+          description: The same idempotency key or natural key already produced this classroom
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AulaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}:
+    get:
+      tags: [aulas]
+      operationId: obtenerAula
+      summary: Read a classroom; a closed classroom stays readable
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Classroom found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/cierre:
+    post:
+      tags: [aulas]
+      operationId: cerrarAula
+      summary: Close a classroom; repeating the operation returns the same closed classroom
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Classroom closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/miembros:
+    get:
+      tags: [miembros]
+      operationId: listarMiembros
+      summary: List the active members of a classroom; a closed classroom stays readable
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Active members of the classroom
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MiembroAulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [miembros]
+      operationId: matricularEstudiante
+      summary: Enroll a student as its titular teacher or an institution administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatricularEstudianteRequest'
+      responses:
+        '201':
+          description: Student enrolled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MiembroAulaResponse'
+        '200':
+          description: The student was already an active member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MiembroAulaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/miembros/{estudianteId}:
+    delete:
+      tags: [miembros]
+      operationId: retirarEstudiante
+      summary: Withdraw a student; repeating the operation returns the same withdrawn member
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - name: estudianteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Student withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MiembroAulaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/unidades:
+    get:
+      tags: [unidades]
+      operationId: listarUnidades
+      summary: List the published units of a classroom; only its members can read them
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Units ordered by their position
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UnidadResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [unidades]
+      operationId: publicarUnidad
+      summary: Publish a unit as the titular teacher or an institution administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicarUnidadRequest'
+      responses:
+        '201':
+          description: Unit published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnidadResponse'
+        '200':
+          description: The same idempotency key already produced this unit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnidadResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/anuncios:
+    get:
+      tags: [anuncios]
+      operationId: listarAnuncios
+      summary: List the announcements of a classroom; only its members can read them
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Pinned announcements first, then by publication time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnuncioResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [anuncios]
+      operationId: publicarAnuncio
+      summary: Publish an announcement as the titular teacher or an institution administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicarAnuncioRequest'
+      responses:
+        '201':
+          description: Announcement published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnuncioResponse'
+        '200':
+          description: The same idempotency key already produced this announcement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnuncioResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/calendario-del-aula:
+    get:
+      tags: [calendario]
+      operationId: listarCalendarioDelAula
+      summary: List the calendar entries of every classroom visible to the actor
+      parameters:
+        - name: desde
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: hasta
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Calendar entries ordered by start time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActividadCalendarioResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/calendario-del-aula:
+    get:
+      tags: [calendario]
+      operationId: listarCalendarioDeAula
+      summary: List the calendar entries of one classroom
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - name: desde
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: hasta
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Calendar entries ordered by start time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActividadCalendarioResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [calendario]
+      operationId: crearActividadCalendario
+      summary: Add an entry to the classroom calendar as its titular teacher or an administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearActividadCalendarioRequest'
+      responses:
+        '201':
+          description: Calendar entry created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActividadCalendarioResponse'
+        '200':
+          description: The same idempotency key already produced this entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActividadCalendarioResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/actividad-del-aula:
+    get:
+      tags: [actividad]
+      operationId: listarActividadDelAula
+      summary: Read the hourly aggregate of a classroom as its titular teacher or an administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - name: desde
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: hasta
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Hourly counters without any student identifier
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActividadHoraResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [actividad]
+      operationId: registrarActividad
+      summary: Register activity counters; the hourly batch publishes one event per classroom and hour
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrarActividadRequest'
+      responses:
+        '200':
+          description: Updated hourly aggregate of the current hour
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActividadHoraResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    AulaId:
+      name: aulaId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated key that makes the creation safe to retry
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+  schemas:
+    CrearAulaRequest:
+      type: object
+      additionalProperties: false
+      required: [anioLectivo, paraleloId, asignaturaId, nombre, codigo]
+      properties:
+        anioLectivo:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+        paraleloId:
+          type: string
+          format: uuid
+        asignaturaId:
+          type: string
+          format: uuid
+        docenteId:
+          type: [string, 'null']
+          format: uuid
+          description: Titular teacher; a teacher may omit it and be assigned automatically
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 200
+        codigo:
+          type: string
+          minLength: 1
+          maxLength: 80
+    AulaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [id, anioLectivo, paraleloId, asignaturaId, docenteId, nombre, codigo, estado,
+         creadaEn, actualizadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        anioLectivo:
+          type: integer
+        paraleloId:
+          type: string
+          format: uuid
+        asignaturaId:
+          type: string
+          format: uuid
+        docenteId:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        codigo:
+          type: string
+        estado:
+          type: string
+          enum: [ACTIVA, ARCHIVADA]
+        creadaEn:
+          type: string
+          format: date-time
+        actualizadaEn:
+          type: string
+          format: date-time
+    MatricularEstudianteRequest:
+      type: object
+      additionalProperties: false
+      required: [estudianteId]
+      properties:
+        estudianteId:
+          type: string
+          format: uuid
+        nombreVisible:
+          type: [string, 'null']
+          maxLength: 200
+          description: Short display name only; never identification or contact data
+    MiembroAulaResponse:
+      type: object
+      additionalProperties: false
+      required: [aulaId, usuarioId, rol, estado, unidoEn]
+      properties:
+        aulaId:
+          type: string
+          format: uuid
+        usuarioId:
+          type: string
+          format: uuid
+        rol:
+          type: string
+          enum: [DOCENTE, ESTUDIANTE]
+        estado:
+          type: string
+          enum: [ACTIVO, RETIRADO]
+        nombreVisible:
+          type: [string, 'null']
+        unidoEn:
+          type: string
+          format: date-time
+        retiradoEn:
+          type: [string, 'null']
+          format: date-time
+    PublicarUnidadRequest:
+      type: object
+      additionalProperties: false
+      required: [titulo]
+      properties:
+        titulo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        descripcion:
+          type: [string, 'null']
+          maxLength: 4000
+        orden:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000
+          description: Position inside the classroom; the next free position when omitted
+        iniciaEn:
+          type: [string, 'null']
+          format: date
+        terminaEn:
+          type: [string, 'null']
+          format: date
+    UnidadResponse:
+      type: object
+      additionalProperties: false
+      required: [id, aulaId, titulo, orden, creadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        descripcion:
+          type: [string, 'null']
+        orden:
+          type: integer
+        iniciaEn:
+          type: [string, 'null']
+          format: date
+        terminaEn:
+          type: [string, 'null']
+          format: date
+        creadaEn:
+          type: string
+          format: date-time
+    PublicarAnuncioRequest:
+      type: object
+      additionalProperties: false
+      required: [titulo, contenido]
+      properties:
+        titulo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        contenido:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        fijado:
+          type: boolean
+          default: false
+    AnuncioResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [id, aulaId, autorId, titulo, contenido, fijado, publicadoEn, actualizadoEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        autorId:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        contenido:
+          type: string
+        fijado:
+          type: boolean
+        publicadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
+    CrearActividadCalendarioRequest:
+      type: object
+      additionalProperties: false
+      required: [titulo, tipo, inicioEn, finEn]
+      properties:
+        titulo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        descripcion:
+          type: [string, 'null']
+          maxLength: 4000
+        tipo:
+          type: string
+          enum: [CLASE, EVALUACION, ENTREGA, EVENTO]
+        inicioEn:
+          type: string
+          format: date-time
+        finEn:
+          type: string
+          format: date-time
+        todoElDia:
+          type: boolean
+          default: false
+    ActividadCalendarioResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [id, aulaId, titulo, tipo, inicioEn, finEn, todoElDia, creadaPor, creadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        descripcion:
+          type: [string, 'null']
+        tipo:
+          type: string
+          enum: [CLASE, EVALUACION, ENTREGA, EVENTO]
+        inicioEn:
+          type: string
+          format: date-time
+        finEn:
+          type: string
+          format: date-time
+        todoElDia:
+          type: boolean
+        creadaPor:
+          type: string
+          format: uuid
+        creadaEn:
+          type: string
+          format: date-time
+    RegistrarActividadRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        accesos:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        entregasATiempo:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        entregasTardias:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        participaciones:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        minutosActividad:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          default: 0
+    ActividadHoraResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [aulaId, hora, accesos, entregasATiempo, entregasTardias, participaciones,
+         minutosActividad, actualizadaEn]
+      properties:
+        aulaId:
+          type: string
+          format: uuid
+        hora:
+          type: string
+          format: date-time
+        accesos:
+          type: integer
+        entregasATiempo:
+          type: integer
+        entregasTardias:
+          type: integer
+        participaciones:
+          type: integer
+        minutosActividad:
+          type: integer
+        actualizadaEn:
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+  responses:
+    Problem:
+      description: Error response using RFC 9457 Problem Details
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
