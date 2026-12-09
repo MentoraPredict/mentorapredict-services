@@ -1,11 +1,13 @@
 data "aws_partition" "current" {}
 
 locals {
+  origin         = "https://${aws_api_gateway_rest_api.this.id}.execute-api.${var.region}.amazonaws.com"
+  allowed_origin = var.allowed_origin == null ? local.origin : var.allowed_origin
   # The web renews its sessions with a cookie and a header of its own, so the browser needs both
   # allowed. Credentials only work with one explicit origin.
   allowed_headers = "'Authorization,Content-Type,X-Mentora-CSRF'"
   cors_headers = {
-    "gatewayresponse.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "gatewayresponse.header.Access-Control-Allow-Origin"      = "'${local.allowed_origin}'"
     "gatewayresponse.header.Access-Control-Allow-Headers"     = local.allowed_headers
     "gatewayresponse.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
     "gatewayresponse.header.Access-Control-Allow-Credentials" = "'true'"
@@ -69,6 +71,9 @@ resource "aws_api_gateway_rest_api" "this" {
   endpoint_configuration {
     types = ["REGIONAL"]
   }
+  # Without it the gateway rewrites fonts and images as text and they arrive broken. It applies to
+  # every route, so the mock integrations below ask for text explicitly.
+  binary_media_types = var.web_path == null && var.keycloak_realm == null ? [] : ["*/*"]
 }
 
 resource "aws_api_gateway_authorizer" "this" {
@@ -134,6 +139,8 @@ resource "aws_api_gateway_integration" "options" {
   resource_id = aws_api_gateway_resource.proxy.id
   http_method = aws_api_gateway_method.options.http_method
   type        = "MOCK"
+  # A request body treated as binary would not match the template.
+  content_handling = "CONVERT_TO_TEXT"
   request_templates = {
     "application/json" = jsonencode({ statusCode = 200 })
   }
@@ -153,12 +160,13 @@ resource "aws_api_gateway_method_response" "options" {
 }
 
 resource "aws_api_gateway_integration_response" "options" {
-  rest_api_id = aws_api_gateway_rest_api.this.id
-  resource_id = aws_api_gateway_resource.proxy.id
-  http_method = aws_api_gateway_method.options.http_method
-  status_code = aws_api_gateway_method_response.options.status_code
+  rest_api_id      = aws_api_gateway_rest_api.this.id
+  resource_id      = aws_api_gateway_resource.proxy.id
+  http_method      = aws_api_gateway_method.options.http_method
+  status_code      = aws_api_gateway_method_response.options.status_code
+  content_handling = "CONVERT_TO_TEXT"
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "method.response.header.Access-Control-Allow-Origin"      = "'${local.allowed_origin}'"
     "method.response.header.Access-Control-Allow-Headers"     = local.allowed_headers
     "method.response.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
     "method.response.header.Access-Control-Allow-Credentials" = "'true'"
@@ -259,11 +267,12 @@ resource "aws_api_gateway_method" "preflight" {
 }
 
 resource "aws_api_gateway_integration" "preflight" {
-  for_each    = aws_api_gateway_method.preflight
-  rest_api_id = aws_api_gateway_rest_api.this.id
-  resource_id = each.value.resource_id
-  http_method = each.value.http_method
-  type        = "MOCK"
+  for_each         = aws_api_gateway_method.preflight
+  rest_api_id      = aws_api_gateway_rest_api.this.id
+  resource_id      = each.value.resource_id
+  http_method      = each.value.http_method
+  type             = "MOCK"
+  content_handling = "CONVERT_TO_TEXT"
   request_templates = {
     "application/json" = jsonencode({ statusCode = 200 })
   }
@@ -284,13 +293,14 @@ resource "aws_api_gateway_method_response" "preflight" {
 }
 
 resource "aws_api_gateway_integration_response" "preflight" {
-  for_each    = aws_api_gateway_method_response.preflight
-  rest_api_id = aws_api_gateway_rest_api.this.id
-  resource_id = each.value.resource_id
-  http_method = each.value.http_method
-  status_code = each.value.status_code
+  for_each         = aws_api_gateway_method_response.preflight
+  rest_api_id      = aws_api_gateway_rest_api.this.id
+  resource_id      = each.value.resource_id
+  http_method      = each.value.http_method
+  status_code      = each.value.status_code
+  content_handling = "CONVERT_TO_TEXT"
   response_parameters = {
-    "method.response.header.Access-Control-Allow-Origin"      = "'${var.allowed_origin}'"
+    "method.response.header.Access-Control-Allow-Origin"      = "'${local.allowed_origin}'"
     "method.response.header.Access-Control-Allow-Headers"     = local.allowed_headers
     "method.response.header.Access-Control-Allow-Methods"     = "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
     "method.response.header.Access-Control-Allow-Credentials" = "'true'"
@@ -298,11 +308,178 @@ resource "aws_api_gateway_integration_response" "preflight" {
   depends_on = [aws_api_gateway_integration.preflight]
 }
 
+# API Gateway fills in this body when none is declared. Declared, or every plan tries to remove it and
+# the apply fails because the deployment hashes a value that changes underneath.
+locals {
+  gateway_error_body = { "application/json" = "{\"message\":$context.error.messageString}" }
+}
+
 resource "aws_api_gateway_gateway_response" "cors" {
   for_each            = toset(["DEFAULT_4XX", "DEFAULT_5XX"])
   rest_api_id         = aws_api_gateway_rest_api.this.id
   response_type       = each.value
   response_parameters = local.cors_headers
+  response_templates  = local.gateway_error_body
+}
+
+# The web application: public static files in an S3 website, which only speaks HTTP. Publishing them
+# here gives the browser HTTPS and the same address as the API, which its session cookie needs.
+resource "aws_api_gateway_resource" "web" {
+  for_each    = var.web_path == null ? toset([]) : toset(["root"])
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_rest_api.this.root_resource_id
+  path_part   = var.web_path
+}
+
+resource "aws_api_gateway_resource" "web_files" {
+  for_each    = aws_api_gateway_resource.web
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = each.value.id
+  path_part   = "{proxy+}"
+}
+
+locals {
+  web_routes = var.web_path == null ? {} : {
+    root  = { resource_id = aws_api_gateway_resource.web["root"].id, file = "index.html" }
+    files = { resource_id = aws_api_gateway_resource.web_files["root"].id, file = "{proxy}" }
+  }
+}
+
+resource "aws_api_gateway_method" "web" {
+  for_each           = local.web_routes
+  rest_api_id        = aws_api_gateway_rest_api.this.id
+  resource_id        = each.value.resource_id
+  http_method        = "GET"
+  authorization      = "NONE"
+  request_parameters = each.key == "files" ? { "method.request.path.proxy" = true } : {}
+}
+
+resource "aws_api_gateway_integration" "web" {
+  for_each                = local.web_routes
+  rest_api_id             = aws_api_gateway_rest_api.this.id
+  resource_id             = each.value.resource_id
+  http_method             = aws_api_gateway_method.web[each.key].http_method
+  integration_http_method = "GET"
+  type                    = "HTTP_PROXY"
+  uri                     = "${var.web_origin}/${each.value.file}"
+  request_parameters      = each.key == "files" ? { "integration.request.path.proxy" = "method.request.path.proxy" } : {}
+}
+
+# The pages of Keycloak a browser needs to sign in: its realm and its styles. They have no token,
+# and Keycloak decides who gets in. Everything else under /auth, such as the administration console
+# and the master realm, answers 404 here and is reached only through the bastion.
+resource "aws_api_gateway_resource" "auth" {
+  for_each    = var.keycloak_realm == null ? toset([]) : toset(["root"])
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_rest_api.this.root_resource_id
+  path_part   = "auth"
+}
+
+resource "aws_api_gateway_resource" "auth_folder" {
+  for_each    = var.keycloak_realm == null ? toset([]) : toset(["realms", "resources"])
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_resource.auth["root"].id
+  path_part   = each.value
+}
+
+resource "aws_api_gateway_resource" "auth_realm" {
+  for_each    = var.keycloak_realm == null ? toset([]) : toset([var.keycloak_realm])
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_resource.auth_folder["realms"].id
+  path_part   = each.value
+}
+
+locals {
+  auth_parents = var.keycloak_realm == null ? {} : {
+    "realms/${var.keycloak_realm}" = aws_api_gateway_resource.auth_realm[var.keycloak_realm].id
+    "resources"                    = aws_api_gateway_resource.auth_folder["resources"].id
+  }
+  auth_closed_parents = var.keycloak_realm == null ? {} : {
+    "auth"        = aws_api_gateway_resource.auth["root"].id
+    "auth/realms" = aws_api_gateway_resource.auth_folder["realms"].id
+  }
+}
+
+resource "aws_api_gateway_resource" "auth_pages" {
+  for_each    = local.auth_parents
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = each.value
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "auth_pages" {
+  for_each      = aws_api_gateway_resource.auth_pages
+  rest_api_id   = aws_api_gateway_rest_api.this.id
+  resource_id   = each.value.id
+  http_method   = "ANY"
+  authorization = "NONE"
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "auth_pages" {
+  for_each                = aws_api_gateway_method.auth_pages
+  rest_api_id             = aws_api_gateway_rest_api.this.id
+  resource_id             = each.value.resource_id
+  http_method             = each.value.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.this.id
+  integration_target      = var.alb_arn
+  uri                     = "${var.backend_uri}/auth/${each.key}/{proxy}"
+  request_parameters = {
+    "integration.request.path.proxy"         = "method.request.path.proxy"
+    "integration.request.header.X-Tenant-Id" = "'none'"
+    # The ALB is reached over HTTP and says so in X-Forwarded-Proto. Without this Keycloak would
+    # send its session cookies to the browser without Secure.
+    "integration.request.header.Forwarded" = "'proto=https'"
+  }
+}
+
+resource "aws_api_gateway_resource" "auth_closed" {
+  for_each    = local.auth_closed_parents
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = each.value
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "auth_closed" {
+  for_each      = aws_api_gateway_resource.auth_closed
+  rest_api_id   = aws_api_gateway_rest_api.this.id
+  resource_id   = each.value.id
+  http_method   = "ANY"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_integration" "auth_closed" {
+  for_each         = aws_api_gateway_method.auth_closed
+  rest_api_id      = aws_api_gateway_rest_api.this.id
+  resource_id      = each.value.resource_id
+  http_method      = each.value.http_method
+  type             = "MOCK"
+  content_handling = "CONVERT_TO_TEXT"
+  request_templates = {
+    "application/json" = jsonencode({ statusCode = 404 })
+  }
+}
+
+resource "aws_api_gateway_method_response" "auth_closed" {
+  for_each    = aws_api_gateway_method.auth_closed
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  resource_id = each.value.resource_id
+  http_method = each.value.http_method
+  status_code = "404"
+}
+
+resource "aws_api_gateway_integration_response" "auth_closed" {
+  for_each    = aws_api_gateway_method_response.auth_closed
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  resource_id = each.value.resource_id
+  http_method = each.value.http_method
+  status_code = each.value.status_code
+  depends_on  = [aws_api_gateway_integration.auth_closed]
 }
 
 # The authorizer fails on purpose when it cannot decide: the contract answers that with 503.
@@ -312,6 +489,7 @@ resource "aws_api_gateway_gateway_response" "authorizer" {
   response_type       = each.value
   status_code         = "503"
   response_parameters = local.cors_headers
+  response_templates  = local.gateway_error_body
 }
 
 resource "aws_api_gateway_deployment" "this" {
@@ -328,6 +506,10 @@ resource "aws_api_gateway_deployment" "this" {
       public      = aws_api_gateway_integration.public
       folders     = aws_api_gateway_integration.folder_proxy
       preflights  = aws_api_gateway_integration_response.preflight
+      web         = aws_api_gateway_integration.web
+      auth        = aws_api_gateway_integration.auth_pages
+      closed      = aws_api_gateway_integration_response.auth_closed
+      binary      = aws_api_gateway_rest_api.this.binary_media_types
     }))
   }
   lifecycle {

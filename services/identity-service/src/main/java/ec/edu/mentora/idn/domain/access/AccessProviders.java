@@ -39,16 +39,22 @@ public record AccessProviders(List<AccessProvider> providers) {
   }
 
   /**
-   * What an institution has before it saves anything: its Keycloak accounts and the local ones. The
-   * identifiers depend only on the institution, so they stay the same until they are saved.
+   * What an institution has before it saves anything: the local accounts, offered first, and its
+   * Keycloak accounts. The identifiers depend only on the institution, so they stay the same until
+   * they are saved.
    */
   public static AccessProviders initial(UUID institutionId) {
     return new AccessProviders(
         List.of(
             new AccessProvider(
-                ownAccountsId(institutionId), ProviderKind.KEYCLOAK, "Cuentas propias", true),
-            new AccessProvider(
-                localAccountsId(institutionId), ProviderKind.LOCAL, "Cuentas locales", true)));
+                localAccountsId(institutionId), ProviderKind.LOCAL, "Cuentas locales", true),
+            keycloakAccounts(institutionId)));
+  }
+
+  /** The Keycloak accounts as an institution starts with them. */
+  public static AccessProvider keycloakAccounts(UUID institutionId) {
+    return new AccessProvider(
+        ownAccountsId(institutionId), ProviderKind.KEYCLOAK, "Keycloak", true);
   }
 
   /** The identifier of the provider that holds the Keycloak accounts of an institution. */

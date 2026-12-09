@@ -15,8 +15,7 @@ import org.junit.jupiter.api.Test;
 class ListLoginMethodsTest {
   private final UUID institution = UUID.randomUUID();
   private final InMemoryProviderStore store = new InMemoryProviderStore();
-  private final AccessProvider keycloak =
-      AccessProviders.initial(institution).providers().getFirst();
+  private final AccessProvider keycloak = AccessProviders.keycloakAccounts(institution);
   private final AccessProvider google = new AccessProvider(UUID.randomUUID(), OIDC, "Google", true);
   private boolean oidcAvailable = true;
   private final ListLoginMethods list =

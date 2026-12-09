@@ -1,13 +1,16 @@
-name: CD · Imágenes
+name: CD
 
-# Builds, scans and starts the images of the services changed in qa, and publishes them to ECR in
-# every laboratory (A, B and C) whose session is active. See .github/BUILD-IMAGES.md.
+# Delivery of everything that runs. See .github/DEPLOY.md and .github/BUILD-IMAGES.md.
+# - Push to qa: builds, scans and publishes the images, and creates or updates the whole QA of each
+#   laboratory (A, B and C) that allows it, with Terraform.
+# - Push to main: after the approval of the environment MOD-<lab>-PROD, creates or updates
+#   production with the images that QA published. Only the Lambda authorizer is built again.
 # publish-image-manual.yml looks for the job "3. Construir (<service>)": keep both names in step.
-# Runs are not cancelled when a new push arrives: each one builds only what its own push changed.
+# Runs are never cancelled halfway.
 
 on:
   push:
-    branches: [qa]
+    branches: [qa, main]
   workflow_dispatch:
     inputs:
       servicio:
@@ -35,6 +38,7 @@ permissions:
 jobs:
   changes:
     name: 1. Seleccionar servicios
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.select.outputs.servicios }}
@@ -96,7 +100,11 @@ jobs:
   build:
     name: 3. Construir (${{ matrix.service }})
     needs: [changes, tests]
-    if: needs.tests.result == 'success' && needs.changes.outputs.services != '[]'
+    # Without a changed service there is nothing to test, and the images are still needed.
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped') &&
+      needs.changes.outputs.services != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -108,14 +116,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Comprobar el realm
+        if: matrix.service == 'keycloak'
+        run: python3 -m unittest discover -s infra/keycloak -p "test_*.py" -v
       - name: Preparar Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Construir la imagen OCI para amd64
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
-          file: services/${{ matrix.service }}/Dockerfile
+          context: ${{ matrix.service == 'keycloak' && 'infra/keycloak' || '.' }}
+          file: ${{ matrix.service == 'keycloak' && 'infra/keycloak/Dockerfile' || format('services/{0}/Dockerfile', matrix.service) }}
           platforms: linux/amd64
           push: false
           outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.service }}.tar
@@ -145,7 +156,9 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y skopeo
           fi
+      # Keycloak needs its database and realm to start; the deployment checks that it answers.
       - name: Arrancar la imagen y comprobar que responde
+        if: matrix.service != 'keycloak'
         env:
           SERVICE: ${{ matrix.service }}
           ARCHIVE: ${{ runner.temp }}/${{ matrix.service }}.tar
@@ -161,10 +174,74 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  publish:
-    name: 4. Publicar ${{ matrix.service }} en ${{ matrix.lab }}
-    needs: [changes, tests, build]
+  authorizer:
+    name: 3. Empaquetar el autorizador
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preparar Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preparar Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Probar y empaquetar
+        run: ./gradlew :services:api-authorizer:build :services:api-authorizer:lambdaZip
+      - name: Conservar el paquete
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: authorizer-${{ github.sha }}
+          path: services/api-authorizer/build/lambda/api-authorizer.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # A new laboratory has no image repository, and the publication needs it.
+  registry:
+    name: 4. Preparar la cuenta ${{ matrix.lab }}
+    needs: [changes, build]
     if: >-
+      !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/qa'
+    strategy:
+      fail-fast: false
+      matrix:
+        lab: ${{ fromJSON(needs.changes.outputs.labs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: MOD-${{ matrix.lab }}-QA
+    concurrency:
+      group: deploy-qa-${{ matrix.lab }}
+      cancel-in-progress: false
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history tells which published image was built from this code.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Crear el estado de Terraform y los repositorios de imágenes
+        env:
+          ENTORNO: qa
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          COST_CENTER: ${{ vars.COST_CENTER }}
+        run: python3 .github/scripts/deploy-environment.py registry
+
+  publish:
+    name: 5. Publicar ${{ matrix.service }} en ${{ matrix.lab }}
+    needs: [changes, tests, build, registry]
+    # A laboratory whose preparation failed does not keep the others from receiving the images.
+    if: >-
+      !cancelled() &&
       needs.build.result == 'success' &&
       needs.changes.outputs.services != '[]' &&
       github.ref == 'refs/heads/qa' &&
@@ -226,10 +303,143 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # One job creates or updates the whole environment, so a run that failed can simply be repeated.
+  deploy:
+    name: 6. Desplegar QA en ${{ matrix.lab }}
+    needs: [changes, build, authorizer, publish]
+    # Not tied to the publication: one laboratory that failed there must not stop the others, and
+    # the deployment itself fails when the image of this code is missing. The build does count:
+    # it is skipped when the tests fail, and then nothing may change in AWS.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/qa' &&
+      needs.authorizer.result == 'success' && needs.build.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        lab: ${{ fromJSON(needs.changes.outputs.labs) }}
+    runs-on: ubuntu-latest
+    # The first start creates the databases one after another. A laboratory session lasts 4 hours.
+    timeout-minutes: 180
+    environment: MOD-${{ matrix.lab }}-QA
+    # One deployment of a laboratory at a time, and never cancelled halfway.
+    concurrency:
+      group: deploy-qa-${{ matrix.lab }}
+      cancel-in-progress: false
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history tells which published image was built from this code.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Descargar el paquete del autorizador
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: authorizer-${{ github.sha }}
+          path: ${{ runner.temp }}/authorizer
+      # The database roles and the state of the institution are reached through the bastion.
+      - name: Preparar el complemento de Session Manager
+        run: |
+          if ! command -v session-manager-plugin >/dev/null; then
+            curl -fsSL -o "$RUNNER_TEMP/session-manager-plugin.deb" \
+              https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+            sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
+          fi
+      - name: Crear o actualizar QA
+        env:
+          ENTORNO: qa
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          COST_CENTER: ${{ vars.COST_CENTER }}
+          WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+          FIRST_ADMINISTRATOR_PASSWORD: ${{ secrets.FIRST_ADMINISTRATOR_PASSWORD }}
+          AUTHORIZER_PACKAGE: ${{ runner.temp }}/authorizer/api-authorizer.zip
+        run: python3 .github/scripts/deploy-environment.py apply
+
+  production:
+    name: 6. Desplegar producción
+    needs: authorizer
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+    # Waits for the reviewers of this environment. The laboratory of production is the repository
+    # variable PRODUCTION_LAB, or A.
+    environment: MOD-${{ vars.PRODUCTION_LAB || 'A' }}-PROD
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    steps:
+      - name: Exigir que el ambiente pida aprobación
+        if: vars.PERMITIR_DESPLIEGUE_AWS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ENVIRONMENT_NAME: MOD-${{ vars.PRODUCTION_LAB || 'A' }}-PROD
+        run: |
+          reviewers="$(gh api "repos/$REPO/environments/$ENVIRONMENT_NAME" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length')"
+          if [ "$reviewers" = 0 ]; then
+            echo "::error::Agregue revisores obligatorios al ambiente $ENVIRONMENT_NAME: producción no se despliega sin aprobación."
+            exit 1
+          fi
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history tells which published image was built from this code.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Instalar la herramienta de copia de imágenes
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y skopeo
+          fi
+      - name: Descargar el paquete del autorizador
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: authorizer-${{ github.sha }}
+          path: ${{ runner.temp }}/authorizer
+      # The database roles and the state of the institution are reached through the bastion.
+      - name: Preparar el complemento de Session Manager
+        run: |
+          if ! command -v session-manager-plugin >/dev/null; then
+            curl -fsSL -o "$RUNNER_TEMP/session-manager-plugin.deb" \
+              https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+            sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
+          fi
+      - name: Crear o actualizar producción
+        env:
+          ENTORNO: prod
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          COST_CENTER: ${{ vars.COST_CENTER }}
+          WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+          FIRST_ADMINISTRATOR_PASSWORD: ${{ secrets.FIRST_ADMINISTRATOR_PASSWORD }}
+          AUTHORIZER_PACKAGE: ${{ runner.temp }}/authorizer/api-authorizer.zip
+          SOURCE_AWS_ACCESS_KEY_ID: ${{ secrets.SOURCE_AWS_ACCESS_KEY_ID }}
+          SOURCE_AWS_SECRET_ACCESS_KEY: ${{ secrets.SOURCE_AWS_SECRET_ACCESS_KEY }}
+          SOURCE_AWS_SESSION_TOKEN: ${{ secrets.SOURCE_AWS_SESSION_TOKEN }}
+          SOURCE_AWS_ACCOUNT_ID: ${{ secrets.SOURCE_AWS_ACCOUNT_ID }}
+          SOURCE_AWS_REGION: ${{ vars.SOURCE_AWS_REGION }}
+        run: python3 .github/scripts/deploy-environment.py apply
+
   result:
-    name: 5. Resultado de imágenes
-    if: always()
-    needs: [changes, tests, build, publish]
+    name: 7. Resultado de QA
+    if: always() && github.ref != 'refs/heads/main'
+    needs: [changes, tests, build, authorizer, registry, publish, deploy]
     runs-on: ubuntu-latest
     steps:
       - name: Reunir las evidencias de publicación
@@ -245,6 +455,9 @@ jobs:
           TESTS: ${{ needs.tests.result }}
           BUILD: ${{ needs.build.result }}
           PUBLISH: ${{ needs.publish.result }}
+          AUTHORIZER: ${{ needs.authorizer.result }}
+          REGISTRY: ${{ needs.registry.result }}
+          DEPLOY: ${{ needs.deploy.result }}
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
           SERVICES: ${{ needs.changes.outputs.services }}
@@ -252,17 +465,22 @@ jobs:
           MISSING: ${{ needs.changes.outputs.missing }}
         run: |
           {
-            echo '## Resultado de imágenes'
+            echo '## Resultado de QA'
             printf -- '- Selección: `%s`\n' "$CHANGES"
             printf -- '- Pruebas previas: `%s`\n' "$TESTS"
             printf -- '- Construcción, escaneo y arranque: `%s`\n' "$BUILD"
+            printf -- '- Preparación de la cuenta: `%s`\n' "$REGISTRY"
             printf -- '- Publicación: `%s`\n' "$PUBLISH"
+            printf -- '- Despliegue: `%s`\n' "$DEPLOY"
             printf -- '- Servicios sin Dockerfile: `%s`\n' "${MISSING:-no disponible}"
           } >> "$GITHUB_STEP_SUMMARY"
           test "$CHANGES" = success
           test -n "$MISSING"
           test -n "$SERVICES"
           test -n "$TEST_TARGETS"
+          test "$AUTHORIZER" = success
+          test "$REGISTRY" = success || test "$REGISTRY" = skipped
+          test "$DEPLOY" = success || test "$DEPLOY" = skipped
           if [ "$MISSING" != '[]' ]; then
             echo "::warning::Estos servicios no tienen Dockerfile y no se construyeron: $MISSING"
           fi

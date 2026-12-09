@@ -15,7 +15,37 @@ variable "client_security_group_ids" {
   type    = list(string)
   default = []
 }
+variable "valkey_nodes" {
+  description = "One node in QA; production uses a primary and a replica in another zone."
+  type        = number
+  default     = 1
+}
 variable "valkey_node_type" {
   type    = string
   default = "cache.t4g.micro"
+}
+variable "database_engine" {
+  description = "rds for QA, aurora for production."
+  type        = string
+  default     = "rds"
+}
+variable "database_instance_class" {
+  description = "Null is the smallest class of the engine."
+  type        = string
+  default     = null
+}
+variable "bastion_security_group_id" {
+  description = "Security group of the bastion of 57-connectivity, to administer the data. Null opens nothing."
+  type        = string
+  default     = null
+}
+
+variable "environment" {
+  description = "Environment of the resources, which also names them."
+  type        = string
+  default     = "staging"
+  validation {
+    condition     = contains(["staging", "produccion"], var.environment)
+    error_message = "Use staging or produccion."
+  }
 }

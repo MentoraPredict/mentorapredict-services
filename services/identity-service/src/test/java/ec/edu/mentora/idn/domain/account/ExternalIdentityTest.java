@@ -31,7 +31,7 @@ class ExternalIdentityTest {
   void theOwnAccountsProviderIsTheOneAnInstitutionStartsWith() {
     UUID institution = UUID.randomUUID();
 
-    assertThat(AccessProviders.initial(institution).providers().getFirst().id())
+    assertThat(AccessProviders.keycloakAccounts(institution).id())
         .isEqualTo(AccessProviders.ownAccountsId(institution));
   }
 }

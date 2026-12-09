@@ -86,7 +86,7 @@ Logs carry the reason of a rejection, `tid`, `kid` and `jti`. They never carry t
 
 - If `identity-service` cannot write a revocation while Valkey keeps answering, the gateway accepts the revoked token until the write succeeds or the token expires (at most 300 seconds).
 - The authorizer does not check scopes or require a recent sign-in for sensitive routes, although DOC-ARQ-07 section 7.1 asks the gateway layer for both. The token contract does not define scopes yet.
-- Routes that are called without a token cannot pass through this authorizer. The gateway publishes `GET /v1/login-methods`, `GET /oauth2/jwks`, `POST /v1/emergency-sessions`, `POST /v1/sessions`, `POST /v1/sessions/renewal` and `POST /v1/sessions/closure` without it. The two emergency activation routes are not published: the first account is created from inside the network. The gateway sets no limit of its own on the sign-in routes: identity-service limits refused attempts, and nothing limits their volume yet.
+- Routes that are called without a token cannot pass through this authorizer. The gateway publishes `GET /v1/login-methods`, `GET /oauth2/jwks`, `POST /v1/emergency-sessions`, `POST /v1/sessions`, `POST /v1/sessions/renewal`, `POST /v1/sessions/closure`, `GET /v1/redirect-sign-ins`, `GET /v1/redirect-sign-ins/callback` and `POST /v1/redirect-sign-ins/sessions` without it. The two emergency activation routes are not published: the first account is created from inside the network. The gateway sets no limit of its own on the sign-in routes: identity-service limits refused attempts, and nothing limits their volume yet.
 
 ## Pending outside this contract
 

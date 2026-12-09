@@ -65,7 +65,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # These are the tests of the scripts of the pipeline, not of the services. A caller that has
-      # already run them, as build-images.yml does, skips them here.
+      # already run them, as cd.yml does, skips them here.
       - name: Probar los scripts del pipeline
         if: ${{ !inputs.omitir_pruebas_scripts }}
         run: python3 -m unittest discover -s .github/scripts/tests

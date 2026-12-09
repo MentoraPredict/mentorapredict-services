@@ -40,6 +40,10 @@ variable "services" {
     task_role_arn = optional(string)
     environment   = optional(map(string), {})
     secrets       = optional(map(string), {})
+    # Seconds a new task has to start before the health checks of the load balancer count.
+    health_check_grace_seconds = optional(number)
+    # Ports its tasks use among themselves, as a cluster of Keycloak does with several tasks.
+    cluster_ports = optional(set(number), [])
   }))
   validation {
     condition = alltrue([

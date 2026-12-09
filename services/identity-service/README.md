@@ -182,6 +182,12 @@ is not available yet (MPC-675).
 the saved secret. Keep it with the database backups: without it the saved secret
 cannot be read. Local Compose creates it in the `identity-keys` volume.
 
+Where there are no files, as in ECS, the three keys can be given as text:
+`IDN_SIGNING_KEY`, `IDN_EMERGENCY_KEY` and `IDN_PROVIDER_SECRETS_KEY` take the
+content of the file that `IDN_SIGNING_KEY_FILE`, `IDN_EMERGENCY_KEY_FILE` and
+`IDN_PROVIDER_SECRETS_KEY_FILE` would name. On start the service writes each one to
+a temporary file only it can read. A file named in its variable wins.
+
 Access tokens that Keycloak issues directly still follow the issuer settings of
 the installation, not this configuration.
 
@@ -278,6 +284,11 @@ An administrator account belongs to no person and no service hears about it.
 
 Both passwords are temporary: the first sign-in asks to change them.
 
+The first one can also sign in through Keycloak.
+`IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` names its account there, and the
+service links both once Keycloak answers. It does it only once: a link removed later is not made
+again, and the account of a person is never linked this way.
+
 ### Sign-in
 
 `POST /v1/sessions` takes the identifier of the local method, as
@@ -301,8 +312,8 @@ Both passwords are temporary: the first sign-in asks to change them.
   alone until a second factor exists (MPC-84): they use the emergency account or
   another provider.
 - Temporary exception: `IDN_ADMIN_PASSWORD_SIGN_IN=true` lets `ADM` in with a
-  password alone. It is off by default and on in the local Compose. Never turn it
-  on in QA or production.
+  password alone. It is off by default; the local Compose, QA and production turn
+  it on until MPC-84 adds the second factor.
 - Attempts are recorded in `idn.local_sign_ins`, without passwords.
 
 ### Sessions

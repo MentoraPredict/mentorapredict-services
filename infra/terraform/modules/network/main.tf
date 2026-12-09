@@ -15,6 +15,12 @@ locals {
   # Short names used in resource names (DOC-A-INF-06 section 6.3).
   nombre_capa = { publica = "publica", aplicacion = "app", datos = "datos", endpoints = "endpoints", gestion = "gestion", directorio = "directorio" }
   letra_zona  = [for zona in var.zonas : substr(zona, -1, 1)]
+
+  # With a NAT per zone, the zones after the first get their own NAT and their own route tables, so
+  # losing the first zone does not cut the others off the internet.
+  nat_tiers  = ["aplicacion", "gestion", "directorio"]
+  own_zones  = var.nat_per_zone ? { for i in range(1, length(var.zonas)) : tostring(i) => i } : {}
+  own_routes = merge([for key, i in local.own_zones : { for tier in local.nat_tiers : "${tier}-${key}" => { tier = tier, zone = key } }]...)
 }
 
 resource "aws_vpc" "principal" {
@@ -52,6 +58,33 @@ resource "aws_nat_gateway" "red" {
   tags          = { Name = "${var.nombre}-nat-${local.letra_zona[0]}" }
 }
 
+resource "aws_eip" "zone_nat" {
+  for_each = local.own_zones
+  domain   = "vpc"
+  tags     = { Name = "${var.nombre}-nat-${local.letra_zona[each.value]}-eip" }
+}
+
+resource "aws_nat_gateway" "zone" {
+  for_each      = local.own_zones
+  allocation_id = aws_eip.zone_nat[each.key].id
+  subnet_id     = aws_subnet.red["publica-${each.key}"].id
+  depends_on    = [aws_internet_gateway.red]
+  tags          = { Name = "${var.nombre}-nat-${local.letra_zona[each.value]}" }
+}
+
+resource "aws_route_table" "zone" {
+  for_each = local.own_routes
+  vpc_id   = aws_vpc.principal.id
+  tags     = { Name = "${var.nombre}-rt-${local.nombre_capa[each.value.tier]}-${local.letra_zona[tonumber(each.value.zone)]}" }
+}
+
+resource "aws_route" "zone_nat" {
+  for_each               = local.own_routes
+  route_table_id         = aws_route_table.zone[each.key].id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.zone[each.value.zone].id
+}
+
 resource "aws_route_table" "publica" {
   vpc_id = aws_vpc.principal.id
   route {
@@ -77,7 +110,7 @@ resource "aws_route" "salida_nat" {
 resource "aws_route_table_association" "subred" {
   for_each       = local.subredes
   subnet_id      = aws_subnet.red[each.key].id
-  route_table_id = each.value.tipo == "publica" ? aws_route_table.publica.id : aws_route_table.privada[each.value.tipo].id
+  route_table_id = each.value.tipo == "publica" ? aws_route_table.publica.id : try(aws_route_table.zone[each.key].id, aws_route_table.privada[each.value.tipo].id)
 }
 
 resource "aws_vpc_endpoint" "gateway" {
@@ -85,8 +118,11 @@ resource "aws_vpc_endpoint" "gateway" {
   vpc_id            = aws_vpc.principal.id
   service_name      = "com.amazonaws.${var.region}.${each.key}"
   vpc_endpoint_type = "Gateway"
-  route_table_ids   = [aws_route_table.privada["aplicacion"].id, aws_route_table.privada["datos"].id]
-  tags              = { Name = "${var.nombre}-endpoint-${each.key}" }
+  route_table_ids = concat(
+    [aws_route_table.privada["aplicacion"].id, aws_route_table.privada["datos"].id],
+    [for key, table in aws_route_table.zone : table.id if local.own_routes[key].tier == "aplicacion"]
+  )
+  tags = { Name = "${var.nombre}-endpoint-${each.key}" }
 }
 
 # Attach this additional group to approved workloads that need private AWS APIs.

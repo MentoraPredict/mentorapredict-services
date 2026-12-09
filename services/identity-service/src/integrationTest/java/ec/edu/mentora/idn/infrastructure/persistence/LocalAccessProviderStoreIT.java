@@ -37,7 +37,7 @@ class LocalAccessProviderStoreIT {
 
     TenantContext.set(institution);
     try {
-      AccessProvider own = AccessProviders.initial(institution).providers().getFirst();
+      AccessProvider own = AccessProviders.keycloakAccounts(institution);
       store.save(institution, new AccessProviders(List.of(own, local)));
 
       assertThat(store.find(institution).orElseThrow().providers()).contains(local);

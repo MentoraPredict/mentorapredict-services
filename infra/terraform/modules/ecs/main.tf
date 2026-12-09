@@ -43,6 +43,30 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   to_port           = 443
 }
 
+locals {
+  cluster_ports = merge([
+    for name, service in var.services : { for port in service.cluster_ports : "${name}/${port}" => { service = name, port = port } }
+  ]...)
+}
+
+resource "aws_vpc_security_group_ingress_rule" "cluster" {
+  for_each                     = local.cluster_ports
+  security_group_id            = aws_security_group.tasks[each.value.service].id
+  referenced_security_group_id = aws_security_group.tasks[each.value.service].id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+}
+
+resource "aws_vpc_security_group_egress_rule" "cluster" {
+  for_each                     = local.cluster_ports
+  security_group_id            = aws_security_group.tasks[each.value.service].id
+  referenced_security_group_id = aws_security_group.tasks[each.value.service].id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+}
+
 resource "aws_cloudwatch_log_group" "service" {
   for_each          = var.services
   name              = "/ecs/${var.name}/${each.key}"
@@ -91,6 +115,8 @@ resource "aws_ecs_service" "service" {
   task_definition = aws_ecs_task_definition.service[each.key].arn
   desired_count   = each.value.desired_count
   launch_type     = "FARGATE"
+  # Only a service behind a load balancer accepts it.
+  health_check_grace_period_seconds = contains(keys(var.target_group_arns), each.key) ? each.value.health_check_grace_seconds : null
 
   deployment_circuit_breaker {
     enable   = true

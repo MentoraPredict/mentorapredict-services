@@ -1,0 +1,13 @@
+region                 = "us-east-1"
+environment            = "produccion"
+owner                  = "plataforma"
+cost_center            = "replace-me"
+confidentiality        = "datos-personales"
+infrastructure_version = "replace-me"
+
+vpc_id          = "<40-network: vpc_id>"
+data_subnet_ids = ["<40-network: subnet_ids_by_tier.datos, first>", "<second>", "<third>"]
+
+database_engine = "aurora"
+
+bastion_security_group_id = "<57-connectivity: security_group_id>"

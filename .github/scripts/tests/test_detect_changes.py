@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 
@@ -368,7 +369,7 @@ class ImageSelectionTest(unittest.TestCase):
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
         self.assertEqual(json.loads(fields["pruebas"]), ["ALL-SERVICES"])
 
-    def test_push_unrelated_change_has_no_targets(self):
+    def test_push_unrelated_change_tests_nothing_but_builds_what_is_deployed(self):
         output = io.StringIO()
         env = {"EVENTO": "push", "BASE": "abc123", "SERVICIO": ""}
         with patch.dict(os.environ, env, clear=True):
@@ -377,7 +378,7 @@ class ImageSelectionTest(unittest.TestCase):
                     DETECT.images(self.root)
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
         self.assertEqual(json.loads(fields["pruebas"]), [])
-        self.assertEqual(json.loads(fields["servicios"]), [])
+        self.assertEqual(json.loads(fields["servicios"]), ["identity-service"])
 
     def test_invalid_project_directory_fails_selection(self):
         directory = self.root / "services" / "Bad service"
@@ -389,6 +390,32 @@ class ImageSelectionTest(unittest.TestCase):
     def test_changing_a_test_publishes_no_image(self):
         self.assertEqual(DETECT.select_published(
             [".github/scripts/tests/test_detect_changes.py"], self.root), [])
+
+
+class ImagesOfADeploymentTest(unittest.TestCase):
+    def selection(self, env, changed=()):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ("identity-service", "other-service"):
+                (root / "services" / name).mkdir(parents=True)
+                (root / "services" / name / "build.gradle.kts").touch()
+            (root / "services" / "identity-service" / "Dockerfile").touch()
+            (root / "infra" / "keycloak").mkdir(parents=True)
+            (root / "infra" / "keycloak" / "Dockerfile").touch()
+            printed = io.StringIO()
+            with mock.patch.dict(os.environ, env, clear=True),                     mock.patch.object(DETECT, "changed_paths", return_value=list(changed)),                     contextlib.redirect_stdout(printed):
+                DETECT.images(root)
+        return {key: json.loads(value) for key, _, value in
+                (line.partition("=") for line in printed.getvalue().splitlines())}
+
+    def test_a_push_builds_every_image_and_tests_what_changed(self):
+        found = self.selection({"EVENTO": "push", "BASE": "abc"}, ["infra/terraform/main.tf"])
+        self.assertEqual(["identity-service", "keycloak"], found["servicios"])
+        self.assertEqual([], found["pruebas"])
+
+    def test_keycloak_can_be_asked_alone(self):
+        found = self.selection({"SERVICIO": "keycloak"})
+        self.assertEqual((["keycloak"], []), (found["servicios"], found["pruebas"]))
 
 
 if __name__ == "__main__":

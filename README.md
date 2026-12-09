@@ -290,7 +290,7 @@ On start, Keycloak creates the realm from [`infra/local/keycloak/mentora-realm.j
 
 Two limits to keep in mind:
 
-- `manage-users` lets `identity-service` assign **any** realm role, including `PLT_ADMIN`. The realm does not restrict this. Agreed, and **not implemented yet**: when role assignment is built, `identity-service` must reject the platform roles (`PLT_*`), and before Keycloak is deployed to QA the same restriction must be investigated and tested in Keycloak, because a check in the code does not help if the client secret leaks.
+- `manage-users` lets `identity-service` assign **any** realm role, including `PLT_ADMIN`. The realm does not restrict this. Agreed, and **not implemented yet**: when role assignment is built, `identity-service` must reject the platform roles (`PLT_*`). The realm of QA and production (`infra/keycloak`) has no `PLT_*` roles and this client cannot create one, so there is nothing to assign even if its secret leaks (checked locally).
 - Clients that call the Keycloak Admin API need the `kc-admin-api` client scope (Keycloak 26.8.2 or later). The file already assigns it to `identity-service`.
 
 The realm file has no users, passwords or client secrets, apart from the entry that gives the `identity-service` service account its role. Keep it that way.
@@ -472,7 +472,7 @@ One workflow, `.github/workflows/ci.yml`, verifies the services of every module 
 | Anything whose effect cannot be determined, such as a removed service or a catalog entry that nobody or `build-logic` uses | Everything |
 | A `README.md` | Nothing |
 
-Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images that `build-images.yml` publishes follow their own rule: any change in `libs/`, `build-logic/`, `gradle/` or `config/` builds all of them.
+Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images are another matter: `cd.yml` builds all of them on every push to `qa`.
 
 The jobs run in this order. Unit and functional tests run in parallel after the static analysis, and the image check goes last: it does not start when an earlier job fails.
 

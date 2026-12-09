@@ -35,6 +35,6 @@ public final class ListLoginMethods implements ListLoginMethodsUseCase {
             .map(AccessProviderView::provider)
             .filter(provider -> provider.kind() == ProviderKind.KEYCLOAK)
             .findFirst()
-            .orElseGet(() -> AccessProviders.initial(institutionId).providers().getFirst()));
+            .orElseGet(() -> AccessProviders.keycloakAccounts(institutionId)));
   }
 }

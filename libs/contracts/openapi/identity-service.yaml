@@ -697,7 +697,8 @@ paths:
         Con client WEB exige la cabecera X-Mentora-CSRF y entrega el token de actualización solo
         en la cookie mentora_refresh (HttpOnly, Secure, SameSite). Con client MOBILE lo entrega en
         el cuerpo. Los roles de administración, soporte y plataforma no ingresan con contraseña
-        mientras no exista el segundo factor. Cinco contraseñas erróneas seguidas bloquean la
+        mientras no exista el segundo factor, salvo que la instalación lo permita temporalmente
+        al administrador. Cinco contraseñas erróneas seguidas bloquean la
         cuenta quince minutos.
       security: []
       parameters:
