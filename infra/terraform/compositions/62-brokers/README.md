@@ -1,11 +1,11 @@
-# Kafka, RabbitMQ and Eureka for QA
+# Kafka, RabbitMQ and Eureka
 
 This composition adds the platform base of MPC-535 to the `60-platform` ECS cluster, through [`modules/brokers`](../../modules/brokers):
 
 | Component | Runs on | Data |
 |---|---|---|
-| Kafka (one node) | ECS, EC2 launch type, its own instance | Its own EBS volume |
-| RabbitMQ (one node) | ECS, EC2 launch type, its own instance | Its own EBS volume |
+| Kafka (one node in QA, three in production) | ECS, EC2 launch type, one instance per node | One EBS volume per node |
+| RabbitMQ (one node in QA, three in production) | ECS, EC2 launch type, one instance per node | One EBS volume per node |
 | Eureka (optional) | ECS on Fargate | None; the registry lives in memory |
 
 All three are published on one internal Network Load Balancer, separate from the ALB that receives traffic from API Gateway and CloudFront. Nothing has a public address. Only the security groups in `client_security_group_ids` can connect, and the module adds the matching egress rule to each of them.
@@ -31,6 +31,24 @@ terraform apply qa.tfplan
 
 Fill in both copies first; they are ignored by Git. The two instances (`t3.medium` by default), their volumes and the load balancer incur charges.
 
+## Three nodes
+
+`kafka = { nodes = 3 }` and `rabbitmq = { nodes = 3, cookie_secret_arn = "..." }` are spread over the subnets given. The deployment of production sets both and has two zones: Kafka places its nodes in the first, second and first zone, and RabbitMQ in the second, first and first.
+
+| | Kafka | RabbitMQ |
+|---|---|---|
+| Copies | Three per partition; a write is confirmed by two | Quorum queues, one copy per node |
+| One node lost | Reads and writes continue | Reads and writes continue |
+| Two nodes lost | Writes stop | The queues stop |
+| Second zone lost | Reads and writes continue | Reads and writes continue |
+| First zone lost | Writes stop | The queues stop |
+| Client address | `kafka_bootstrap_servers` to start; then ports 9101 to 9103 of the same balancer | `rabbitmq_address` |
+
+- The nodes find each other by name (`kafka-1`, `rabbitmq-2`), written from their private addresses. Replacing one instance changes its address, so the other nodes of that broker restart too.
+- A queue declared as `classic` is not replicated: it is unavailable while its node is down.
+- Choose the number of nodes before the first apply. Going from one to three on volumes with data is not supported.
+- Production runs six broker instances besides its two bastions: eight, close to the usual limit of nine in a Learner Lab region.
+
 ## Connect
 
 | Output | Use |
@@ -52,7 +70,7 @@ QA does not need to keep broker data. The same mechanism is used there so it is 
 
 ## Limitations
 
-- One node per broker: no high availability. A lost volume or zone loses data or service. Production needs three nodes per broker in three zones, with replication; that is documented, not implemented.
+- With one node there is no high availability: a lost volume or zone loses data or service.
 - No authentication or TLS until MPC-161, MPC-162, MPC-225 and MPC-228. Do not use real data.
 - The brokers use host networking, so their containers can reach the instance metadata and its role credentials.
 - The Learner Lab stops instances when a session ends.
@@ -60,4 +78,4 @@ QA does not need to keep broker data. The same mechanism is used there so it is 
 
 ## Verification
 
-`terraform test` in `modules/brokers` runs with a mocked provider. It does not prove an AWS deployment. The container settings of both brokers were also run locally with Docker: each became healthy and a second container on the same volume kept the data. RabbitMQ runs as its own user because a health check run as root during the first start left its cookie unreadable. A separate throwaway test in the Learner Lab on 2026-12-03 showed that an instance with `LabInstanceProfile` joins ECS and that Kafka data on EBS survives replacing the instance; it did not cover this module, RabbitMQ, the load balancer or Eureka.
+`terraform test` in `modules/brokers` runs with a mocked provider. It does not prove an AWS deployment. On 2026-12-08 the containers of the three-node mode, with the settings Terraform generates, were run on a Docker network: both brokers formed a cluster, kept working with one node stopped and lost no message. The load balancer ports and the AWS deployment of this mode have not been tried. The container settings of both brokers were also run locally with Docker: each became healthy and a second container on the same volume kept the data. RabbitMQ runs as its own user because a health check run as root during the first start left its cookie unreadable. A separate throwaway test in the Learner Lab on 2026-12-03 showed that an instance with `LabInstanceProfile` joins ECS and that Kafka data on EBS survives replacing the instance; it did not cover this module, RabbitMQ, the load balancer or Eureka.

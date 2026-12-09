@@ -20,9 +20,11 @@ In this order, one Terraform state per layer, the same layers as the
 2. Network, bastion, the databases of `identity-service` and Keycloak, and Valkey.
 3. Secrets, API key, bucket of the web and database roles.
 4. `identity-service`, Keycloak, the internal ALB, API Gateway and the authorizer.
-5. Kafka, RabbitMQ, Eureka and `n8n`.
+5. Kafka, RabbitMQ, Eureka and `n8n`. Production runs three nodes of each broker.
 6. The state of the institution and the address of the Keycloak console, and a check that the API and
    the sign-in answer.
+7. Only in production, the [backups of the databases](../infra/terraform/compositions/68-backups/README.md)
+   with their copy in `us-west-2`. The images and the secrets are replicated there too.
 
 ## What a later merge changes
 
@@ -73,10 +75,11 @@ come from:
 Production never builds the services: it takes the images that QA published from the same code, with
 the same digest. A merge into `main` of code that QA never published fails.
 
-Production in a Learner Lab has three zones, Aurora, a Valkey replica and two tasks of
-`identity-service` and Keycloak. It is **not ready for real data**: it has no domain, no WAF, one
-node per broker and no recovery region (see the
-[production guide](../infra/guides/production-first-start.md)).
+Production in a Learner Lab has two zones, Aurora, a Valkey replica, three nodes of each broker and
+two tasks of `identity-service` and Keycloak. It is **not ready for real data**: it has no domain, no
+WAF and no authentication in the brokers (see the
+[production guide](../infra/guides/production-first-start.md)). Rebuilding it in another region is in
+the [recovery guide](../infra/guides/recovery.md), not rehearsed yet.
 
 ## After the first start
 

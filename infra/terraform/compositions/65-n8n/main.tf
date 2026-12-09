@@ -37,10 +37,15 @@ module "n8n" {
   db_ca_certificate         = file(var.db_ca_certificate_file)
   bastion_security_group_id = var.bastion_security_group_id
   desired_count             = var.desired_count
+  db_snapshot_identifier    = var.db_snapshot_identifier
 }
 
 output "service_name" {
   value = module.n8n.service_name
+}
+
+output "database_arn" {
+  value = module.n8n.database_arn
 }
 
 output "database_address" {

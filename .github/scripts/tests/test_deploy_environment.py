@@ -87,7 +87,18 @@ class LayersTest(unittest.TestCase):
                          (data["database_engine"], data["valkey_nodes"], data["environment"]))
         keycloak = platform(PUBLIC, "prod")["services"]["keycloak"]
         self.assertEqual((2, [7800, 57800]), (keycloak["desired_count"], keycloak["cluster_ports"]))
-        self.assertEqual(3, len(layers.network(settings("prod"))["zonas"]))
+        self.assertEqual(2, len(layers.network(settings("prod"))["zonas"]))
+
+    def test_only_production_replicates_the_brokers(self):
+        for name, nodes in (("qa", 1), ("prod", 3)):
+            with self.subTest(name=name):
+                variables = layers.brokers(settings(name), NET,
+                                           {"cluster_name": "c",
+                                            "task_security_group_ids": {"identity-service": "sg"}},
+                                           "image", Secrets())
+                self.assertEqual((nodes, nodes),
+                                 (variables["kafka"]["nodes"], variables["rabbitmq"]["nodes"]))
+                self.assertEqual(name == "prod", "cookie_secret_arn" in variables["rabbitmq"])
 
     def test_every_layer_has_its_state_key(self):
         for layer, key in layers.STATE_KEYS.items():
@@ -95,6 +106,14 @@ class LayersTest(unittest.TestCase):
             # 57-connectivity has no example file.
             if example.is_file():
                 self.assertIn(f'"{key}"', example.read_text(encoding="utf-8"), layer)
+
+    def test_every_layer_declares_the_backend_that_keeps_its_state(self):
+        # Without the block, init ignores the settings of the bucket and the state stays in the
+        # folder of the layer: the next runner would not find it and would create everything again.
+        for layer in layers.STATE_KEYS:
+            with self.subTest(layer=layer):
+                files = (deploy.TERRAFORM_ROOT / "compositions" / layer).glob("*.tf")
+                self.assertTrue(any('backend "s3"' in f.read_text(encoding="utf-8") for f in files))
 
     def test_the_locks_accept_the_providers_of_linux_and_windows(self):
         # The script reads the locks and never writes them. One checksum per platform is needed,
@@ -115,6 +134,98 @@ class LayersTest(unittest.TestCase):
                 ("scripts/qa-common.ps1", f'$Database = "{name}"')):
             with self.subTest(path=path):
                 self.assertIn(text, (deploy.TERRAFORM_ROOT / path).read_text(encoding="utf-8"))
+
+
+def regional(name, region):
+    return layers.Settings(name=name, account=ACCOUNT, region=region, bucket="state",
+                           web_bucket="web")
+
+
+class FakeCloud:
+    """Answers the questions of a recovery."""
+
+    def __init__(self, secrets=(), points=()):
+        self.settings = regional("prod", "us-west-2")
+        self.known = set(secrets)
+        self.points = list(points)
+        self.asked = []
+
+    def secret_arn(self, name):
+        return f"arn:{name}" if name in self.known else ""
+
+    def secret(self, name, make):
+        self.asked.append(name)
+        return f"arn:{name}"
+
+    def aws(self, *args):
+        self.asked.append(args[:2])
+        return json.dumps({"RecoveryPoints": self.points})
+
+
+def point(database, day, status="COMPLETED"):
+    return {"Status": status, "CreationDate": f"2026-12-{day:02}T05:00:00+00:00",
+            "ResourceArn": f"arn:aws:rds:us-east-1:{ACCOUNT}{layers.DATABASES[database]}",
+            "RecoveryPointArn": f"arn:copy:{database}:{day}"}
+
+
+class RecoveryTest(unittest.TestCase):
+    secrets = [f"mp-prod/{name}" for name in deploy.SECRET_NAMES]
+
+    def test_only_production_in_the_primary_region_copies_to_the_other(self):
+        data = ["arn:a"]
+        primary = regional("prod", "us-east-1")
+        self.assertEqual("us-west-2", layers.backups(primary, data)["copy_region"])
+        self.assertEqual({"region": "us-west-2", "registry_id": ACCOUNT},
+                         layers.shared(primary, [])["replication_destination"])
+        for settings_ in (regional("qa", "us-east-1"), regional("prod", "us-west-2")):
+            with self.subTest(name=settings_.name, region=settings_.region):
+                self.assertNotIn("copy_region", layers.backups(settings_, data))
+                self.assertNotIn("replication_destination", layers.shared(settings_, []))
+
+    def test_a_restore_is_only_for_production_in_the_recovery_region(self):
+        env = {"RESTAURAR_RESPALDOS": "true"}
+        self.assertTrue(deploy.restoring(env, regional("prod", "us-west-2")))
+        self.assertFalse(deploy.restoring({}, regional("prod", "us-west-2")))
+        for settings_ in (regional("prod", "us-east-1"), regional("qa", "us-west-2")):
+            with self.assertRaises(deploy.DeployError):
+                deploy.restoring(env, settings_)
+
+    def test_takes_the_newest_finished_copy_of_each_database(self):
+        points = [point(name, day) for name in layers.DATABASES for day in (3, 7)]
+        points.append(point("identity", 8, status="PARTIAL"))
+        with mock.patch.object(deploy, "say"):
+            chosen = deploy.latest_backups(FakeCloud(self.secrets, points))
+        self.assertEqual({name: f"arn:copy:{name}:7" for name in layers.DATABASES}, chosen)
+
+    def test_does_not_restore_without_every_backup_and_secret(self):
+        incomplete = [point("identity", 7), point("keycloak", 7)]
+        with mock.patch.object(deploy, "say"), self.assertRaisesRegex(deploy.DeployError, "n8n"):
+            deploy.latest_backups(FakeCloud(self.secrets, incomplete))
+        with self.assertRaisesRegex(deploy.DeployError, "signing-key"):
+            deploy.latest_backups(FakeCloud(self.secrets[1:], incomplete))
+
+    def test_every_secret_of_an_environment_is_one_a_recovery_asks_for(self):
+        cloud = FakeCloud()
+        cloud.settings = regional("prod", "us-east-1")
+        cloud.hide = lambda value: value
+        cloud.read_secret = lambda arn: json.dumps({"url": "rediss://x"})
+        cloud.aws = lambda *args: "key"
+        cloud.write_secret = lambda name, value, arn="": f"arn:{name}"
+        deploy.ensure_secrets(cloud, {}, "arn:valkey")
+        self.assertEqual(set(self.secrets), set(cloud.asked))
+
+    def test_a_restored_realm_returns_to_the_new_address(self):
+        sent = []
+
+        def send(url, method="GET", **kwargs):
+            sent.append((method, url, kwargs.get("body")))
+            if url.endswith("/token"):
+                return {"access_token": "t"}
+            return [{"id": "1"}] if "?clientId=" in url else {}
+        deploy.set_redirect_uri("secret", "http://kc/auth", "https://new/callback", send)
+        self.assertEqual(("PUT", "http://kc/auth/admin/realms/mentora/clients/1",
+                          {"clientId": "identity-service",
+                           "redirectUris": ["https://new/callback"]}), sent[-1])
 
 
 class PublicCheckTest(unittest.TestCase):
@@ -271,10 +382,12 @@ class OrderTest(unittest.TestCase):
         "70-edge": PUBLIC,
         "62-brokers": {},
         "65-n8n": {},
+        "68-backups": {},
     }
 
-    def applied(self, already=()):
+    def applied(self, already=(), environment=None, restore=False):
         case = self
+        self.variables = {}
 
         class Fake(deploy.Cloud):
             applied = []
@@ -283,12 +396,17 @@ class OrderTest(unittest.TestCase):
             def apply(self, layer, variables):
                 self.applied.append(layer + (" +keycloak" if "keycloak" in variables.get("services", {}) else ""))
                 self.existing.add(layer)
-                return case.OUTPUTS[layer]
+                case.variables[layer] = variables
+                outputs = case.OUTPUTS[layer]
+                if layer in ("66-identity-data", "67-keycloak-data", "65-n8n"):
+                    outputs = outputs | {"database_arn": f"arn:{layer}"}
+                return outputs
 
             def outputs(self, layer):
                 return case.OUTPUTS[layer] if layer in self.existing else {}
 
         silenced = ["resolve_images", "running_images", "ensure_secrets", "ensure_web_bucket",
+                    "replicate_secrets", "latest_backups",
                     "wait_for_bastion", "create_database_roles", "wait_for_services",
                     "load_institution_state", "configure_console", "check_public_api",
                     "bastion_image"]
@@ -299,10 +417,15 @@ class OrderTest(unittest.TestCase):
                 fakes["resolve_images"].return_value = IMAGES
                 fakes["ensure_secrets"].return_value = (Secrets(), "key-id")
                 fakes["bastion_image"].return_value = "ami-1"
+                fakes["latest_backups"].return_value = {name: f"arn:copy:{name}"
+                                                        for name in layers.DATABASES}
+                self.fakes = fakes
                 with mock.patch.object(deploy.urllib.request, "urlopen") as download:
                     download.return_value.__enter__.return_value.read.return_value = b"PEM"
-                    deploy.apply_environment(Fake(settings(), Path(temp)),
-                                             {"AUTHORIZER_PACKAGE": str(package)})
+                    deploy.apply_environment(
+                        Fake(environment or settings(), Path(temp)),
+                        {"AUTHORIZER_PACKAGE": str(package),
+                         "RESTAURAR_RESPALDOS": "true" if restore else ""})
         return Fake.applied
 
     def test_a_first_start_goes_twice_through_the_platform(self):
@@ -310,6 +433,28 @@ class OrderTest(unittest.TestCase):
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
              "60-platform", "70-edge", "60-platform +keycloak", "70-edge", "62-brokers", "65-n8n"],
             self.applied())
+
+    def test_production_ends_with_backups_copied_to_the_recovery_region(self):
+        self.assertEqual("68-backups", self.applied(environment=settings("prod"))[-1])
+        self.assertEqual(["arn:66-identity-data", "arn:67-keycloak-data", "arn:65-n8n"],
+                         self.variables["68-backups"]["database_arns"])
+        self.assertEqual("us-west-2", self.variables["68-backups"]["copy_region"])
+        self.fakes["replicate_secrets"].assert_called_once()
+        self.assertNotIn("database_snapshot_identifier", self.variables["66-identity-data"])
+
+    def test_a_recovery_creates_the_databases_from_their_copies(self):
+        applied = self.applied(environment=regional("prod", "us-west-2"), restore=True)
+        # The fake never gives the password of the administrator, so each database is applied twice.
+        self.assertEqual(2, applied.count("66-identity-data"))
+        self.assertEqual(
+            ["arn:copy:identity", "arn:copy:keycloak", "arn:copy:n8n"],
+            [self.variables["66-identity-data"]["database_snapshot_identifier"],
+             self.variables["67-keycloak-data"]["database_snapshot_identifier"],
+             self.variables["65-n8n"]["db_snapshot_identifier"]])
+        self.fakes["replicate_secrets"].assert_not_called()
+        self.assertNotIn("copy_region", self.variables["68-backups"])
+        self.assertTrue(self.fakes["configure_console"].call_args.args[-1].endswith(
+            "/v1/redirect-sign-ins/callback"))
 
     def test_later_runs_never_remove_keycloak_on_the_way(self):
         self.assertEqual(

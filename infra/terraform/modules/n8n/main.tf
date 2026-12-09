@@ -82,9 +82,11 @@ resource "aws_db_instance" "this" {
   storage_type      = "gp3"
   storage_encrypted = true
 
-  db_name = local.db_name
+  # A restored database keeps the name and the user of its backup.
+  db_name             = var.db_snapshot_identifier == null ? local.db_name : null
+  snapshot_identifier = var.db_snapshot_identifier
   # The instance is dedicated to n8n, so n8n connects with its only user.
-  username            = local.db_username
+  username            = var.db_snapshot_identifier == null ? local.db_username : null
   password_wo         = ephemeral.aws_secretsmanager_secret_version.db_password.secret_string
   password_wo_version = var.db_password_version
 
@@ -97,6 +99,11 @@ resource "aws_db_instance" "this" {
   deletion_protection       = var.db_deletion_protection
   skip_final_snapshot       = false
   final_snapshot_identifier = "${var.name}-db-final"
+
+  # Changing it would replace the database.
+  lifecycle {
+    ignore_changes = [snapshot_identifier]
+  }
 }
 
 # --- ECS on Fargate -----------------------------------------------------------------------------

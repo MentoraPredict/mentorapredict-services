@@ -14,6 +14,8 @@ Environment variables:
   FIRST_ADMINISTRATOR_PASSWORD   temporary password of the first administrator; read only while
                                  its secrets do not exist
   AUTHORIZER_PACKAGE             ZIP of the Lambda authorizer (apply)
+  RESTAURAR_RESPALDOS            "true" creates production in us-west-2 from the last backups of
+                                 us-east-1 (infra/guides/recovery.md)
   TF_STATE_BUCKET, WEB_BUCKET, COST_CENTER   optional
   SOURCE_AWS_*                   prod: the registry of QA, where its images come from
 """
@@ -48,9 +50,19 @@ POSTGRES_IMAGE = "postgres:17-alpine"
 VALKEY_IMAGE = "valkey/valkey:8-alpine"
 REGIONS = ("us-east-1", "us-west-2")
 # Replacing or destroying one of these loses data or changes an address that others keep.
-PROTECTED = {"aws_api_gateway_rest_api", "aws_db_instance", "aws_ebs_volume", "aws_ecr_repository",
+PROTECTED = {"aws_api_gateway_rest_api", "aws_backup_vault", "aws_db_instance", "aws_ebs_volume",
+             "aws_ecr_repository",
              "aws_elasticache_replication_group", "aws_kms_key", "aws_lb", "aws_rds_cluster",
              "aws_s3_bucket", "aws_secretsmanager_secret", "aws_vpc"}
+# Every secret of an environment, below its prefix; the one of the authorizer is written apart,
+# because it holds the address of a cache of one region.
+SECRET_NAMES = (
+    "identity-service/signing-key", "identity-service/emergency-key",
+    "identity-service/provider-secrets-key", "identity-service/db-app-password",
+    "identity-service/db-migration-password", "identity-service/first-administrator-password",
+    "keycloak/db-password", "keycloak/console-password", "keycloak/identity-client-secret",
+    "keycloak/first-administrator-password", "rabbitmq/user", "rabbitmq/password",
+    "rabbitmq/erlang-cookie", "n8n/encryption-key", "n8n/db-password")
 PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
 STEPS = 8
 # A line of terraform apply about one resource. What follows it can hold identifiers.
@@ -343,7 +355,8 @@ def ensure_repositories(cloud: Cloud) -> None:
     wanted = [name for name in sorted(layers.IMAGE_SOURCES)
               if name in managed or cloud.find(
                   "ecr", "describe-repositories", "--repository-names", name) is None]
-    if wanted:
+    # Applied before anything is published: only images pushed afterwards are copied.
+    if wanted or cloud.settings.replicates:
         cloud.apply("15-shared", layers.shared(cloud.settings, wanted))
 
 
@@ -442,6 +455,8 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
             f"{prefix}/keycloak/first-administrator-password", first),
         "rabbitmq_user": cloud.secret(f"{prefix}/rabbitmq/user", lambda: "mp" + password(10)),
         "rabbitmq_password": cloud.secret(f"{prefix}/rabbitmq/password", password),
+        # What lets the nodes of a RabbitMQ cluster trust each other.
+        "rabbitmq_cookie": cloud.secret(f"{prefix}/rabbitmq/erlang-cookie", password),
         "n8n_encryption_key": cloud.secret(f"{prefix}/n8n/encryption-key", lambda: password(48)),
         "n8n_db_password": cloud.secret(f"{prefix}/n8n/db-password", password),
     }
@@ -463,6 +478,50 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
         arn = cloud.write_secret(f"{prefix}/api-authorizer", content, arn)
     secrets["authorizer"] = arn
     return secrets, key_id
+
+
+def replicate_secrets(cloud: Cloud, secrets: dict) -> None:
+    """Copies to the recovery region what a restored database cannot work without."""
+    region = layers.RECOVERY_REGION
+    for arn in sorted({arn for name, arn in secrets.items() if name != "authorizer"}):
+        found = cloud.aws("secretsmanager", "describe-secret", "--secret-id", arn, "--query",
+                          f"ReplicationStatus[?Region=='{region}'].Region", "--output", "text")
+        if found in ("", "None"):
+            cloud.aws("secretsmanager", "replicate-secret-to-regions", "--secret-id", arn,
+                      "--add-replica-regions", f"Region={region}")
+    say(f"The secrets are replicated in {region}.")
+
+
+# --- Recovery --------------------------------------------------------------------------------
+
+def restoring(env, settings) -> bool:
+    if env.get("RESTAURAR_RESPALDOS", "").strip().lower() != "true":
+        return False
+    if not settings.production or settings.region != layers.RECOVERY_REGION:
+        raise DeployError(f"RESTAURAR_RESPALDOS is only for prod in {layers.RECOVERY_REGION}.")
+    return True
+
+
+def latest_backups(cloud: Cloud) -> dict:
+    """The newest copy of each database, checked before anything is created."""
+    missing = [name for name in SECRET_NAMES
+               if not cloud.secret_arn(f"{cloud.settings.secret_prefix}/{name}")]
+    if missing:
+        raise DeployError(f"The secrets {', '.join(missing)} were not replicated here. With new "
+                          "ones the restored data could not be read.")
+    answer = cloud.aws("backup", "list-recovery-points-by-backup-vault", "--backup-vault-name",
+                       layers.RECOVERY_VAULT, "--output", "json")
+    points = [point for point in json.loads(answer).get("RecoveryPoints", [])
+              if point.get("Status") == "COMPLETED"]
+    chosen = {}
+    for name, ending in layers.DATABASES.items():
+        found = [point for point in points if point.get("ResourceArn", "").endswith(ending)]
+        if not found:
+            raise DeployError(f"{layers.RECOVERY_VAULT} has no backup of the database of {name}.")
+        newest = max(found, key=lambda point: str(point["CreationDate"]))
+        chosen[name] = newest["RecoveryPointArn"]
+        say(f"Database of {name}: backup of {newest['CreationDate']}.")
+    return chosen
 
 
 def ensure_web_bucket(cloud: Cloud) -> None:
@@ -618,7 +677,7 @@ def request(url: str, method: str = "GET", form: dict | None = None, body: dict 
     call = urllib.request.Request(url, data=data, headers=headers, method=method)
     with urllib.request.urlopen(call, timeout=30) as response:
         content = response.read()
-    return json.loads(content) if content.startswith(b"{") else {}
+    return json.loads(content) if content.startswith((b"{", b"[")) else {}
 
 
 def set_console_address(console_password: str, address: str, send=request) -> bool:
@@ -637,7 +696,20 @@ def set_console_address(console_password: str, address: str, send=request) -> bo
     return True
 
 
-def configure_console(cloud: Cloud, bastion: str, alb_dns: str, secrets: dict) -> None:
+def set_redirect_uri(console_password: str, address: str, uri: str, send=request) -> None:
+    """A restored realm still returns people to the public address of the region that failed."""
+    token = send(f"{address}/realms/master/protocol/openid-connect/token", "POST", form={
+        "grant_type": "password", "client_id": "admin-cli", "username": "admin",
+        "password": console_password})["access_token"]
+    clients = f"{address}/admin/realms/{layers.REALM}/clients"
+    client = send(f"{clients}?clientId={layers.KEYCLOAK_CLIENT}", token=token)[0]
+    # What is not sent, as the secret of the client, stays as it is.
+    send(f"{clients}/{client['id']}", "PUT", token=token,
+         body={"clientId": layers.KEYCLOAK_CLIENT, "redirectUris": [uri]})
+
+
+def configure_console(cloud: Cloud, bastion: str, alb_dns: str, secrets: dict,
+                      redirect_uri: str = "") -> None:
     console = cloud.read_secret(secrets["KC_BOOTSTRAP_ADMIN_PASSWORD"])
     address = f"http://localhost:{layers.CONSOLE_PORT}/auth"
     with tunnel(cloud, bastion, alb_dns, 80, layers.CONSOLE_PORT):
@@ -645,6 +717,14 @@ def configure_console(cloud: Cloud, bastion: str, alb_dns: str, secrets: dict) -
               lambda: request(f"{address}/realms/master/.well-known/openid-configuration"), 300, 10)
         if set_console_address(console, address):
             say("The console of Keycloak signs in through the tunnel.")
+        if redirect_uri:
+            try:
+                set_redirect_uri(console, address, redirect_uri)
+                say("Keycloak returns sign-ins to the new public address.")
+            except (urllib.error.URLError, KeyError, IndexError):
+                # The user admin may have been replaced by a personal one.
+                say("Keycloak was NOT updated: set the address of return of its client by hand "
+                    "(infra/guides/recovery.md).")
 
 
 # --- Checks ----------------------------------------------------------------------------------
@@ -715,9 +795,11 @@ def apply_environment(cloud: Cloud, env) -> None:
     if not package.is_file():
         raise DeployError("AUTHORIZER_PACKAGE does not name the ZIP of the authorizer.")
     shutil.copy(package, cloud.work / "api-authorizer.zip")
+    restore = restoring(env, s)
     step(1, "images of this code")
     # Before anything is created: without images there is nothing to deploy.
     images = resolve_images(cloud, env, running_images(cloud))
+    saved = latest_backups(cloud) if restore else {}
 
     step(2, "network and bastion")
     net = cloud.apply("40-network", layers.network(s))
@@ -726,10 +808,21 @@ def apply_environment(cloud: Cloud, env) -> None:
     instance = sorted(bastion["instance_ids"].values()
                       if isinstance(bastion["instance_ids"], dict) else bastion["instance_ids"])[0]
     step(3, "databases and Valkey")
-    identity = cloud.apply("66-identity-data", layers.identity_data(s, net, bastion))
-    keycloak = cloud.apply("67-keycloak-data", layers.keycloak_data(s, net, bastion))
+    def database(layer, variables):
+        outputs = cloud.apply(layer, variables)
+        # A restored database gets the password of its administrator only on the next apply.
+        if restore and not outputs.get("database_master_secret_arn"):
+            outputs = cloud.apply(layer, variables)
+        return outputs
+
+    identity = database("66-identity-data",
+                        layers.identity_data(s, net, bastion, saved.get("identity", "")))
+    keycloak = database("67-keycloak-data",
+                        layers.keycloak_data(s, net, bastion, saved.get("keycloak", "")))
     step(4, "secrets, bucket of the web and database roles")
     secrets, api_key_id = ensure_secrets(cloud, env, identity["valkey_secret_arn"])
+    if s.replicates:
+        replicate_secrets(cloud, secrets)
     ensure_web_bucket(cloud)
     wait_for_bastion(cloud, instance)
     create_database_roles(cloud, instance, identity, keycloak, secrets)
@@ -759,15 +852,20 @@ def apply_environment(cloud: Cloud, env) -> None:
     with urllib.request.urlopen(f"https://truststore.pki.rds.amazonaws.com/{s.region}/"
                                 f"{s.region}-bundle.pem", timeout=60) as response:
         certificate.write_bytes(response.read())
-    cloud.apply("65-n8n", layers.n8n(s, net, bastion, cluster, n8n_image(), secrets,
-                                     "/work/rds-ca.pem"))
+    automation = cloud.apply("65-n8n", layers.n8n(s, net, bastion, cluster, n8n_image(), secrets,
+                                                  "/work/rds-ca.pem", saved.get("n8n", "")))
 
     step(7, "waiting for the services to be stable, up to 15 minutes")
     wait_for_services(cloud, cluster["cluster_name"], images)
     step(8, "institution, console of Keycloak and public check")
     load_institution_state(cloud, instance, identity, secrets)
-    configure_console(cloud, instance, cluster["alb"]["dns_name"], secrets)
+    configure_console(cloud, instance, cluster["alb"]["dns_name"], secrets,
+                      f"{public['public_url']}/v1/redirect-sign-ins/callback" if restore else "")
     check_public_api(public["public_url"])
+    # Last: the environment already works if the account does not allow the backups.
+    if s.production:
+        cloud.apply("68-backups", layers.backups(s, [
+            identity["database_arn"], keycloak["database_arn"], automation["database_arn"]]))
     say(f"Environment {s.name} is deployed.")
 
 

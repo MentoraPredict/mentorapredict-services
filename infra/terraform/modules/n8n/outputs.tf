@@ -6,6 +6,10 @@ output "task_security_group_id" {
   value = aws_security_group.task.id
 }
 
+output "database_arn" {
+  value = aws_db_instance.this.arn
+}
+
 output "database_address" {
   value = aws_db_instance.this.address
 }

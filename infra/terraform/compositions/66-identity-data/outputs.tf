@@ -21,3 +21,7 @@ output "database_address" {
 output "database_master_secret_arn" {
   value = module.database.master_secret_arn
 }
+
+output "database_arn" {
+  value = module.database.arn
+}

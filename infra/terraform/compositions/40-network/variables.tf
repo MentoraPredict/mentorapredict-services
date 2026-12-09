@@ -17,12 +17,12 @@ variable "enable_interface_endpoints" {
 variable "zonas" {
   type = list(string)
   validation {
-    condition     = length(var.zonas) == (var.entorno == "produccion" ? 3 : 2) && length(distinct(var.zonas)) == length(var.zonas) && alltrue([for zone in var.zonas : startswith(zone, var.region)])
-    error_message = "Provide two distinct availability zones for staging, or three for produccion, in the selected region."
+    condition     = length(var.zonas) == 2 && length(distinct(var.zonas)) == length(var.zonas) && alltrue([for zone in var.zonas : startswith(zone, var.region)])
+    error_message = "Provide two distinct availability zones of the selected region."
   }
 }
 variable "entorno" {
-  description = "Environment of the resources. Production uses three zones, each with its own NAT."
+  description = "Environment of the resources. Production has a NAT per zone."
   type        = string
   default     = "staging"
   validation {
