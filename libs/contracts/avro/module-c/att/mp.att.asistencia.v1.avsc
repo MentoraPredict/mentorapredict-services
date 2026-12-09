@@ -1,0 +1,177 @@
+[
+  {
+    "type": "record",
+    "name": "SesionAbierta",
+    "namespace": "ec.mentora.modulec.att.v1",
+    "doc": "An attendance session was opened.",
+    "fields": [
+      {
+        "name": "sesionId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Session identifier and partition key."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier."
+      },
+      {
+        "name": "fecha",
+        "type": {
+          "type": "int",
+          "logicalType": "date"
+        },
+        "doc": "Local academic date of the session."
+      },
+      {
+        "name": "abiertaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Opening timestamp in UTC."
+      },
+      {
+        "name": "abiertaPor",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Teacher or authorized actor identifier."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "AsistenciaRegistrada",
+    "namespace": "ec.mentora.modulec.att.v1",
+    "doc": "An attendance status was recorded for one student.",
+    "fields": [
+      {
+        "name": "sesionId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Session identifier and partition key."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier."
+      },
+      {
+        "name": "estudianteId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Opaque student identifier."
+      },
+      {
+        "name": "estado",
+        "type": {
+          "type": "enum",
+          "name": "EstadoAsistencia",
+          "symbols": [
+            "PRESENTE",
+            "AUSENTE",
+            "ATRASO",
+            "JUSTIFICADO"
+          ]
+        },
+        "doc": "Attendance status."
+      },
+      {
+        "name": "registradoEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Registration timestamp in UTC."
+      },
+      {
+        "name": "origen",
+        "type": {
+          "type": "enum",
+          "name": "OrigenAsistencia",
+          "symbols": [
+            "DOCENTE",
+            "SISTEMA",
+            "DISPOSITIVO_AUTORIZADO"
+          ]
+        },
+        "doc": "Controlled source category; no device identifier."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "SesionCerrada",
+    "namespace": "ec.mentora.modulec.att.v1",
+    "doc": "An attendance session was closed. Only aggregate totals are emitted.",
+    "fields": [
+      {
+        "name": "sesionId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Session identifier and partition key."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier."
+      },
+      {
+        "name": "cerradaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Closure timestamp in UTC."
+      },
+      {
+        "name": "cerradaPor",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Authorized actor identifier."
+      },
+      {
+        "name": "totalRegistros",
+        "type": "int",
+        "doc": "Number of attendance records."
+      },
+      {
+        "name": "presentes",
+        "type": "int",
+        "doc": "Number of present students."
+      },
+      {
+        "name": "ausentes",
+        "type": "int",
+        "doc": "Number of absent students."
+      },
+      {
+        "name": "atrasos",
+        "type": "int",
+        "doc": "Number of late students."
+      }
+    ]
+  }
+]

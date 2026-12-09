@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "sourceDocument": "DOC-ARQ-05 v1.4.0 section 3 and the Module C service catalogues; ACL list from DOC-ARQ-05 section 3.2",
+  "services": {
+    "aul": {
+      "name": "classroom-service",
+      "produces": [
+        "mp.aul.aula.v1",
+        "mp.aul.unidad.v1",
+        "mp.aul.anuncio.v1",
+        "mp.aul.actividad.v1"
+      ],
+      "consumes": [
+        "mp.peo.persona.v1",
+        "mp.enr.matricula.v1",
+        "mp.aca.periodo.v1",
+        "mp.aca.paralelo.v1",
+        "mp.aca.distributivo.v1",
+        "mp.aca.horario.v1"
+      ]
+    },
+    "cnt": {
+      "name": "content-service",
+      "produces": [
+        "mp.cnt.contenido.v1"
+      ],
+      "consumes": [
+        "mp.aul.unidad.v1",
+        "mp.fil.archivo.v1"
+      ]
+    },
+    "asg": {
+      "name": "assignment-service",
+      "produces": [
+        "mp.asg.tarea.v1",
+        "mp.asg.entrega.v1"
+      ],
+      "consumes": [
+        "mp.aul.aula.v1",
+        "mp.aul.unidad.v1",
+        "mp.fil.archivo.v1"
+      ]
+    },
+    "cue": {
+      "name": "quiz-service",
+      "produces": [
+        "mp.cue.cuestionario.v1",
+        "mp.cue.intento.v1"
+      ],
+      "consumes": [
+        "mp.aul.aula.v1",
+        "mp.aul.unidad.v1"
+      ]
+    },
+    "grd": {
+      "name": "grading-service",
+      "produces": [
+        "mp.grd.nota.v1",
+        "mp.grd.periodo.v1"
+      ],
+      "consumes": [
+        "mp.asg.entrega.v1",
+        "mp.cue.intento.v1",
+        "mp.att.asistencia.v1",
+        "mp.aul.aula.v1"
+      ]
+    },
+    "att": {
+      "name": "attendance-service",
+      "produces": [
+        "mp.att.asistencia.v1",
+        "mp.att.justificacion.v1"
+      ],
+      "consumes": []
+    },
+    "atc": {
+      "name": "attendance-compliance-service",
+      "produces": [
+        "mp.atc.cumplimiento.v1"
+      ],
+      "consumes": [
+        "mp.att.asistencia.v1",
+        "mp.att.justificacion.v1",
+        "mp.aul.aula.v1"
+      ]
+    },
+    "anl": {
+      "name": "analytics-service",
+      "produces": [
+        "mp.anl.tablero.v1"
+      ],
+      "consumes": [
+        "mp.aul.aula.v1",
+        "mp.aul.unidad.v1",
+        "mp.aul.anuncio.v1",
+        "mp.cnt.contenido.v1",
+        "mp.asg.tarea.v1",
+        "mp.asg.entrega.v1",
+        "mp.cue.cuestionario.v1",
+        "mp.cue.intento.v1",
+        "mp.grd.nota.v1",
+        "mp.grd.periodo.v1",
+        "mp.att.asistencia.v1",
+        "mp.att.justificacion.v1",
+        "mp.atc.cumplimiento.v1",
+        "mp.rsk.riesgo.v1",
+        "mp.rpt.reporte.v1"
+      ]
+    },
+    "rpt": {
+      "name": "reporting-service",
+      "produces": [
+        "mp.rpt.reporte.v1"
+      ],
+      "consumes": [
+        "mp.grd.periodo.v1",
+        "mp.grd.nota.v1",
+        "mp.att.asistencia.v1",
+        "mp.rsk.riesgo.v1"
+      ]
+    },
+    "rsk": {
+      "name": "risk-service",
+      "produces": [
+        "mp.rsk.riesgo.v1"
+      ],
+      "consumes": [
+        "mp.grd.nota.v1",
+        "mp.asg.entrega.v1",
+        "mp.att.asistencia.v1",
+        "mp.cnv.falta.v1",
+        "mp.aul.actividad.v1"
+      ]
+    }
+  },
+  "allowedExternalPrefixes": [
+    "mp.aca.",
+    "mp.peo.",
+    "mp.enr.",
+    "mp.fil.",
+    "mp.cnv."
+  ],
+  "restrictedReads": {
+    "mp.aul.actividad.v1": [
+      "rsk"
+    ]
+  },
+  "lakeIngestion": {
+    "anl": [
+      "mp.aul.actividad.v1"
+    ]
+  }
+}

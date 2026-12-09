@@ -1,0 +1,339 @@
+{
+  "version": 2,
+  "sourceDocument": "DOC-ARQ-05 v1.4.0 section 3 (CloudEvents envelope and topic naming) and DOC-C-ARQ-05 section 2 (Module C topic set)",
+  "envelope": {
+    "standard": "CloudEvents 1.0",
+    "owner": "Module A shared contract registry (MPC-98 and MPC-133)",
+    "contentType": "application/avro",
+    "schemaSubjectSuffix": "-value",
+    "transport": "Kafka headers and envelope",
+    "payload": "data",
+    "requiredAttributes": [
+      "id",
+      "type",
+      "source",
+      "time",
+      "specversion",
+      "datacontenttype",
+      "dataschema",
+      "tenantid",
+      "subject",
+      "correlationid",
+      "causationid",
+      "traceparent"
+    ],
+    "conditionalAttributes": [
+      "aggregateversion",
+      "actor"
+    ]
+  },
+  "topics": [
+    {
+      "topic": "mp.aul.aula.v1",
+      "producer": "aul",
+      "aggregate": "aula",
+      "partitionKey": "aulaId",
+      "partitions": 12,
+      "retentionDays": 7,
+      "eventTypes": [
+        "AulaCreada",
+        "EstudianteMatriculado",
+        "EstudianteRetirado",
+        "AulaCerrada"
+      ],
+      "schema": "libs/contracts/avro/module-c/aul/mp.aul.aula.v1.avsc",
+      "schemaStatus": "registered",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "identifiers",
+      "sensitiveFields": [
+        "estudianteId",
+        "docenteId"
+      ]
+    },
+    {
+      "topic": "mp.aul.unidad.v1",
+      "producer": "aul",
+      "aggregate": "unidad",
+      "partitionKey": "aulaId",
+      "partitions": 12,
+      "retentionDays": 7,
+      "eventTypes": [
+        "UnidadPublicada"
+      ],
+      "schema": "libs/contracts/avro/module-c/aul/mp.aul.unidad.v1.avsc",
+      "schemaStatus": "registered",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "identifiers",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.aul.anuncio.v1",
+      "producer": "aul",
+      "aggregate": "anuncio",
+      "partitionKey": "aulaId",
+      "partitions": 6,
+      "retentionDays": 7,
+      "eventTypes": [
+        "AnuncioPublicado"
+      ],
+      "schema": "libs/contracts/avro/module-c/aul/mp.aul.anuncio.v1.avsc",
+      "schemaStatus": "registered",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "identifiers",
+      "sensitiveFields": [
+        "autorId"
+      ]
+    },
+    {
+      "topic": "mp.aul.actividad.v1",
+      "producer": "aul",
+      "aggregate": "actividad",
+      "partitionKey": "aulaId",
+      "partitions": 24,
+      "retentionDays": 30,
+      "eventTypes": [
+        "ActividadRegistrada"
+      ],
+      "schema": "libs/contracts/avro/module-c/aul/mp.aul.actividad.v1.avsc",
+      "schemaStatus": "registered",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "aggregated",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.cnt.contenido.v1",
+      "producer": "cnt",
+      "aggregate": "contenido",
+      "partitionKey": "contenidoId",
+      "partitions": 6,
+      "retentionDays": 7,
+      "eventTypes": [
+        "ContenidoPublicado",
+        "ContenidoVersionado",
+        "ContenidoEnCuarentena"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "references",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.asg.tarea.v1",
+      "producer": "asg",
+      "aggregate": "tarea",
+      "partitionKey": "aulaId",
+      "partitions": 12,
+      "retentionDays": 7,
+      "eventTypes": [
+        "TareaPublicada"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "references",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.asg.entrega.v1",
+      "producer": "asg",
+      "aggregate": "entrega",
+      "partitionKey": "entregaId",
+      "partitions": 24,
+      "retentionDays": 30,
+      "eventTypes": [
+        "EntregaRecibida",
+        "EntregaCalificada",
+        "EntregaDevuelta"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "academic",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.cue.cuestionario.v1",
+      "producer": "cue",
+      "aggregate": "cuestionario",
+      "partitionKey": "cuestionarioId",
+      "partitions": 6,
+      "retentionDays": 7,
+      "eventTypes": [
+        "CuestionarioPublicado"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "references",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.cue.intento.v1",
+      "producer": "cue",
+      "aggregate": "intento",
+      "partitionKey": "intentoId",
+      "partitions": 12,
+      "retentionDays": 30,
+      "eventTypes": [
+        "IntentoIniciado",
+        "IntentoEnviado",
+        "IntentoCalificado"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "academic",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.grd.nota.v1",
+      "producer": "grd",
+      "aggregate": "nota",
+      "partitionKey": "notaId",
+      "partitions": 12,
+      "retentionDays": 90,
+      "eventTypes": [
+        "NotaPublicada",
+        "NotaCorregida"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "academic",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.grd.periodo.v1",
+      "producer": "grd",
+      "aggregate": "periodo",
+      "partitionKey": "aulaId",
+      "partitions": 6,
+      "retentionDays": 90,
+      "eventTypes": [
+        "PeriodoCerrado",
+        "PromedioCalculado"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "academic",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.att.asistencia.v1",
+      "producer": "att",
+      "aggregate": "asistencia",
+      "partitionKey": "sesionId",
+      "partitions": 24,
+      "retentionDays": 30,
+      "eventTypes": [
+        "SesionAbierta",
+        "AsistenciaRegistrada",
+        "SesionCerrada"
+      ],
+      "schema": "libs/contracts/avro/module-c/att/mp.att.asistencia.v1.avsc",
+      "schemaStatus": "registered",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "identifiers",
+      "sensitiveFields": [
+        "estudianteId",
+        "abiertaPor",
+        "cerradaPor"
+      ]
+    },
+    {
+      "topic": "mp.att.justificacion.v1",
+      "producer": "att",
+      "aggregate": "justificacion",
+      "partitionKey": "justificacionId",
+      "partitions": 6,
+      "retentionDays": 30,
+      "eventTypes": [
+        "JustificacionSolicitada",
+        "JustificacionAprobada",
+        "JustificacionRechazada"
+      ],
+      "schema": "libs/contracts/avro/module-c/att/mp.att.justificacion.v1.avsc",
+      "schemaStatus": "registered",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "identifiers",
+      "sensitiveFields": [
+        "decisorId"
+      ]
+    },
+    {
+      "topic": "mp.atc.cumplimiento.v1",
+      "producer": "atc",
+      "aggregate": "cumplimiento",
+      "partitionKey": "estudianteId",
+      "partitions": 12,
+      "retentionDays": 30,
+      "eventTypes": [
+        "CumplimientoActualizado",
+        "AlertaEmitida",
+        "AlertaResuelta"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "academic",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.anl.tablero.v1",
+      "producer": "anl",
+      "aggregate": "tablero",
+      "partitionKey": "tableroId",
+      "partitions": 6,
+      "retentionDays": 7,
+      "eventTypes": [
+        "TableroActualizado",
+        "MetricaRecalculada"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "aggregated",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.rpt.reporte.v1",
+      "producer": "rpt",
+      "aggregate": "reporte",
+      "partitionKey": "reporteId",
+      "partitions": 6,
+      "retentionDays": 30,
+      "eventTypes": [
+        "ReporteSolicitado",
+        "ReporteGenerado",
+        "ReporteFallido"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "references",
+      "sensitiveFields": []
+    },
+    {
+      "topic": "mp.rsk.riesgo.v1",
+      "producer": "rsk",
+      "aggregate": "riesgo",
+      "partitionKey": "casoId",
+      "partitions": 6,
+      "retentionDays": 90,
+      "eventTypes": [
+        "CasoCreado",
+        "CasoRevisado",
+        "IntervencionRegistrada",
+        "CasoEscalado",
+        "CasoCerrado"
+      ],
+      "schema": null,
+      "schemaStatus": "pending-owner-schema",
+      "compatibility": "BACKWARD_TRANSITIVE",
+      "dataClassification": "academic",
+      "sensitiveFields": []
+    }
+  ]
+}

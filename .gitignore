@@ -8,6 +8,8 @@ build/
 *.log
 hs_err_pid*
 out/
+# "out" is also a source package: the output ports of the hexagonal layout (application.port.out).
+!**/src/**/out/
 
 # IDEs
 .idea/
@@ -41,6 +43,12 @@ credentials*
 crash.log
 *.tfvars
 !*.tfvars.example
+*.tfvars.json
+!*.tfvars.json.example
+backend.hcl
+tfplan
+*.tfplan
+*.tfplan.json
 override.tf
 override.tf.json
 .terraformrc
@@ -59,3 +67,6 @@ venv/
 *.bak
 *.swp
 /tmp/
+
+# Reports of the load tests (k6 --summary-export)
+tests/load/results/
