@@ -10,7 +10,8 @@
 //   authorized  GET /v1/roles and GET /v1/permissions with a token (the authorizer validates it)
 import { check } from 'k6';
 import {
-  P95_MS,
+  LIMITS_MS,
+  SIGN_IN_MAX_FAILURE,
   PROFILE,
   scenarioOf,
   selectedScenarios,
@@ -34,21 +35,23 @@ function thresholds() {
     // 5 % of the requests may stay unstarted, as k6 had no free VU for them.
     dropped_iterations: [`count<${Math.ceil(totalExpectedIterations(SCENARIOS) * 0.05)}`],
   };
-  const p95 = (tag, ms) => {
-    limits[`http_req_duration{endpoint:${tag}}`] = [`p(95)<${ms}`];
+  const limit = (tag, p95, p99) => {
+    limits[`http_req_duration{endpoint:${tag}}`] = [`p(95)<${p95}`, `p(99)<${p99}`];
   };
+  const read = (tag) => limit(tag, LIMITS_MS.readP95, LIMITS_MS.readP99);
   if (SCENARIOS.includes('public')) {
-    p95('login-methods', P95_MS.public);
-    p95('jwks', P95_MS.public);
+    read('login-methods');
+    read('jwks');
   }
   if (SCENARIOS.includes('sign-in')) {
-    p95('sign-in', P95_MS.signIn);
-    p95('renewal', P95_MS.session);
-    p95('closure', P95_MS.session);
+    limit('sign-in', LIMITS_MS.signInP95, LIMITS_MS.writeP99);
+    limit('renewal', LIMITS_MS.renewalP95, LIMITS_MS.writeP99);
+    limit('closure', LIMITS_MS.writeP95, LIMITS_MS.writeP99);
+    limits['http_req_failed{endpoint:sign-in}'] = [`rate<${SIGN_IN_MAX_FAILURE}`];
   }
   if (SCENARIOS.includes('authorized')) {
-    p95('roles', P95_MS.authorized);
-    p95('permissions', P95_MS.authorized);
+    read('roles');
+    read('permissions');
     // A VU signs in once and renews now and then: those requests are counted as errors, not as latency.
     limits['http_req_failed{endpoint:session-start}'] = ['rate<0.01'];
     limits['http_req_failed{endpoint:session-renewal}'] = ['rate<0.01'];

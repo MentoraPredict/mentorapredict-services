@@ -21,14 +21,32 @@ Requests per second at the base of each profile. `RATE_FACTOR` multiplies all of
 | `load` | 40 | 4 | 20 | 5 min | The thresholds below |
 | `stress` | 40 to 160 | 4 to 16 | 20 to 80 | 16 min | The thresholds below. It doubles and quadruples the rate to find where the service stops answering in time |
 
-Thresholds, all of them at the same time (a failed one ends k6 with a non-zero exit code):
+Thresholds, all of them at the same time (a failed one ends k6 with a non-zero exit code). They come from the
+non-functional requirements of **DOC-REQ-07** (Confluence), section 6:
 
-- `http_req_failed` below 1 %, and `checks` above 99 %.
-- p95 of `public` below 300 ms, of `authorized` below 500 ms, of `sign-in` below 1.5 s and of renewal and
-  closure below 500 ms. Change them with `P95_PUBLIC_MS`, `P95_AUTHORIZED_MS`, `P95_SIGN_IN_MS` and
-  `P95_SESSION_MS`.
+| What | p95 | p99 | Requirement |
+| --- | --- | --- | --- |
+| Reads: `login-methods`, `jwks`, `roles`, `permissions` | 300 ms | 800 ms | `RNF-EFI-001`, `RNF-EFI-003` |
+| Sign-in with a password (`POST /v1/sessions`) | 800 ms | 1.5 s | `RNF-EFI-004`, `RNF-EFI-003` |
+| Renewal of a token (`POST /v1/sessions/renewal`) | 150 ms | 1.5 s | `RNF-EFI-005`, `RNF-EFI-003` |
+| Closure of a session (`POST /v1/sessions/closure`) | 600 ms | 1.5 s | `RNF-EFI-002`, `RNF-EFI-003` |
+
+- At least 99.5 % of the sign-ins succeed (`RNF-EFI-023`), and `http_req_failed` stays below 1 % overall
+  (the 5xx limit of the reduced load of DOC-CAL-04, section 6.5). `checks` above 99 %.
 - At most 5 % of the requests may stay unstarted for lack of a free VU (`dropped_iterations`): a run that
   could not reach its rate must not pass.
+- To change a limit for one run: `P95_READ_MS`, `P95_WRITE_MS`, `P99_READ_MS`, `P99_WRITE_MS`, `P95_SIGN_IN_MS`
+  and `P95_RENEWAL_MS`.
+
+### Scale
+
+The requirements are for the whole product: 2,000 requests per second in the peak hour, and 167 sign-ins per
+second for 30 minutes with peaks of 830 per second at the start of the school year (`RNF-EFI-021`,
+`RNF-EFI-023`, scenario `PF-05` of DOC-CAL-04). Neither the local stack nor the Learner Lab can reach that, and
+DOC-GES-02 and DOC-CAL-04 (section 6.5) run the first delivery at a reduced scale: about 50 simultaneous users
+for 5 minutes. `load` is that reduced load. The latencies keep their full value; the rates are the part that
+is scaled down. Do not present a pass here as proof of `RNF-EFI-021` or `RNF-EFI-023`, which need the
+design-scale run of `RNF-EFI-034`.
 
 ## The account
 

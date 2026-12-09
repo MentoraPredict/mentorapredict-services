@@ -123,13 +123,18 @@ export function totalExpectedIterations(names) {
   return names.reduce((sum, name) => sum + expectedIterations(name), 0);
 }
 
-// 95th percentile, in milliseconds, that each kind of request has to meet.
-export const P95_MS = {
-  public: Number(env('P95_PUBLIC_MS', '300')),
-  authorized: Number(env('P95_AUTHORIZED_MS', '500')),
-  signIn: Number(env('P95_SIGN_IN_MS', '1500')),
-  session: Number(env('P95_SESSION_MS', '500')),
+// Limits, in milliseconds, from the non-functional requirements of DOC-REQ-07 (Confluence). Every one can be
+// changed with its variable, for a run that has to be stricter or that the environment cannot reach yet.
+export const LIMITS_MS = {
+  readP95: Number(env('P95_READ_MS', '300')), // RNF-EFI-001, reads in the Gateway
+  writeP95: Number(env('P95_WRITE_MS', '600')), // RNF-EFI-002, writes
+  readP99: Number(env('P99_READ_MS', '800')), // RNF-EFI-003, long tails of reads
+  writeP99: Number(env('P99_WRITE_MS', '1500')), // RNF-EFI-003, long tails of writes
+  signInP95: Number(env('P95_SIGN_IN_MS', '800')), // RNF-EFI-004, token with a password
+  renewalP95: Number(env('P95_RENEWAL_MS', '150')), // RNF-EFI-005, renewal of a token
 };
+// RNF-EFI-023: at least 99.5 % of the sign-ins succeed.
+export const SIGN_IN_MAX_FAILURE = 0.005;
 
 // Account of the load test: a real one, with the role ADM and a password that is not temporary.
 export function credentials() {
