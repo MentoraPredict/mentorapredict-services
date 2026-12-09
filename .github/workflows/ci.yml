@@ -227,6 +227,15 @@ jobs:
         env:
           PROYECTO: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].servicios }}
         run: python3 .github/scripts/verify-quality-gates.py
+      # Only the XML reports, always: the summary of the last job reads them.
+      - name: Guardar los resultados de las pruebas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resultados-unitarias-${{ matrix.proyecto }}
+          path: '**/build/test-results/test/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Guardar reportes si falla el trabajo
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -269,6 +278,15 @@ jobs:
         env:
           TAREAS: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].funcionales }}
         run: ./gradlew $TAREAS --continue
+      # Only the XML reports, always: the summary of the last job reads them.
+      - name: Guardar los resultados de las pruebas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resultados-funcionales-${{ matrix.proyecto }}
+          path: '**/build/test-results/integrationTest/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Guardar reportes si falla el trabajo
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -424,6 +442,19 @@ jobs:
       FUNCIONALES_EN_DEV: ${{ vars.CI_FUNCIONALES_EN_DEV == 'true' }}
       IMAGENES_EN_DEV: ${{ vars.CI_IMAGENES_EN_DEV == 'true' }}
     steps:
+      # The summary is extra: if reading the reports fails, the required check does not.
+      - name: Descargar el script del resumen
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Descargar los resultados de las pruebas
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: resultados-*
+          path: resultados
       - name: Resumir el resultado
         run: |
           {
@@ -438,12 +469,23 @@ jobs:
             printf '| 4. Pruebas funcionales | %s |\n' "$FUNCIONALES"
             printf '| 5. Comprobar imagen | %s |\n' "$IMAGEN"
             printf '| 6. Escaneo de secretos | %s |\n' "$SECRETOS"
+            printf '| 7. Terraform | %s |\n' "$TERRAFORM"
+            printf '| 8. Contratos OpenAPI | %s |\n' "$OPENAPI"
+            echo '| Pruebas de carga (k6) | No forman parte del CI: se ejecutan a mano, ver `tests/load` |'
+            echo '| Pruebas E2E | Todavía no hay una suite |'
             if [ "$RAPIDO" = true ] && { [ "$UNITARIAS_EN_DEV" != true ] || [ "$FUNCIONALES_EN_DEV" != true ]; }; then
               printf '\nEn PR hacia dev hay pruebas desactivadas; ejecútalas en local.\n'
             fi
             if [ "$RAPIDO" = true ] && [ "$IMAGENES_EN_DEV" != true ] && [ "$IMAGENES" != '[]' ]; then
               printf '\nImágenes no comprobadas: se activa con la variable `CI_IMAGENES_EN_DEV`.\n'
             fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Resumir las pruebas por tipo
+        continue-on-error: true
+        run: |
+          {
+            printf '\n### Pruebas por tipo\n\n'
+            python3 .github/scripts/summarize-tests.py resultados
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Verificar el resultado
         run: |
