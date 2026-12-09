@@ -54,21 +54,34 @@ class CiSelectionTest(unittest.TestCase):
                                      "services/other-service/src/A.java"), ["other-service"])
 
     def test_check_tasks_of_the_selected_services(self):
-        self.assertEqual(DETECT.check_tasks(["identity-service"], "compilacion"), [
+        self.assertEqual(DETECT.check_tasks(["identity-service"], "compilacion", self.root), [
             ":services:identity-service:testClasses",
             ":services:identity-service:integrationTestClasses",
         ])
-        self.assertEqual(DETECT.check_tasks(["identity-service", "other-service"], "formato"), [
+        both = ["identity-service", "other-service"]
+        self.assertEqual(DETECT.check_tasks(both, "formato", self.root), [
             ":services:identity-service:spotlessCheck",
             ":services:other-service:spotlessCheck",
         ])
 
     def test_check_tasks_of_all_services(self):
-        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "lint"),
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "lint", self.root),
                          ["checkstyleMain", "checkstyleTest", "checkstyleIntegrationTest"])
 
+    def test_all_services_in_a_repository_without_services_has_no_integration_tasks(self):
+        # qa has only libraries while it is promoted, and Gradle fails when no project has the task.
+        shutil.rmtree(self.root / "services")
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "compilacion", self.root),
+                         ["testClasses"])
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "lint", self.root),
+                         ["checkstyleMain", "checkstyleTest"])
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "completo", self.root),
+                         ["check", "testClasses"])
+        self.assertEqual(DETECT.plan_tests(["ALL-SERVICES"], self.root), {"ALL-SERVICES": {
+            "unitarias": "test", "funcionales": "", "servicios": ""}})
+
     def test_full_analysis_runs_check_and_compiles_the_integration_tests(self):
-        self.assertEqual(DETECT.check_tasks(["identity-service"], "completo"), [
+        self.assertEqual(DETECT.check_tasks(["identity-service"], "completo", self.root), [
             ":services:identity-service:check",
             ":services:identity-service:testClasses",
             ":services:identity-service:integrationTestClasses",
@@ -77,7 +90,7 @@ class CiSelectionTest(unittest.TestCase):
     def test_nothing_selected_has_no_check_tasks(self):
         for check in DETECT.CHECKS:
             with self.subTest(check=check):
-                self.assertEqual(DETECT.check_tasks([], check), [])
+                self.assertEqual(DETECT.check_tasks([], check, self.root), [])
 
     def images(self, *paths):
         (self.root / "services" / "identity-service" / "Dockerfile").touch()
@@ -255,7 +268,7 @@ class AffectedSelectionTest(unittest.TestCase):
         self.assertEqual(self.select("infra/local/compose.yml"), [])
 
     def test_library_tasks_leave_out_integration_tests(self):
-        self.assertEqual(DETECT.check_tasks(["libs:platform"], "compilacion"),
+        self.assertEqual(DETECT.check_tasks(["libs:platform"], "compilacion", self.root),
                          [":libs:platform:testClasses"])
 
     def test_changed_services_are_tested_in_a_job_each(self):
