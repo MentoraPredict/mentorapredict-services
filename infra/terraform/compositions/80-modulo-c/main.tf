@@ -1,6 +1,5 @@
 module "tags" {
   source = "../../modules/tags"
-
   environment            = var.environment
   region                 = var.region
   owner                  = var.owner
@@ -13,7 +12,6 @@ module "tags" {
 
 provider "aws" {
   region = var.region
-
   default_tags {
     tags = module.tags.tags
   }
@@ -25,8 +23,27 @@ module "catalog" {
 
 check "service_role_source" {
   assert {
-    condition     = var.create_service_roles || var.existing_service_role_arn != null
-    error_message = "Set existing_service_role_arn when create_service_roles is false."
+    condition     = var.create_service_roles || var.existing_service_role_arn != null || var.environment == "production"
+    error_message = "Use an existing role for legacy QA, or disable legacy role creation only in production where ECS roles are created by composition 83."
+  }
+}
+
+check "oidc_configuration" {
+  assert {
+    condition     = !var.create_service_roles || (var.oidc_provider_arn != "" && var.oidc_issuer != "")
+    error_message = "Legacy QA IRSA role creation requires the EKS OIDC provider ARN and issuer."
+  }
+}
+
+data "aws_subnet" "data" {
+  for_each = toset(var.data_subnet_ids)
+  id       = each.value
+}
+
+check "distinct_data_availability_zones" {
+  assert {
+    condition     = length(toset([for subnet in data.aws_subnet.data : subnet.availability_zone])) == length(var.data_subnet_ids)
+    error_message = "Each Module C data subnet must be in a distinct availability zone."
   }
 }
 
@@ -59,8 +76,7 @@ module "data" {
 
 module "service" {
   for_each = module.catalog.services
-
-  source = "../../modules/modulo-c-service"
+  source   = "../../modules/modulo-c-service"
 
   name_prefix                 = module.tags.name_prefix
   environment                 = var.environment
@@ -73,7 +89,7 @@ module "service" {
   topics                      = each.value.topics
   valkey_enabled              = each.value.valkey_enabled
   namespace                   = var.namespace
-  service_account_name        = "${var.role_name_prefix}-${lower(each.key)}"
+  service_account_name        = format("%s-%s", var.role_name_prefix, lower(each.key))
   role_name_prefix            = var.role_name_prefix
   oidc_provider_arn           = var.oidc_provider_arn
   oidc_issuer                 = var.oidc_issuer
@@ -91,4 +107,84 @@ module "service" {
   rotation_lambda_arn         = var.rotation_lambda_arn
   ssm_prefix                  = var.ssm_prefix
   tags                        = module.tags.tags
+}
+
+# Production retains native PITR for 35 days and a monthly recovery copy for 12 months.
+# Both vaults remain in the single approved MVP region; this does not create regional DR.
+resource "aws_iam_role" "backup" {
+  count = var.environment == "production" ? 1 : 0
+  name  = format("%s-modulo-c-backup", module.tags.name_prefix)
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = { Service = "backup.amazonaws.com" }
+      Action = "sts:AssumeRole"
+    }]
+  })
+  tags = module.tags.tags
+}
+
+resource "aws_iam_role_policy_attachment" "backup" {
+  count      = var.environment == "production" ? 1 : 0
+  role       = aws_iam_role.backup[0].name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup"
+}
+
+resource "aws_backup_vault" "primary" {
+  count         = var.environment == "production" ? 1 : 0
+  name          = format("%s-modulo-c-backup", module.tags.name_prefix)
+  kms_key_arn   = module.data.kms_key_arn
+  tags          = module.tags.tags
+}
+
+resource "aws_backup_vault" "monthly" {
+  count         = var.environment == "production" ? 1 : 0
+  name          = format("%s-modulo-c-monthly", module.tags.name_prefix)
+  kms_key_arn   = module.data.kms_key_arn
+  tags          = module.tags.tags
+}
+
+resource "aws_backup_plan" "modulo_c" {
+  count = var.environment == "production" ? 1 : 0
+  name  = format("%s-modulo-c-rds", module.tags.name_prefix)
+
+  rule {
+    rule_name                = "daily-rds-pitr"
+    target_backup_vault_name = aws_backup_vault.primary[0].name
+    schedule                 = "cron(0 4 * * ? *)"
+    start_window             = 60
+    completion_window        = 360
+    lifecycle {
+      delete_after = 35
+    }
+  }
+
+  rule {
+    rule_name                = "monthly-rds-copy"
+    target_backup_vault_name = aws_backup_vault.primary[0].name
+    schedule                 = "cron(0 5 1 * ? *)"
+    start_window             = 60
+    completion_window        = 360
+    lifecycle {
+      delete_after = 35
+    }
+    copy_action {
+      destination_vault_arn = aws_backup_vault.monthly[0].arn
+      lifecycle {
+        delete_after = 365
+      }
+    }
+  }
+
+  tags = module.tags.tags
+}
+
+resource "aws_backup_selection" "modulo_c_rds" {
+  count        = var.environment == "production" ? 1 : 0
+  name         = format("%s-modulo-c-rds", module.tags.name_prefix)
+  iam_role_arn = aws_iam_role.backup[0].arn
+  plan_id      = aws_backup_plan.modulo_c[0].id
+  resources    = [module.data.rds_arn]
+  depends_on   = [aws_iam_role_policy_attachment.backup]
 }

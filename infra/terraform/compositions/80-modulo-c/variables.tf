@@ -1,10 +1,10 @@
 variable "region" {
-  description = "AWS region of the Module A QA infrastructure."
+  description = "AWS region of the selected institutional installation."
   type        = string
   default     = "us-east-1"
   validation {
     condition     = contains(["us-east-1", "us-west-2"], var.region)
-    error_message = "Use us-east-1 (primary) or us-west-2 (recovery)."
+    error_message = "Use a region approved by the institutional deployment architecture."
   }
 }
 
@@ -18,12 +18,12 @@ variable "account_id" {
 }
 
 variable "environment" {
-  description = "Environment of the resources. This composition is limited to QA (staging)."
+  description = "Environment of the resources. QA and production use separate state keys."
   type        = string
   default     = "staging"
   validation {
-    condition     = var.environment == "staging"
-    error_message = "This composition is limited to QA (staging)."
+    condition     = contains(["staging", "production"], var.environment)
+    error_message = "environment must be staging or production."
   }
 }
 
@@ -74,51 +74,46 @@ variable "vpc_id" {
 }
 
 variable "data_subnet_ids" {
-  description = "Data subnet IDs created by the Module A network composition."
+  description = "Data subnet IDs created by the shared network composition."
   type        = list(string)
   validation {
-    condition     = length(var.data_subnet_ids) >= 2
-    error_message = "Provide at least two data subnets in different availability zones."
+    condition     = var.environment == "production" ? length(var.data_subnet_ids) >= 3 : length(var.data_subnet_ids) >= 2
+    error_message = "QA requires at least two data subnets; production requires at least three."
   }
 }
 
 variable "client_security_group_ids" {
-  description = "Security groups of the Module A EKS workloads allowed to reach PostgreSQL and Valkey."
+  description = "Legacy QA workload security groups allowed to reach PostgreSQL and Valkey. ECS task ingress is added by composition 83."
   type        = list(string)
-  validation {
-    condition     = length(var.client_security_group_ids) > 0
-    error_message = "Provide at least one workload security group."
-  }
+  default     = []
 }
 
 variable "oidc_provider_arn" {
-  description = "ARN of the Module A EKS OIDC provider."
+  description = "Legacy QA EKS OIDC provider ARN. Production ECS roles are created by composition 83."
   type        = string
+  default     = ""
 }
 
 variable "oidc_issuer" {
-  description = "Issuer URL of the Module A EKS OIDC provider without the https:// prefix."
+  description = "Legacy QA EKS OIDC issuer without https://. Production ECS roles are created by composition 83."
   type        = string
-  validation {
-    condition     = can(regex("^oidc\\.eks\\.[a-z0-9-]+\\.amazonaws\\.com/id/[A-Za-z0-9]+$", var.oidc_issuer))
-    error_message = "Provide the EKS OIDC issuer without the https:// prefix."
-  }
+  default     = ""
 }
 
 variable "kafka_bootstrap_brokers" {
-  description = "Bootstrap servers of the QA Kafka node created by 62-brokers (plaintext, NLB port 9092)."
+  description = "Bootstrap servers of the selected environment's Kafka cluster."
   type        = string
   default     = ""
 }
 
 variable "create_service_roles" {
-  description = "Create one IRSA role and policy per service. Set false in the Learner Lab, which only provides LabRole."
+  description = "Create legacy QA IRSA roles. Set false for production; composition 83 creates ECS task roles."
   type        = bool
   default     = true
 }
 
 variable "existing_service_role_arn" {
-  description = "Existing IAM role reused by every service when create_service_roles is false, for example LabRole."
+  description = "Existing role reused by legacy QA workloads when create_service_roles is false."
   type        = string
   default     = null
   nullable    = true
@@ -144,13 +139,13 @@ variable "rotation_lambda_arn" {
 }
 
 variable "role_name_prefix" {
-  description = "Prefix of the IRSA role and database secret names."
+  description = "Prefix of Module C IAM roles and database secret names."
   type        = string
   default     = "mentora-qa"
 }
 
 variable "namespace" {
-  description = "Kubernetes namespace of the Module C services."
+  description = "Legacy Kubernetes namespace retained for the QA IRSA composition."
   type        = string
   default     = "modulo-c"
 }
@@ -168,31 +163,31 @@ variable "kms_deletion_window_in_days" {
 }
 
 variable "rds_instance_class" {
-  description = "Instance class of the shared QA PostgreSQL instance."
+  description = "Instance class of the shared per-installation PostgreSQL instance."
   type        = string
   default     = "db.t4g.medium"
 }
 
 variable "rds_allocated_storage" {
-  description = "Initial storage of the shared QA PostgreSQL instance in GiB."
+  description = "Initial storage of the PostgreSQL instance in GiB."
   type        = number
   default     = 100
 }
 
 variable "rds_max_allocated_storage" {
-  description = "Maximum storage of the shared QA PostgreSQL instance in GiB."
+  description = "Maximum storage of the PostgreSQL instance in GiB."
   type        = number
   default     = 200
 }
 
 variable "rds_backup_retention_period" {
-  description = "Backup retention in days."
+  description = "Native RDS point-in-time recovery retention in days."
   type        = number
   default     = 7
 }
 
 variable "rds_multi_az" {
-  description = "Create a standby instance in a second availability zone."
+  description = "Create an RDS standby in a second availability zone."
   type        = bool
   default     = false
 }
@@ -204,7 +199,7 @@ variable "rds_deletion_protection" {
 }
 
 variable "rds_skip_final_snapshot" {
-  description = "Skip the final snapshot when the QA database is destroyed."
+  description = "Skip the final snapshot when the database is destroyed."
   type        = bool
   default     = true
 }
@@ -228,7 +223,7 @@ variable "valkey_node_type" {
 }
 
 variable "valkey_num_cache_clusters" {
-  description = "Number of Valkey nodes. QA uses one; production uses at least two."
+  description = "Number of Valkey nodes. QA uses one; production should use a multi-AZ replica group."
   type        = number
   default     = 1
 }

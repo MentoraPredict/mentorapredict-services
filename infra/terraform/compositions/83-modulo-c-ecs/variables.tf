@@ -1,4 +1,7 @@
-variable "region" { type = string, default = "us-east-1" }
+variable "region" {
+  type    = string
+  default = "us-east-1"
+}
 variable "account_id" {
   type = string
   validation {
@@ -13,12 +16,24 @@ variable "environment" {
     error_message = "environment must be staging or production."
   }
 }
-variable "owner" { type = string }
-variable "cost_center" { type = string }
-variable "infrastructure_version" { type = string }
-variable "cluster_name" { type = string }
-variable "execution_role_arn" { type = string }
-variable "vpc_id" { type = string }
+variable "owner" {
+  type = string
+}
+variable "cost_center" {
+  type = string
+}
+variable "infrastructure_version" {
+  type = string
+}
+variable "cluster_name" {
+  type = string
+}
+variable "execution_role_arn" {
+  type = string
+}
+variable "vpc_id" {
+  type = string
+}
 variable "private_subnet_ids" {
   type = list(string)
   validation {
@@ -26,9 +41,16 @@ variable "private_subnet_ids" {
     error_message = "QA requires at least two private subnets; production requires at least three."
   }
 }
-variable "data_state_bucket" { type = string }
-variable "data_state_key" { type = string }
-variable "data_state_region" { type = string, default = "us-east-1" }
+variable "data_state_bucket" {
+  type = string
+}
+variable "data_state_key" {
+  type = string
+}
+variable "data_state_region" {
+  type    = string
+  default = "us-east-1"
+}
 variable "enabled_services" {
   type = set(string)
   validation {
@@ -38,7 +60,9 @@ variable "enabled_services" {
     error_message = "enabled_services contains an unknown Module C service code."
   }
 }
-variable "image_uris" { type = map(string) }
+variable "image_uris" {
+  type = map(string)
+}
 variable "service_profiles" {
   type = map(object({
     port                              = number
@@ -56,31 +80,60 @@ variable "service_profiles" {
     health_check_grace_period_seconds = optional(number, 60)
   }))
 }
-variable "database_max_connections" { type = number }
-variable "kafka_bootstrap_brokers" { type = string, default = "" }
-variable "kafka_cluster_arn" { type = string, default = "" }
+variable "database_max_connections" {
+  type = number
+}
+variable "kafka_bootstrap_brokers" {
+  type    = string
+  default = ""
+}
+variable "kafka_cluster_arn" {
+  type    = string
+  default = ""
+}
 variable "kafka_security_group_id" {
   type     = string
   default  = null
   nullable = true
 }
-variable "kafka_port" { type = number, default = 9098 }
-variable "content_bucket_arns" { type = list(string), default = [] }
-variable "content_kms_key_arns" { type = list(string), default = [] }
+variable "kafka_port" {
+  type    = number
+  default = 9098
+}
+variable "content_bucket_arns" {
+  type    = list(string)
+  default = []
+}
+variable "content_kms_key_arns" {
+  type    = list(string)
+  default = []
+}
 variable "s3_prefix_list_id" {
   type     = string
   default  = null
   nullable = true
 }
-variable "vpc_endpoint_security_group_ids" { type = list(string), default = [] }
+variable "vpc_endpoint_security_group_ids" {
+  type    = list(string)
+  default = []
+}
 variable "alb_security_group_id" {
   type     = string
   default  = null
   nullable = true
 }
-variable "target_group_arns" { type = map(string), default = {} }
-variable "service_dependencies" { type = map(list(string)), default = {} }
-variable "log_retention_days" { type = number, default = 30 }
+variable "target_group_arns" {
+  type    = map(string)
+  default = {}
+}
+variable "service_dependencies" {
+  type    = map(list(string))
+  default = {}
+}
+variable "log_retention_days" {
+  type    = number
+  default = 30
+}
 variable "log_kms_key_arn" {
   type     = string
   default  = null
@@ -91,5 +144,9 @@ variable "alarm_topic_arn" {
   default  = null
   nullable = true
 }
-variable "role_name_prefix" { type = string }
-variable "ssm_prefix" { type = string }
+variable "role_name_prefix" {
+  type = string
+}
+variable "ssm_prefix" {
+  type = string
+}

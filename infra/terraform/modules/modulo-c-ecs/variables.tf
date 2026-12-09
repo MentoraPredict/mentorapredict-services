@@ -1,4 +1,6 @@
-variable "name_prefix" { type = string }
+variable "name_prefix" {
+  type = string
+}
 variable "environment" {
   type = string
   validation {
@@ -6,7 +8,9 @@ variable "environment" {
     error_message = "environment must be staging or production."
   }
 }
-variable "region" { type = string }
+variable "region" {
+  type = string
+}
 variable "account_id" {
   type = string
   validation {
@@ -26,7 +30,9 @@ variable "execution_role_arn" {
   description = "Shared execution role; it must pull images, write logs, and retrieve C runtime secrets using their KMS keys."
   type        = string
 }
-variable "vpc_id" { type = string }
+variable "vpc_id" {
+  type = string
+}
 variable "private_subnet_ids" {
   type = list(string)
   validation {
@@ -34,16 +40,29 @@ variable "private_subnet_ids" {
     error_message = "ECS tasks require at least two private subnets."
   }
 }
-variable "database_security_group_id" { type = string }
-variable "database_port" { type = number, default = 5432 }
-variable "cache_security_group_id" { type = string }
-variable "cache_port" { type = number, default = 6379 }
+variable "database_security_group_id" {
+  type = string
+}
+variable "database_port" {
+  type    = number
+  default = 5432
+}
+variable "cache_security_group_id" {
+  type = string
+}
+variable "cache_port" {
+  type    = number
+  default = 6379
+}
 variable "kafka_security_group_id" {
   type     = string
   default  = null
   nullable = true
 }
-variable "kafka_port" { type = number, default = 9098 }
+variable "kafka_port" {
+  type    = number
+  default = 9098
+}
 variable "s3_prefix_list_id" {
   type     = string
   default  = null
@@ -82,8 +101,12 @@ variable "alarm_topic_arn" {
   default  = null
   nullable = true
 }
-variable "role_name_prefix" { type = string }
-variable "ssm_prefix" { type = string }
+variable "role_name_prefix" {
+  type = string
+}
+variable "ssm_prefix" {
+  type = string
+}
 variable "services" {
   description = "Enabled Module C services and their Fargate, scaling, data and IAM settings."
   type = map(object({
@@ -107,7 +130,7 @@ variable "services" {
     kafka_enabled                     = bool
     kafka_cluster_arn                 = string
     kafka_topics                      = list(string)
-    kafka_consumer_group               = string
+    kafka_consumer_group              = string
     s3_enabled                        = bool
     s3_bucket_arns                    = list(string)
     s3_kms_key_arns                   = list(string)
@@ -145,4 +168,6 @@ variable "services" {
     error_message = "Use an explicitly versioned image tag or digest; the latest tag is prohibited."
   }
 }
-variable "tags" { type = map(string) }
+variable "tags" {
+  type = map(string)
+}
