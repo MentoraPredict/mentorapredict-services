@@ -296,6 +296,114 @@ class AffectedSelectionTest(unittest.TestCase):
         self.assertIn("api-authorizer", json.loads(fields["pruebas"]))
         self.assertEqual(fields["formato"], ":services:api-authorizer:spotlessCheck")
 
+    def test_explains_the_file_that_makes_ci_check_everything(self):
+        rows = DETECT.explain(
+            ["services/risk-service/src/A.java", "config/checkstyle/checkstyle.xml"], self.root)
+        self.assertEqual(rows[0][0], "config/checkstyle/checkstyle.xml")
+        self.assertTrue(rows[0][1].startswith("revisa todo"))
+        self.assertIn("reglas", rows[0][1])
+        self.assertEqual(rows[1], ("services/risk-service/src/A.java", "revisa risk-service"))
+
+    def test_explains_what_selects_nothing(self):
+        effects = dict(DETECT.explain(
+            ["services/risk-service/README.md", "services/sample-service/src/A.java",
+             "infra/terraform/main.tf"], self.root))
+        self.assertTrue(effects["services/risk-service/README.md"].startswith("se ignora"))
+        self.assertTrue(effects["services/sample-service/src/A.java"].startswith("se ignora"))
+        self.assertTrue(effects["infra/terraform/main.tf"].startswith("no revisa nada"))
+
+    def test_explains_a_library_with_its_dependents(self):
+        effects = dict(DETECT.explain(["libs/testing/src/main/java/A.java"], self.root))
+        self.assertEqual(effects["libs/testing/src/main/java/A.java"],
+                         "revisa libs:testing, risk-service")
+
+    def test_explains_why_a_library_change_makes_ci_check_everything(self):
+        effects = dict(DETECT.explain(["libs/notes.txt"], self.root))
+        self.assertIn("fuera de una librería", effects["libs/notes.txt"])
+        self.write("services/risk-service/build.gradle.kts", 'val shared = ":libs:platform"')
+        effects = dict(DETECT.explain(["libs/platform/src/main/java/A.java"], self.root))
+        self.assertIn("dependencia de librería", effects["libs/platform/src/main/java/A.java"])
+
+    def test_explains_a_catalog_that_cannot_be_followed(self):
+        effects = dict(DETECT.explain(["gradle/libs.versions.toml"], self.root))
+        self.assertIn("catálogo de versiones", effects["gradle/libs.versions.toml"])
+
+    def test_files_of_one_local_folder_share_a_read_of_the_services(self):
+        paths = ["infra/local/keycloak/a.json", "infra/local/keycloak/b.json"]
+        with patch.object(DETECT, "local_readers", return_value={"identity-service"}) as readers:
+            rows = DETECT.explain(paths, self.root)
+        readers.assert_called_once()
+        self.assertEqual([effect for _, effect in rows], ["revisa identity-service"] * 2)
+
+    def test_summary_names_the_only_file_that_makes_ci_check_everything(self):
+        rows = DETECT.explain(
+            ["services/risk-service/src/A.java", "config/checkstyle/checkstyle.xml"], self.root)
+        text = DETECT.summary(["ALL-SERVICES"], rows, self.root, ["identity-service"])
+        self.assertIn("Lo forzó un solo archivo: `config/checkstyle/checkstyle.xml`.", text)
+        self.assertIn("Proyectos revisados (7):", text)
+        self.assertIn("`libs:platform`", text)
+        self.assertNotIn("`sample-service`", text)
+        self.assertIn("Imágenes a comprobar: `identity-service`.", text)
+        table = text.split("| --- | --- |\n")[1]
+        self.assertTrue(table.startswith("| `config/checkstyle/checkstyle.xml` |"))
+
+    def test_summary_counts_several_files_that_make_ci_check_everything(self):
+        rows = DETECT.explain(["config/a.xml", "gradle.properties"], self.root)
+        text = DETECT.summary(["ALL-SERVICES"], rows, self.root, [])
+        self.assertIn("Lo forzaron 2 archivos, entre ellos `config/a.xml`, `gradle.properties`.", text)
+        self.assertIn("Imágenes a comprobar: ninguna.", text)
+
+    def test_summary_of_one_service_shows_the_files_that_selected_it(self):
+        rows = DETECT.explain(
+            ["services/risk-service/src/A.java", "services/risk-service/src/B.java"], self.root)
+        text = DETECT.summary(["risk-service"], rows, self.root, [])
+        self.assertIn("Se revisa solo lo que el cambio puede afectar.", text)
+        self.assertIn("Proyectos revisados (1): `risk-service`.", text)
+        self.assertIn("| `services/risk-service/src/B.java` | revisa risk-service |", text)
+
+    def test_summary_of_a_readme_says_there_is_nothing_to_check(self):
+        rows = DETECT.explain(["services/risk-service/README.md"], self.root)
+        text = DETECT.summary([], rows, self.root, [])
+        self.assertIn("Nada que revisar", text)
+        self.assertNotIn("Proyectos revisados", text)
+        self.assertIn("se ignora", text)
+
+    def test_summary_cuts_a_long_table_and_counts_the_rest(self):
+        paths = [f"services/risk-service/src/A{number:02d}.java" for number in range(25)]
+        text = DETECT.summary(["risk-service"], DETECT.explain(paths, self.root), self.root, [])
+        self.assertEqual(text.count("| revisa risk-service |"), DETECT.SUMMARY_ROWS)
+        self.assertIn("Y 5 archivos más.", text)
+
+    def test_summary_of_a_manual_run_gives_the_reason(self):
+        text = DETECT.summary(["ALL-SERVICES"], [], self.root, [], "**Se revisa todo.** Manual.")
+        self.assertIn("**Se revisa todo.** Manual.", text)
+        self.assertNotIn("Lo forzó", text)
+        self.assertNotIn("| Archivo | Efecto |", text)
+
+    def test_pull_request_writes_the_summary_and_keeps_the_outputs(self):
+        answers = {"diff": b"config/checkstyle/checkstyle.xml\0", "show": b""}
+        file = self.root / "summary.md"
+        env = {"EVENTO": "pull_request", "BASE": "abc123", "RAMA": "dev",
+               "GITHUB_STEP_SUMMARY": str(file)}
+        output = io.StringIO()
+        with patch.dict(os.environ, env, clear=True):
+            with patch.object(DETECT.subprocess, "check_output",
+                              side_effect=lambda command: answers[command[1]]):
+                with contextlib.redirect_stdout(output):
+                    DETECT.ci(self.root)
+        keys = [line.split("=", 1)[0] for line in output.getvalue().splitlines()]
+        self.assertEqual(keys, ["proyectos", "seleccion", "pruebas", "formato", "compilacion",
+                                "lint", "completo", "imagenes"])
+        self.assertIn("Lo forzó un solo archivo: `config/checkstyle/checkstyle.xml`.",
+                      file.read_text(encoding="utf-8"))
+
+    def test_a_summary_that_cannot_be_written_does_not_stop_the_ci(self):
+        errors = io.StringIO()
+        with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(self.root)}, clear=True):
+            with contextlib.redirect_stderr(errors):
+                DETECT.write_summary("text")
+        self.assertIn("Cannot write the summary of the step", errors.getvalue())
+
 
 class ImageSelectionTest(unittest.TestCase):
     def setUp(self):

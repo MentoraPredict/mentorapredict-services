@@ -4,7 +4,8 @@ Usage:
   detect-changes.py ci       ci.yml: services to check and images to build before a merge
   detect-changes.py images   cd.yml: services to test, and images to build and publish
 
-Prints key=value lines for $GITHUB_OUTPUT.
+Prints key=value lines for $GITHUB_OUTPUT. The ci command also adds to $GITHUB_STEP_SUMMARY what
+it selected and, for a pull request, what each changed file did to the selection.
 
 ci.yml checks only what a change can affect: the changed services and libraries, the projects that
 depend on them or that use a changed entry of the version catalog, and the services whose tests
@@ -15,6 +16,7 @@ Environment:
   BASE      commit to compare with: base of the pull request, or previous tip of the branch
   RAMA      base branch of the pull request (ci)
   SERVICIO  a service name or ALL-SERVICES: selects it without comparing
+  GITHUB_STEP_SUMMARY  file where the summary of the step is added (set by GitHub Actions)
 """
 
 import json
@@ -269,6 +271,112 @@ def select_projects(paths: list[str], root: Path, previous_catalog: str | None =
     return sorted((selected | affected) - {EXAMPLE})
 
 
+# What a changed file does to the selection, in the words of the summary of the step. The rows that
+# check the most come first, so the cause of ALL-SERVICES is never hidden below the table cut.
+EVERYTHING = "revisa todo"
+SELECTS = "revisa "
+SUMMARY_ROWS = 20
+
+
+def why_everything(path: str, root: Path) -> str:
+    """Why a changed path makes ci.yml check everything, in the order of select_projects."""
+    parts = path.split("/")
+    if path == CATALOG:
+        return "cambió el catálogo de versiones y no se puede seguir hasta los proyectos que lo usan"
+    if path.startswith(CHECK_FOLDERS) or path in CHECK_FILES:
+        return "define las reglas o la construcción de todos los proyectos"
+    if parts[0] == "libs" and (
+            len(parts) < 3 or not (root / "libs" / parts[1] / "build.gradle.kts").is_file()):
+        return "es un archivo fuera de una librería, o una librería borrada, y puede afectar a cualquiera"
+    if parts[0] == "services" and len(parts) >= 3 and not (
+            root / "services" / parts[1] / "build.gradle.kts").is_file():
+        return "es un servicio borrado o renombrado, y puede romper a los demás"
+    return "una dependencia de librería no se puede seguir hasta los proyectos que dependen de ella"
+
+
+def path_effect(path: str, root: Path, previous_catalog: str | None) -> str:
+    """What one changed path does to the selection of ci.yml."""
+    if not without_readmes([path]):
+        return "se ignora: un README no forma parte de ninguna construcción"
+    if path.startswith(f"services/{EXAMPLE}/"):
+        return f"se ignora: {EXAMPLE} nunca se revisa"
+    selected = select_projects([path], root, previous_catalog)
+    if selected == [ALL]:
+        return f"{EVERYTHING}: {why_everything(path, root)}"
+    if not selected:
+        return "no revisa nada: ningún servicio ni librería lo usa"
+    return SELECTS + ", ".join(selected)
+
+
+def effect_rank(effect: str) -> int:
+    if effect.startswith(EVERYTHING):
+        return 0
+    return 1 if effect.startswith(SELECTS) else 2
+
+
+def explain(paths: list[str], root: Path, previous_catalog: str | None = None) -> list[tuple[str, str]]:
+    """What each changed path does to the selection, the ones that check the most first.
+
+    Each path is explained alone, so the selection itself is not touched. The files of one folder of
+    infra/local share their answer, which needs a read of the sources of every service.
+    """
+    known: dict[str, str] = {}
+    rows = []
+    for path in paths:
+        if not path:
+            continue
+        parts = path.split("/")
+        shared = "/".join(parts[:3]) if path.startswith(LOCAL_FOLDER) and len(parts) >= 4 else path
+        if shared not in known:
+            known[shared] = path_effect(path, root, previous_catalog)
+        rows.append((path, known[shared]))
+    return sorted(rows, key=lambda row: effect_rank(row[1]))
+
+
+def quoted(names: list[str]) -> str:
+    return ", ".join(f"`{name}`" for name in names)
+
+
+def summary(projects: list[str], rows: list[tuple[str, str]], root: Path, images: list[str],
+            reason: str = "") -> str:
+    """Markdown for the summary of the step: what was selected, why, and from which files."""
+    everything = projects == [ALL]
+    reviewed = sorted(name for name in build_files(root) if name != EXAMPLE) if everything else projects
+    forcing = [path for path, effect in rows if effect.startswith(EVERYTHING)]
+    if reason:
+        headline = reason
+    elif everything and len(forcing) == 1:
+        headline = f"**Se revisa todo.** Lo forzó un solo archivo: `{forcing[0]}`."
+    elif everything:
+        headline = f"**Se revisa todo.** Lo forzaron {len(forcing)} archivos, entre ellos {quoted(forcing[:3])}."
+    elif projects:
+        headline = "**Se revisa solo lo que el cambio puede afectar.**"
+    else:
+        headline = "**Nada que revisar:** ningún archivo cambiado afecta a un servicio ni a una librería."
+    lines = ["## Detectar cambios", "", headline]
+    if reviewed:
+        lines += ["", f"Proyectos revisados ({len(reviewed)}): {quoted(reviewed)}."]
+    lines += ["", f"Imágenes a comprobar: {quoted(images) if images else 'ninguna'}."]
+    if rows:
+        lines += ["", "| Archivo | Efecto |", "| --- | --- |"]
+        lines += [f"| `{path}` | {effect} |" for path, effect in rows[:SUMMARY_ROWS]]
+        if len(rows) > SUMMARY_ROWS:
+            lines += ["", f"Y {len(rows) - SUMMARY_ROWS} archivos más."]
+    return "\n".join(lines)
+
+
+def write_summary(text: str) -> None:
+    """Adds to the summary of the step. It is only information, so a failure does not stop the CI."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as file:
+            file.write(text + "\n")
+    except OSError as error:
+        print(f"Cannot write the summary of the step: {error}", file=sys.stderr)
+
+
 def select_published(paths: list[str], root: Path) -> list[str]:
     """Services that these changes affect once published, with or without a Dockerfile."""
     services = candidates(root)
@@ -377,8 +485,11 @@ def output(key: str, value: list[str] | dict[str, dict[str, str]]) -> None:
 def ci(root: Path) -> None:
     service = os.environ.get("SERVICIO", "")
     images: list[str] = []
+    rows: list[tuple[str, str]] = []
+    reason = ""
     if service == ALL:
         projects = [ALL]
+        reason = "**Se revisa todo.** Se pidió así en una ejecución manual."
     elif service:
         if not SERVICE_NAME.fullmatch(service):
             raise ValueError("Invalid service name")
@@ -387,14 +498,17 @@ def ci(root: Path) -> None:
         if not (root / "services" / service / "build.gradle.kts").is_file():
             raise ValueError(f"Unknown service: {service}")
         projects = [service]
+        reason = f"**Se revisa solo `{service}`.** Se pidió así en una ejecución manual."
     elif os.environ.get("EVENTO") == "pull_request":
         base = os.environ["BASE"]
         paths = changed_paths(base)
         previous = previous_file(base, CATALOG) if CATALOG in paths else None
         projects = select_projects(paths, root, previous)
         images = pull_request_images(paths, root, os.environ["RAMA"])
+        rows = explain(paths, root, previous)
     else:
         projects = [ALL]
+        reason = "**Se revisa todo.** No hay un cambio con el que comparar."
     plan = plan_tests(projects)
     output("proyectos", list(plan))
     output("seleccion", projects)
@@ -402,6 +516,7 @@ def ci(root: Path) -> None:
     for check in CHECKS:
         print(f"{check}=" + " ".join(check_tasks(projects, check)))
     output("imagenes", images)
+    write_summary(summary(projects, rows, root, images, reason))
 
 
 def images(root: Path) -> None:
