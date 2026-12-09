@@ -57,6 +57,10 @@ run "public_routes_skip_the_authorizer" {
     condition     = alltrue([for response in aws_api_gateway_gateway_response.authorizer : response.status_code == "503"])
     error_message = "An authorizer that cannot decide must answer 503."
   }
+  assert {
+    condition     = alltrue([for response in concat(values(aws_api_gateway_gateway_response.cors), values(aws_api_gateway_gateway_response.authorizer)) : response.response_templates["application/json"] == "{\"message\":$context.error.messageString}"])
+    error_message = "The body API Gateway adds by itself must be declared, or the next apply fails."
+  }
 }
 
 run "reject_a_public_proxy" {

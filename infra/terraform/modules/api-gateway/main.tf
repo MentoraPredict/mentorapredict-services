@@ -308,11 +308,18 @@ resource "aws_api_gateway_integration_response" "preflight" {
   depends_on = [aws_api_gateway_integration.preflight]
 }
 
+# API Gateway fills in this body when none is declared. Declared, or every plan tries to remove it and
+# the apply fails because the deployment hashes a value that changes underneath.
+locals {
+  gateway_error_body = { "application/json" = "{\"message\":$context.error.messageString}" }
+}
+
 resource "aws_api_gateway_gateway_response" "cors" {
   for_each            = toset(["DEFAULT_4XX", "DEFAULT_5XX"])
   rest_api_id         = aws_api_gateway_rest_api.this.id
   response_type       = each.value
   response_parameters = local.cors_headers
+  response_templates  = local.gateway_error_body
 }
 
 # The web application: public static files in an S3 website, which only speaks HTTP. Publishing them
@@ -482,6 +489,7 @@ resource "aws_api_gateway_gateway_response" "authorizer" {
   response_type       = each.value
   status_code         = "503"
   response_parameters = local.cors_headers
+  response_templates  = local.gateway_error_body
 }
 
 resource "aws_api_gateway_deployment" "this" {
