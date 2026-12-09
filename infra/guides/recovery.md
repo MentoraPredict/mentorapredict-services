@@ -3,10 +3,17 @@
 How to rebuild production in `us-west-2` when `us-east-1` is not usable. It restores from backups:
 there is no second environment running.
 
-**Verification state:** **nothing here has been run in AWS.** The order of the deployment is covered
-by offline tests. Whether the Learner Lab allows the backups, their copy and the replications is not
-verified. The objectives of the first installation, 24 hours of data lost at most and 8 hours to
-return, are met only once a rehearsal shows them (MPC-352).
+**Verification state:** checked in the Learner Lab on 2026-12-09, in part.
+
+- **Verified:** production was deployed with its backup plan and vaults in both regions; a backup of
+  the three databases was made and copied to `us-west-2` (all `COMPLETED`); the copy of the
+  `identity-service` database was restored there with `LabRole` into a test cluster (engine
+  `aurora-postgresql` 17.9, database and administrator of the original, encrypted), ready in 6
+  minutes with one instance. Replication of the images and of the secrets was created.
+- **Not verified:** that the restored data is intact (nothing could connect to the test cluster),
+  the restore of Keycloak and `n8n`, and the complete rebuild below. The objectives of the first
+  installation, 24 hours of data lost at most and 8 hours to return, are met only once a rehearsal of
+  that rebuild shows them (MPC-352).
 
 ## What the primary region keeps in us-west-2
 
@@ -51,6 +58,21 @@ Wait until the three copies are `COMPLETED`:
 ```powershell
 aws backup list-recovery-points-by-backup-vault --region us-west-2 --backup-vault-name mp-prod-usw2-recovery --query "RecoveryPoints[].[ResourceArn,Status,CreationDate]" --output table
 ```
+
+## Check that a copy restores
+
+A quick check that does not rebuild the environment. It restores the copy of one database into a test
+cluster of `us-west-2` and removes it afterwards. Use the recovery point of the vault
+`mp-prod-usw2-recovery` (`aws backup list-recovery-points-by-backup-vault`) as the snapshot, create a
+subnet group in the default VPC, then:
+
+```powershell
+aws rds restore-db-cluster-from-snapshot --region us-west-2 --db-cluster-identifier mp-restore-test --snapshot-identifier <recovery point ARN> --engine aurora-postgresql --engine-version <the same> --db-subnet-group-name mp-restore-test --kms-key-id <key of the recovery point>
+aws rds create-db-instance --region us-west-2 --db-instance-identifier mp-restore-test-1 --db-cluster-identifier mp-restore-test --db-instance-class db.t4g.medium --engine aurora-postgresql
+```
+
+Wait until both are `available`, then delete the instance, the cluster (`--skip-final-snapshot`) and
+the subnet group: the instance keeps charging.
 
 ## Recover
 
