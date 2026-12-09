@@ -674,7 +674,9 @@ def wait_for_services(cloud: Cloud, cluster: str, images: dict) -> None:
 
 
 def check_public_api(public_url: str) -> None:
-    for path in ("/v1/login-methods", f"/auth/realms/{layers.REALM}"):
+    # The gateway publishes what is below the realm, never the address of the realm itself.
+    for path in ("/v1/login-methods",
+                 f"/auth/realms/{layers.REALM}/.well-known/openid-configuration"):
         until(f"{path} through API Gateway",
               lambda path=path: request(public_url + path) is not None, 600, 10)
     say("The API and the sign-in of Keycloak answer through API Gateway.")

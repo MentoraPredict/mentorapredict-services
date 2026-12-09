@@ -107,6 +107,19 @@ class LayersTest(unittest.TestCase):
                 self.assertIn(text, (deploy.TERRAFORM_ROOT / path).read_text(encoding="utf-8"))
 
 
+class PublicCheckTest(unittest.TestCase):
+    def test_asks_for_addresses_the_gateway_publishes(self):
+        asked = []
+        with mock.patch.object(deploy, "request", side_effect=asked.append), \
+                mock.patch.object(deploy, "until", side_effect=lambda *args: args[1]()), \
+                mock.patch.object(deploy, "say"):
+            deploy.check_public_api("https://api.example.test/qa")
+        self.assertEqual(
+            ["https://api.example.test/qa/v1/login-methods",
+             "https://api.example.test/qa/auth/realms/mentora/.well-known/openid-configuration"],
+            asked)
+
+
 class ProgressTest(unittest.TestCase):
     def test_shows_each_resource_without_its_identifiers(self):
         for line, shown in (
