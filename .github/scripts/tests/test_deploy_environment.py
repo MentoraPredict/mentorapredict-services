@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -13,6 +14,17 @@ spec = importlib.util.spec_from_file_location(
 deploy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deploy)
 layers = deploy.layers
+
+
+def setUpModule():
+    """say() appends to the summary of the job. The tests run inside a CI job and play a whole
+    deployment with a fake cloud: without this, the page of that job shows deployments that never
+    happened."""
+    environment = mock.patch.dict(os.environ)
+    environment.start()
+    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    unittest.addModuleCleanup(environment.stop)
+
 
 ACCOUNT = "111111111111"
 ON = {"PERMITIR_DESPLIEGUE_AWS": "true"}
@@ -490,3 +502,16 @@ class ConsoleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JobSummaryTest(unittest.TestCase):
+    def test_a_fake_deployment_does_not_write_into_the_summary_of_the_job(self):
+        with tempfile.TemporaryDirectory() as temp:
+            summary = Path(temp) / "summary.md"
+            result = subprocess.run(
+                [sys.executable, "-m", "unittest",
+                 "test_deploy_environment.OrderTest.test_a_first_start_goes_twice_through_the_platform"],
+                cwd=Path(__file__).parent, capture_output=True, text=True,
+                env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)})
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertFalse(summary.exists() and summary.read_text(encoding="utf-8"))
