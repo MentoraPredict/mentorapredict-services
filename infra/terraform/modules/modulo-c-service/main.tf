@@ -195,7 +195,7 @@ resource "aws_iam_role_policy_attachment" "service" {
   policy_arn = aws_iam_policy.service[0].arn
 }
 resource "aws_ssm_parameter" "role_arn" {
-  count = local.service_role_arn == null ? 0 : 1
+  count = var.create_iam_role || var.existing_role_arn != null ? 1 : 0
   name  = format("%s/services/%s/role_arn", var.ssm_prefix, local.service_lower)
   type  = "String"
   value = local.service_role_arn

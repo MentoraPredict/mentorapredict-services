@@ -151,21 +151,21 @@ resource "aws_backup_plan" "modulo_c" {
   count = var.environment == "production" ? 1 : 0
   name  = format("%s-modulo-c-rds", module.tags.name_prefix)
   rule {
-    rule_name                = "daily-rds-pitr"
-    target_backup_vault_name = aws_backup_vault.primary[0].name
-    schedule                 = "cron(0 4 * * ? *)"
-    start_window             = 60
-    completion_window        = 360
+    rule_name         = "daily-rds-pitr"
+    target_vault_name = aws_backup_vault.primary[0].name
+    schedule          = "cron(0 4 * * ? *)"
+    start_window      = 60
+    completion_window = 360
     lifecycle {
       delete_after = 35
     }
   }
   rule {
-    rule_name                = "monthly-rds-copy"
-    target_backup_vault_name = aws_backup_vault.primary[0].name
-    schedule                 = "cron(0 5 1 * ? *)"
-    start_window             = 60
-    completion_window        = 360
+    rule_name         = "monthly-rds-copy"
+    target_vault_name = aws_backup_vault.primary[0].name
+    schedule          = "cron(0 5 1 * ? *)"
+    start_window      = 60
+    completion_window = 360
     lifecycle {
       delete_after = 35
     }
