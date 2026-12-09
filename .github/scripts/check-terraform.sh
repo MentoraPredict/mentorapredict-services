@@ -35,20 +35,43 @@ fi
 echo "== terraform fmt"
 "$terraform" fmt -check -recursive -diff -no-color "$root" || record "format ($root): run terraform fmt"
 
+# The providers and versions a lock file pins (the hashes may grow, the providers may not).
+pins() {
+  grep -E '^provider |^  version ' "$1"
+}
+
 # The lock file is only read when it exists, as the deployment does: a provider that is not in it
-# must fail here and not change it.
+# must fail here and not change it. With the plugin cache, Terraform has to add the hash of the
+# cached package to the lock file (the one in the lock file is of another platform), so it cannot
+# be read-only; then the pinned providers and versions are compared before and after.
 for folder in "$root"/modules/*/ "$root"/compositions/*/; do
   folder=${folder%/}
   ls "$folder"/*.tf >/dev/null 2>&1 || continue
   echo "== $folder"
   lock=""
-  [ -f "$folder/.terraform.lock.hcl" ] && lock="-lockfile=readonly"
+  pinned=""
+  if [ -f "$folder/.terraform.lock.hcl" ]; then
+    if [ -n "${TF_PLUGIN_CACHE_DIR:-}" ]; then
+      pinned=$(pins "$folder/.terraform.lock.hcl")
+    else
+      lock="-lockfile=readonly"
+    fi
+  fi
   # shellcheck disable=SC2086
   if ! "$terraform" -chdir="$folder" init -backend=false -input=false -no-color $lock >/dev/null; then
     record "$folder: init failed"
     continue
   fi
-  "$terraform" -chdir="$folder" validate -no-color || record "$folder: validate failed"
+  if [ -n "$pinned" ] && [ "$pinned" != "$(pins "$folder/.terraform.lock.hcl")" ]; then
+    record "$folder: init changed the providers of the lock file"
+  fi
+  # A module that receives a provider from its caller (configuration_aliases) cannot be validated
+  # alone: its tests, which configure the providers, are the check.
+  if grep -qs configuration_aliases "$folder"/*.tf && ls "$folder"/tests/*.tftest.hcl >/dev/null 2>&1; then
+    echo "validate skipped: the module receives providers from its caller; its tests cover it."
+  else
+    "$terraform" -chdir="$folder" validate -no-color || record "$folder: validate failed"
+  fi
   if ls "$folder"/tests/*.tftest.hcl >/dev/null 2>&1; then
     "$terraform" -chdir="$folder" test -no-color || record "$folder: tests failed"
   fi

@@ -13,6 +13,12 @@ SCRIPT = Path(__file__).resolve().parents[1] / "check-terraform.sh"
 FAKE = """#!/bin/sh
 echo "$*" >> "$LOG"
 echo "${TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE:-unset}" >> "$LOG.env"
+# Plays an init that adds a provider (or only a hash) to the lock file of the folder.
+case "$*" in *" init "*)
+  dir=${1#-chdir=}
+  [ -n "${ADD_PROVIDER:-}" ] && [ -f "$dir/.terraform.lock.hcl" ] && echo 'provider "registry.terraform.io/x/y" {' >> "$dir/.terraform.lock.hcl"
+  [ -n "${ADD_HASH:-}" ] && [ -f "$dir/.terraform.lock.hcl" ] && echo '    "h1:new",' >> "$dir/.terraform.lock.hcl";;
+esac
 if [ -n "${FAIL_ON:-}" ]; then
   case "$*" in *"$FAIL_ON"*) exit 1;; esac
 fi
@@ -44,8 +50,9 @@ class CheckTerraformTest(unittest.TestCase):
             (path / "tests").mkdir()
             (path / "tests" / "x.tftest.hcl").write_text("# fake\n", encoding="utf-8")
 
-    def run_script(self, fail_on="", cache=False):
-        env = {**os.environ, "TERRAFORM": str(self.fake), "LOG": str(self.log), "FAIL_ON": fail_on}
+    def run_script(self, fail_on="", cache=False, extra=None):
+        env = {**os.environ, "TERRAFORM": str(self.fake), "LOG": str(self.log), "FAIL_ON": fail_on,
+               **(extra or {})}
         env.pop("GITHUB_STEP_SUMMARY", None)
         env.pop("TF_PLUGIN_CACHE_DIR", None)
         if cache:
@@ -71,6 +78,27 @@ class CheckTerraformTest(unittest.TestCase):
         inits = {c.split()[0]: c for c in self.calls() if " init " in f" {c} "}
         self.assertIn("-lockfile=readonly", inits["-chdir=infra/terraform/modules/alb"])
         self.assertNotIn("-lockfile=readonly", inits["-chdir=infra/terraform/modules/tags"])
+
+    def test_with_the_plugin_cache_the_lock_file_may_get_a_hash_but_not_a_provider(self):
+        lock = self.root / "infra/terraform/modules/alb/.terraform.lock.hcl"
+        lock.write_text('provider "registry.terraform.io/hashicorp/aws" {\n  version = "6.74.0"\n',
+                        encoding="utf-8")
+        result = self.run_script(cache=True, extra={"ADD_HASH": "1"})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        inits = {c.split()[0]: c for c in self.calls() if " init " in f" {c} "}
+        self.assertNotIn("-lockfile=readonly", inits["-chdir=infra/terraform/modules/alb"])
+        result = self.run_script(cache=True, extra={"ADD_PROVIDER": "1"})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("modules/alb: init changed the providers of the lock file", result.stdout)
+
+    def test_a_module_that_receives_providers_is_validated_by_its_tests(self):
+        path = self.root / "infra/terraform/modules/alb"
+        (path / "versions.tf").write_text("configuration_aliases = [aws.copy]\n", encoding="utf-8")
+        self.run_script()
+        calls = self.calls()
+        self.assertFalse(any("modules/alb validate" in c for c in calls))
+        self.assertTrue(any("modules/alb test" in c for c in calls))
+        self.assertTrue(any("modules/tags validate" in c for c in calls))
 
     def test_the_plugin_cache_may_not_match_the_lock_but_only_when_it_is_used(self):
         env_log = Path(f"{self.log}.env")
