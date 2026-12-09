@@ -1,0 +1,14 @@
+# Rules of the lint of the OpenAPI contracts (job "8. Contratos OpenAPI" of ci.yml).
+# To run it in your machine:
+#   npx --yes @redocly/cli@2.89.0 lint --config .github/redocly.yaml libs/contracts/openapi/*.yaml
+# Keep the version equal to REDOCLY_VERSION in ci.yml.
+extends:
+  - recommended
+
+rules:
+  # The contracts are internal, so no license is published.
+  info-license: off
+  # Public reads (the list of sign-in methods, the keys of the tokens) cannot answer a client error.
+  operation-4xx-response: off
+  # The redirections of the sign-in with a provider answer 302 and nothing else.
+  operation-2xx-response: off

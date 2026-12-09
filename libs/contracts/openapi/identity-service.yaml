@@ -1,0 +1,1833 @@
+openapi: 3.1.0
+info:
+  title: Servicio de identidad
+  version: 1.0.0
+  description: |
+    Cada instalación atiende a una sola institución. Un token solo concede su rol cuando su
+    declaración tid es el identificador de la instalación; en otro caso las rutas protegidas
+    responden 403.
+servers:
+  - url: /
+tags:
+  - name: accounts
+    description: Cuentas institucionales
+  - name: administrative-accounts
+    description: Cuentas que administran el sistema, sin persona
+  - name: local-accounts
+    description: Cuentas con usuario y contraseña que guarda identity-service
+  - name: roles
+    description: Roles personalizados de la institución
+  - name: permissions
+    description: Catálogo de permisos
+  - name: sessions
+    description: Sesiones de los usuarios
+  - name: sign-in
+    description: Ingreso con usuario y contraseña
+  - name: session-renewal
+    description: Renovación de las sesiones
+  - name: session-closure
+    description: Cierre de sesión
+  - name: redirect-sign-in
+    description: Ingreso en la página de un proveedor
+  - name: redirect-session
+    description: Sesión a partir del código de un solo uso
+  - name: password-changes
+    description: Cambio de la contraseña de una cuenta local
+  - name: access-providers
+    description: Proveedores de acceso de una institución y su orden
+  - name: access-provider-creation
+    description: Alta de proveedores de acceso
+  - name: login-methods
+    description: Métodos que ofrece la pantalla de ingreso
+  - name: keycloak-configuration
+    description: El Keycloak con el que ingresan las personas de la institución
+  - name: history
+    description: Cambios y notas de cada registro
+  - name: keycloak-accounts
+    description: Enlace de usuarios con cuentas que ya existen en Keycloak
+  - name: users
+    description: Búsqueda de usuarios
+paths:
+  /v1/keycloak-configuration:
+    get:
+      tags: [keycloak-configuration]
+      operationId: readKeycloakConfiguration
+      summary: Consulta la configuración de Keycloak guardada, sin el secreto
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Configuración guardada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeycloakConfigurationView"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No se guardó ninguna; se usa la de la instalación
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [keycloak-configuration]
+      operationId: saveKeycloakConfiguration
+      summary: Comprueba y guarda la configuración de Keycloak
+      description: |
+        Requiere el rol ADM. Se acepta cualquier dirección https; con http solo las que autorizó
+        quien instaló el sistema. Antes de guardar se comprueba el realm, la dirección pública,
+        el cliente y su secreto, el permiso para administrar usuarios y la dirección de retorno.
+        Al cambiar la dirección interna hay que escribir de nuevo el secreto.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeycloakConfigurationChange"
+      responses:
+        "204":
+          description: Configuración guardada
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "409":
+          description: |
+            No cambió nada. accountsThatStopWorking usuarios dejarían de poder ingresar con
+            Keycloak; repita la solicitud confirmándolo para continuar.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakConfirmationResponse"
+        "422":
+          description: La configuración no sirve; reason dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakProblemResponse"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    delete:
+      tags: [keycloak-configuration]
+      operationId: restoreKeycloakConfiguration
+      summary: Vuelve a la configuración con la que se instaló el sistema
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: confirmAccountsThatStopWorking
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "204":
+          description: Se usa la configuración de la instalación
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "409":
+          description: |
+            No cambió nada. accountsThatStopWorking usuarios dejarían de poder ingresar con
+            Keycloak; repita la solicitud confirmándolo para continuar.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakConfirmationResponse"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/keycloak-configuration/test:
+    post:
+      tags: [keycloak-configuration]
+      operationId: testKeycloakConfiguration
+      summary: Comprueba una configuración sin guardarla
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeycloakConfigurationChange"
+      responses:
+        "204":
+          description: La configuración sirve
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "422":
+          description: La configuración no sirve; reason dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakProblemResponse"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/keycloak-configuration/history:
+    get:
+      tags: [history]
+      operationId: readKeycloakConfigurationHistory
+      summary: Cambios y notas de la configuración de Keycloak
+      description: Requiere el rol ADM. Las 100 entradas más recientes primero.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Historial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [history]
+      operationId: addKeycloakConfigurationNote
+      summary: Añade una nota a la configuración de Keycloak
+      description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryNoteRequest"
+      responses:
+        "204":
+          description: Nota guardada
+        "400":
+          description: La nota está vacía o es demasiado larga
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/keycloak-accounts:
+    get:
+      tags: [keycloak-accounts]
+      operationId: searchKeycloakAccounts
+      summary: Busca cuentas de Keycloak por usuario o correo exactos
+      description: Requiere el rol ADM. No cambia nada; sirve para elegir qué cuenta enlazar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: Cuentas encontradas; puede no haber ninguna
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeycloakAccountsResponse"
+        "400":
+          description: Falta el texto a buscar
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/users:
+    get:
+      tags: [users]
+      operationId: findUser
+      summary: Encuentra un usuario por su usuario local
+      description: Requiere el rol ADM.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: username
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 72
+      responses:
+        "200":
+          description: Usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserReference"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No hay un usuario local con ese nombre
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/users/{userId}/keycloak-account:
+    get:
+      tags: [keycloak-accounts]
+      operationId: readUserKeycloakAccount
+      summary: La cuenta de Keycloak enlazada con el usuario
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Enlace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserKeycloakAccount"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: El usuario no tiene ninguna cuenta enlazada
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [keycloak-accounts]
+      operationId: linkUserKeycloakAccount
+      summary: Enlaza el usuario con una cuenta que ya existe en Keycloak
+      description: |
+        Requiere el rol ADM. El enlace anterior se reemplaza y se cierran las sesiones del
+        usuario. Nunca se enlaza solo porque coincida el correo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeycloakAccountLinkRequest"
+      responses:
+        "204":
+          description: Enlazado
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: El usuario o la cuenta no existen
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakLinkProblem"
+        "409":
+          description: La cuenta ya está enlazada con otro usuario
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/KeycloakLinkProblem"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    delete:
+      tags: [keycloak-accounts]
+      operationId: unlinkUserKeycloakAccount
+      summary: Quita el enlace y cierra las sesiones del usuario
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: El usuario no tiene cuenta de Keycloak enlazada
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No se encontró el usuario
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/users/{userId}/history:
+    get:
+      tags: [history]
+      operationId: readUserHistory
+      summary: Cambios y notas de un usuario
+      description: Requiere el rol ADM. Las 100 entradas más recientes primero.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Historial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [history]
+      operationId: addUserNote
+      summary: Añade una nota sobre un usuario
+      description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryNoteRequest"
+      responses:
+        "204":
+          description: Nota guardada
+        "400":
+          description: La nota está vacía o es demasiado larga
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/access-providers:
+    get:
+      tags: [access-providers]
+      operationId: getAccessProviders
+      summary: Consulta los proveedores de acceso de la institución y su orden
+      description: |
+        Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
+        Una institución que nunca guardó proveedores solo tiene sus cuentas en Keycloak.
+        `available` indica si el proveedor puede activarse hoy; Keycloak siempre puede.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Proveedores en el orden en que se ofrecen al ingresar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessProvidersResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en una institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [access-provider-creation]
+      operationId: addAccessProvider
+      summary: Añade un proveedor de acceso
+      description: |
+        Requiere el rol ADM. El proveedor se añade al final y desactivado. Una institución
+        puede tener varios del mismo tipo, con nombres distintos y hasta 20 en total. La
+        configuración de su conexión no forma parte de esta operación.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccessProviderRequest"
+      responses:
+        "201":
+          description: Proveedor añadido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessProviderStatus"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza el cambio en una institución
+        "409":
+          description: |
+            El nombre ya existe, la institución ya tiene cuentas locales o se alcanzó el máximo.
+            El detalle indica el motivo.
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [access-providers]
+      operationId: configureAccessProviders
+      summary: Activa o desactiva los proveedores y fija su orden
+      description: |
+        Requiere el rol ADM. La lista nombra cada proveedor de la institución una sola vez y su
+        orden es el orden en que se ofrecen. Siempre debe quedar al menos uno activo y solo
+        pueden activarse los disponibles. Al activar un proveedor distinto de las cuentas
+        locales, estas se desactivan, salvo que la solicitud pida mantenerlas con
+        keepLocalAccounts. Desactivar un proveedor no elimina ninguna cuenta.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessProvidersRequest"
+      responses:
+        "200":
+          description: Configuración guardada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessProvidersResponse"
+        "400":
+          description: La lista repite un proveedor, omite alguno o nombra uno desconocido
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza el cambio en una institución
+        "409":
+          description: |
+            Se rechaza el cambio porque no quedaría ningún proveedor activo o porque activa uno
+            que no está disponible. El detalle indica el motivo.
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/login-methods:
+    get:
+      tags: [login-methods]
+      operationId: getLoginMethods
+      summary: Lista los métodos que ofrece la pantalla de ingreso
+      description: |
+        Ruta pública, sin token: la consulta la hace la pantalla de ingreso antes de que la
+        persona se identifique. La institución es la de la instalación, así que el cliente no la
+        envía. Devuelve solo los métodos activos, en el orden configurado. Sin configuración
+        guardada devuelve las cuentas en Keycloak.
+      security: []
+      responses:
+        "200":
+          description: Métodos activos en el orden en que se ofrecen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginMethodsResponse"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/accounts:
+    post:
+      tags: [accounts]
+      operationId: createAccount
+      summary: Crea una cuenta y registra una solicitud de invitación
+      description: |
+        Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
+        Una solicitud repetida con la misma persona y el mismo correo recupera la cuenta
+        existente. La solicitud de invitación se publica de forma asíncrona; la
+        publicación no confirma la entrega de un correo.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+      responses:
+        "201":
+          description: Cuenta creada y solicitud de invitación registrada para publicación
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "200":
+          description: Cuenta previamente creada con la misma solicitud
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la creación en una institución
+        "404":
+          description: No se encontró la persona en la institución
+        "409":
+          description: La solicitud entra en conflicto con una cuenta existente
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/administrative-accounts:
+    post:
+      tags: [administrative-accounts]
+      operationId: createAdministrativeAccount
+      summary: Crea una cuenta local que administra el sistema, sin persona
+      description: |
+        Requiere el rol ADM. La cuenta recibe el rol ADM, no se vincula a ninguna persona ni se
+        anuncia a otros servicios. La contraseña temporal se devuelve una sola vez y debe cambiarse
+        en el primer ingreso. Mientras no se haya cambiado, repetir la solicitud entrega otra y
+        anula la anterior. Esa cuenta ingresa solo donde la instalación admite que un
+        administrador use únicamente contraseña.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAdministrativeAccountRequest"
+      responses:
+        "201":
+          description: Cuenta creada con el rol ADM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocalAccountResponse"
+        "200":
+          description: Otra contraseña temporal para una cuenta que aún no la cambió
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocalAccountResponse"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la creación en una institución
+        "409":
+          description: El nombre de usuario pertenece a otra cuenta
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/local-accounts:
+    post:
+      tags: [local-accounts]
+      operationId: createLocalAccount
+      summary: Crea una cuenta local con una contraseña temporal
+      description: |
+        Requiere el rol ADM. La persona debe existir en la institución. El nombre de usuario se
+        genera con la inicial del primer nombre, la del segundo y el primer apellido; los nombres
+        no se guardan. La contraseña temporal se devuelve una sola vez y debe cambiarse en el
+        primer ingreso. Mientras la persona no la haya cambiado, repetir la solicitud entrega
+        otra contraseña temporal y anula la anterior.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLocalAccountRequest"
+      responses:
+        "201":
+          description: Cuenta creada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocalAccountResponse"
+        "200":
+          description: La cuenta ya existía y se entregó otra contraseña temporal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocalAccountResponse"
+        "400":
+          description: Solicitud inválida o un nombre que no permite formar el usuario
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la creación en una institución
+        "404":
+          description: No se encontró la persona en la institución
+        "409":
+          description: La persona ya eligió su contraseña
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/sessions:
+    post:
+      tags: [sign-in]
+      operationId: createSession
+      summary: Ingresa con usuario y contraseña
+      description: |
+        Pública, sin token. Sirve para las cuentas locales: methodId es el identificador del
+        método LOCAL que devuelve GET /v1/login-methods. La contraseña viaja solo en el cuerpo.
+
+        Con una contraseña temporal responde 403; repita la solicitud añadiendo newPassword. La
+        contraseña nueva tiene de 8 a 128 caracteres, no contiene el nombre de usuario, no es la
+        temporal y no está entre las contraseñas comprometidas conocidas.
+
+        Con client WEB exige la cabecera X-Mentora-CSRF y entrega el token de actualización solo
+        en la cookie mentora_refresh (HttpOnly, Secure, SameSite). Con client MOBILE lo entrega en
+        el cuerpo. Los roles de administración, soporte y plataforma no ingresan con contraseña
+        mientras no exista el segundo factor, salvo que la instalación lo permita temporalmente
+        al administrador. Cinco contraseñas erróneas seguidas bloquean la
+        cuenta quince minutos.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInRequest"
+      responses:
+        "200":
+          description: Sesión abierta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400":
+          description: Solicitud mal formada o sin la cabecera X-Mentora-CSRF en la web
+        "401":
+          description: Rechazado. No se indica la causa
+        "403":
+          description: La contraseña es temporal y debe enviarse una nueva
+        "422":
+          description: La contraseña nueva no cumple las reglas
+        "429":
+          description: Demasiados intentos rechazados desde la misma dirección
+        "503":
+          description: No se pudo completar la operación
+  /v1/sessions/renewal:
+    post:
+      tags: [session-renewal]
+      operationId: renewSession
+      summary: Renueva una sesión
+      description: |
+        Pública, sin token de acceso: no envíe la cabecera Authorization. La web se identifica con
+        la cookie y la cabecera X-Mentora-CSRF; el móvil envía refreshToken en el cuerpo. Cada
+        token sirve una vez: presentar uno usado cierra la sesión. Una sesión de la web caduca a
+        los 30 minutos sin uso y a las 10 horas; una del móvil, a los 14 y 90 días.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+        - $ref: "#/components/parameters/RefreshCookie"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: Tokens nuevos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400":
+          description: Solicitud mal formada o cookie sin la cabecera X-Mentora-CSRF
+        "401":
+          description: La sesión no puede renovarse. Hay que ingresar de nuevo
+        "503":
+          description: No se pudo completar la operación
+  /v1/sessions/closure:
+    post:
+      tags: [session-closure]
+      operationId: closeSession
+      summary: Cierra una sesión
+      description: |
+        Pública, sin token de acceso. Se identifica igual que la renovación. La sesión deja de
+        renovarse, sus tokens de acceso se rechazan y, en la web, la cookie se borra. Repetir la
+        solicitud o enviar un token desconocido no es un error.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+        - $ref: "#/components/parameters/RefreshCookie"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "204":
+          description: Sesión cerrada
+        "400":
+          description: Solicitud mal formada o cookie sin la cabecera X-Mentora-CSRF
+        "503":
+          description: No se pudo completar la operación
+  /v1/redirect-sign-ins:
+    get:
+      tags: [redirect-sign-in]
+      operationId: beginRedirectSignIn
+      summary: Envía a la persona a la página de un proveedor
+      description: |
+        Pública, sin token: la abre el navegador. methodId es el identificador de un método
+        KEYCLOAK que devuelve GET /v1/login-methods. returnUri debe ser una de las direcciones
+        configuradas para las aplicaciones. codeChallenge es el reto PKCE (S256) que la
+        aplicación calcula con un verificador que solo ella guarda.
+
+        La contraseña se escribe únicamente en la página del proveedor.
+      security: []
+      parameters:
+        - name: methodId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: client
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ApplicationKind"
+        - name: returnUri
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 500
+        - name: codeChallenge
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{43}$"
+      responses:
+        "302":
+          description: Redirección a la página del proveedor
+          headers:
+            Location:
+              schema:
+                type: string
+        "400":
+          description: El método no admite este ingreso o la dirección de retorno no está permitida
+        "503":
+          description: No se pudo completar la operación
+  /v1/redirect-sign-ins/callback:
+    get:
+      tags: [redirect-sign-in]
+      operationId: completeRedirectSignIn
+      summary: Recibe a la persona de vuelta del proveedor
+      description: |
+        Pública: aquí devuelve el proveedor al navegador. Redirige a la returnUri del inicio con
+        code, un código de un solo uso que dura un minuto, o con error=access_denied. Solo entra
+        quien tiene una cuenta creada en la institución; los roles son los de identity-service.
+      security: []
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2000
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "302":
+          description: Redirección a la aplicación
+          headers:
+            Location:
+              schema:
+                type: string
+        "400":
+          description: No hay un ingreso pendiente para esa respuesta o ya se usó
+        "503":
+          description: No se pudo completar la operación
+  /v1/redirect-sign-ins/sessions:
+    post:
+      tags: [redirect-session]
+      operationId: createRedirectSession
+      summary: Cambia el código de un solo uso por una sesión
+      description: |
+        Pública, sin token. Entrega lo mismo que POST /v1/sessions: con client WEB exige la
+        cabecera X-Mentora-CSRF y deja el token de actualización en la cookie mentora_refresh; con
+        client MOBILE lo entrega en el cuerpo. client y codeVerifier deben corresponder al inicio.
+        El código sirve una sola vez, aunque el resto de la solicitud sea incorrecto.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedirectSessionRequest"
+      responses:
+        "200":
+          description: Sesión abierta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400":
+          description: Solicitud mal formada o sin la cabecera X-Mentora-CSRF en la web
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
+  /v1/password-changes:
+    post:
+      tags: [password-changes]
+      operationId: changePassword
+      summary: Cambia la contraseña de la cuenta local propia
+      description: |
+        Requiere un token de acceso de la institución, sin ningún rol en particular, y la
+        contraseña actual. Las demás sesiones del usuario se cierran; la que pide el cambio sigue.
+        Las contraseñas erróneas cuentan para el bloqueo de la cuenta.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChangeRequest"
+      responses:
+        "204":
+          description: Contraseña cambiada
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: La contraseña actual no es correcta, la cuenta está bloqueada o no es local
+        "422":
+          description: La contraseña nueva no cumple las reglas
+        "503":
+          description: No se pudo completar la operación
+  /v1/permissions:
+    get:
+      tags: [permissions]
+      operationId: listPermissions
+      summary: Lista los permisos del catálogo
+      description: |
+        Requiere el rol ADM. Un rol personalizado solo puede combinar estos permisos.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Permisos del catálogo, en orden alfabético
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PermissionCatalogueResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en una institución
+  /v1/roles:
+    get:
+      tags: [roles]
+      operationId: listRoles
+      summary: Lista los roles personalizados de la institución
+      description: Requiere el rol ADM. La institución se obtiene de la declaración tid del token.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Roles personalizados, en orden alfabético
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RolesResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en una institución
+        "503":
+          description: No se pudo leer el almacenamiento
+    post:
+      tags: [roles]
+      operationId: createRole
+      summary: Define un rol personalizado
+      description: |
+        Requiere el rol ADM. El rol solo puede combinar permisos del catálogo; uno que no
+        exista se rechaza y se informa en la respuesta. El rol se identifica con un UUID
+        estable, y su valor en la declaración roles de un token es CUSTOM:<id>. Crear el rol
+        no se lo concede a nadie.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleRequest"
+      responses:
+        "201":
+          description: Rol creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la creación en una institución
+        "409":
+          description: La institución ya tiene un rol con ese nombre
+        "422":
+          description: Algún permiso no existe en el catálogo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnknownPermissionsResponse"
+        "503":
+          description: No se pudo completar la operación
+  /v1/users/{userId}/session-revocations:
+    post:
+      tags: [sessions]
+      operationId: revokeUserSessions
+      summary: Revoca las sesiones y los tokens de un usuario
+      description: |
+        Requiere el rol ADM. userId es el identificador de la cuenta, el mismo valor que la
+        declaración sub de sus tokens. Los tokens emitidos hasta ese momento dejan de
+        aceptarse y sus sesiones se cierran en el proveedor de identidad, de modo que no se
+        pueden renovar. Repetir la solicitud es seguro. Una respuesta 503 puede dejar los
+        tokens ya rechazados sin confirmar el cierre de las sesiones: repita la solicitud.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Sesiones revocadas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionRevocationResponse"
+        "400":
+          description: Identificador inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la revocación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/users/{userId}/roles:
+    get:
+      tags: [user-roles]
+      operationId: readUserRoles
+      summary: Consulta los roles asignados a un usuario
+      description: |
+        Requiere el rol ADM. Devuelve los roles asignados en identity-service. Mientras
+        Keycloak emita los tokens, estas asignaciones todavía no cambian su declaración roles.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Roles del usuario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/users/{userId}/roles/{role}:
+    put:
+      tags: [user-role-assignments]
+      operationId: assignUserRole
+      summary: Asigna un rol a un usuario
+      description: |
+        Requiere el rol ADM. Admite roles base de institución y roles personalizados de la
+        institución; nunca roles de plataforma. Repetir la solicitud es seguro.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: role
+          in: path
+          required: true
+          description: Código de un rol base o CUSTOM:<uuid>
+          schema:
+            type: string
+            maxLength: 43
+      responses:
+        "200":
+          description: Rol asignado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: La institución no tiene ese rol
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+    delete:
+      tags: [user-role-assignments]
+      operationId: removeUserRole
+      summary: Retira un rol a un usuario
+      description: |
+        Requiere el rol ADM. Antes de retirar el rol revoca las sesiones y los tokens del
+        usuario. Si la revocación no se puede completar, responde 503 y el rol se conserva:
+        repita la solicitud. Retirar un rol que el usuario no tiene no revoca nada.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: role
+          in: path
+          required: true
+          description: Código de un rol base o CUSTOM:<uuid>
+          schema:
+            type: string
+            maxLength: 43
+      responses:
+        "200":
+          description: Rol retirado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRolesResponse"
+        "400":
+          description: Identificador o rol inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: La institución no tiene ese rol
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /oauth2/jwks:
+    get:
+      tags: [signing-keys]
+      operationId: readSigningKeys
+      summary: Publica las llaves que verifican los tokens de identity-service
+      description: |
+        Pública. Devuelve solo llaves públicas: la que firma y, durante una rotación, las
+        demás que aún deben aceptarse. La lista está vacía si la instalación no emite tokens.
+      security: []
+      responses:
+        "200":
+          description: Conjunto de llaves
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonWebKeySet"
+  /v1/emergency-activations:
+    post:
+      tags: [emergency-activation]
+      operationId: beginEmergencyActivation
+      summary: Inicia el primer administrador de emergencia
+      description: |
+        Pública. Exige el secreto de instalación y solo funciona mientras no haya una cuenta de
+        emergencia activa. La contraseña necesita de 14 a 128 caracteres.
+        Devuelve una sola vez el secreto del segundo factor.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyActivationRequest"
+      responses:
+        "201":
+          description: Segundo factor creado, pendiente de confirmar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencyEnrollmentResponse"
+        "422":
+          description: El usuario o la contraseña no cumplen las reglas
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
+  /v1/emergency-activations/confirmation:
+    post:
+      tags: [emergency-confirmation]
+      operationId: confirmEmergencyActivation
+      summary: Activa la cuenta de emergencia con un código del segundo factor
+      description: |
+        Pública. Cinco fallos seguidos bloquean la cuenta quince minutos.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyCredentialsRequest"
+      responses:
+        "204":
+          description: Cuenta activa
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
+  /v1/emergency-sessions:
+    post:
+      tags: [emergency-sessions]
+      operationId: createEmergencySession
+      summary: Ingresa con una cuenta de emergencia
+      description: |
+        Pública. No depende de ningún método de acceso externo. Exige contraseña y un código
+        no usado. Cada intento queda registrado; cinco fallos seguidos bloquean la cuenta quince
+        minutos.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyCredentialsRequest"
+      responses:
+        "200":
+          description: Token de acceso de cinco minutos con el rol ADM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencySessionResponse"
+        "400":
+          description: Solicitud mal formada
+        "401":
+          description: Rechazado. No se indica la causa
+        "503":
+          description: No se pudo completar la operación
+components:
+  parameters:
+    CsrfHeader:
+      name: X-Mentora-CSRF
+      in: header
+      required: false
+      description: |
+        La web la envía con cualquier valor. Otro sitio no puede añadirla sin que CORS lo permita,
+        así que no puede usar la cookie.
+      schema:
+        type: string
+    RefreshCookie:
+      name: mentora_refresh
+      in: cookie
+      required: false
+      description: Token de actualización de la web
+      schema:
+        type: string
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    KeycloakAccountsResponse:
+      type: object
+      required: [accounts]
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeycloakAccountItem"
+    KeycloakAccountItem:
+      type: object
+      required: [subject, username]
+      properties:
+        subject:
+          type: string
+          description: Identificador de la cuenta en Keycloak
+        username: { type: string }
+        email: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        linkedUserId:
+          type: string
+          format: uuid
+          description: Usuario ya enlazado con esta cuenta, si lo hay
+    UserReference:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+    UserKeycloakAccount:
+      type: object
+      required: [subject, found]
+      properties:
+        subject: { type: string }
+        found:
+          type: boolean
+          description: false cuando el Keycloak en uso ya no tiene esa cuenta
+        username: { type: string }
+        email: { type: string }
+    KeycloakAccountLinkRequest:
+      type: object
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 255 }
+    KeycloakLinkProblem:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [USER_NOT_FOUND, ACCOUNT_NOT_FOUND, ACCOUNT_IN_USE]
+    HistoryResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryItem"
+    HistoryItem:
+      type: object
+      description: |
+        Un cambio (con action) o una nota (con note). Todas las vistas usan este formato.
+      required: [id, at, authorId, changes]
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        authorId: { type: string, format: uuid }
+        authorName:
+          type: string
+          description: Usuario local de quien lo hizo; se omite si no tiene.
+        action:
+          type: string
+          enum:
+            - KEYCLOAK_SAVED
+            - KEYCLOAK_RESTORED
+            - KEYCLOAK_ACCOUNT_LINKED
+            - KEYCLOAK_ACCOUNT_UNLINKED
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryChange"
+        note: { type: string }
+    HistoryChange:
+      type: object
+      description: Un secreto aparece sin before ni after.
+      required: [field]
+      properties:
+        field: { type: string }
+        before: { type: string }
+        after: { type: string }
+    HistoryNoteRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: "^[\\s\\S]*\\S[\\s\\S]*$"
+    KeycloakConfigurationView:
+      type: object
+      required: [baseUrl, publicUrl, realm, clientId]
+      properties:
+        baseUrl: { type: string, format: uri }
+        publicUrl: { type: string, format: uri }
+        realm: { type: string }
+        clientId: { type: string }
+    KeycloakConfigurationChange:
+      type: object
+      required: [baseUrl, publicUrl, realm, clientId]
+      properties:
+        baseUrl:
+          type: string
+          format: uri
+          description: Dirección con la que identity-service llama a Keycloak
+        publicUrl:
+          type: string
+          format: uri
+          description: Dirección que abre el navegador
+        realm:
+          type: string
+          pattern: "^[A-Za-z0-9_.-]{1,255}$"
+        clientId: { type: string, minLength: 1, maxLength: 255 }
+        secret:
+          type: string
+          writeOnly: true
+          maxLength: 4096
+          description: |
+            Vacío u omitido conserva el guardado, solo si no cambia la dirección interna.
+        confirmAccountsThatStopWorking:
+          type: boolean
+          default: false
+          description: Guarda aunque algunos usuarios dejen de poder ingresar. No aplica al probar.
+    KeycloakProblemResponse:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum:
+            - ADDRESS_NOT_ALLOWED
+            - SECRET_REQUIRED
+            - UNREACHABLE
+            - REALM_NOT_FOUND
+            - PUBLIC_ADDRESS_MISMATCH
+            - CLIENT_REJECTED
+            - MISSING_PERMISSIONS
+            - CALLBACK_NOT_ALLOWED
+    KeycloakConfirmationResponse:
+      type: object
+      required: [accountsThatStopWorking]
+      properties:
+        accountsThatStopWorking: { type: integer, minimum: 1 }
+    CreateAccountRequest:
+      type: object
+      required: [personId, email]
+      properties:
+        personId:
+          type: string
+          format: uuid
+          description: Identificador de la persona existente
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+          description: Correo electrónico que recibirá la invitación
+    AccountResponse:
+      type: object
+      required: [accountId]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          description: Identificador de la cuenta institucional
+    ApplicationKind:
+      type: string
+      enum: [WEB, MOBILE]
+      description: Aplicación que pide la sesión
+    SignInRequest:
+      type: object
+      required: [methodId, username, password, client]
+      properties:
+        methodId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
+          description: Solo se usa cuando la contraseña es temporal
+        client:
+          $ref: "#/components/schemas/ApplicationKind"
+    RedirectSessionRequest:
+      type: object
+      required: [client, code, codeVerifier]
+      properties:
+        client:
+          $ref: "#/components/schemas/ApplicationKind"
+        code:
+          type: string
+          maxLength: 200
+        codeVerifier:
+          type: string
+          pattern: "^[A-Za-z0-9._~-]{43,128}$"
+    RefreshTokenRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          description: Solo el móvil; la web usa la cookie
+    SessionResponse:
+      type: object
+      required: [accessToken, tokenType, expiresAt, refreshExpiresAt]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+          description: Solo para el móvil
+        refreshExpiresAt:
+          type: string
+          format: date-time
+          description: Hasta cuándo puede renovarse la sesión si no se usa antes
+    PasswordChangeRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
+    CreateLocalAccountRequest:
+      type: object
+      required: [personId, firstName, surname]
+      properties:
+        personId:
+          type: string
+          format: uuid
+          description: Identificador de la persona existente
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 60
+        secondName:
+          type: string
+          maxLength: 60
+        surname:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Primer apellido; si es compuesto, sus partes se unen en el usuario
+    CreateAdministrativeAccountRequest:
+      type: object
+      required: [username]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 72
+          pattern: "^[a-z]+([1-9][0-9]*)?$"
+          description: Nombre con el que ingresa; letras minúsculas y, al final, quizá un número
+    LocalAccountResponse:
+      type: object
+      required: [userId, username, temporaryPassword]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: Identificador del usuario, la declaración sub de sus tokens
+        username:
+          type: string
+        temporaryPassword:
+          type: string
+          description: Se entrega una sola vez
+    PermissionCatalogueResponse:
+      type: object
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          items:
+            type: string
+    CreateRoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Nombre visible; no distingue mayúsculas dentro de la institución
+        permissions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Códigos del catálogo; un código repetido cuenta una sola vez
+          items:
+            type: string
+            maxLength: 100
+    Role:
+      type: object
+      required: [id, name, token, permissions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        token:
+          type: string
+          description: Valor del rol en la declaración roles de un token
+          example: CUSTOM:3f0c1c52-6a52-4a52-9a3b-0f3a5c1a2b77
+        permissions:
+          type: array
+          items:
+            type: string
+    RolesResponse:
+      type: object
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+    UnknownPermissionsResponse:
+      type: object
+      required: [unknownPermissions]
+      properties:
+        unknownPermissions:
+          type: array
+          items:
+            type: string
+    SessionRevocationResponse:
+      type: object
+      required: [userId, revokedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        revokedAt:
+          type: string
+          format: date-time
+          description: Los tokens emitidos hasta este momento se rechazan
+    UserRolesResponse:
+      type: object
+      required: [userId, roles]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        roles:
+          type: array
+          description: Roles asignados, en orden alfabético
+          items:
+            type: string
+    EmergencyActivationRequest:
+      type: object
+      required: [username, activationSecret, password]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+        activationSecret:
+          type: string
+        password:
+          type: string
+          format: password
+    EmergencyCredentialsRequest:
+      type: object
+      required: [username, password, code]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+        password:
+          type: string
+          format: password
+        code:
+          type: string
+          maxLength: 6
+    EmergencyEnrollmentResponse:
+      type: object
+      required: [secret, provisioningUri]
+      properties:
+        secret:
+          type: string
+          description: Secreto en base32 para la aplicación autenticadora
+        provisioningUri:
+          type: string
+          description: Dirección otpauth con el mismo secreto
+    EmergencySessionResponse:
+      type: object
+      required: [accessToken, tokenType, expiresAt]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    JsonWebKey:
+      type: object
+      required: [kty, kid, n, e]
+      properties:
+        kty:
+          type: string
+        kid:
+          type: string
+        n:
+          type: string
+        e:
+          type: string
+        use:
+          type: string
+        alg:
+          type: string
+    JsonWebKeySet:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/JsonWebKey"
+    AccessProviderKind:
+      type: string
+      enum: [LOCAL, KEYCLOAK, OIDC, SAML, ACTIVE_DIRECTORY]
+      description: Tecnología del proveedor de acceso; LOCAL son las cuentas de identity-service
+    AccessMode:
+      type: string
+      enum: [PROPIO, FEDERADO, MIXTO]
+      description: |
+        Cómo ingresan las personas de la institución, según los proveedores activos: solo con
+        cuentas locales, solo con otros proveedores o con ambos. El usuario de emergencia se
+        mantiene en todos los casos.
+    AccessProviderStatus:
+      type: object
+      required: [id, kind, name, enabled, available]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/AccessProviderKind"
+        name:
+          type: string
+        enabled:
+          type: boolean
+          description: Indica si la pantalla de ingreso ofrece el proveedor
+        available:
+          type: boolean
+          description: Indica si el proveedor puede activarse hoy
+    AccessProvidersResponse:
+      type: object
+      required: [mode, providers]
+      properties:
+        mode:
+          $ref: "#/components/schemas/AccessMode"
+        providers:
+          type: array
+          description: Todos los proveedores, en el orden en que se ofrecen
+          items:
+            $ref: "#/components/schemas/AccessProviderStatus"
+    CreateAccessProviderRequest:
+      type: object
+      required: [kind, name]
+      properties:
+        kind:
+          $ref: "#/components/schemas/AccessProviderKind"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Nombre visible; no distingue mayúsculas dentro de la institución
+    AccessProviderSetting:
+      type: object
+      required: [id, enabled]
+      properties:
+        id:
+          type: string
+          format: uuid
+        enabled:
+          type: boolean
+    AccessProvidersRequest:
+      type: object
+      required: [providers]
+      properties:
+        keepLocalAccounts:
+          type: boolean
+          default: false
+          description: |
+            Mantiene activas las cuentas locales al activar otro proveedor. Sin este valor, activar
+            otro proveedor las desactiva.
+        providers:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Todos los proveedores, una sola vez cada uno, en el orden en que se ofrecen
+          items:
+            $ref: "#/components/schemas/AccessProviderSetting"
+    LoginMethod:
+      type: object
+      required: [id, kind, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/AccessProviderKind"
+        name:
+          type: string
+    LoginMethodsResponse:
+      type: object
+      required: [methods]
+      properties:
+        methods:
+          type: array
+          description: Proveedores activos, en el orden en que se ofrecen
+          items:
+            $ref: "#/components/schemas/LoginMethod"
