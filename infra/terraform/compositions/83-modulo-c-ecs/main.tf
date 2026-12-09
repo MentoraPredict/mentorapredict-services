@@ -1,5 +1,5 @@
 module "tags" {
-  source = "../../modules/tags"
+  source                 = "../../modules/tags"
   environment            = var.environment
   region                 = var.region
   owner                  = var.owner
@@ -59,36 +59,36 @@ locals {
   }
   ecs_services = {
     for code, service in local.enabled_catalog : service.name => {
-      service_code           = code
-      level                  = service.level
-      image                  = var.image_uris[code]
-      port                   = var.service_profiles[code].port
-      cpu                    = var.service_profiles[code].cpu
-      memory                 = var.service_profiles[code].memory
-      desired_count          = var.service_profiles[code].desired_count
-      min_count              = var.service_profiles[code].min_count
-      max_count              = var.service_profiles[code].max_count
-      target_cpu             = var.service_profiles[code].target_cpu
-      target_memory          = var.service_profiles[code].target_memory
-      db_pool_max            = var.service_profiles[code].db_pool_max
-      db_secret_arn          = data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code]
-      db_owner_secret_arn    = data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code]
-      db_kms_key_arn         = data.terraform_remote_state.modulo_c_data.outputs.service_kms_key_arns[code]
-      data_kms_key_arn       = data.terraform_remote_state.modulo_c_data.outputs.data_kms_key_arn
-      valkey_enabled         = service.valkey_enabled
-      valkey_secret_arn      = service.valkey_enabled ? data.terraform_remote_state.modulo_c_data.outputs.valkey_secret_arn : ""
-      kafka_enabled          = length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0
-      kafka_cluster_arn      = var.kafka_cluster_arn
-      kafka_topics           = service.topics
+      service_code                 = code
+      level                        = service.level
+      image                        = var.image_uris[code]
+      port                         = var.service_profiles[code].port
+      cpu                          = var.service_profiles[code].cpu
+      memory                       = var.service_profiles[code].memory
+      desired_count                = var.service_profiles[code].desired_count
+      min_count                    = var.service_profiles[code].min_count
+      max_count                    = var.service_profiles[code].max_count
+      target_cpu                   = var.service_profiles[code].target_cpu
+      target_memory                = var.service_profiles[code].target_memory
+      db_pool_max                  = var.service_profiles[code].db_pool_max
+      db_secret_arn                = data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code]
+      db_owner_secret_arn          = data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code]
+      db_kms_key_arn               = data.terraform_remote_state.modulo_c_data.outputs.service_kms_key_arns[code]
+      data_kms_key_arn             = data.terraform_remote_state.modulo_c_data.outputs.data_kms_key_arn
+      valkey_enabled               = service.valkey_enabled
+      valkey_secret_arn            = service.valkey_enabled ? data.terraform_remote_state.modulo_c_data.outputs.valkey_secret_arn : ""
+      kafka_enabled                = length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0
+      kafka_cluster_arn            = var.kafka_cluster_arn
+      kafka_topics                 = service.topics
       kafka_additional_read_topics = lookup(var.additional_kafka_read_topics, code, [])
-      kafka_consumer_group_prefix = try(var.service_profiles[code].kafka_consumer_group_prefix, "")
-      s3_enabled             = service.s3_enabled
-      s3_bucket_arns         = length(try(var.service_profiles[code].s3_bucket_arns, [])) > 0 ? var.service_profiles[code].s3_bucket_arns : (service.s3_enabled ? var.content_bucket_arns : [])
-      s3_kms_key_arns        = length(try(var.service_profiles[code].s3_kms_key_arns, [])) > 0 ? var.service_profiles[code].s3_kms_key_arns : (service.s3_enabled ? var.content_kms_key_arns : [])
-      additional_policy_json = try(var.service_profiles[code].additional_policy_json, null)
+      kafka_consumer_group_prefix  = try(var.service_profiles[code].kafka_consumer_group_prefix, "")
+      s3_enabled                   = service.s3_enabled
+      s3_bucket_arns               = length(try(var.service_profiles[code].s3_bucket_arns, [])) > 0 ? var.service_profiles[code].s3_bucket_arns : (service.s3_enabled ? var.content_bucket_arns : [])
+      s3_kms_key_arns              = length(try(var.service_profiles[code].s3_kms_key_arns, [])) > 0 ? var.service_profiles[code].s3_kms_key_arns : (service.s3_enabled ? var.content_kms_key_arns : [])
+      additional_policy_json       = try(var.service_profiles[code].additional_policy_json, null)
       environment = merge(
         {
-          AWS_REGION = var.region
+          AWS_REGION          = var.region
           MENTORA_ENVIRONMENT = var.environment
           DB_URL = format(
             "jdbc:postgresql://%s:%s/%s?sslmode=require",
@@ -102,7 +102,7 @@ locals {
             data.terraform_remote_state.modulo_c_data.outputs.rds_port,
             service.database_name
           )
-          DB_POOL_MAX = tostring(var.service_profiles[code].db_pool_max)
+          DB_POOL_MAX                                = tostring(var.service_profiles[code].db_pool_max)
           SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE = tostring(var.service_profiles[code].db_pool_max)
         },
         service.valkey_enabled ? {
@@ -111,10 +111,10 @@ locals {
           SPRING_DATA_REDIS_SSL_ENABLED = "true"
         } : {},
         length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0 ? {
-          KAFKA_BOOTSTRAP_SERVERS = var.kafka_bootstrap_brokers
-          SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL = var.environment == "production" ? "SASL_SSL" : "PLAINTEXT"
-          SPRING_KAFKA_PROPERTIES_SASL_MECHANISM = var.environment == "production" ? "AWS_MSK_IAM" : ""
-          SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class required;" : ""
+          KAFKA_BOOTSTRAP_SERVERS                                    = var.kafka_bootstrap_brokers
+          SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL                  = var.environment == "production" ? "SASL_SSL" : "PLAINTEXT"
+          SPRING_KAFKA_PROPERTIES_SASL_MECHANISM                     = var.environment == "production" ? "AWS_MSK_IAM" : ""
+          SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG                   = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class required;" : ""
           SPRING_KAFKA_PROPERTIES_SASL_CLIENT_CALLBACK_HANDLER_CLASS = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class" : ""
         } : {},
         var.common_environment,
@@ -122,9 +122,9 @@ locals {
       )
       secrets = merge(
         {
-          DB_USER = format("%s:username::", data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code])
-          DB_PASSWORD = format("%s:password::", data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code])
-          DB_MIGRATION_USER = format("%s:username::", data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code])
+          DB_USER               = format("%s:username::", data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code])
+          DB_PASSWORD           = format("%s:password::", data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code])
+          DB_MIGRATION_USER     = format("%s:username::", data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code])
           DB_MIGRATION_PASSWORD = format("%s:password::", data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code])
         },
         service.valkey_enabled ? {
@@ -203,14 +203,14 @@ check "s3_bucket_contract" {
 }
 
 module "ecs" {
-  source = "../../modules/modulo-c-ecs"
+  source                          = "../../modules/modulo-c-ecs"
   name_prefix                     = module.tags.name_prefix
   environment                     = var.environment
   region                          = var.region
   account_id                      = var.account_id
   cluster_name                    = data.aws_ecs_cluster.shared.cluster_name
   cluster_arn                     = data.aws_ecs_cluster.shared.arn
-  execution_role_arn               = var.execution_role_arn
+  execution_role_arn              = var.execution_role_arn
   vpc_id                          = var.vpc_id
   vpc_cidr_block                  = var.vpc_cidr_block
   private_subnet_ids              = var.private_subnet_ids

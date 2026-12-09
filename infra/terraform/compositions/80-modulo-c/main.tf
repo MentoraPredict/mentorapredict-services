@@ -1,5 +1,5 @@
 module "tags" {
-  source = "../../modules/tags"
+  source                 = "../../modules/tags"
   environment            = var.environment
   region                 = var.region
   owner                  = var.owner
@@ -59,11 +59,11 @@ check "distinct_data_availability_zones" {
 }
 
 module "data" {
-  source = "../../modules/modulo-c-data"
-  name_prefix               = module.tags.name_prefix
-  vpc_id                    = var.vpc_id
-  data_subnet_ids           = var.data_subnet_ids
-  client_security_group_ids = var.client_security_group_ids
+  source                          = "../../modules/modulo-c-data"
+  name_prefix                     = module.tags.name_prefix
+  vpc_id                          = var.vpc_id
+  data_subnet_ids                 = var.data_subnet_ids
+  client_security_group_ids       = var.client_security_group_ids
   kms_deletion_window_in_days     = var.kms_deletion_window_in_days
   rds_instance_class              = var.rds_instance_class
   rds_allocated_storage           = var.rds_allocated_storage
@@ -84,8 +84,8 @@ module "data" {
 }
 
 module "service" {
-  for_each = module.catalog.services
-  source   = "../../modules/modulo-c-service"
+  for_each                    = module.catalog.services
+  source                      = "../../modules/modulo-c-service"
   name_prefix                 = module.tags.name_prefix
   environment                 = var.environment
   region                      = var.region
@@ -123,9 +123,9 @@ resource "aws_iam_role" "backup" {
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
+      Effect    = "Allow"
       Principal = { Service = "backup.amazonaws.com" }
-      Action = "sts:AssumeRole"
+      Action    = "sts:AssumeRole"
     }]
   })
   tags = module.tags.tags
