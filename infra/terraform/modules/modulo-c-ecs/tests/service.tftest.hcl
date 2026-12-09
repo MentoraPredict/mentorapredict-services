@@ -17,7 +17,7 @@ run "plans_one_private_fargate_service" {
     account_id                      = "123456789012"
     cluster_name                    = "shared-qa-cluster"
     cluster_arn                     = "arn:aws:ecs:us-east-1:123456789012:cluster/shared-qa-cluster"
-    execution_role_arn               = "arn:aws:iam::123456789012:role/shared-execution"
+    execution_role_arn              = "arn:aws:iam::123456789012:role/shared-execution"
     vpc_id                          = "vpc-0123456789abcdef0"
     vpc_cidr_block                  = "10.20.0.0/16"
     private_subnet_ids              = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]

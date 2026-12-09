@@ -330,10 +330,32 @@ class AffectedSelectionTest(unittest.TestCase):
     def test_explains_what_selects_nothing(self):
         effects = dict(DETECT.explain(
             ["services/risk-service/README.md", "services/sample-service/src/A.java",
-             "infra/terraform/main.tf"], self.root))
+             "infra/local/compose.yml"], self.root))
         self.assertTrue(effects["services/risk-service/README.md"].startswith("se ignora"))
         self.assertTrue(effects["services/sample-service/src/A.java"].startswith("se ignora"))
-        self.assertTrue(effects["infra/terraform/main.tf"].startswith("no revisa nada"))
+        self.assertTrue(effects["infra/local/compose.yml"].startswith("no revisa nada"))
+
+    def test_explains_the_checks_that_are_not_about_gradle(self):
+        effects = dict(DETECT.explain(
+            ["infra/terraform/modules/alb/main.tf", ".github/scripts/check-terraform.sh",
+             ".github/redocly.yaml"], self.root))
+        self.assertEqual(effects["infra/terraform/modules/alb/main.tf"], "revisa Terraform")
+        self.assertEqual(effects[".github/scripts/check-terraform.sh"], "revisa Terraform")
+        self.assertEqual(effects[".github/redocly.yaml"], "revisa los contratos OpenAPI")
+
+    def test_terraform_and_openapi_run_only_when_their_files_change(self):
+        none = {"terraform": False, "openapi": False}
+        self.assertEqual(DETECT.other_checks(["services/risk-service/src/A.java"]), none)
+        self.assertEqual(DETECT.other_checks([]), none)
+        self.assertEqual(DETECT.other_checks(["infra/terraform/modules/alb/main.tf"]),
+                         {"terraform": True, "openapi": False})
+        self.assertEqual(DETECT.other_checks(["libs/contracts/openapi/identity-service.yaml"]),
+                         {"terraform": False, "openapi": True})
+        self.assertEqual(DETECT.other_checks([".github/workflows/ci.yml"]),
+                         {"terraform": True, "openapi": True})
+
+    def test_without_something_to_compare_every_check_runs(self):
+        self.assertEqual(DETECT.other_checks(None), {"terraform": True, "openapi": True})
 
     def test_explains_a_library_with_its_dependents(self):
         effects = dict(DETECT.explain(["libs/testing/src/main/java/A.java"], self.root))
@@ -416,9 +438,33 @@ class AffectedSelectionTest(unittest.TestCase):
                     DETECT.ci(self.root)
         keys = [line.split("=", 1)[0] for line in output.getvalue().splitlines()]
         self.assertEqual(keys, ["proyectos", "seleccion", "pruebas", "formato", "compilacion",
-                                "lint", "completo", "imagenes"])
-        self.assertIn("Lo forzó un solo archivo: `config/checkstyle/checkstyle.xml`.",
-                      file.read_text(encoding="utf-8"))
+                                "lint", "completo", "imagenes", "terraform", "openapi"])
+        values = dict(line.split("=", 1) for line in output.getvalue().splitlines())
+        self.assertEqual((values["terraform"], values["openapi"]), ("false", "false"))
+        written = file.read_text(encoding="utf-8")
+        self.assertIn("Lo forzó un solo archivo: `config/checkstyle/checkstyle.xml`.", written)
+        self.assertIn("Otras comprobaciones: ninguna.", written)
+
+    def test_a_change_in_terraform_selects_no_project_but_runs_its_check(self):
+        answers = {"diff": b"infra/terraform/modules/alb/main.tf\0", "show": b""}
+        env = {"EVENTO": "pull_request", "BASE": "abc123", "RAMA": "dev"}
+        output = io.StringIO()
+        with patch.dict(os.environ, env, clear=True):
+            with patch.object(DETECT.subprocess, "check_output",
+                              side_effect=lambda command: answers[command[1]]):
+                with contextlib.redirect_stdout(output):
+                    DETECT.ci(self.root)
+        values = dict(line.split("=", 1) for line in output.getvalue().splitlines())
+        self.assertEqual(values["proyectos"], "[]")
+        self.assertEqual((values["terraform"], values["openapi"]), ("true", "false"))
+
+    def test_a_manual_run_of_one_service_runs_no_other_check(self):
+        output = io.StringIO()
+        with patch.dict(os.environ, {"SERVICIO": "identity-service"}, clear=True):
+            with contextlib.redirect_stdout(output):
+                DETECT.ci(self.root)
+        values = dict(line.split("=", 1) for line in output.getvalue().splitlines())
+        self.assertEqual((values["terraform"], values["openapi"]), ("false", "false"))
 
     def test_a_summary_that_cannot_be_written_does_not_stop_the_ci(self):
         errors = io.StringIO()

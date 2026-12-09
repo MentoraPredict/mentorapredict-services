@@ -58,6 +58,8 @@ jobs:
       lint: ${{ steps.detectar.outputs.lint }}
       completo: ${{ steps.detectar.outputs.completo }}
       imagenes: ${{ steps.detectar.outputs.imagenes }}
+      terraform: ${{ steps.detectar.outputs.terraform }}
+      openapi: ${{ steps.detectar.outputs.openapi }}
     steps:
       - name: Descargar el código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -304,21 +306,79 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # Format, validation and tests of the Terraform modules and compositions. The tests use mocked
+  # providers: nothing is planned and no AWS account is needed. It runs only when Terraform changes.
+  terraform:
+    name: 7. Terraform
+    needs: cambios
+    if: needs.cambios.outputs.terraform == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # One download of the AWS provider for all the folders.
+      TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform-plugins
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The version of the laboratory machines (see TERRAFORM_IMAGE in deploy-environment.py).
+      - name: Preparar Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - name: Guardar los proveedores entre ejecuciones
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+          key: terraform-plugins-${{ hashFiles('infra/terraform/**/.terraform.lock.hcl') }}
+      - name: Revisar el formato, validar y probar
+        run: |
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          sh .github/scripts/check-terraform.sh
+
+  # Lint of the OpenAPI contracts. The rules are in .github/redocly.yaml. It runs only when a
+  # contract changes.
+  openapi:
+    name: 8. Contratos OpenAPI
+    needs: cambios
+    if: needs.cambios.outputs.openapi == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REDOCLY_VERSION: "2.89.0"
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preparar Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+      - name: Revisar los contratos (Redocly)
+        run: npx --yes "@redocly/cli@${REDOCLY_VERSION}" lint --config .github/redocly.yaml libs/contracts/openapi/*.yaml
+
   resultado:
     name: Resultado de CI
     if: always()
-    needs: [cambios, estatico, unitarias, funcionales, imagen, secretos]
+    needs: [cambios, estatico, unitarias, funcionales, imagen, secretos, terraform, openapi]
     runs-on: ubuntu-latest
     env:
       PROYECTOS: ${{ needs.cambios.outputs.proyectos }}
       SELECCION: ${{ needs.cambios.outputs.seleccion }}
       IMAGENES: ${{ needs.cambios.outputs.imagenes }}
+      HAY_TERRAFORM: ${{ needs.cambios.outputs.terraform }}
+      HAY_OPENAPI: ${{ needs.cambios.outputs.openapi }}
       CAMBIOS: ${{ needs.cambios.result }}
       ESTATICO: ${{ needs.estatico.result }}
       UNITARIAS: ${{ needs.unitarias.result }}
       FUNCIONALES: ${{ needs.funcionales.result }}
       IMAGEN: ${{ needs.imagen.result }}
       SECRETOS: ${{ needs.secretos.result }}
+      TERRAFORM: ${{ needs.terraform.result }}
+      OPENAPI: ${{ needs.openapi.result }}
       RAPIDO: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
       UNITARIAS_EN_DEV: ${{ vars.CI_UNITARIAS_EN_DEV == 'true' }}
       FUNCIONALES_EN_DEV: ${{ vars.CI_FUNCIONALES_EN_DEV == 'true' }}
@@ -370,3 +430,10 @@ jobs:
           test "$UNITARIAS" = "$unitarias"
           test "$FUNCIONALES" = "$funcionales"
           test "$IMAGEN" = "$imagen"
+
+          terraform=skipped
+          openapi=skipped
+          if [ "$HAY_TERRAFORM" = true ]; then terraform=success; fi
+          if [ "$HAY_OPENAPI" = true ]; then openapi=success; fi
+          test "$TERRAFORM" = "$terraform"
+          test "$OPENAPI" = "$openapi"

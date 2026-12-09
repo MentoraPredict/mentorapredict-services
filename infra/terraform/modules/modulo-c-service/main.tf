@@ -195,11 +195,11 @@ resource "aws_iam_role_policy_attachment" "service" {
   policy_arn = aws_iam_policy.service[0].arn
 }
 resource "aws_ssm_parameter" "role_arn" {
-  count  = local.service_role_arn == null ? 0 : 1
-  name   = format("%s/services/%s/role_arn", var.ssm_prefix, local.service_lower)
-  type   = "String"
-  value  = local.service_role_arn
-  tags   = local.tags
+  count = var.create_iam_role || var.existing_role_arn != null ? 1 : 0
+  name  = format("%s/services/%s/role_arn", var.ssm_prefix, local.service_lower)
+  type  = "String"
+  value = local.service_role_arn
+  tags  = local.tags
 }
 resource "aws_ssm_parameter" "db_secret_arn" {
   name  = format("%s/services/%s/db_secret_arn", var.ssm_prefix, local.service_lower)
@@ -238,11 +238,11 @@ resource "aws_ssm_parameter" "replicas_min" {
   tags  = local.tags
 }
 resource "aws_ssm_parameter" "service_account" {
-  count  = var.environment == "production" ? 0 : 1
-  name   = format("%s/services/%s/service_account", var.ssm_prefix, local.service_lower)
-  type   = "String"
-  value  = local.service_account
-  tags   = local.tags
+  count = var.environment == "production" ? 0 : 1
+  name  = format("%s/services/%s/service_account", var.ssm_prefix, local.service_lower)
+  type  = "String"
+  value = local.service_account
+  tags  = local.tags
 }
 resource "aws_ssm_parameter" "valkey_endpoint" {
   count = var.valkey_enabled ? 1 : 0

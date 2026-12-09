@@ -8,6 +8,8 @@ info:
   description: Contrato de ejemplo de la plantilla de servicios. Se reemplaza por el de cada servicio.
 servers:
   - url: /
+# The template does not authenticate; each real contract declares its own scheme.
+security: []
 tags:
   - name: muestras
     description: Recurso de ejemplo

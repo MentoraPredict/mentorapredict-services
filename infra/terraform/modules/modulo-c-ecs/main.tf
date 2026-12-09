@@ -66,7 +66,7 @@ check "fargate_task_sizes" {
 }
 check "kafka_contract" {
   assert {
-    condition = !anytrue([for service in values(var.services) : service.kafka_enabled]) || var.kafka_security_group_id != null
+    condition     = !anytrue([for service in values(var.services) : service.kafka_enabled]) || var.kafka_security_group_id != null
     error_message = "A Kafka security group is required when an enabled service has topics."
   }
 }
@@ -97,7 +97,7 @@ check "service_dependency_contract" {
 }
 
 resource "aws_security_group" "task" {
-  for_each = var.services
+  for_each    = var.services
   name        = format("%s-%s-tasks", var.name_prefix, each.key)
   description = format("Private task security group for Module C %s.", each.key)
   vpc_id      = var.vpc_id
@@ -126,7 +126,7 @@ resource "aws_vpc_security_group_egress_rule" "dns_tcp" {
   description       = "VPC DNS resolver TCP access for Module C tasks."
 }
 resource "aws_vpc_security_group_egress_rule" "database" {
-  for_each = var.services
+  for_each                     = var.services
   security_group_id            = aws_security_group.task[each.key].id
   referenced_security_group_id = var.database_security_group_id
   ip_protocol                  = "tcp"
@@ -135,7 +135,7 @@ resource "aws_vpc_security_group_egress_rule" "database" {
   description                  = format("PostgreSQL access for %s.", each.key)
 }
 resource "aws_vpc_security_group_ingress_rule" "database" {
-  for_each = var.services
+  for_each                     = var.services
   security_group_id            = var.database_security_group_id
   referenced_security_group_id = aws_security_group.task[each.key].id
   ip_protocol                  = "tcp"
@@ -144,7 +144,7 @@ resource "aws_vpc_security_group_ingress_rule" "database" {
   description                  = format("Allow PostgreSQL access from %s.", each.key)
 }
 resource "aws_vpc_security_group_egress_rule" "valkey" {
-  for_each = { for name, service in var.services : name => service if service.valkey_enabled }
+  for_each                     = { for name, service in var.services : name => service if service.valkey_enabled }
   security_group_id            = aws_security_group.task[each.key].id
   referenced_security_group_id = var.cache_security_group_id
   ip_protocol                  = "tcp"
@@ -153,7 +153,7 @@ resource "aws_vpc_security_group_egress_rule" "valkey" {
   description                  = format("Valkey TLS access for %s.", each.key)
 }
 resource "aws_vpc_security_group_ingress_rule" "valkey" {
-  for_each = { for name, service in var.services : name => service if service.valkey_enabled }
+  for_each                     = { for name, service in var.services : name => service if service.valkey_enabled }
   security_group_id            = var.cache_security_group_id
   referenced_security_group_id = aws_security_group.task[each.key].id
   ip_protocol                  = "tcp"
@@ -162,7 +162,7 @@ resource "aws_vpc_security_group_ingress_rule" "valkey" {
   description                  = format("Allow Valkey access from %s.", each.key)
 }
 resource "aws_vpc_security_group_egress_rule" "kafka" {
-  for_each = { for name, service in var.services : name => service if service.kafka_enabled }
+  for_each                     = { for name, service in var.services : name => service if service.kafka_enabled }
   security_group_id            = aws_security_group.task[each.key].id
   referenced_security_group_id = var.kafka_security_group_id
   ip_protocol                  = "tcp"
@@ -171,7 +171,7 @@ resource "aws_vpc_security_group_egress_rule" "kafka" {
   description                  = format("Kafka access for %s.", each.key)
 }
 resource "aws_vpc_security_group_egress_rule" "s3" {
-  for_each = { for name, service in var.services : name => service if service.s3_enabled }
+  for_each          = { for name, service in var.services : name => service if service.s3_enabled }
   security_group_id = aws_security_group.task[each.key].id
   prefix_list_id    = var.s3_prefix_list_id
   ip_protocol       = "tcp"
@@ -180,7 +180,7 @@ resource "aws_vpc_security_group_egress_rule" "s3" {
   description       = format("S3 gateway endpoint access for %s.", each.key)
 }
 resource "aws_vpc_security_group_egress_rule" "vpc_endpoint" {
-  for_each = local.endpoint_pairs
+  for_each                     = local.endpoint_pairs
   security_group_id            = aws_security_group.task[each.value.service_name].id
   referenced_security_group_id = each.value.endpoint_sg
   ip_protocol                  = "tcp"
@@ -189,7 +189,7 @@ resource "aws_vpc_security_group_egress_rule" "vpc_endpoint" {
   description                  = format("Private AWS API endpoint access for %s.", each.value.service_name)
 }
 resource "aws_vpc_security_group_ingress_rule" "alb" {
-  for_each = local.target_groups
+  for_each                     = local.target_groups
   security_group_id            = aws_security_group.task[each.key].id
   referenced_security_group_id = var.alb_security_group_id
   ip_protocol                  = "tcp"
@@ -198,7 +198,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb" {
   description                  = format("Allow traffic from the shared ALB to %s.", each.key)
 }
 resource "aws_vpc_security_group_egress_rule" "service_mesh" {
-  for_each = local.service_mesh_pairs
+  for_each                     = local.service_mesh_pairs
   security_group_id            = aws_security_group.task[each.value.source].id
   referenced_security_group_id = aws_security_group.task[each.value.destination].id
   ip_protocol                  = "tcp"
@@ -207,7 +207,7 @@ resource "aws_vpc_security_group_egress_rule" "service_mesh" {
   description                  = format("%s to %s over ECS Service Connect.", each.value.source, each.value.destination)
 }
 resource "aws_vpc_security_group_ingress_rule" "service_mesh" {
-  for_each = local.service_mesh_pairs
+  for_each                     = local.service_mesh_pairs
   security_group_id            = aws_security_group.task[each.value.destination].id
   referenced_security_group_id = aws_security_group.task[each.value.source].id
   ip_protocol                  = "tcp"
@@ -222,10 +222,10 @@ resource "aws_iam_role" "task" {
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Sid    = "EcsTasksAssumeRole"
-      Effect = "Allow"
+      Sid       = "EcsTasksAssumeRole"
+      Effect    = "Allow"
       Principal = { Service = "ecs-tasks.amazonaws.com" }
-      Action = "sts:AssumeRole"
+      Action    = "sts:AssumeRole"
       Condition = {
         StringEquals = { "aws:SourceAccount" = var.account_id }
         ArnLike      = { "aws:SourceArn" = format("arn:aws:ecs:%s:%s:*", var.region, var.account_id) }
@@ -259,8 +259,8 @@ data "aws_iam_policy_document" "task" {
     }
   }
   statement {
-    sid    = "DecryptOwnSecrets"
-    effect = "Allow"
+    sid     = "DecryptOwnSecrets"
+    effect  = "Allow"
     actions = ["kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKey"]
     resources = concat(
       [each.value.db_kms_key_arn],
@@ -273,8 +273,8 @@ data "aws_iam_policy_document" "task" {
     }
   }
   statement {
-    sid    = "ReadOwnAndSharedParameters"
-    effect = "Allow"
+    sid     = "ReadOwnAndSharedParameters"
+    effect  = "Allow"
     actions = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
     resources = concat(
       [
@@ -365,7 +365,7 @@ resource "aws_iam_role_policy" "task" {
 }
 
 resource "aws_cloudwatch_log_group" "service" {
-  for_each = var.services
+  for_each          = var.services
   name              = format("/%s/mentorapredict/modulo-c/%s", var.environment, each.key)
   retention_in_days = var.log_retention_days
   kms_key_id        = var.log_kms_key_arn
@@ -373,7 +373,7 @@ resource "aws_cloudwatch_log_group" "service" {
 }
 
 resource "aws_ecs_task_definition" "service" {
-  for_each = var.services
+  for_each                 = var.services
   family                   = format("%s-%s", var.name_prefix, each.key)
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
@@ -421,19 +421,19 @@ resource "aws_service_discovery_http_namespace" "modulo_c" {
 }
 
 resource "aws_ecs_service" "service" {
-  for_each = var.services
-  name            = format("%s-%s", var.name_prefix, each.key)
-  cluster         = var.cluster_arn
-  task_definition = aws_ecs_task_definition.service[each.key].arn
-  launch_type     = "FARGATE"
+  for_each         = var.services
+  name             = format("%s-%s", var.name_prefix, each.key)
+  cluster          = var.cluster_arn
+  task_definition  = aws_ecs_task_definition.service[each.key].arn
+  launch_type      = "FARGATE"
   platform_version = "LATEST"
-  desired_count   = each.value.desired_count
+  desired_count    = each.value.desired_count
 
-  enable_ecs_managed_tags = true
-  propagate_tags          = "SERVICE"
-  enable_execute_command  = false
+  enable_ecs_managed_tags            = true
+  propagate_tags                     = "SERVICE"
+  enable_execute_command             = false
   deployment_minimum_healthy_percent = 100
-  deployment_maximum_percent        = 200
+  deployment_maximum_percent         = 200
   deployment_circuit_breaker {
     enable   = true
     rollback = true
@@ -464,13 +464,13 @@ resource "aws_ecs_service" "service" {
     }
   }
   health_check_grace_period_seconds = lookup(var.target_group_arns, each.key, null) == null ? null : each.value.health_check_grace_period_seconds
-  tags = merge(var.tags, { servicio = each.value.service_code })
-  depends_on = [aws_iam_role_policy.task, aws_vpc_security_group_ingress_rule.database]
+  tags                              = merge(var.tags, { servicio = each.value.service_code })
+  depends_on                        = [aws_iam_role_policy.task, aws_vpc_security_group_ingress_rule.database]
   lifecycle { ignore_changes = [desired_count] }
 }
 
 resource "aws_appautoscaling_target" "service" {
-  for_each = var.services
+  for_each           = var.services
   max_capacity       = each.value.max_count
   min_capacity       = each.value.min_count
   resource_id        = format("service/%s/%s", var.cluster_name, aws_ecs_service.service[each.key].name)
@@ -478,7 +478,7 @@ resource "aws_appautoscaling_target" "service" {
   service_namespace  = "ecs"
 }
 resource "aws_appautoscaling_policy" "cpu" {
-  for_each = var.services
+  for_each           = var.services
   name               = format("%s-%s-cpu", var.name_prefix, each.key)
   policy_type        = "TargetTrackingScaling"
   resource_id        = aws_appautoscaling_target.service[each.key].resource_id
@@ -494,7 +494,7 @@ resource "aws_appautoscaling_policy" "cpu" {
   }
 }
 resource "aws_appautoscaling_policy" "memory" {
-  for_each = var.services
+  for_each           = var.services
   name               = format("%s-%s-memory", var.name_prefix, each.key)
   policy_type        = "TargetTrackingScaling"
   resource_id        = aws_appautoscaling_target.service[each.key].resource_id
@@ -510,7 +510,7 @@ resource "aws_appautoscaling_policy" "memory" {
   }
 }
 resource "aws_cloudwatch_metric_alarm" "below_minimum_tasks" {
-  for_each = var.services
+  for_each            = var.services
   alarm_name          = format("%s-%s-below-minimum-tasks", var.name_prefix, each.key)
   alarm_description   = format("Running task count for %s is below its configured minimum.", each.key)
   namespace           = "AWS/ECS"

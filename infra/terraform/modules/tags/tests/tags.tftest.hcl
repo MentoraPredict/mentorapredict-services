@@ -1,12 +1,12 @@
 variables {
-  environment          = "staging"
-  region           = "us-east-1"
-  owner      = "plataforma"
-  cost_center     = "valor-de-prueba"
-  layer             = "red"
-  module           = "a"
-  confidentiality = "interno"
-  infrastructure_version    = "prueba"
+  environment            = "staging"
+  region                 = "us-east-1"
+  owner                  = "plataforma"
+  cost_center            = "valor-de-prueba"
+  layer                  = "red"
+  module                 = "a"
+  confidentiality        = "interno"
+  infrastructure_version = "prueba"
 }
 
 run "etiquetas_y_prefijo_de_staging" {
@@ -30,7 +30,7 @@ run "recuperacion" {
   command = plan
   variables {
     environment = "produccion"
-    region  = "us-west-2"
+    region      = "us-west-2"
   }
   assert {
     condition     = output.tags["region-rol"] == "recuperacion" && output.name_prefix == "mp-prod-usw2"
@@ -72,8 +72,8 @@ run "dedicado_sin_institucion" {
 run "valores_no_permitidos" {
   command = plan
   variables {
-    environment          = "qa"
-    module           = "d"
+    environment     = "qa"
+    module          = "d"
     confidentiality = "secreto"
     service         = "grading"
   }
@@ -91,8 +91,8 @@ run "region_no_permitida" {
 run "obligatorias_vacias" {
   command = plan
   variables {
-    owner   = " "
-    cost_center  = ""
+    owner                  = " "
+    cost_center            = ""
     infrastructure_version = ""
   }
   expect_failures = [var.owner, var.cost_center, var.infrastructure_version]
