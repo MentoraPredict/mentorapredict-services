@@ -1,0 +1,6 @@
+# Rules of the lint of the OpenAPI contracts (job "8. Contratos OpenAPI" of ci.yml).
+# To run it in your machine:
+#   npx --yes @redocly/cli@2.89.0 lint --config .github/redocly.yaml libs/contracts/openapi/*.yaml
+# Keep the version equal to REDOCLY_VERSION in ci.yml.
+extends:
+  - recommended

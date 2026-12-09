@@ -72,6 +72,14 @@ IMAGE_FILES = BUILD_FILES | {
 }
 OWN_IMAGE_FILES = ("Dockerfile", "Dockerfile.dockerignore", "build.gradle.kts")
 
+# Checks of ci.yml that are not about Gradle projects. Each one runs when one of its files changes,
+# and when the whole repository is checked.
+TERRAFORM_FOLDER = "infra/terraform/"
+OPENAPI_FOLDER = "libs/contracts/openapi/"
+TERRAFORM_FILES = {".github/scripts/check-terraform.sh", ".github/workflows/ci.yml"}
+OPENAPI_FILES = {".github/redocly.yaml", ".github/workflows/ci.yml"}
+OTHER_CHECKS = {"terraform": "Terraform", "openapi": "los contratos OpenAPI"}
+
 # Gradle tasks of the static analysis, one group per step. The first three are the quick checks of
 # a pull request to dev; "completo" is run with the unit tests excluded.
 CHECKS = {
@@ -82,6 +90,19 @@ CHECKS = {
 }
 # Libraries have no integration tests.
 SERVICE_ONLY_TASKS = ("integrationTestClasses", "checkstyleIntegrationTest", "integrationTest")
+
+
+def other_checks(paths: list[str] | None) -> dict[str, bool]:
+    """Which checks that are not about Gradle projects run: Terraform and the OpenAPI contracts.
+
+    `paths` is None when there is nothing to compare with, and then they all run.
+    """
+    if paths is None:
+        return {name: True for name in OTHER_CHECKS}
+    return {
+        "terraform": any(p.startswith(TERRAFORM_FOLDER) or p in TERRAFORM_FILES for p in paths),
+        "openapi": any(p.startswith(OPENAPI_FOLDER) or p in OPENAPI_FILES for p in paths),
+    }
 
 
 def without_readmes(paths: list[str]) -> list[str]:
@@ -306,6 +327,10 @@ def path_effect(path: str, root: Path, previous_catalog: str | None) -> str:
     if selected == [ALL]:
         return f"{EVERYTHING}: {why_everything(path, root)}"
     if not selected:
+        runs = other_checks([path])
+        names = [label for name, label in OTHER_CHECKS.items() if runs[name]]
+        if names:
+            return "revisa " + " y ".join(names)
         return "no revisa nada: ningún servicio ni librería lo usa"
     return SELECTS + ", ".join(selected)
 
@@ -340,7 +365,7 @@ def quoted(names: list[str]) -> str:
 
 
 def summary(projects: list[str], rows: list[tuple[str, str]], root: Path, images: list[str],
-            reason: str = "") -> str:
+            reason: str = "", others: dict[str, bool] | None = None) -> str:
     """Markdown for the summary of the step: what was selected, why, and from which files."""
     everything = projects == [ALL]
     reviewed = sorted(name for name in build_files(root) if name != EXAMPLE) if everything else projects
@@ -359,6 +384,9 @@ def summary(projects: list[str], rows: list[tuple[str, str]], root: Path, images
     if reviewed:
         lines += ["", f"Proyectos revisados ({len(reviewed)}): {quoted(reviewed)}."]
     lines += ["", f"Imágenes a comprobar: {quoted(images) if images else 'ninguna'}."]
+    if others is not None:
+        chosen = [label for name, label in OTHER_CHECKS.items() if others[name]]
+        lines += ["", f"Otras comprobaciones: {', '.join(chosen) if chosen else 'ninguna'}."]
     if rows:
         lines += ["", "| Archivo | Efecto |", "| --- | --- |"]
         lines += [f"| `{path}` | {effect} |" for path, effect in rows[:SUMMARY_ROWS]]
@@ -507,6 +535,7 @@ def ci(root: Path) -> None:
     images: list[str] = []
     rows: list[tuple[str, str]] = []
     reason = ""
+    others = other_checks(None)
     if service == ALL:
         projects = [ALL]
         reason = "**Se revisa todo.** Se pidió así en una ejecución manual."
@@ -518,6 +547,7 @@ def ci(root: Path) -> None:
         if not (root / "services" / service / "build.gradle.kts").is_file():
             raise ValueError(f"Unknown service: {service}")
         projects = [service]
+        others = {name: False for name in OTHER_CHECKS}
         reason = f"**Se revisa solo `{service}`.** Se pidió así en una ejecución manual."
     elif os.environ.get("EVENTO") == "pull_request":
         base = os.environ["BASE"]
@@ -525,6 +555,7 @@ def ci(root: Path) -> None:
         previous = previous_file(base, CATALOG) if CATALOG in paths else None
         projects = select_projects(paths, root, previous)
         images = pull_request_images(paths, root, os.environ["RAMA"])
+        others = other_checks(paths)
         rows = explain(paths, root, previous)
     else:
         projects = [ALL]
@@ -536,7 +567,9 @@ def ci(root: Path) -> None:
     for check in CHECKS:
         print(f"{check}=" + " ".join(check_tasks(projects, check, root)))
     output("imagenes", images)
-    write_summary(summary(projects, rows, root, images, reason))
+    for name, runs in others.items():
+        print(f"{name}={str(runs).lower()}")
+    write_summary(summary(projects, rows, root, images, reason, others))
 
 
 def images(root: Path) -> None:
