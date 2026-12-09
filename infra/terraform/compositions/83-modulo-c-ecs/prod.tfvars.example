@@ -1,0 +1,68 @@
+region                  = "us-east-1"
+environment             = "production"
+account_id              = "123456789012"
+owner                   = "module-c"
+cost_center             = "engineering"
+infrastructure_version = "replace-with-commit-sha"
+
+# Replace with actual shared production platform outputs.
+cluster_name       = "replace-with-shared-production-ecs-cluster"
+execution_role_arn = "arn:aws:iam::123456789012:role/replace-with-production-task-execution-role"
+vpc_id             = "vpc-00000000000000000"
+private_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002", "subnet-00000000000000003"]
+
+data_state_bucket = "replace-with-production-terraform-state-bucket"
+data_state_key    = "80-modulo-c-production/terraform.tfstate"
+data_state_region = "us-east-1"
+
+enabled_services = ["AUL", "CNT", "ASG", "CUE", "GRD", "ATT", "ATC", "ANL", "RPT", "RSK"]
+# Eight image references depend on MPC-646. Replace all URIs with built and scanned immutable images before apply.
+image_uris = {
+  AUL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/classroom-service:replace-after-image-build"
+  CNT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/content-service:replace-after-mpc-646"
+  ASG = "123456789012.dkr.ecr.us-east-1.amazonaws.com/assignment-service:replace-after-mpc-646"
+  CUE = "123456789012.dkr.ecr.us-east-1.amazonaws.com/quiz-service:replace-after-mpc-646"
+  GRD = "123456789012.dkr.ecr.us-east-1.amazonaws.com/grading-service:replace-after-mpc-646"
+  ATT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-service:replace-after-image-build"
+  ATC = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-compliance-service:replace-after-mpc-646"
+  ANL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/analytics-service:replace-after-mpc-646"
+  RPT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/reporting-service:replace-after-mpc-646"
+  RSK = "123456789012.dkr.ecr.us-east-1.amazonaws.com/risk-service:replace-after-mpc-646"
+}
+
+# Initial load-test hypothesis only. Replace with measured per-institution capacity before production apply.
+# Three minimum tasks align the initial runtime with the three private AZs; Level 1 services receive more CPU/memory.
+service_profiles = {
+  AUL = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  CNT = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  ASG = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  CUE = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  GRD = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  ATT = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  ATC = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
+  ANL = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
+  RPT = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
+  RSK = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
+}
+database_max_connections = 200
+
+# Replace with the approved production MSK TLS/IAM contract.
+kafka_bootstrap_brokers = "replace-with-msk-tls-iam-bootstrap:9098"
+kafka_cluster_arn       = "arn:aws:kafka:us-east-1:123456789012:cluster/replace-with-cluster-name/replace-with-cluster-uuid"
+kafka_security_group_id = "sg-00000000000000002"
+kafka_port              = 9098
+
+content_bucket_arns  = ["arn:aws:s3:::replace-with-module-c-content-bucket"]
+content_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-content-key"]
+s3_prefix_list_id    = "pl-00000000000000000"
+
+vpc_endpoint_security_group_ids = ["sg-00000000000000003"]
+alb_security_group_id           = null
+target_group_arns               = {}
+service_dependencies            = {}
+
+log_retention_days = 90
+log_kms_key_arn    = null
+alarm_topic_arn    = null
+role_name_prefix   = "mentora-prod"
+ssm_prefix         = "/mentora/production/modulo-c"

@@ -1,0 +1,95 @@
+variable "region" { type = string, default = "us-east-1" }
+variable "account_id" {
+  type = string
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.account_id))
+    error_message = "account_id must be a 12-digit AWS account ID."
+  }
+}
+variable "environment" {
+  type = string
+  validation {
+    condition     = contains(["staging", "production"], var.environment)
+    error_message = "environment must be staging or production."
+  }
+}
+variable "owner" { type = string }
+variable "cost_center" { type = string }
+variable "infrastructure_version" { type = string }
+variable "cluster_name" { type = string }
+variable "execution_role_arn" { type = string }
+variable "vpc_id" { type = string }
+variable "private_subnet_ids" {
+  type = list(string)
+  validation {
+    condition     = var.environment == "production" ? length(var.private_subnet_ids) >= 3 : length(var.private_subnet_ids) >= 2
+    error_message = "QA requires at least two private subnets; production requires at least three."
+  }
+}
+variable "data_state_bucket" { type = string }
+variable "data_state_key" { type = string }
+variable "data_state_region" { type = string, default = "us-east-1" }
+variable "enabled_services" {
+  type = set(string)
+  validation {
+    condition = length(setsubtract(var.enabled_services, toset([
+      "AUL", "CNT", "ASG", "CUE", "GRD", "ATT", "ATC", "ANL", "RPT", "RSK"
+    ]))) == 0
+    error_message = "enabled_services contains an unknown Module C service code."
+  }
+}
+variable "image_uris" { type = map(string) }
+variable "service_profiles" {
+  type = map(object({
+    port                              = number
+    cpu                               = number
+    memory                            = number
+    desired_count                     = number
+    min_count                         = number
+    max_count                         = number
+    target_cpu                        = number
+    target_memory                     = number
+    db_pool_max                       = number
+    environment                       = optional(map(string), {})
+    secrets                           = optional(map(string), {})
+    additional_policy_json            = optional(string)
+    health_check_grace_period_seconds = optional(number, 60)
+  }))
+}
+variable "database_max_connections" { type = number }
+variable "kafka_bootstrap_brokers" { type = string, default = "" }
+variable "kafka_cluster_arn" { type = string, default = "" }
+variable "kafka_security_group_id" {
+  type     = string
+  default  = null
+  nullable = true
+}
+variable "kafka_port" { type = number, default = 9098 }
+variable "content_bucket_arns" { type = list(string), default = [] }
+variable "content_kms_key_arns" { type = list(string), default = [] }
+variable "s3_prefix_list_id" {
+  type     = string
+  default  = null
+  nullable = true
+}
+variable "vpc_endpoint_security_group_ids" { type = list(string), default = [] }
+variable "alb_security_group_id" {
+  type     = string
+  default  = null
+  nullable = true
+}
+variable "target_group_arns" { type = map(string), default = {} }
+variable "service_dependencies" { type = map(list(string)), default = {} }
+variable "log_retention_days" { type = number, default = 30 }
+variable "log_kms_key_arn" {
+  type     = string
+  default  = null
+  nullable = true
+}
+variable "alarm_topic_arn" {
+  type     = string
+  default  = null
+  nullable = true
+}
+variable "role_name_prefix" { type = string }
+variable "ssm_prefix" { type = string }

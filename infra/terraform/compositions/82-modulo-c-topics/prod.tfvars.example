@@ -1,0 +1,5 @@
+region                  = "us-east-1"
+kafka_bootstrap_brokers = "replace-with-production-msk-tls-bootstrap:9098"
+# Production MSK uses TLS/IAM and three replicas; do not use QA single-broker settings.
+kafka_replication_factor = 3
+kafka_tls_enabled        = true
