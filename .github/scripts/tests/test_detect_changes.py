@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -258,7 +259,7 @@ class AffectedSelectionTest(unittest.TestCase):
                          [":libs:platform:testClasses"])
 
     def test_changed_services_are_tested_in_a_job_each(self):
-        plan = DETECT.plan_tests(["identity-service", "risk-service"])
+        plan = DETECT.plan_tests(["identity-service", "risk-service"], self.root)
         self.assertEqual(list(plan), ["identity-service", "risk-service"])
         self.assertEqual(plan["risk-service"], {
             "unitarias": ":services:risk-service:test",
@@ -267,18 +268,27 @@ class AffectedSelectionTest(unittest.TestCase):
         })
 
     def test_change_that_reaches_a_library_is_tested_in_one_job(self):
-        self.assertEqual(DETECT.plan_tests(["identity-service", "libs:contracts"]), {"AFECTADOS": {
+        self.assertEqual(DETECT.plan_tests(["identity-service", "libs:contracts"], self.root), {"AFECTADOS": {
             "unitarias": ":services:identity-service:test :libs:contracts:test",
             "funcionales": ":services:identity-service:integrationTest",
             "servicios": "identity-service",
         }})
-        only_library = DETECT.plan_tests(["libs:contracts"])["AFECTADOS"]
+        only_library = DETECT.plan_tests(["libs:contracts"], self.root)["AFECTADOS"]
         self.assertEqual((only_library["funcionales"], only_library["servicios"]), ("", ""))
 
     def test_full_and_empty_test_plans(self):
-        self.assertEqual(DETECT.plan_tests([]), {})
-        self.assertEqual(DETECT.plan_tests(["ALL-SERVICES"])["ALL-SERVICES"]["unitarias"],
-                         "test -x :services:sample-service:test")
+        self.assertEqual(DETECT.plan_tests([], self.root), {})
+        everything = DETECT.plan_tests(["ALL-SERVICES"], self.root)["ALL-SERVICES"]
+        self.assertEqual(everything["unitarias"], "test -x :services:sample-service:test")
+        self.assertEqual(everything["funcionales"],
+                         "integrationTest -x :services:sample-service:integrationTest")
+
+    def test_a_repository_without_the_example_does_not_exclude_it(self):
+        # Gradle fails when it is told to exclude a task that does not exist, as in qa and main.
+        shutil.rmtree(self.root / "services" / "sample-service")
+        everything = DETECT.plan_tests(["ALL-SERVICES"], self.root)["ALL-SERVICES"]
+        self.assertEqual((everything["unitarias"], everything["funcionales"]),
+                         ("test", "integrationTest"))
 
     def test_pull_request_compares_the_catalog_with_the_base(self):
         previous = CATALOG.replace('"a:nimbus"', '"a:nimbus-old"')
