@@ -107,6 +107,24 @@ resource "aws_security_group" "task" {
     servicio = each.value.service_code
   })
 }
+resource "aws_vpc_security_group_egress_rule" "dns_udp" {
+  for_each          = var.services
+  security_group_id = aws_security_group.task[each.key].id
+  cidr_ipv4         = var.vpc_cidr_block
+  ip_protocol       = "udp"
+  from_port         = 53
+  to_port           = 53
+  description       = "VPC DNS resolver UDP access for Module C tasks."
+}
+resource "aws_vpc_security_group_egress_rule" "dns_tcp" {
+  for_each          = var.services
+  security_group_id = aws_security_group.task[each.key].id
+  cidr_ipv4         = var.vpc_cidr_block
+  ip_protocol       = "tcp"
+  from_port         = 53
+  to_port           = 53
+  description       = "VPC DNS resolver TCP access for Module C tasks."
+}
 resource "aws_vpc_security_group_egress_rule" "database" {
   for_each = var.services
   security_group_id            = aws_security_group.task[each.key].id
@@ -152,15 +170,6 @@ resource "aws_vpc_security_group_egress_rule" "kafka" {
   to_port                      = var.kafka_port
   description                  = format("Kafka access for %s.", each.key)
 }
-resource "aws_vpc_security_group_ingress_rule" "kafka" {
-  for_each = { for name, service in var.services : name => service if service.kafka_enabled }
-  security_group_id            = var.kafka_security_group_id
-  referenced_security_group_id = aws_security_group.task[each.key].id
-  ip_protocol                  = "tcp"
-  from_port                    = var.kafka_port
-  to_port                      = var.kafka_port
-  description                  = format("Allow Kafka access from %s.", each.key)
-}
 resource "aws_vpc_security_group_egress_rule" "s3" {
   for_each = { for name, service in var.services : name => service if service.s3_enabled }
   security_group_id = aws_security_group.task[each.key].id
@@ -178,15 +187,6 @@ resource "aws_vpc_security_group_egress_rule" "vpc_endpoint" {
   from_port                    = 443
   to_port                      = 443
   description                  = format("Private AWS API endpoint access for %s.", each.value.service_name)
-}
-resource "aws_vpc_security_group_ingress_rule" "vpc_endpoint" {
-  for_each = local.endpoint_pairs
-  security_group_id            = each.value.endpoint_sg
-  referenced_security_group_id = aws_security_group.task[each.value.service_name].id
-  ip_protocol                  = "tcp"
-  from_port                    = 443
-  to_port                      = 443
-  description                  = format("Allow HTTPS from Module C %s tasks.", each.value.service_name)
 }
 resource "aws_vpc_security_group_ingress_rule" "alb" {
   for_each = local.target_groups
@@ -226,6 +226,10 @@ resource "aws_iam_role" "task" {
       Effect = "Allow"
       Principal = { Service = "ecs-tasks.amazonaws.com" }
       Action = "sts:AssumeRole"
+      Condition = {
+        StringEquals = { "aws:SourceAccount" = var.account_id }
+        ArnLike      = { "aws:SourceArn" = format("arn:aws:ecs:%s:%s:*", var.region, var.account_id) }
+      }
     }]
   })
   tags = merge(var.tags, { servicio = each.value.service_code, workload = "ecs-task" })

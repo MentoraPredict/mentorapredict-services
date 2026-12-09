@@ -18,7 +18,7 @@ C creates task definitions/services, ECS task roles and scoped policies, task se
 
 A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners/target groups, ECR repositories, Kafka broker, private endpoints and shared observability. Existing target groups are attached only when explicitly supplied. No second VPC, cluster, ALB, broker or ECR is created.
 
-Tasks run in private subnets with no public IP. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so this composition temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
+Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and explicitly declared service-to-service calls. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so this composition temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
 
 ## QA
 
@@ -34,9 +34,9 @@ The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey repli
 
 - Shared ECS cluster name and task execution role ARN.
 - VPC ID and two QA / three production private application subnets.
-- Broker security group and, in production, MSK TLS/IAM bootstrap servers and cluster ARN.
-- S3 gateway endpoint prefix list and interface endpoint security groups.
-- Existing ALB security group and approved target-group ARN for AUL.
+- Broker security group and, in production, MSK TLS/IAM bootstrap servers and cluster ARN. The platform owner must allow inbound broker traffic from the C task security groups.
+- S3 gateway endpoint prefix list and interface endpoint security groups. The platform owner must allow inbound HTTPS from C task security groups to the shared interface endpoints.
+- Existing ALB security group and approved target-group ARN for AUL, with target type `ip` and health check path `/actuator/health/readiness`.
 - Data state bucket/key and actual ECR image URIs for every enabled service.
 - Execution-role permission to retrieve each C runtime and migration secret and decrypt its KMS key.
 - Actual JWT issuer/JWKS endpoints, attendance evidence bucket, S3/KMS resources, Kafka consumer-group prefixes and any upstream topic permissions.

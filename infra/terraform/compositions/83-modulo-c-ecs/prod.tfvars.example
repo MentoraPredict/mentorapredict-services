@@ -8,6 +8,7 @@ infrastructure_version = "replace-with-commit-sha"
 cluster_name       = "replace-with-shared-production-ecs-cluster"
 execution_role_arn = "arn:aws:iam::123456789012:role/replace-with-production-task-execution-role"
 vpc_id             = "vpc-00000000000000000"
+vpc_cidr_block     = "replace-with-shared-vpc-primary-cidr"
 private_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002", "subnet-00000000000000003"]
 
 data_state_bucket = "replace-with-production-terraform-state-bucket"

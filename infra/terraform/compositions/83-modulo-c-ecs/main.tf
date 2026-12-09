@@ -21,6 +21,9 @@ module "catalog" {
 data "aws_ecs_cluster" "shared" {
   cluster_name = var.cluster_name
 }
+data "aws_vpc" "shared" {
+  id = var.vpc_id
+}
 data "terraform_remote_state" "modulo_c_data" {
   backend = "s3"
   config = {
@@ -32,6 +35,12 @@ data "terraform_remote_state" "modulo_c_data" {
 data "aws_subnet" "private" {
   for_each = toset(var.private_subnet_ids)
   id       = each.value
+}
+check "vpc_cidr_contract" {
+  assert {
+    condition     = data.aws_vpc.shared.cidr_block == var.vpc_cidr_block
+    error_message = "vpc_cidr_block must match the primary CIDR of the shared VPC."
+  }
 }
 check "private_subnet_contract" {
   assert {
@@ -203,6 +212,7 @@ module "ecs" {
   cluster_arn                     = data.aws_ecs_cluster.shared.arn
   execution_role_arn               = var.execution_role_arn
   vpc_id                          = var.vpc_id
+  vpc_cidr_block                  = var.vpc_cidr_block
   private_subnet_ids              = var.private_subnet_ids
   database_security_group_id      = data.terraform_remote_state.modulo_c_data.outputs.rds_security_group_id
   cache_security_group_id         = data.terraform_remote_state.modulo_c_data.outputs.valkey_security_group_id

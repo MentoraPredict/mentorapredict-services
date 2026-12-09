@@ -18,8 +18,12 @@ COPY . .
 RUN chmod +x gradlew && ./gradlew :services:classroom-service:bootJar --no-daemon
 
 FROM eclipse-temurin:21-jre@sha256:d77e090ae1f6970c047b443c6f0a6c1358b0426d44432bb5a7753408cd43de0d
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /workspace/services/classroom-service/build/libs/*.jar /app/classroom-service.jar
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 CMD ["curl", "--fail", "--silent", "--show-error", "--max-time", "3", "http://127.0.0.1:8080/actuator/health/readiness"]
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/classroom-service.jar"]

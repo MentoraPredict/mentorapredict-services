@@ -2,7 +2,7 @@
 
 Creates only Module C-owned runtime resources: task definitions, Fargate services, task roles and scoped policies, task security groups, a C-owned Service Connect namespace, log groups, CPU/memory target tracking and minimum-running-task alarms.
 
-Consumes the shared ECS cluster, execution role, VPC, private subnets, broker security group, S3 endpoint prefix list, interface endpoint security groups and (optionally) an existing ALB security group/target group. It never creates a VPC, ECS cluster, ALB, target group, listener, ECR repository, Kafka broker or shared observability platform.
+Consumes the shared ECS cluster, execution role, VPC/CIDR, private subnets, broker security group, S3 endpoint prefix list, interface endpoint security groups and (optionally) an existing ALB security group/target group. It never creates a VPC, ECS cluster, ALB, target group, listener, ECR repository, Kafka broker or shared observability platform. It only adds egress rules to C-owned task security groups; the platform owner must add inbound broker and interface-endpoint rules for the C task security groups.
 
 Tasks use private subnets and no public IP. Runtime task roles are separate from the shared execution role. Policies scope database secrets, Valkey secrets, SSM paths, Kafka topics/consumer groups and declared S3 buckets/KMS keys to the service.
 
