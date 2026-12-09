@@ -14,14 +14,6 @@
         "doc": "Learning unit identifier."
       },
       {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
-      },
-      {
         "name": "aulaId",
         "type": {
           "type": "string",

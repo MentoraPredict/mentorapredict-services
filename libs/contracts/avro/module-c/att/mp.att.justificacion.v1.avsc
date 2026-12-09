@@ -14,14 +14,6 @@
         "doc": "Justification identifier and partition key."
       },
       {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
-      },
-      {
         "name": "registroId",
         "type": {
           "type": "string",
@@ -52,14 +44,6 @@
           "logicalType": "uuid"
         },
         "doc": "Justification identifier and partition key."
-      },
-      {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
       },
       {
         "name": "registroId",
@@ -100,14 +84,6 @@
           "logicalType": "uuid"
         },
         "doc": "Justification identifier and partition key."
-      },
-      {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
       },
       {
         "name": "registroId",

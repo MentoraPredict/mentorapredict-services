@@ -14,14 +14,6 @@
         "doc": "Classroom identifier and partition key."
       },
       {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
-      },
-      {
         "name": "ventanaDesde",
         "type": {
           "type": "long",

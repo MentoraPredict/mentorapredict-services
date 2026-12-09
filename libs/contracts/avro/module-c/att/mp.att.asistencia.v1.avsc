@@ -14,14 +14,6 @@
         "doc": "Session identifier and partition key."
       },
       {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
-      },
-      {
         "name": "aulaId",
         "type": {
           "type": "string",
@@ -68,14 +60,6 @@
           "logicalType": "uuid"
         },
         "doc": "Session identifier and partition key."
-      },
-      {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
       },
       {
         "name": "aulaId",
@@ -143,14 +127,6 @@
           "logicalType": "uuid"
         },
         "doc": "Session identifier and partition key."
-      },
-      {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
       },
       {
         "name": "aulaId",

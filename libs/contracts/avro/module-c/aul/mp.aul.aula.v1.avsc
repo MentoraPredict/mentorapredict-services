@@ -14,14 +14,6 @@
         "doc": "Classroom identifier and partition key."
       },
       {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier; never use it as the Kafka partition key."
-      },
-      {
         "name": "periodoId",
         "type": {
           "type": "string",
@@ -102,14 +94,6 @@
         "doc": "Classroom identifier and partition key."
       },
       {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
-      },
-      {
         "name": "estudianteId",
         "type": {
           "type": "string",
@@ -150,14 +134,6 @@
         "doc": "Classroom identifier and partition key."
       },
       {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
-      },
-      {
         "name": "estudianteId",
         "type": {
           "type": "string",
@@ -196,14 +172,6 @@
           "logicalType": "uuid"
         },
         "doc": "Classroom identifier and partition key."
-      },
-      {
-        "name": "tenantId",
-        "type": {
-          "type": "string",
-          "logicalType": "uuid"
-        },
-        "doc": "Institution identifier."
       },
       {
         "name": "cerradaEn",
