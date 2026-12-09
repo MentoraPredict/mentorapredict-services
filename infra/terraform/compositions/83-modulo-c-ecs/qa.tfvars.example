@@ -24,7 +24,17 @@ image_uris = {
 # QA starting test settings; not production SLOs.
 service_profiles = {
   AUL = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
-  ATT = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  ATT = {
+    port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
+    target_cpu = 60, target_memory = 70, db_pool_max = 5,
+    s3_bucket_arns = ["arn:aws:s3:::replace-with-qa-attendance-evidence"],
+    s3_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-qa-attendance-key"],
+    environment = { ATTENDANCE_EVIDENCE_BUCKET = "replace-with-qa-attendance-evidence" }
+  }
+}
+common_environment = {
+  JWT_ISSUER_URI = "replace-with-qa-jwt-issuer-uri"
+  JWT_JWK_SET_URI = "replace-with-qa-jwks-uri"
 }
 database_max_connections = 50
 
@@ -35,7 +45,7 @@ kafka_port              = 9092
 
 content_bucket_arns  = []
 content_kms_key_arns = []
-s3_prefix_list_id    = null
+s3_prefix_list_id    = "pl-00000000000000000"
 
 vpc_endpoint_security_group_ids = []
 alb_security_group_id           = null

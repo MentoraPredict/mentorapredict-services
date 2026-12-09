@@ -24,29 +24,37 @@ image_uris = {
   CUE = "123456789012.dkr.ecr.us-east-1.amazonaws.com/quiz-service:replace-after-mpc-646"
   GRD = "123456789012.dkr.ecr.us-east-1.amazonaws.com/grading-service:replace-after-mpc-646"
   ATT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-service:replace-after-image-build"
-  ATC = "123456789012.dkr.ecr.us-east-1.amazonaws.com/attendance-compliance-service:replace-after-mpc-646"
-  ANL = "123456789012.dkr.ecr.us-east-1.amazonaws.com/analytics-service:replace-after-mpc-646"
+  ATC = "123456789.dkr.ecr.us-east-1.amazonaws.com/attendance-compliance-service:replace-after-mpc-646"
+  ANL = "123456789.dkr.ecr.us-east-1.amazonaws.com/analytics-service:replace-after-mpc-646"
   RPT = "123456789012.dkr.ecr.us-east-1.amazonaws.com/reporting-service:replace-after-mpc-646"
   RSK = "123456789012.dkr.ecr.us-east-1.amazonaws.com/risk-service:replace-after-mpc-646"
 }
 
 # Initial load-test hypothesis only. Replace with measured per-institution capacity before production apply.
-# Three minimum tasks align the initial runtime with the three private AZs; Level 1 services receive more CPU/memory.
 service_profiles = {
-  AUL = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
-  CNT = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
-  ASG = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
-  CUE = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
-  GRD = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
-  ATT = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  AUL = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "modulo-c.classroom-service.consumidor." }
+  CNT = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "replace-with-content-consumer-group-prefix" }
+  ASG = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "replace-with-assignment-consumer-group-prefix" }
+  CUE = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "replace-with-quiz-consumer-group-prefix" }
+  GRD = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "replace-with-grading-consumer-group-prefix" }
+  ATT = {
+    port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9,
+    target_cpu = 60, target_memory = 70, db_pool_max = 15,
+    s3_bucket_arns = ["arn:aws:s3:::replace-with-production-attendance-evidence"],
+    s3_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-attendance-key"],
+    environment = { ATTENDANCE_EVIDENCE_BUCKET = "replace-with-production-attendance-evidence" }
+  }
   ATC = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
-  ANL = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
-  RPT = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
-  RSK = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
+  ANL = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10, kafka_consumer_group_prefix = "replace-with-analytics-consumer-group-prefix" }
+  RPT = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10, kafka_consumer_group_prefix = "replace-with-reporting-consumer-group-prefix" }
+  RSK = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10, kafka_consumer_group_prefix = "replace-with-risk-consumer-group-prefix" }
+}
+common_environment = {
+  JWT_ISSUER_URI = "replace-with-production-jwt-issuer-uri"
+  JWT_JWK_SET_URI = "replace-with-production-jwks-uri"
 }
 database_max_connections = 200
 
-# Replace with the approved production MSK TLS/IAM contract.
 kafka_bootstrap_brokers = "replace-with-msk-tls-iam-bootstrap:9098"
 kafka_cluster_arn       = "arn:aws:kafka:us-east-1:123456789012:cluster/replace-with-cluster-name/replace-with-cluster-uuid"
 kafka_security_group_id = "sg-00000000000000002"
@@ -57,7 +65,7 @@ content_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-con
 s3_prefix_list_id    = "pl-00000000000000000"
 
 vpc_endpoint_security_group_ids = ["sg-00000000000000003"]
-alb_security_group_id           = null
+alb_security_group_id           = "sg-00000000000000004"
 target_group_arns               = {}
 service_dependencies            = {}
 

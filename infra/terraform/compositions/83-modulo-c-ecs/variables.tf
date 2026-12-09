@@ -16,24 +16,12 @@ variable "environment" {
     error_message = "environment must be staging or production."
   }
 }
-variable "owner" {
-  type = string
-}
-variable "cost_center" {
-  type = string
-}
-variable "infrastructure_version" {
-  type = string
-}
-variable "cluster_name" {
-  type = string
-}
-variable "execution_role_arn" {
-  type = string
-}
-variable "vpc_id" {
-  type = string
-}
+variable "owner" { type = string }
+variable "cost_center" { type = string }
+variable "infrastructure_version" { type = string }
+variable "cluster_name" { type = string }
+variable "execution_role_arn" { type = string }
+variable "vpc_id" { type = string }
 variable "private_subnet_ids" {
   type = list(string)
   validation {
@@ -41,12 +29,8 @@ variable "private_subnet_ids" {
     error_message = "QA requires at least two private subnets; production requires at least three."
   }
 }
-variable "data_state_bucket" {
-  type = string
-}
-variable "data_state_key" {
-  type = string
-}
+variable "data_state_bucket" { type = string }
+variable "data_state_key" { type = string }
 variable "data_state_region" {
   type    = string
   default = "us-east-1"
@@ -60,9 +44,7 @@ variable "enabled_services" {
     error_message = "enabled_services contains an unknown Module C service code."
   }
 }
-variable "image_uris" {
-  type = map(string)
-}
+variable "image_uris" { type = map(string) }
 variable "service_profiles" {
   type = map(object({
     port                              = number
@@ -74,15 +56,21 @@ variable "service_profiles" {
     target_cpu                        = number
     target_memory                     = number
     db_pool_max                       = number
+    kafka_consumer_group_prefix       = optional(string, "")
+    s3_bucket_arns                    = optional(list(string), [])
+    s3_kms_key_arns                   = optional(list(string), [])
     environment                       = optional(map(string), {})
     secrets                           = optional(map(string), {})
     additional_policy_json            = optional(string)
     health_check_grace_period_seconds = optional(number, 60)
   }))
 }
-variable "database_max_connections" {
-  type = number
+variable "common_environment" {
+  description = "Environment variables shared by the Module C services, such as the Module A JWT issuer/JWKS endpoints."
+  type        = map(string)
+  default     = {}
 }
+variable "database_max_connections" { type = number }
 variable "kafka_bootstrap_brokers" {
   type    = string
   default = ""
@@ -144,9 +132,5 @@ variable "alarm_topic_arn" {
   default  = null
   nullable = true
 }
-variable "role_name_prefix" {
-  type = string
-}
-variable "ssm_prefix" {
-  type = string
-}
+variable "role_name_prefix" { type = string }
+variable "ssm_prefix" { type = string }

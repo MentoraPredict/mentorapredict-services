@@ -15,8 +15,8 @@ locals {
   }
   kafka_group_arns = {
     for name, service in var.services : name =>
-    service.kafka_cluster_arn == "" || service.kafka_consumer_group == "" ? [] : [
-      format("%s/%s", replace(service.kafka_cluster_arn, ":cluster/", ":group/"), service.kafka_consumer_group)
+    service.kafka_cluster_arn == "" || service.kafka_consumer_group_prefix == "" ? [] : [
+      format("%s/%s*", replace(service.kafka_cluster_arn, ":cluster/", ":group/"), service.kafka_consumer_group_prefix)
     ]
   }
   service_mesh_pairs = {
@@ -65,8 +65,11 @@ check "kafka_contract" {
 }
 check "s3_contract" {
   assert {
-    condition = !anytrue([for service in values(var.services) : service.s3_enabled]) || var.s3_prefix_list_id != null
-    error_message = "An S3 gateway endpoint prefix list is required for S3-enabled services."
+    condition = alltrue([
+      for service in values(var.services) :
+      !service.s3_enabled || (var.s3_prefix_list_id != null && length(service.s3_bucket_arns) > 0)
+    ])
+    error_message = "Every S3-enabled service requires its bucket ARN and the shared S3 gateway endpoint prefix list."
   }
 }
 check "alb_contract" {
@@ -230,6 +233,12 @@ data "aws_iam_policy_document" "task" {
     actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
     resources = [each.value.db_secret_arn]
   }
+  statement {
+    sid       = "ReadOwnMigrationDatabaseSecret"
+    effect    = "Allow"
+    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+    resources = [each.value.db_owner_secret_arn]
+  }
   dynamic "statement" {
     for_each = each.value.valkey_enabled ? [1] : []
     content {
@@ -293,7 +302,7 @@ data "aws_iam_policy_document" "task" {
   dynamic "statement" {
     for_each = each.value.kafka_enabled && length(local.kafka_group_arns[each.key]) > 0 ? [1] : []
     content {
-      sid       = "AccessOwnKafkaConsumerGroup"
+      sid       = "AccessOwnKafkaConsumerGroups"
       effect    = "Allow"
       actions   = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
       resources = local.kafka_group_arns[each.key]

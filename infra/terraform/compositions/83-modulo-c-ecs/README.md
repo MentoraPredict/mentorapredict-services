@@ -14,32 +14,32 @@ The assistant cannot apply AWS resources without the account credentials and app
 
 ## Ownership
 
-C creates task definitions/services, ECS task roles and policies, task security groups, a C-owned Service Connect namespace, log groups, CPU/memory scaling policies and minimum-running-task alarms.
+C creates task definitions/services, ECS task roles and scoped policies, task security groups, a C-owned Service Connect namespace, log groups, CPU/memory scaling policies and minimum-running-task alarms.
 
 A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners/target groups, ECR repositories, Kafka broker, private endpoints and shared observability. Existing target groups are attached only when explicitly supplied. No second VPC, cluster, ALB, broker or ECR is created.
 
-Tasks run in private subnets with no public IP. Task roles are separate from the shared execution role. The execution role must be allowed to pull images, write logs, retrieve each C runtime secret and decrypt its KMS key. Runtime roles do not receive migration-owner secrets. Internal service-to-service access is denied unless listed in service_dependencies.
+Tasks run in private subnets with no public IP. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so this composition temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
 
 ## QA
 
-The QA example enables AUL and ATT because their Dockerfiles are included in MPC-677 and MPC-678. The other eight services remain disabled until their images/task-definition inputs from MPC-646 are available. QA uses two private AZ subnets, one minimum task per service, lower CPU/memory and the single-broker plaintext Kafka listener.
+The QA example enables AUL and ATT because their Dockerfiles are included in MPC-677 and MPC-678. The other eight services remain disabled until their images/task-definition inputs from MPC-646 are available. QA uses two private AZ subnets, one minimum task per service, lower CPU/memory and the single-broker plaintext Kafka listener. The attendance evidence bucket and its KMS key must already exist or be provisioned by the approved owner.
 
 ## Production
 
-The production example configures all ten catalogue services, three private AZ subnets, three minimum tasks per service, larger CPU/memory profiles, bounded DB pools, CPU/memory autoscaling, TLS/IAM Kafka, and 90-day log retention. The Fargate and RDS values are initial load-test hypotheses, not approved capacity guarantees. DOC-INF-03 and DOC-INF-04 do not define per-service capacity for an individual institution. Replace CPU/memory, task counts, pool limits and database sizing using institution-specific measurements before production apply. The global load design figures are not per-institution sizing.
+The production example configures all ten catalogue services, three private AZ subnets, three minimum tasks per service, larger CPU/memory profiles, bounded DB pools, CPU/memory autoscaling and TLS/IAM Kafka. It requires the approved AUL target group, exact consumer-group prefixes, ECR images, S3 buckets and endpoint outputs. The Fargate and RDS values are initial load-test hypotheses, not approved capacity guarantees. DOC-INF-03 and DOC-INF-04 do not define per-service capacity for an individual institution. Replace CPU/memory, task counts, pool limits and database sizing using institution-specific measurements. The global load design figures are not per-institution sizing.
 
-The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey replicas and a monthly backup copy retained for 12 months. This composition does not create a second region or claim region-loss RTO/RPO compliance. The previous multi-region design is not automatically in MVP scope.
+The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey replicas and a monthly RDS backup copy retained for 12 months. This composition does not create a second region or claim region-loss RTO/RPO compliance. The previous multi-region design is not automatically in MVP scope.
 
 ## Shared platform contract required before plan/apply
 
 - Shared ECS cluster name and task execution role ARN.
 - VPC ID and two QA / three production private application subnets.
 - Broker security group and, in production, MSK TLS/IAM bootstrap servers and cluster ARN.
-- S3 gateway endpoint prefix list for S3-enabled services.
-- Interface endpoint security groups.
-- Existing ALB security group and approved target-group ARN for public routes (AUL only unless architecture approves another route).
+- S3 gateway endpoint prefix list and interface endpoint security groups.
+- Existing ALB security group and approved target-group ARN for AUL.
 - Data state bucket/key and actual ECR image URIs for every enabled service.
-- Execution-role permission to retrieve the C runtime secrets and decrypt their KMS keys.
+- Execution-role permission to retrieve each C runtime and migration secret and decrypt its KMS key.
+- Actual JWT issuer/JWKS endpoints, attendance evidence bucket, S3/KMS resources, Kafka consumer-group prefixes and any upstream topic permissions.
 
 ## Validation
 

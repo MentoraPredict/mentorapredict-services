@@ -1,5 +1,7 @@
 region                  = "us-east-1"
-kafka_bootstrap_brokers = "replace-with-production-msk-tls-bootstrap:9098"
-# Production MSK uses TLS/IAM and three replicas; do not use QA single-broker settings.
+kafka_bootstrap_brokers = "replace-with-production-msk-broker-1:9098,replace-with-production-msk-broker-2:9098,replace-with-production-msk-broker-3:9098"
 kafka_replication_factor = 3
 kafka_tls_enabled        = true
+kafka_iam_auth_enabled   = true
+# Null uses the AWS credential chain of the Terraform runner. If assuming a role, use the approved Kafka administration role.
+kafka_iam_role_arn       = null

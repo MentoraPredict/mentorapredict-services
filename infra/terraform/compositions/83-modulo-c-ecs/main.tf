@@ -11,7 +11,9 @@ module "tags" {
 }
 provider "aws" {
   region = var.region
-  default_tags { tags = module.tags.tags }
+  default_tags {
+    tags = module.tags.tags
+  }
 }
 module "catalog" {
   source = "../../modules/modulo-c-catalog"
@@ -48,6 +50,7 @@ locals {
       target_memory          = var.service_profiles[code].target_memory
       db_pool_max            = var.service_profiles[code].db_pool_max
       db_secret_arn          = data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code]
+      db_owner_secret_arn    = data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code]
       db_kms_key_arn         = data.terraform_remote_state.modulo_c_data.outputs.service_kms_key_arns[code]
       data_kms_key_arn       = data.terraform_remote_state.modulo_c_data.outputs.data_kms_key_arn
       valkey_enabled         = service.valkey_enabled
@@ -55,15 +58,22 @@ locals {
       kafka_enabled          = length(service.topics) > 0
       kafka_cluster_arn      = var.kafka_cluster_arn
       kafka_topics           = service.topics
-      kafka_consumer_group   = format("mentora-%s-%s", var.environment, lower(code))
+      kafka_consumer_group   = try(var.service_profiles[code].kafka_consumer_group_prefix, "")
       s3_enabled             = service.s3_enabled
-      s3_bucket_arns         = service.s3_enabled ? var.content_bucket_arns : []
-      s3_kms_key_arns        = service.s3_enabled ? var.content_kms_key_arns : []
+      s3_bucket_arns         = length(try(var.service_profiles[code].s3_bucket_arns, [])) > 0 ? var.service_profiles[code].s3_bucket_arns : (service.s3_enabled ? var.content_bucket_arns : [])
+      s3_kms_key_arns        = length(try(var.service_profiles[code].s3_kms_key_arns, [])) > 0 ? var.service_profiles[code].s3_kms_key_arns : (service.s3_enabled ? var.content_kms_key_arns : [])
       additional_policy_json = try(var.service_profiles[code].additional_policy_json, null)
       environment = merge(
         {
+          AWS_REGION = var.region
           MENTORA_ENVIRONMENT = var.environment
-          SPRING_DATASOURCE_URL = format(
+          DB_URL = format(
+            "jdbc:postgresql://%s:%s/%s?sslmode=require",
+            data.terraform_remote_state.modulo_c_data.outputs.rds_address,
+            data.terraform_remote_state.modulo_c_data.outputs.rds_port,
+            service.database_name
+          )
+          DB_MIGRATION_URL = format(
             "jdbc:postgresql://%s:%s/%s?sslmode=require",
             data.terraform_remote_state.modulo_c_data.outputs.rds_address,
             data.terraform_remote_state.modulo_c_data.outputs.rds_port,
@@ -77,19 +87,21 @@ locals {
           SPRING_DATA_REDIS_SSL_ENABLED = "true"
         } : {},
         length(service.topics) > 0 ? {
-          SPRING_KAFKA_BOOTSTRAP_SERVERS = var.kafka_bootstrap_brokers
-          SPRING_KAFKA_CONSUMER_GROUP_ID = format("mentora-%s-%s", var.environment, lower(code))
+          KAFKA_BOOTSTRAP_SERVERS = var.kafka_bootstrap_brokers
           SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL = var.environment == "production" ? "SASL_SSL" : "PLAINTEXT"
           SPRING_KAFKA_PROPERTIES_SASL_MECHANISM = var.environment == "production" ? "AWS_MSK_IAM" : ""
           SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class required;" : ""
           SPRING_KAFKA_PROPERTIES_SASL_CLIENT_CALLBACK_HANDLER_CLASS = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class" : ""
         } : {},
+        var.common_environment,
         try(var.service_profiles[code].environment, {})
       )
       secrets = merge(
         {
-          SPRING_DATASOURCE_USERNAME = format("%s:username::", data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code])
-          SPRING_DATASOURCE_PASSWORD = format("%s:password::", data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code])
+          DB_USER = format("%s:username::", data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code])
+          DB_PASSWORD = format("%s:password::", data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code])
+          DB_MIGRATION_USER = format("%s:username::", data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code])
+          DB_MIGRATION_PASSWORD = format("%s:password::", data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code])
         },
         service.valkey_enabled ? {
           SPRING_DATA_REDIS_PASSWORD = format("%s:auth_token::", data.terraform_remote_state.modulo_c_data.outputs.valkey_secret_arn)
@@ -135,6 +147,34 @@ check "production_broker_contract" {
       var.kafka_security_group_id != null
     )
     error_message = "Production requires approved MSK TLS/IAM bootstrap servers, cluster ARN and broker security group."
+  }
+}
+check "production_consumer_group_contract" {
+  assert {
+    condition = var.environment != "production" || alltrue([
+      for code, service in local.enabled_catalog :
+      length(service.topics) == 0 ||
+      (
+        try(var.service_profiles[code].kafka_consumer_group_prefix, "") != "" &&
+        !startswith(lower(try(var.service_profiles[code].kafka_consumer_group_prefix, "")), "replace")
+      )
+    ])
+    error_message = "Production requires the exact consumer-group prefix for every Kafka-enabled service."
+  }
+}
+check "production_public_route_contract" {
+  assert {
+    condition     = var.environment != "production" || lookup(var.target_group_arns, "classroom-service", "") != ""
+    error_message = "Production classroom-service must attach the approved existing shared-ALB target group."
+  }
+}
+check "s3_bucket_contract" {
+  assert {
+    condition = alltrue([
+      for name, service in local.ecs_services :
+      !service.s3_enabled || length(service.s3_bucket_arns) > 0
+    ])
+    error_message = "Every S3-enabled service requires its explicit bucket ARN."
   }
 }
 

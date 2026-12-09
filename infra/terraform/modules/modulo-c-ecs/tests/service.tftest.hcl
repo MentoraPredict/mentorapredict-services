@@ -2,7 +2,6 @@ mock_provider "aws" {}
 
 run "plans_one_private_fargate_service" {
   command = plan
-
   variables {
     name_prefix                     = "test-staging-use1"
     environment                     = "staging"
@@ -44,6 +43,7 @@ run "plans_one_private_fargate_service" {
         target_memory                     = 70
         db_pool_max                       = 5
         db_secret_arn                     = "arn:aws:secretsmanager:us-east-1:123456789012:secret:classroom-db"
+        db_owner_secret_arn               = "arn:aws:secretsmanager:us-east-1:123456789012:secret:classroom-db-owner"
         db_kms_key_arn                    = "arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111"
         data_kms_key_arn                  = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
         valkey_enabled                    = false
@@ -51,7 +51,7 @@ run "plans_one_private_fargate_service" {
         kafka_enabled                     = false
         kafka_cluster_arn                 = ""
         kafka_topics                      = []
-        kafka_consumer_group              = ""
+        kafka_consumer_group_prefix       = ""
         s3_enabled                        = false
         s3_bucket_arns                    = []
         s3_kms_key_arns                   = []
@@ -61,7 +61,6 @@ run "plans_one_private_fargate_service" {
       }
     }
   }
-
   assert {
     condition     = length(output.service_arns) == 1
     error_message = "The module must plan one ECS service for the enabled catalogue entry."
