@@ -12,6 +12,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "check-terraform.sh"
 # Logs every call. It fails the calls that contain FAIL_ON, to play a broken folder.
 FAKE = """#!/bin/sh
 echo "$*" >> "$LOG"
+echo "${TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE:-unset}" >> "$LOG.env"
 if [ -n "${FAIL_ON:-}" ]; then
   case "$*" in *"$FAIL_ON"*) exit 1;; esac
 fi
@@ -43,9 +44,12 @@ class CheckTerraformTest(unittest.TestCase):
             (path / "tests").mkdir()
             (path / "tests" / "x.tftest.hcl").write_text("# fake\n", encoding="utf-8")
 
-    def run_script(self, fail_on=""):
+    def run_script(self, fail_on="", cache=False):
         env = {**os.environ, "TERRAFORM": str(self.fake), "LOG": str(self.log), "FAIL_ON": fail_on}
         env.pop("GITHUB_STEP_SUMMARY", None)
+        env.pop("TF_PLUGIN_CACHE_DIR", None)
+        if cache:
+            env["TF_PLUGIN_CACHE_DIR"] = str(self.root / "plugins")
         return subprocess.run(["sh", str(SCRIPT)], cwd=self.root, env=env, text=True,
                               capture_output=True, check=False)
 
@@ -67,6 +71,15 @@ class CheckTerraformTest(unittest.TestCase):
         inits = {c.split()[0]: c for c in self.calls() if " init " in f" {c} "}
         self.assertIn("-lockfile=readonly", inits["-chdir=infra/terraform/modules/alb"])
         self.assertNotIn("-lockfile=readonly", inits["-chdir=infra/terraform/modules/tags"])
+
+    def test_the_plugin_cache_may_not_match_the_lock_but_only_when_it_is_used(self):
+        env_log = Path(f"{self.log}.env")
+        self.run_script()
+        self.assertEqual(set(env_log.read_text(encoding="utf-8").split()), {"unset"})
+        env_log.unlink()
+        self.run_script(cache=True)
+        self.assertEqual(set(env_log.read_text(encoding="utf-8").split()), {"true"})
+        self.assertTrue((self.root / "plugins").is_dir())
 
     def test_a_failure_does_not_hide_the_rest_and_is_listed(self):
         result = self.run_script(fail_on="modules/tags validate")

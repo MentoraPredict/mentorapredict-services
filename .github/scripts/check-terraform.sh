@@ -18,6 +18,15 @@ record() {
 - $1"
 }
 
+# The lock files of the modules keep the hash of one platform (the machine of whoever created them)
+# and the hashes of the zip of every platform. A provider downloaded here is checked against the zip,
+# but one copied from the plugin cache is checked against the hash of the folder, which the lock does
+# not have for this platform. This lets the cache be used without changing the lock files.
+if [ -n "${TF_PLUGIN_CACHE_DIR:-}" ]; then
+  mkdir -p "$TF_PLUGIN_CACHE_DIR"
+  export TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true
+fi
+
 if [ ! -d "$root" ]; then
   echo "No $root: nothing to check."
   exit 0
