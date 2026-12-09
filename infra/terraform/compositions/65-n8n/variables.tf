@@ -47,3 +47,9 @@ variable "environment" {
     error_message = "Use staging or produccion."
   }
 }
+
+variable "db_snapshot_identifier" {
+  description = "Backup to create the database from, in a recovery."
+  type        = string
+  default     = null
+}

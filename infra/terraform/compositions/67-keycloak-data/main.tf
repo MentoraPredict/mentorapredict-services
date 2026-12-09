@@ -29,6 +29,8 @@ module "database" {
   data_subnet_ids = var.data_subnet_ids
   instance_class  = var.database_instance_class
   engine          = var.database_engine
+
+  snapshot_identifier = var.database_snapshot_identifier
 }
 
 # The bastion reaches it to create the role Keycloak uses.

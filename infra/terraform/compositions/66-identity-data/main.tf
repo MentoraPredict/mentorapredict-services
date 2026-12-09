@@ -29,9 +29,9 @@ module "valkey" {
 }
 
 module "database" {
-  source          = "../../modules/postgres-database"
-  name_prefix     = module.tags.name_prefix
-  name_suffix     = "idn-db"
+  source      = "../../modules/postgres-database"
+  name_prefix = module.tags.name_prefix
+  name_suffix = "idn-db"
   # RDS reserves the word "identity".
   database_name   = "idn"
   admin_username  = "identity_admin"
@@ -39,6 +39,8 @@ module "database" {
   data_subnet_ids = var.data_subnet_ids
   instance_class  = var.database_instance_class
   engine          = var.database_engine
+
+  snapshot_identifier = var.database_snapshot_identifier
 }
 
 # The bastion reaches the database to create its roles, and Valkey to load the state of the

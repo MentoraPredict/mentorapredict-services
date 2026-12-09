@@ -74,6 +74,12 @@ variable "allocated_storage" {
   default     = 20
 }
 
+variable "snapshot_identifier" {
+  description = "Backup to create the database from, as in a recovery; null creates it empty. It only matters when the database is created."
+  type        = string
+  default     = null
+}
+
 variable "backup_retention_days" {
   type    = number
   default = 1

@@ -1,3 +1,8 @@
+output "arn" {
+  description = "What AWS Backup selects: the cluster in Aurora, the instance in RDS."
+  value       = local.aurora ? aws_rds_cluster.this[0].arn : aws_db_instance.this[0].arn
+}
+
 output "security_group_id" {
   value = aws_security_group.this.id
 }

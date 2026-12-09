@@ -18,16 +18,18 @@ resource "aws_security_group" "this" {
 # RDS for PostgreSQL is the database of QA, in one zone and disposable. The password of the
 # administrator is generated and kept by RDS in Secrets Manager.
 resource "aws_db_instance" "this" {
-  count                       = local.aurora ? 0 : 1
-  identifier                  = local.name
-  engine                      = "postgres"
-  engine_version              = var.engine_version
-  instance_class              = coalesce(var.instance_class, "db.t4g.micro")
-  allocated_storage           = var.allocated_storage
-  storage_type                = "gp3"
-  storage_encrypted           = true
-  db_name                     = var.database_name
-  username                    = var.admin_username
+  count             = local.aurora ? 0 : 1
+  identifier        = local.name
+  engine            = "postgres"
+  engine_version    = var.engine_version
+  instance_class    = coalesce(var.instance_class, "db.t4g.micro")
+  allocated_storage = var.allocated_storage
+  storage_type      = "gp3"
+  storage_encrypted = true
+  # A restored database keeps the name and the administrator of its backup.
+  db_name                     = var.snapshot_identifier == null ? var.database_name : null
+  username                    = var.snapshot_identifier == null ? var.admin_username : null
+  snapshot_identifier         = var.snapshot_identifier
   manage_master_user_password = true
   db_subnet_group_name        = aws_db_subnet_group.this.name
   vpc_security_group_ids      = [aws_security_group.this.id]
@@ -38,6 +40,11 @@ resource "aws_db_instance" "this" {
   # A laboratory is disposable and holds fictitious data only.
   skip_final_snapshot = true
   deletion_protection = false
+
+  # Changing it would replace the database.
+  lifecycle {
+    ignore_changes = [snapshot_identifier]
+  }
 }
 
 # Aurora is the database of production: its instances are spread over the zones, one of them takes
@@ -47,8 +54,9 @@ resource "aws_rds_cluster" "this" {
   cluster_identifier          = local.name
   engine                      = "aurora-postgresql"
   engine_version              = var.aurora_engine_version
-  database_name               = var.database_name
-  master_username             = var.admin_username
+  database_name               = var.snapshot_identifier == null ? var.database_name : null
+  master_username             = var.snapshot_identifier == null ? var.admin_username : null
+  snapshot_identifier         = var.snapshot_identifier
   manage_master_user_password = true
   db_subnet_group_name        = aws_db_subnet_group.this.name
   vpc_security_group_ids      = [aws_security_group.this.id]
@@ -57,6 +65,10 @@ resource "aws_rds_cluster" "this" {
   deletion_protection         = true
   skip_final_snapshot         = false
   final_snapshot_identifier   = "${local.name}-final"
+
+  lifecycle {
+    ignore_changes = [snapshot_identifier]
+  }
 }
 
 resource "aws_rds_cluster_instance" "this" {

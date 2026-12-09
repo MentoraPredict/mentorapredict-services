@@ -13,6 +13,18 @@ REALM = "mentora"
 IDENTITY_DATABASE = "idn"
 # The port of the tunnel to the administration console of Keycloak.
 CONSOLE_PORT = 8180
+# Production runs in the first region and is rebuilt in the second if the first one fails.
+PRIMARY_REGION = "us-east-1"
+RECOVERY_REGION = "us-west-2"
+# The vault of the recovery region, and how the backup of each database of the primary ends.
+RECOVERY_VAULT = "mp-prod-usw2-recovery"
+DATABASES = {
+    "identity": ":cluster:mp-prod-use1-idn-db",
+    "keycloak": ":cluster:mp-prod-use1-kc-db",
+    "n8n": ":db:mp-prod-use1-n8n-db",
+}
+# The client of Keycloak whose address of return is the public one of the environment.
+KEYCLOAK_CLIENT = "identity-service"
 # Where the installed mobile application receives the answer of a sign-in.
 MOBILE_RETURN_URL = "mentorapredict://callback"
 
@@ -35,6 +47,7 @@ STATE_KEYS = {
     "65-n8n": "65-n8n/terraform.tfstate",
     "66-identity-data": "66-identity-data/terraform.tfstate",
     "67-keycloak-data": "67-keycloak-data/terraform.tfstate",
+    "68-backups": "68-backups/terraform.tfstate",
     "70-edge": "70-edge/terraform.tfstate",
 }
 
@@ -54,6 +67,11 @@ class Settings:
     @property
     def production(self) -> bool:
         return self.name == "prod"
+
+    @property
+    def replicates(self) -> bool:
+        """Whether what is created here is also copied to the recovery region."""
+        return self.production and self.region == PRIMARY_REGION
 
     @property
     def terraform_environment(self) -> str:
@@ -102,8 +120,12 @@ def platform_tags(settings: Settings) -> dict:
 
 
 def shared(settings: Settings, repositories: list[str]) -> dict:
-    return tags(settings) | {"repositories": {name: {"consumer_account_ids": []}
-                                              for name in repositories}}
+    variables = tags(settings) | {"repositories": {name: {"consumer_account_ids": []}
+                                                   for name in repositories}}
+    if settings.replicates:
+        variables["replication_destination"] = {"region": RECOVERY_REGION,
+                                                "registry_id": settings.account}
+    return variables
 
 
 def network(settings: Settings) -> dict:
@@ -124,20 +146,23 @@ def connectivity(settings: Settings, net: dict, ami: str) -> dict:
     }
 
 
-def identity_data(settings: Settings, net: dict, bastion: dict) -> dict:
-    return keycloak_data(settings, net, bastion) | {
+def identity_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -> dict:
+    return keycloak_data(settings, net, bastion, backup) | {
         "valkey_nodes": 2 if settings.production else 1,
         "valkey_node_type": "cache.t4g.small" if settings.production else "cache.t4g.micro",
     }
 
 
-def keycloak_data(settings: Settings, net: dict, bastion: dict) -> dict:
-    return platform_tags(settings) | {
+def keycloak_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -> dict:
+    variables = platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "data_subnet_ids": net["subnet_ids_by_tier"]["datos"],
         "database_engine": "aurora" if settings.production else "rds",
         "bastion_security_group_id": bastion["security_group_id"],
     }
+    if backup:
+        variables["database_snapshot_identifier"] = backup
+    return variables
 
 
 def identity_service(settings: Settings, image: str, identity: dict, secrets: dict) -> dict:
@@ -297,8 +322,8 @@ def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
 
 
 def n8n(settings: Settings, net: dict, bastion: dict, cluster: dict, image: str, secrets: dict,
-        certificate: str) -> dict:
-    return platform_tags(settings) | {
+        certificate: str, backup: str = "") -> dict:
+    return ({"db_snapshot_identifier": backup} if backup else {}) | platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "cluster_name": cluster["cluster_name"],
         "application_subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
@@ -310,3 +335,12 @@ def n8n(settings: Settings, net: dict, bastion: dict, cluster: dict, image: str,
         "db_ca_certificate_file": certificate,
         "bastion_security_group_id": bastion["security_group_id"],
     }
+
+
+def backups(settings: Settings, database_arns: list[str]) -> dict:
+    variables = platform_tags(settings) | {"database_arns": database_arns,
+                                           "role_arn": settings.lab_role}
+    # After a recovery the backups stay in the region that took over.
+    if settings.replicates:
+        variables["copy_region"] = RECOVERY_REGION
+    return variables

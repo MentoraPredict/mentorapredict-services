@@ -6,8 +6,8 @@ The order in which production must be started for the first time, and what chang
 **Verification state:** **nothing here has been run**. A merge into `main` creates production in a
 Learner Lab ([continuous delivery](../../.github/DEPLOY.md#configure-production)), checked offline
 only. It is not ready for real data: the domain, the protection of the API, brokers with
-authentication, and the recovery region are missing. Complete this guide with MPC-350
-before the first real start.
+authentication are missing, and the [recovery](recovery.md) was never rehearsed. Complete this guide
+with MPC-350 before the first real start.
 
 ## What changes from QA
 
@@ -19,7 +19,7 @@ before the first real start.
 | Databases, independent for each service | RDS PostgreSQL | Aurora PostgreSQL |
 | Kafka and RabbitMQ | One node each, without authentication or TLS | Three nodes in three zones, with replication, authentication and TLS |
 | Secrets and keys | Of the laboratory | New ones; **none is copied from QA** |
-| Recovery region | Not created | `us-west-2` |
+| Recovery region | Not created | Backups, images and secrets copied to `us-west-2`, [rebuilt there](recovery.md) when needed |
 | Data | Fictitious test data | Real data only: **no test data and no test accounts** |
 
 ## What the Terraform already accepts
@@ -31,6 +31,7 @@ Production uses the layers and the order of QA, each with its own state and vari
 | `40-network` | `entorno = "produccion"` and three `zonas`: a NAT gateway in each zone |
 | `57-connectivity`, `60-platform`, `62-brokers`, `65-n8n`, `70-edge` | `environment = "produccion"`, which also names the resources `mp-prod-*` |
 | `62-brokers`, brokers | `kafka = { nodes = 3 }` and `rabbitmq` with `nodes = 3` and `cookie_secret_arn` ([three nodes](../terraform/compositions/62-brokers/README.md#three-nodes)) |
+| `68-backups` | `database_arns` of `65`, `66` and `67`, `role_arn` and `copy_region = "us-west-2"` |
 | `66-identity-data` | [`prod.tfvars.example`](../terraform/compositions/66-identity-data/prod.tfvars.example): Aurora and a Valkey replica |
 | `67-keycloak-data` | [`prod.tfvars.example`](../terraform/compositions/67-keycloak-data/prod.tfvars.example): Aurora |
 | `60-platform`, Keycloak | Two tasks or more, with `cluster_ports = [7800, 57800]` so they share their sessions |
@@ -75,7 +76,7 @@ $env:MENTORA_SECRET_PREFIX = "mp-prod"
 | 9 | Deploy the services | Migrations applied; `/actuator/health/readiness` answers `UP` | Pending (MPC-350) |
 | 10 | Create the [emergency administrator](#emergency-administrator) | Signing in with password and code works | API calls below; not tried |
 | 11 | Publish the edge: domain, certificate, API Gateway, authorizer, origin protection | An authorized request passes, a rejected one does not, and the activation routes are not reachable | Pending (MPC-553, MPC-550) |
-| 12 | Rehearse the recovery | A database restored and checked, a service recovered, times recorded | Pending (MPC-352) |
+| 12 | Rehearse the recovery | A database restored and checked, a service recovered, times recorded | [Recovery](recovery.md); not tried (MPC-352) |
 
 ## Secrets and keys
 

@@ -43,3 +43,15 @@ run "aurora_for_production" {
     error_message = "The data of production is encrypted, backed up and protected from deletion."
   }
 }
+
+run "restored_from_a_backup" {
+  command = plan
+  variables {
+    engine              = "aurora"
+    snapshot_identifier = "arn:aws:rds:us-west-2:123456789012:cluster-snapshot:awsbackup:copyjob-1"
+  }
+  assert {
+    condition     = aws_rds_cluster.this[0].snapshot_identifier == var.snapshot_identifier && aws_rds_cluster.this[0].manage_master_user_password && aws_rds_cluster.this[0].deletion_protection
+    error_message = "A restored database is protected like a new one."
+  }
+}
