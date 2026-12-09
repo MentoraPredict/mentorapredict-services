@@ -61,6 +61,11 @@ class LayersTest(unittest.TestCase):
         self.assertEqual("http://alb.internal/auth",
                          services["identity-service"]["environment"]["IDN_KEYCLOAK_BASE_URL"])
 
+    def test_a_sign_in_returns_to_the_web_or_to_the_mobile_application(self):
+        environment = platform(PUBLIC)["services"]["identity-service"]["environment"]
+        self.assertEqual("https://api.example/qa/web/callback,mentorapredict://callback",
+                         environment["IDN_SIGN_IN_RETURN_URLS"])
+
     def test_the_administrator_signs_in_with_a_password_alone(self):
         # Temporary, until MPC-84 adds the second factor.
         environment = platform(PUBLIC)["services"]["identity-service"]["environment"]

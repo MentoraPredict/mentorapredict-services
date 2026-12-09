@@ -435,7 +435,7 @@ Remove-Item Env:VITE_API_BASE_URL, Env:WEB_BASE_PATH, Env:WEB_BUCKET
 3. In `qa.tfvars` of `60-platform`:
    - Set `IDN_WEB_ORIGINS` to the output `origin` of `70-edge`, `IDN_SIGN_IN_CALLBACK_URL` to
      `<public_url>/v1/redirect-sign-ins/callback` and `IDN_SIGN_IN_RETURN_URLS` to
-     `<public_url>/web/callback`.
+     `<public_url>/web/callback,mentorapredict://callback` (the web and the mobile application).
    - Put back the `IDN_KEYCLOAK_*` and `IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` lines, with the
      output `keycloak_url` of `70-edge`.
    - Remove the comment marks of the three blocks of Keycloak and fill them.

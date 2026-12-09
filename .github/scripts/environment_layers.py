@@ -13,6 +13,8 @@ REALM = "mentora"
 IDENTITY_DATABASE = "idn"
 # The port of the tunnel to the administration console of Keycloak.
 CONSOLE_PORT = 8180
+# Where the installed mobile application receives the answer of a sign-in.
+MOBILE_RETURN_URL = "mentorapredict://callback"
 
 # What each image is built from: an image whose sources did not change is still the right one.
 SHARED_SOURCES = ("libs", "build-logic", "gradle", "config", "settings.gradle.kts",
@@ -221,7 +223,7 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
         services["identity-service"]["environment"].update({
             "IDN_WEB_ORIGINS": public["origin"],
             "IDN_SIGN_IN_CALLBACK_URL": f"{public['public_url']}/v1/redirect-sign-ins/callback",
-            "IDN_SIGN_IN_RETURN_URLS": f"{public['public_url']}/web/callback",
+            "IDN_SIGN_IN_RETURN_URLS": f"{public['public_url']}/web/callback,{MOBILE_RETURN_URL}",
             "IDN_KEYCLOAK_BASE_URL": f"http://{alb_dns}/auth",
             "IDN_KEYCLOAK_ALLOWED_BASE_URLS": f"http://{alb_dns}/auth",
             "IDN_KEYCLOAK_PUBLIC_URL": public["keycloak_url"],
