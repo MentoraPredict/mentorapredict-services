@@ -168,6 +168,8 @@ class AulContenidoIT {
 
     lote.publicarAhora();
     assertThat(eventosDe(tenant, "ActividadRegistrada")).isEqualTo(1);
+
+    relay.publicarAhora();
     verify(kafka, atLeastOnce()).send(eq(TopicosAul.ACTIVIDAD), eq(aula.toString()), anyString());
   }
 
