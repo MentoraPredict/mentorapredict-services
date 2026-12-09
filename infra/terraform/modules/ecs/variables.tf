@@ -39,6 +39,11 @@ variable "services" {
     desired_count = optional(number, 1)
     task_role_arn = optional(string)
     environment   = optional(map(string), {})
+    secrets       = optional(map(string), {})
+    # Seconds a new task has to start before the health checks of the load balancer count.
+    health_check_grace_seconds = optional(number)
+    # Ports its tasks use among themselves, as a cluster of Keycloak does with several tasks.
+    cluster_ports = optional(set(number), [])
   }))
   validation {
     condition = alltrue([
@@ -51,6 +56,16 @@ variable "services" {
       service.desired_count >= 1 && floor(service.desired_count) == service.desired_count
     ])
     error_message = "Services must have valid names, explicitly versioned images, valid ports, protocols and desired counts."
+  }
+  validation {
+    condition = alltrue([
+      for service in values(var.services) : alltrue([
+        for name, reference in service.secrets :
+        can(regex("^arn:aws[a-z-]*:(secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:|ssm:[a-z0-9-]+:[0-9]{12}:parameter/).+", reference)) &&
+        !contains(keys(service.environment), name)
+      ])
+    ])
+    error_message = "Secrets must be ARNs of Secrets Manager secrets or SSM parameters, and cannot repeat an environment variable."
   }
 }
 

@@ -8,4 +8,5 @@ dependencies {
     implementation(libs.spotbugs.gradle.plugin)
     implementation(libs.errorprone.gradle.plugin)
     implementation(libs.spotless.gradle.plugin)
+    implementation(libs.openapi.generator.gradle.plugin)
 }

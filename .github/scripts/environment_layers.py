@@ -1,0 +1,346 @@
+"""What each Terraform layer of an environment receives. No command runs here.
+
+deploy-environment.py applies the layers; the manual guide of QA (infra/guides) fills the same
+variables by hand, from the example files, whose names a test keeps in step with these.
+"""
+
+from dataclasses import dataclass
+
+
+ADMINISTRATOR = "adminmentorapredict"
+REALM = "mentora"
+# The database of identity-service in AWS: RDS reserves the word "identity".
+IDENTITY_DATABASE = "idn"
+# The port of the tunnel to the administration console of Keycloak.
+CONSOLE_PORT = 8180
+# Production runs in the first region and is rebuilt in the second if the first one fails.
+PRIMARY_REGION = "us-east-1"
+RECOVERY_REGION = "us-west-2"
+# The vault of the recovery region, and how the backup of each database of the primary ends.
+RECOVERY_VAULT = "mp-prod-usw2-recovery"
+DATABASES = {
+    "identity": ":cluster:mp-prod-use1-idn-db",
+    "keycloak": ":cluster:mp-prod-use1-kc-db",
+    "n8n": ":db:mp-prod-use1-n8n-db",
+}
+# The client of Keycloak whose address of return is the public one of the environment.
+KEYCLOAK_CLIENT = "identity-service"
+# Where the installed mobile application receives the answer of a sign-in.
+MOBILE_RETURN_URL = "mentorapredict://callback"
+
+# What each image is built from: an image whose sources did not change is still the right one.
+SHARED_SOURCES = ("libs", "build-logic", "gradle", "config", "settings.gradle.kts",
+                  "build.gradle.kts", "gradle.properties", "gradlew")
+IMAGE_SOURCES = {
+    "identity-service": ("services/identity-service",) + SHARED_SOURCES,
+    "eureka-server": ("services/eureka-server",) + SHARED_SOURCES,
+    "keycloak": ("infra/keycloak",),
+}
+
+# The key of each layer in the state bucket, as in its backend.hcl.example.
+STATE_KEYS = {
+    "15-shared": "15-shared/terraform.tfstate",
+    "40-network": "40-red/terraform.tfstate",
+    "57-connectivity": "57-connectivity/terraform.tfstate",
+    "60-platform": "60-platform/terraform.tfstate",
+    "62-brokers": "62-brokers/terraform.tfstate",
+    "65-n8n": "65-n8n/terraform.tfstate",
+    "66-identity-data": "66-identity-data/terraform.tfstate",
+    "67-keycloak-data": "67-keycloak-data/terraform.tfstate",
+    "68-backups": "68-backups/terraform.tfstate",
+    "70-edge": "70-edge/terraform.tfstate",
+}
+
+
+@dataclass(frozen=True)
+class Settings:
+    """One environment in one account."""
+
+    name: str  # qa or prod
+    account: str
+    region: str
+    bucket: str
+    web_bucket: str
+    cost_center: str = "academico"
+    version: str = "cd"
+
+    @property
+    def production(self) -> bool:
+        return self.name == "prod"
+
+    @property
+    def replicates(self) -> bool:
+        """Whether what is created here is also copied to the recovery region."""
+        return self.production and self.region == PRIMARY_REGION
+
+    @property
+    def terraform_environment(self) -> str:
+        return "produccion" if self.production else "staging"
+
+    @property
+    def secret_prefix(self) -> str:
+        return f"mp-{self.name}"
+
+    @property
+    def key_alias(self) -> str:
+        return f"alias/mp-{self.terraform_environment}-estado-iac"
+
+    @property
+    def confidentiality(self) -> str:
+        return "datos-personales" if self.production else "interno"
+
+    @property
+    def zones(self) -> list[str]:
+        return [self.region + letter for letter in "ab"]
+
+    @property
+    def issuer(self) -> str:
+        return f"https://identity.{self.name}.mentorapredict.internal"
+
+    @property
+    def lab_role(self) -> str:
+        return f"arn:aws:iam::{self.account}:role/LabRole"
+
+    @property
+    def web_origin(self) -> str:
+        return f"http://{self.web_bucket}.s3-website-{self.region}.amazonaws.com"
+
+    def image(self, service: str, digest: str) -> str:
+        return f"{self.account}.dkr.ecr.{self.region}.amazonaws.com/{service}@{digest}"
+
+
+def tags(settings: Settings) -> dict:
+    return {"region": settings.region, "owner": "plataforma", "cost_center": settings.cost_center,
+            "confidentiality": settings.confidentiality,
+            "infrastructure_version": settings.version}
+
+
+def platform_tags(settings: Settings) -> dict:
+    return tags(settings) | {"environment": settings.terraform_environment}
+
+
+def shared(settings: Settings, repositories: list[str]) -> dict:
+    variables = tags(settings) | {"repositories": {name: {"consumer_account_ids": []}
+                                                   for name in repositories}}
+    if settings.replicates:
+        variables["replication_destination"] = {"region": RECOVERY_REGION,
+                                                "registry_id": settings.account}
+    return variables
+
+
+def network(settings: Settings) -> dict:
+    # This layer names its variables in Spanish.
+    return {"region": settings.region, "zonas": settings.zones,
+            "entorno": settings.terraform_environment, "propietario": "plataforma",
+            "centro_costo": settings.cost_center, "modulo": "a",
+            "confidencialidad": settings.confidentiality, "version_infra": settings.version}
+
+
+def connectivity(settings: Settings, net: dict, ami: str) -> dict:
+    return platform_tags(settings) | {
+        "module": "a",
+        "vpc_id": net["vpc_id"],
+        "management_subnets": dict(zip(settings.zones, net["subnet_ids_by_tier"]["gestion"])),
+        "ami_id": ami,
+        "instance_profile_name": "LabInstanceProfile",
+    }
+
+
+def identity_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -> dict:
+    return keycloak_data(settings, net, bastion, backup) | {
+        "valkey_nodes": 2 if settings.production else 1,
+        "valkey_node_type": "cache.t4g.small" if settings.production else "cache.t4g.micro",
+    }
+
+
+def keycloak_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -> dict:
+    variables = platform_tags(settings) | {
+        "vpc_id": net["vpc_id"],
+        "data_subnet_ids": net["subnet_ids_by_tier"]["datos"],
+        "database_engine": "aurora" if settings.production else "rds",
+        "bastion_security_group_id": bastion["security_group_id"],
+    }
+    if backup:
+        variables["database_snapshot_identifier"] = backup
+    return variables
+
+
+def identity_service(settings: Settings, image: str, identity: dict, secrets: dict) -> dict:
+    return {
+        "image": image,
+        "port": 8080,
+        "cpu": 512,
+        "memory": 1024,
+        "desired_count": 2 if settings.production else 1,
+        "health_check_grace_seconds": 180,
+        "environment": {
+            "SPRING_PROFILES_ACTIVE": settings.name,
+            "DB_URL": f"jdbc:postgresql://{identity['database_address']}:5432/{IDENTITY_DATABASE}?sslmode=require",
+            "DB_USER": "idn_app",
+            "DB_MIGRATION_USER": "idn_migrator",
+            "IDN_ISSUER": settings.issuer,
+            "IDN_AUTHORIZER_ENABLED": "true",
+            "IDN_FIRST_ADMINISTRATOR_USERNAME": ADMINISTRATOR,
+            # The administrator signs in with a password alone until MPC-84 adds a second factor.
+            "IDN_ADMIN_PASSWORD_SIGN_IN": "true",
+            # API Gateway and the ALB each add one address to X-Forwarded-For.
+            "IDN_FORWARDED_HOPS": "2",
+            "IDN_SESSION_COOKIE_PATH": f"/{settings.name}/v1/sessions",
+            "IDN_WEB_ORIGINS": "",
+            "IDN_SIGN_IN_CALLBACK_URL": "",
+            "IDN_SIGN_IN_RETURN_URLS": "",
+        },
+        "secrets": {name: secrets[name] for name in (
+            "DB_PASSWORD", "DB_MIGRATION_PASSWORD", "IDN_SIGNING_KEY", "IDN_EMERGENCY_KEY",
+            "IDN_PROVIDER_SECRETS_KEY", "IDN_FIRST_ADMINISTRATOR_PASSWORD",
+            "IDN_KEYCLOAK_CLIENT_SECRET")}
+        | {"IDN_VALKEY_URL": f"{identity['valkey_secret_arn']}:url::"},
+    }
+
+
+def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: dict,
+                     public: dict) -> dict:
+    return {
+        "image": image,
+        "port": 8080,
+        "cpu": 1024,
+        "memory": 2048,
+        "desired_count": 2 if settings.production else 1,
+        "cluster_ports": [7800, 57800] if settings.production else [],
+        # The first start prepares the database and imports the realm.
+        "health_check_grace_seconds": 300,
+        "environment": {
+            "KC_DB_URL": f"jdbc:postgresql://{keycloak['database_address']}:5432/keycloak?sslmode=require",
+            "KC_DB_USERNAME": "keycloak",
+            "KC_HTTP_ENABLED": "true",
+            "KC_PROXY_HEADERS": "forwarded",
+            "KC_HOSTNAME": public["keycloak_url"],
+            "KC_HOSTNAME_ADMIN": f"http://localhost:{CONSOLE_PORT}/auth",
+            "KC_HOSTNAME_BACKCHANNEL_DYNAMIC": "true",
+            "KC_BOOTSTRAP_ADMIN_USERNAME": "admin",
+            "MENTORA_IDENTITY_REDIRECT_URI": f"{public['public_url']}/v1/redirect-sign-ins/callback",
+            "MENTORA_ADMINISTRATOR_USERNAME": ADMINISTRATOR,
+        },
+        "secrets": {name: secrets[name] for name in (
+            "KC_DB_PASSWORD", "KC_BOOTSTRAP_ADMIN_PASSWORD", "MENTORA_IDENTITY_CLIENT_SECRET",
+            "MENTORA_ADMINISTRATOR_PASSWORD")},
+    }
+
+
+def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycloak: dict,
+             images: dict, secrets: dict, public: dict | None = None,
+             alb_dns: str | None = None) -> dict:
+    """60-platform. Without the public addresses only identity-service and the ALB are created.
+
+    Keycloak needs the address API Gateway gives, and API Gateway needs the ALB: the first start
+    goes through this function twice.
+    """
+    services = {"identity-service": identity_service(
+        settings, images["identity-service"], identity, secrets)}
+    routes = {"identity-service": {"path_patterns": ["/v1/*", "/oauth2/*"], "priority": 10}}
+    connections = {
+        "identity-database": {"service": "identity-service", "port": 5432,
+                              "security_group_id": identity["database_security_group_id"]},
+        "identity-valkey": {"service": "identity-service", "port": 6379,
+                            "security_group_id": identity["valkey_security_group_id"]},
+    }
+    if public:
+        services["identity-service"]["environment"].update({
+            "IDN_WEB_ORIGINS": public["origin"],
+            "IDN_SIGN_IN_CALLBACK_URL": f"{public['public_url']}/v1/redirect-sign-ins/callback",
+            "IDN_SIGN_IN_RETURN_URLS": f"{public['public_url']}/web/callback,{MOBILE_RETURN_URL}",
+            "IDN_KEYCLOAK_BASE_URL": f"http://{alb_dns}/auth",
+            "IDN_KEYCLOAK_ALLOWED_BASE_URLS": f"http://{alb_dns}/auth",
+            "IDN_KEYCLOAK_PUBLIC_URL": public["keycloak_url"],
+            "IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME": ADMINISTRATOR,
+        })
+        services["keycloak"] = keycloak_service(
+            settings, images["keycloak"], keycloak, secrets, public)
+        routes["keycloak"] = {"path_patterns": ["/auth/*"], "priority": 20,
+                              "health_check_path": f"/auth/realms/{REALM}"}
+        connections["keycloak-database"] = {
+            "service": "keycloak", "port": 5432,
+            "security_group_id": keycloak["database_security_group_id"]}
+    return platform_tags(settings) | {
+        "vpc_id": net["vpc_id"],
+        "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
+        "execution_role_arn": settings.lab_role,
+        "services": services,
+        "alb": {"listener_port": 80, "routes": routes},
+        "alb_callers": ["identity-service"],
+        "bastion_security_group_id": bastion["security_group_id"],
+        "data_connections": connections,
+    }
+
+
+def edge(settings: Settings, net: dict, alb: dict, identity: dict, secrets: dict,
+         api_key_id: str, package: str) -> dict:
+    return platform_tags(settings) | {
+        "vpc_id": net["vpc_id"],
+        "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
+        "alb_arn": alb["arn"],
+        "alb_security_group_id": alb["security_group_id"],
+        "backend_uri": f"http://{alb['dns_name']}",
+        "backend_port": 80,
+        # Without a domain the API is published with the address of API Gateway.
+        "enable_default_endpoint": True,
+        "stage_name": settings.name,
+        "web_path": "web",
+        "web_origin": settings.web_origin,
+        "keycloak_realm": REALM,
+        "authorizer_package_path": package,
+        "authorizer_role_arn": settings.lab_role,
+        "authorizer_secret_arn": secrets["authorizer"],
+        "valkey_security_group_id": identity["valkey_security_group_id"],
+        "identity_issuer": settings.issuer,
+        "usage_plans": {"installation": {"rate_limit": 20, "burst_limit": 40}},
+        "api_key_plan_bindings": {
+            "installation": {"api_key_id": api_key_id, "plan": "installation"}},
+    }
+
+
+def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
+            secrets: dict) -> dict:
+    # Production replicates three nodes over its two zones; QA keeps one node of each.
+    nodes = 3 if settings.production else 1
+    rabbitmq = {"nodes": nodes, "user_secret_arn": secrets["rabbitmq_user"],
+                "password_secret_arn": secrets["rabbitmq_password"]}
+    if settings.production:
+        rabbitmq["cookie_secret_arn"] = secrets["rabbitmq_cookie"]
+    return platform_tags(settings) | {
+        "vpc_id": net["vpc_id"],
+        "application_subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
+        "cluster_name": cluster["cluster_name"],
+        "execution_role_arn": settings.lab_role,
+        "instance_profile_name": "LabInstanceProfile",
+        "client_security_group_ids": {
+            "identity-service": cluster["task_security_group_ids"]["identity-service"]},
+        "kafka": {"nodes": nodes},
+        "rabbitmq": rabbitmq,
+        "eureka": {"image": eureka_image},
+    }
+
+
+def n8n(settings: Settings, net: dict, bastion: dict, cluster: dict, image: str, secrets: dict,
+        certificate: str, backup: str = "") -> dict:
+    return ({"db_snapshot_identifier": backup} if backup else {}) | platform_tags(settings) | {
+        "vpc_id": net["vpc_id"],
+        "cluster_name": cluster["cluster_name"],
+        "application_subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
+        "data_subnet_ids": net["subnet_ids_by_tier"]["datos"],
+        "execution_role_arn": settings.lab_role,
+        "image": image,
+        "secret_arns": {"encryption_key": secrets["n8n_encryption_key"],
+                        "db_password": secrets["n8n_db_password"]},
+        "db_ca_certificate_file": certificate,
+        "bastion_security_group_id": bastion["security_group_id"],
+    }
+
+
+def backups(settings: Settings, database_arns: list[str]) -> dict:
+    variables = platform_tags(settings) | {"database_arns": database_arns,
+                                           "role_arn": settings.lab_role}
+    # After a recovery the backups stay in the region that took over.
+    if settings.replicates:
+        variables["copy_region"] = RECOVERY_REGION
+    return variables

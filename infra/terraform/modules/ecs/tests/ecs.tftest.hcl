@@ -32,6 +32,36 @@ run "private_services" {
   }
 }
 
+run "secrets_by_reference" {
+  command = plan
+  variables {
+    services = {
+      identity = {
+        image   = "123456789012.dkr.ecr.us-east-1.amazonaws.com/identity:v1"
+        port    = 8080
+        secrets = { DB_PASSWORD = "arn:aws:secretsmanager:us-east-1:123456789012:secret:mp/identity/db-abc123" }
+      }
+      tenant = { image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/tenant:v1", port = 9090 }
+    }
+  }
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.service["identity"].container_definitions)[0].secrets[0].name == "DB_PASSWORD"
+    error_message = "The container must receive its secrets by reference."
+  }
+  assert {
+    condition     = !can(jsondecode(aws_ecs_task_definition.service["tenant"].container_definitions)[0].secrets)
+    error_message = "A service without secrets must keep its task definition unchanged."
+  }
+}
+
+run "reject_secret_value" {
+  command = plan
+  variables {
+    services = { identity = { image = "identity:v1", port = 8080, secrets = { DB_PASSWORD = "not-an-arn" } } }
+  }
+  expect_failures = [var.services]
+}
+
 run "reject_latest" {
   command = plan
   variables {
@@ -73,3 +103,16 @@ run "explicit_service_connections" {
   }
 }
 
+
+run "tasks_of_a_service_form_a_cluster" {
+  command = plan
+  variables {
+    services = {
+      keycloak = { image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/keycloak:v1", port = 8080, cluster_ports = [7800, 57800] }
+    }
+  }
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.cluster) == 2 && length(aws_vpc_security_group_egress_rule.cluster) == 2
+    error_message = "The tasks must reach each other on their cluster ports."
+  }
+}

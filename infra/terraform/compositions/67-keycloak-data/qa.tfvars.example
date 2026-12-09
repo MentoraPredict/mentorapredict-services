@@ -1,0 +1,11 @@
+region                 = "us-east-1"
+owner                  = "plataforma"
+cost_center            = "replace-me"
+confidentiality        = "interno"
+infrastructure_version = "replace-me"
+
+vpc_id          = "<40-network: vpc_id>"
+data_subnet_ids = ["<40-network: subnet_ids_by_tier.datos, first>", "<second>"]
+
+# Lets scripts/qa-keycloak-database.ps1 reach the database through the bastion.
+bastion_security_group_id = "<57-connectivity: security_group_id>"

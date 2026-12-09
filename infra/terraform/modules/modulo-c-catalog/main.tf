@@ -73,7 +73,7 @@ locals {
       level          = 1
       database_name  = "asistencia_db"
       valkey_enabled = false
-      s3_enabled     = false
+      s3_enabled     = true
       extensions     = ["pgcrypto"]
       topics         = []
     }
@@ -206,7 +206,6 @@ output "services" {
   description = "Module C service catalogue."
   value       = local.services
 }
-
 output "topics" {
   description = "Module C Kafka topic catalogue."
   value       = local.topics

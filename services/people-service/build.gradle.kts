@@ -1,0 +1,29 @@
+plugins {
+    id("mentora.openapi")
+}
+
+dependencies {
+    implementation(project(":libs:platform"))
+    compileOnly("com.github.spotbugs:spotbugs-annotations:4.9.4")
+    testCompileOnly("com.github.spotbugs:spotbugs-annotations:4.9.4")
+    "integrationTestCompileOnly"("com.github.spotbugs:spotbugs-annotations:4.9.4")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    runtimeOnly("org.flywaydb:flyway-database-postgresql")
+    runtimeOnly("org.postgresql:postgresql")
+
+    testImplementation(project(":libs:arch-rules"))
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.security:spring-security-test")
+}
+
+openApiGenerate {
+    apiPackage = "ec.edu.mentora.peo.interfaces.rest.api"
+    modelPackage = "ec.edu.mentora.peo.interfaces.rest.model"
+}

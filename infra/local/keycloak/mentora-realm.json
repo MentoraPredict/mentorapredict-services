@@ -8,6 +8,8 @@
   "bruteForceProtected": true,
   "defaultSignatureAlgorithm": "RS256",
   "accessTokenLifespan": 300,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
   "roles": {
     "realm": [
       { "name": "ADM", "description": "Institution administrator" },
@@ -102,13 +104,92 @@
       ]
     },
     {
+      "clientId": "mentora-mobile",
+      "name": "MentoraPredict mobile application",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["mentorapredict://*", "exp://127.0.0.1:8082/*"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "defaultClientScopes": ["basic"],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience-mentora-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "mentora-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "tid",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "tid",
+            "claim.name": "tid",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "idp",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "idp",
+            "claim.value": "propio",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "identity-service",
-      "name": "identity-service account management",
+      "name": "identity-service accounts and sign-in",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
-      "standardFlowEnabled": false,
+      "standardFlowEnabled": true,
+      "redirectUris": ["http://localhost:8081/v1/redirect-sign-ins/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
@@ -120,6 +201,24 @@
   "scopeMappings": [
     {
       "client": "mentora-web",
+      "roles": [
+        "ADM",
+        "AUT",
+        "SEC",
+        "INS",
+        "DOC",
+        "EST",
+        "REP",
+        "DEC",
+        "FIN",
+        "CTE",
+        "PLT_ADMIN",
+        "PLT_SUPPORT",
+        "PLT_REGULATORY"
+      ]
+    },
+    {
+      "client": "mentora-mobile",
       "roles": [
         "ADM",
         "AUT",

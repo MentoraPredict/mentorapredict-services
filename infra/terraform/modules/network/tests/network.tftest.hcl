@@ -62,3 +62,19 @@ run "reject_duplicate_zones" {
   }
   expect_failures = [var.zonas]
 }
+
+run "production_has_a_nat_in_every_zone" {
+  command = plan
+  variables {
+    zonas        = ["us-east-1a", "us-east-1b", "us-east-1c"]
+    nat_per_zone = true
+  }
+  assert {
+    condition     = length(aws_subnet.red) == 18 && length(aws_nat_gateway.zone) == 2
+    error_message = "Three zones need their subnets and, besides the first NAT, one for each other zone."
+  }
+  assert {
+    condition     = length(aws_route.zone_nat) == 6 && alltrue([for key in keys(aws_route.zone_nat) : !startswith(key, "datos") && !startswith(key, "endpoints")])
+    error_message = "Only application, management and directory subnets leave through the NAT of their zone."
+  }
+}

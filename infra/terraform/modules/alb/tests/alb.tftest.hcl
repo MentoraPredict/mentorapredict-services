@@ -15,7 +15,7 @@ variables {
 run "private_alb" {
   command = plan
   assert {
-    condition     = aws_lb.this.internal && aws_lb_target_group.service["sample"].target_type == "ip" && aws_lb_target_group.service["sample"].health_check[0].path == "/"
+    condition     = aws_lb.this.internal && aws_lb_target_group.service["sample"].target_type == "ip" && aws_lb_target_group.service["sample"].health_check[0].path == "/actuator/health/readiness"
     error_message = "The ALB must be internal and target Fargate IP addresses with a health check."
   }
   assert {

@@ -118,21 +118,22 @@ variable "valkey_secret_arn" {
 }
 
 variable "kafka_bootstrap_brokers" {
-  description = "TLS bootstrap brokers of the Module A MSK cluster."
+  description = "Bootstrap servers of the QA Kafka node (plaintext, NLB port 9092). Empty does not publish the parameter."
   type        = string
   default     = ""
 }
 
-variable "kafka_cluster_arn" {
-  description = "ARN of the Module A MSK cluster."
-  type        = string
-  default     = ""
+variable "create_iam_role" {
+  description = "Create one IRSA role and policy for the service. Set false to reuse an existing role, as the Learner Lab requires."
+  type        = bool
+  default     = true
 }
 
-variable "kafka_secret_arn" {
-  description = "ARN of the Kafka client secret when the cluster uses SASL/SCRAM."
+variable "existing_role_arn" {
+  description = "Existing IAM role reused by the service when create_iam_role is false, for example LabRole."
   type        = string
-  default     = ""
+  default     = null
+  nullable    = true
 }
 
 variable "s3_bucket_arns" {

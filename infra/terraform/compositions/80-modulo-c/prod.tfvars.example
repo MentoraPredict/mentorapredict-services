@@ -1,0 +1,47 @@
+region                  = "us-east-1"
+environment             = "production"
+account_id              = "123456789012"
+owner                   = "module-c"
+cost_center             = "engineering"
+infrastructure_version = "replace-with-commit-sha"
+
+# Shared production network outputs. Provide three distinct data subnets in the approved VPC.
+vpc_id          = "vpc-00000000000000000"
+data_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002", "subnet-00000000000000003"]
+client_security_group_ids = []
+
+# ECS task roles are created in composition 83; do not create legacy IRSA roles here.
+create_service_roles       = false
+existing_service_role_arn  = null
+oidc_provider_arn          = ""
+oidc_issuer                = ""
+
+role_name_prefix = "mentora-prod"
+namespace        = "modulo-c"
+ssm_prefix       = "/mentora/production/modulo-c"
+
+kms_deletion_window_in_days = 30
+
+# Initial sizing hypothesis only; replace after institution-specific load and database tests.
+rds_instance_class          = "db.r7g.large"
+rds_allocated_storage       = 200
+rds_max_allocated_storage   = 1000
+rds_backup_retention_period = 35
+rds_multi_az                = true
+rds_deletion_protection     = true
+rds_skip_final_snapshot     = false
+rds_master_username         = "mentora_admin"
+rds_ca_cert_identifier      = "rds-ca-rsa2048-g1"
+
+valkey_node_type                = "cache.r7g.large"
+valkey_num_cache_clusters       = 3
+valkey_engine_version           = "7.2"
+valkey_snapshot_retention_limit = 35
+
+# Replace with approved production MSK bootstrap servers.
+kafka_bootstrap_brokers = "replace-with-production-msk-bootstrap:9098"
+
+content_bucket_arns  = ["arn:aws:s3:::replace-with-module-c-content-bucket"]
+content_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-content-key"]
+
+rotation_lambda_arn = null

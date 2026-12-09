@@ -1,35 +1,9 @@
 # Module C Kafka topics
 
-This composition creates the eleven Module C topics on the Module A MSK cluster. It does not create brokers, storage or the cluster.
+This composition creates the eleven Module C topics from the single catalogue in \`../../modules/modulo-c-catalog\`. It consumes the broker; it never creates Kafka infrastructure.
 
-The topic catalogue is defined once in `../../modules/modulo-c-catalog`:
+QA uses the 62-brokers single-node Kafka listener on port 9092 with no TLS or authentication and replication factor one. Production uses the shared MSK TLS/IAM listener on port 9098, replication factor three and the Kafka provider's AWS IAM authentication. The production Terraform runner must have the approved Kafka cluster/topic administration permissions; the provider uses its AWS credential chain unless kafka_iam_role_arn is supplied.
 
-| Topic | Partitions | Replication | Retention | Cleanup |
-| --- | ---: | ---: | ---: | --- |
-| `mp.aul.aula.v1` | 6 | 3 | 90 days | delete |
-| `mp.aul.contenido.v1` | 6 | 3 | 30 days | delete |
-| `mp.aul.tarea.v1` | 6 | 3 | 30 days | delete |
-| `mp.aul.entrega.v1` | 6 | 3 | 365 days | delete |
-| `mp.aul.cuestionario.v1` | 6 | 3 | 30 days | delete |
-| `mp.aul.intento.v1` | 6 | 3 | 30 days | delete |
-| `mp.aul.anuncio.v1` | 6 | 3 | 30 days | delete |
-| `mp.aul.actividad.v1` | 6 | 3 | 7 days | delete |
-| `mp.grd.libreta-datos.v1` | 6 | 3 | 365 days | delete |
-| `mp.rsk.riesgo-conductual.v1` | 6 | 3 | 90 days | delete |
-| `mp.rsk.alerta-conductual.v1` | 6 | 3 | 90 days | delete |
+Use separate QA and production backend keys. Production does not reuse QA topics or broker endpoints.
 
-Every topic sets `min.insync.replicas = 2`, matching `DOC-C-ARQ-05`.
-
-## Apply
-
-Use the MSK IAM bootstrap brokers (port 9098) and a principal with `kafka-cluster:*` on the cluster.
-
-```bash
-cp backend.hcl.example backend.hcl
-cp qa.tfvars.example qa.tfvars
-terraform init -backend-config=backend.hcl
-terraform plan -var-file=qa.tfvars -out=82-modulo-c-topics.tfplan
-terraform apply 82-modulo-c-topics.tfplan
-```
-
-The provider uses `sasl_mechanism = "aws-iam"` and the standard AWS credential chain. Set `kafka_admin_role_arn` to assume a dedicated role; leave it empty to use the runner credentials. No static Kafka password is stored.
+Run \`terraform init\`, \`terraform plan -var-file=prod.tfvars\`, review the topic diff, and apply only after the shared MSK cluster and IAM policy are ready. Do not store static Kafka passwords.

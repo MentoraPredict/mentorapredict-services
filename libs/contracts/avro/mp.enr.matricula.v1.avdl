@@ -1,0 +1,34 @@
+// Events consumed by classroom-service from the ENR aggregate (topic mp.enr.matricula.v1).
+//
+// The record describes the payload ("data"). The common CloudEvents envelope is DOC-ARQ-05
+// section 3.1 and its implementation belongs to MPC-133. The classroom keeps only identifiers and
+// the short display name; it never stores the student's identity document or contact details.
+@namespace("mentora.enr.v1")
+protocol MatriculaEvents {
+
+  /** A student was enrolled in a section (paralelo). */
+  record MatriculaConfirmada {
+    string matriculaId;
+    string estudianteId;
+    string paraleloId;
+    string anioId;
+    union { null, string } nombreVisible = null;
+  }
+
+  /** An enrollment was cancelled. */
+  record MatriculaAnulada {
+    string matriculaId;
+    string estudianteId;
+    string paraleloId;
+    union { null, string } motivo = null;
+  }
+
+  /** A student moved from one section to another. */
+  record TrasladoCompletado {
+    string trasladoId;
+    string estudianteId;
+    string paraleloAnteriorId;
+    string paraleloNuevoId;
+    union { null, string } nombreVisible = null;
+  }
+}

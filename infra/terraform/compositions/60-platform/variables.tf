@@ -31,6 +31,10 @@ variable "services" {
     desired_count = optional(number, 1)
     task_role_arn = optional(string)
     environment   = optional(map(string), {})
+    secrets       = optional(map(string), {})
+
+    health_check_grace_seconds = optional(number)
+    cluster_ports              = optional(set(number), [])
   }))
 }
 
@@ -43,12 +47,52 @@ variable "alb" {
     routes = map(object({
       path_patterns     = list(string)
       priority          = number
-      health_check_path = optional(string, "/")
+      health_check_path = optional(string, "/actuator/health/readiness")
     }))
   })
   default = null
   validation {
     condition     = var.alb == null ? true : alltrue([for name in keys(var.alb.routes) : contains(keys(var.services), name)])
     error_message = "Every ALB route must reference a configured ECS service."
+  }
+}
+
+variable "data_connections" {
+  description = "Data stores a service reaches, such as its database: the port is opened on both security groups."
+  type = map(object({
+    service           = string
+    security_group_id = string
+    port              = number
+  }))
+  default = {}
+  validation {
+    condition     = alltrue([for connection in values(var.data_connections) : contains(keys(var.services), connection.service)])
+    error_message = "Every data connection must start at a configured ECS service."
+  }
+}
+
+variable "alb_callers" {
+  description = "Services that call the internal ALB themselves, such as identity-service to reach Keycloak."
+  type        = set(string)
+  default     = []
+  validation {
+    condition     = alltrue([for name in var.alb_callers : contains(keys(var.services), name)]) && (length(var.alb_callers) == 0 || var.alb != null)
+    error_message = "Every caller must be a configured ECS service and needs the ALB."
+  }
+}
+
+variable "bastion_security_group_id" {
+  description = "Security group of the bastion, to reach the administration console of Keycloak through the ALB. Null opens nothing."
+  type        = string
+  default     = null
+}
+
+variable "environment" {
+  description = "Environment of the resources, which also names them."
+  type        = string
+  default     = "staging"
+  validation {
+    condition     = contains(["staging", "produccion"], var.environment)
+    error_message = "Use staging or produccion."
   }
 }
