@@ -51,43 +51,80 @@ compatibility checks remain in MPC-133 and MPC-135. The `v1` file names identify
 the proposed major version; they do not mean compatibility checks are active.
 
 
-## Module C Kafka topic catalogue (MPC-410)
+## Module C contracts (MPC-398, MPC-410, MPC-411, MPC-412)
 
-The canonical list of the 17 Module C Kafka topics is maintained in
-[`events/module-c-topics.json`](events/module-c-topics.json), based on
-DOC-C-ARQ-05 section 3. Each entry records its producer, aggregate, partition
-key, partition count and retention period. The catalogue is metadata for
-contract review; it does not create Kafka topics or register Avro payload
-schemas.
+Module C consumes the general conventions of DOC-ARQ-05 v1.4.0 and DOC-ARQ-09
+v1.3.0; it does not define a second envelope, a second catalogue or a second
+registry.
+
+### Topic catalogue
+
+[`events/module-c-topics.json`](events/module-c-topics.json) is the canonical
+list of the 17 Module C Kafka topics. Each entry records its producer,
+aggregate, partition key, partition count, retention, CloudEvents `eventTypes`,
+the registered Avro schema (or `null` while the owning producer has not defined
+its payload), compatibility mode, data classification and sensitive fields.
 
 Topic names must follow `mp.<svc>.<aggregate>.v<N>`. The producer code in the
 topic must match the catalogue owner. Topic names must be unique, and the
-partition key must identify the aggregate rather than `tenantId`. The
-catalogue validator also rejects missing or undocumented entries, invalid
-partition counts and invalid retention values.
+partition key must identify the aggregate rather than `tenantId`. The validator
+also rejects missing or undocumented entries, invalid partition counts, invalid
+retention values and placeholder schemas for services without an approved
+event.
 
-The checks run as part of the contracts library's Gradle `check` task:
+### Service ownership and ACL
+
+[`events/module-c-service-topics.json`](events/module-c-service-topics.json)
+lists, for the ten services (`aul`, `cnt`, `asg`, `cue`, `grd`, `att`, `atc`,
+`anl`, `rpt`, `rsk`), which topics each one produces and consumes. From that
+matrix the validator derives a least-privilege ACL:
+
+- every catalogue topic has exactly one producer;
+- a service cannot produce a topic owned by another service;
+- `mp.aul.actividad.v1` is restricted to `rsk` as direct reader; analytics
+  receives it through lake ingestion instead of a second direct subscription;
+- external topics (`mp.aca.`, `mp.peo.`, `mp.enr.`, `mp.fil.`, `mp.cnv.`) may
+  only be consumed, never produced by Module C.
+
+### Avro payload schemas
+
+[`avro/module-c/`](avro/module-c/) holds one `.avsc` per event published by an
+approved producer. Only the schemas of producers whose payload is already
+defined are registered; a topic without an approved producer stays
+`schemaStatus: pending-owner-schema` and has **no** placeholder file. The
+current registered set is AUL (`aula`, `unidad`, `anuncio`, `actividad`) and ATT
+(`asistencia`, `justificacion`). Adding a producer means adding its schema and
+flipping its catalogue entry; it never means creating empty schemas.
+
+The payload never repeats a CloudEvents attribute (`id`, `type`, `source`,
+`time`, `specversion`, `datacontenttype`, `dataschema`, `tenantid`, `subject`,
+`aggregateversion`, `correlationid`, `causationid`, `traceparent`, `actor`).
+The envelope owns them; `tenantId` in particular is **not** a payload field and
+is **not** a partition key. Serialization is Avro binary against the shared
+Schema Registry with `BACKWARD_TRANSITIVE`; there is no JSON production
+contract. Incompatible changes are published as `v2` with dual publication and
+consumer-before-producer deployment.
+
+### OpenAPI facade
+
+Module C publishes a single public OpenAPI 3.1 facade, owned by AUL:
+[`openapi/classroom-service.yaml`](openapi/classroom-service.yaml). The other
+routes (ATT, GRD, RSK, ANL, ...) are published inside that facade and translated
+to gRPC internally. [`openapi/attendance-service.yaml`](openapi/attendance-service.yaml)
+is an internal composition fragment for ATT ownership; it is **not** a second
+public REST deployment and must not expose a controller or Swagger UI.
+
+### Checks
+
+All Module C validation runs inside the existing shared contracts check; there
+is no Module C-specific workflow, Schema Registry, broker or pipeline:
 
 ```bash
-./gradlew :libs:contracts:check
+./gradlew :libs:contracts:check -PpythonExecutable=python
 ```
 
-The validator requires Python 3 on the machine running Gradle. To select a
-different executable, pass `-PpythonExecutable=/path/to/python`.
-
-### Shared event envelope ownership
-
-Module C does not define a second CloudEvents envelope. The common envelope is
-owned by the Module A contract registry (MPC-98 / MPC-133). The common
-architecture document specifies CloudEvents 1.0 fields including `specversion`,
-`id`, `source`, `type`, `time`, `datacontenttype`, `dataschema`,
-`tenantid`, `subject`, `correlationid`, `causationid` and
-`traceparent`, with `aggregateversion` and `actor` where applicable.
-The canonical field casing and exact schema must be consumed from the Module A
-registry once it is published; this catalogue intentionally does not duplicate
-that schema.
-
-The 17 Avro payload schemas are tracked separately by MPC-411. Compatibility
-validation against the registry is also dependent on the Module A registry and
-CI work; this topic-name check does not claim to provide Avro backward
-compatibility validation.
+This runs four validators/tests: topic naming (`lint_module_c_topics.py`),
+the Avro/envelope/ACL validator (`lint_module_c_contracts.py`) and their unit
+tests. The validator is intentionally dependency-free; the shared Module A
+Schema Registry remains the authority for `BACKWARD_TRANSITIVE` at registration
+time.

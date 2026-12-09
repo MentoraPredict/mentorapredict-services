@@ -45,6 +45,17 @@ Allowed evidence types are PDF, JPEG and PNG. Maximum size is 10 MiB. Signed URL
 
 JustificacionSolicitada, JustificacionAprobada and JustificacionRechazada are stored atomically in the transactional outbox. Evidence download-URL issuance is recorded in the audit table. The service does not emit a download-completed event because S3 serves the bytes directly and the service cannot observe the transfer. A shared outbox dispatcher publishes the justification lifecycle events to Kafka.
 
+| Topic | Events |
+| --- | --- |
+| `mp.att.asistencia.v1` | SesionAbierta, AsistenciaRegistrada, SesionCerrada |
+| `mp.att.justificacion.v1` | JustificacionSolicitada, JustificacionAprobada, JustificacionRechazada |
+
+The payloads are the Avro contracts in `libs/contracts/avro/module-c/att/`. The
+CloudEvents envelope (including `tenantid`) is shared with Module A and is not
+part of the Avro payload. The only public OpenAPI facade remains AUL's; the
+`openapi/attendance-service.yaml` file is an internal composition fragment, not
+a deployed REST API.
+
 ## Configuration
 
 | Variable | Purpose |

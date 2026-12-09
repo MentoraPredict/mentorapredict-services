@@ -26,7 +26,7 @@ It does not do: The official grade of the period or its closing.
 | --- | --- |
 | `mp.aul.aula.v1` | Keeps the classroom and its members projected. |
 | `mp.aul.unidad.v1` | Associates an assignment with a unit. |
-| `mp.b.archivo.v1` | Receives the verdict of the file attached to a submission. |
+| `mp.fil.archivo.v1` | Receives the verdict of the file attached to a submission. |
 
 ## Structure
 

@@ -1,70 +1,110 @@
 # Module C event contracts
 
-This directory contains the Module C-owned Avro payload contracts. It is deliberately isolated under `module-c/`; it does not modify the Module A contract registry, shared envelope, registry CI, or infrastructure.
+This directory holds the Module C-owned Avro **payload** contracts. It does not
+own the shared CloudEvents envelope, the Schema Registry, the broker or the
+catalogue; those belong to the Module A contract registry (MPC-98 / MPC-133).
+It only registers the payload of producers that are actually approved.
 
 ## Source of truth
 
-The topic catalogue, event names, partition keys, retention periods, and event-envelope rules follow **DOC-C-ARQ-05, version 1.0.0**. The service boundaries and data ownership follow **DOC-C-ARQ-10, version 1.0.0**.
+- Envelope, topic naming, compatibility and delivery: **DOC-ARQ-05 v1.4.0**
+  section 3.
+- API design and the single public facade: **DOC-ARQ-09 v1.3.0**.
+- Services and resource ownership: **DOC-ARQ-04**.
+- Module C topic set and service responsibilities: **DOC-C-ARQ-05** section 2
+  and **DOC-C-ARQ-10**, only as a complement to the general documents.
 
-The files describe payloads only. The common CloudEvents 1.0 envelope is transported in Kafka headers and remains owned by Module A. These schemas must not define a second envelope.
+DOC-C-ARQ-05 v1.0.0 names and the Terraform topic names are historical; the
+general catalogue wins when they disagree.
 
-## Topic catalogue
+## Scope
 
-| Topic | Producer | Events in the v1 payload union | Partition key | Retention | Contract status |
-| --- | --- | --- | --- | --- | --- |
-| `mp.aul.aula.v1` | AUL | `AulaCreada`, `EstudianteMatriculado`, `EstudianteRetirado`, `AulaCerrada` | `aulaId` | 7 days | Detailed v1 |
-| `mp.aul.unidad.v1` | AUL | `UnidadPublicada` | `aulaId` | 7 days | Detailed v1 |
-| `mp.aul.anuncio.v1` | AUL | `AnuncioPublicado` | `aulaId` | 7 days | Detailed v1 |
-| `mp.aul.actividad.v1` | AUL | `ActividadRegistrada` | `aulaId` | 30 days | Detailed v1 |
-| `mp.att.asistencia.v1` | ATT | `SesionAbierta`, `AsistenciaRegistrada`, `SesionCerrada` | `sesionId` | 30 days | Detailed v1 |
-| `mp.att.justificacion.v1` | ATT | `JustificacionSolicitada`, `JustificacionAprobada`, `JustificacionRechazada` | `justificacionId` | 30 days | Detailed v1 |
-| `mp.cnt.contenido.v1` | CNT | `ContenidoPublicado`, `ContenidoVersionado`, `ContenidoEnCuarentena` | `contenidoId` | 7 days | Initial skeleton |
-| `mp.asg.tarea.v1` | ASG | `TareaPublicada` | `aulaId` | 7 days | Initial skeleton |
-| `mp.asg.entrega.v1` | ASG | `EntregaRecibida`, `EntregaCalificada`, `EntregaDevuelta` | `entregaId` | 30 days | Initial skeleton |
-| `mp.cue.cuestionario.v1` | CUE | `CuestionarioPublicado` | `cuestionarioId` | 7 days | Initial skeleton |
-| `mp.cue.intento.v1` | CUE | `IntentoIniciado`, `IntentoEnviado`, `IntentoCalificado` | `intentoId` | 30 days | Initial skeleton |
-| `mp.grd.nota.v1` | GRD | `NotaPublicada`, `NotaCorregida` | `estudianteId` | 90 days | Initial skeleton |
-| `mp.grd.periodo.v1` | GRD | `PeriodoCerrado`, `PromedioCalculado` | `aulaId` | 90 days | Initial skeleton |
-| `mp.atc.cumplimiento.v1` | ATC | `CumplimientoActualizado`, `AlertaEmitida`, `AlertaResuelta` | `estudianteId` | 30 days | Initial skeleton |
-| `mp.anl.tablero.v1` | ANL | `TableroActualizado`, `MetricaRecalculada` | `tableroId` | 7 days | Initial skeleton |
-| `mp.rpt.reporte.v1` | RPT | `ReporteSolicitado`, `ReporteGenerado`, `ReporteFallido` | `reporteId` | 30 days | Initial skeleton |
-| `mp.rsk.riesgo.v1` | RSK | `CasoCreado`, `CasoRevisado`, `IntervencionRegistrada`, `CasoEscalado`, `CasoCerrado` | `casoId` | 90 days | Initial skeleton |
+There is one `.avsc` file per event published by an approved producer. The
+number is **not** fixed in advance: it is derived from the general catalogue and
+from the producers that exist. A topic whose producer has not defined its
+payload is `pending-owner-schema` in
+[`../../events/module-c-topics.json`](../../events/module-c-topics.json) and has
+**no** placeholder file.
 
-There are 17 topic-level Avro schema files. Each file is a top-level union of named event records for that topic. This keeps the event payloads explicit while the Kafka envelope remains external to the Avro payload.
+### Registered schemas
 
-## Completed payloads
+| Topic | Producer | Events (top-level union) | Partition key | Retention |
+| --- | --- | --- | --- | --- |
+| `mp.aul.aula.v1` | AUL | `AulaCreada`, `EstudianteMatriculado`, `EstudianteRetirado`, `AulaCerrada` | `aulaId` | 7 days |
+| `mp.aul.unidad.v1` | AUL | `UnidadPublicada` | `aulaId` | 7 days |
+| `mp.aul.anuncio.v1` | AUL | `AnuncioPublicado` | `aulaId` | 7 days |
+| `mp.aul.actividad.v1` | AUL | `ActividadRegistrada` | `aulaId` | 30 days |
+| `mp.att.asistencia.v1` | ATT | `SesionAbierta`, `AsistenciaRegistrada`, `SesionCerrada` | `sesionId` | 30 days |
+| `mp.att.justificacion.v1` | ATT | `JustificacionSolicitada`, `JustificacionAprobada`, `JustificacionRechazada` | `justificacionId` | 30 days |
 
-The AUL and ATT topics contain detailed v1 payload definitions:
+### Pending owner schema
 
-- AUL: classroom lifecycle, published units, announcements, and aggregated activity.
-- ATT: attendance session lifecycle, individual attendance status, and justification lifecycle.
+The other eleven Module C topics (`cnt`, `asg`, `cue`, `grd`, `atc`, `anl`,
+`rpt`, `rsk`) are registered in the catalogue without a schema. Their owning
+service must add the payload and flip its catalogue entry when it implements
+the producer; creating empty schemas now would invent contracts nobody approved.
 
-The activity event contains aggregate counters only. It must not gain free text, IP addresses, device identifiers, or individual browsing history. Attendance justification events carry identifiers and decision timestamps only; private explanations and evidence remain in the protected file workflow.
+## Envelope and payload
 
-## Remaining Module C skeletons
+The CloudEvents 1.0 attributes travel both as Kafka **headers** and in the
+envelope: `id`, `type`, `source`, `time`, `specversion`, `datacontenttype`,
+`dataschema`, `tenantid`, `subject`, `correlationid`, `causationid`,
+`traceparent`, plus `aggregateversion` and `actor` when applicable. The domain
+payload travels as `data`.
 
-CNT, ASG, CUE, GRD, ATC, ANL, RPT, and RSK contain initial record skeletons for their 11 topics. Their event names, producers, partition keys, and retention are recorded here from DOC-C-ARQ-05. The owning service work must complete the domain-specific payload fields before producers or consumers are implemented. Do not treat the three-field skeletons as production-ready business contracts.
+The payload **must not** repeat any of those attributes. In particular
+`tenantId` is not a payload field and is never the partition key; the aggregate
+identifier from the catalogue is. Serialization is Avro binary against the
+shared Schema Registry; JSON is not a production contract.
 
-## Contract rules
+## Compatibility and rollout
 
-1. Topic names follow `mp.<service>.<aggregate>.vN`.
-2. Partition keys are aggregate identifiers from the catalogue. `tenantId` is never a partition key.
-3. The payload is Avro; event metadata is the Module A CloudEvents envelope.
-4. Delivery is at least once. Consumers must be idempotent by envelope event ID.
-5. Additive evolution requires new fields to have defaults. Do not rename fields, change existing types, or remove fields within the same topic version.
-6. Do not include secrets, direct student identifiers, names, email addresses, national IDs, free-text justification details, or unnecessary personal data.
-7. Changes to shared envelopes, registry deployment, compatibility policy enforcement, and Schema Registry publication remain Module A responsibilities. This PR prepares Module C-owned schema files only.
+- Compatibility is `BACKWARD_TRANSITIVE` per subject in the shared registry.
+- New fields need defaults; do not rename, retype or remove fields within a
+  topic version.
+- An incompatible change is a new major topic (`v2`) with dual publication of
+  `v1` and `v2` until consumers migrate.
+- Consumers are deployed before producers that emit the change.
+- Delivery is at least once; consumers are idempotent by the envelope event
+  `id`.
+
+## Ownership and ACL
+
+The produced/consumed matrix for the ten services is in
+[`../../events/module-c-service-topics.json`](../../events/module-c-service-topics.json).
+The validator derives a least-privilege ACL from it: one producer per topic, no
+cross-service production, external topics consumed only, and
+`mp.aul.actividad.v1` restricted to `rsk` as direct reader (analytics receives
+it through lake ingestion).
 
 ## Validation
 
-Run:
+Module C has no workflow of its own. Validation runs inside the existing shared
+contracts check:
 
 ```bash
-python3 libs/contracts/avro/module-c/validate_contracts.py
+./gradlew :libs:contracts:check -PpythonExecutable=python
 ```
 
-The validator checks JSON syntax, the expected 17 topic files, unique Avro record full names, required payload metadata fields, and the rule that no topic uses `tenantId` as its partition key. It is a repository-level structural check, not a replacement for Avro parser validation or Schema Registry compatibility checks.
+This runs:
 
-## Publication status
+- `.github/scripts/lint_module_c_topics.py`: topic names, ownership, partition
+  key and metadata.
+- `.github/scripts/lint_module_c_contracts.py`: Avro structure, event-union vs
+  catalogue `eventTypes`, forbidden envelope attributes, partition key present,
+  UTC timestamp, `BACKWARD_TRANSITIVE` compatibility between file versions,
+  placeholder rejection, OpenAPI facade scope and service ACL.
+- The unit tests for both validators.
 
-These schemas are version-controlled as the initial Module C v1 proposals. They have **not** been registered in the Module A Schema Registry by this change. Registry registration and automated BACKWARD compatibility checks must be completed through the Module A-owned registry and CI integration, without duplicating or taking ownership of those components here.
+The validator is dependency-free and is a pre-registration gate. The shared
+Module A Schema Registry remains the authority for real `BACKWARD_TRANSITIVE`
+registration.
+
+## Follow-up (not part of this change)
+
+The AUL outbox relay still emits JSON with `datacontenttype: application/json`,
+`source: urn:mentora:classroom-service` and without `dataschema`,
+`causationid`, `traceparent` or `aggregateversion`. Migrating the runtime relay
+to Avro and the full envelope belongs to the Module A envelope implementation
+(MPC-133) and the producer work; it is recorded here so the gap is not mistaken
+for a completed contract.
