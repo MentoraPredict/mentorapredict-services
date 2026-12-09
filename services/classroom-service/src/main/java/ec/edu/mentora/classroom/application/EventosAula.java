@@ -82,7 +82,15 @@ public class EventosAula {
   private OutboxEvent evento(
       UUID tenantId, UUID agregadoId, String tipo, Instant momento, Map<String, Object> datos) {
     return new OutboxEvent(
-        tenantId, ids.newId(), AGREGADO, agregadoId, tipo, correlacion(), momento, datos);
+        tenantId,
+        ids.newId(),
+        AGREGADO,
+        agregadoId,
+        tipo,
+        TopicosAul.AULA,
+        correlacion(),
+        momento,
+        datos);
   }
 
   private static String correlacion() {

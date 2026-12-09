@@ -24,6 +24,13 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <!--
+      The Redis client is a shared, thread-safe Spring bean. The cache adapter never returns it.
+    -->
+    <Match>
+        <Package name="~ec\.edu\.mentora\.classroom\.infrastructure\.cache"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <!--
       Spring Boot binds aul.eventos.* by filling these maps through the getters, so they must stay
       mutable while the context starts. Consumers only read them through topico()/grupo().
     -->

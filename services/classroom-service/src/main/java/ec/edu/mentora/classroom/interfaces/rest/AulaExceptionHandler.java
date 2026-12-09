@@ -4,6 +4,7 @@ import ec.edu.mentora.platform.error.ConflictException;
 import ec.edu.mentora.platform.error.DomainException;
 import ec.edu.mentora.platform.error.NotFoundException;
 import ec.edu.mentora.platform.error.ValidationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
@@ -23,6 +24,12 @@ class AulaExceptionHandler {
   @ExceptionHandler(ConflictException.class)
   ProblemDetail conflicto(ConflictException exception) {
     return problema(HttpStatus.CONFLICT, exception);
+  }
+
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  ProblemDetail restriccion(DataIntegrityViolationException exception) {
+    return ProblemDetail.forStatusAndDetail(
+        HttpStatus.CONFLICT, "The request conflicts with the current state of the resource");
   }
 
   @ExceptionHandler(ValidationException.class)
