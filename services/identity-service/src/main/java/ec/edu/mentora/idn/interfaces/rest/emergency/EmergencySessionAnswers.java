@@ -19,7 +19,6 @@ final class EmergencySessionAnswers {
                 token.value(), "Bearer", token.expiresAt().atOffset(ZoneOffset.UTC)));
       }
       case REJECTED -> throw EmergencyRefusals.refused();
-      case UNAVAILABLE -> throw EmergencyRefusals.unavailable();
     };
   }
 }

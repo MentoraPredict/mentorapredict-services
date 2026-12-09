@@ -4,6 +4,7 @@ import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
@@ -47,14 +48,16 @@ class ListLoginMethodsTest {
   }
 
   @Test
-  void anInstitutionThatNeverSavedOffersItsKeycloakAccounts() {
-    assertThat(list.execute(institution)).containsExactly(keycloak);
+  void anInstitutionThatNeverSavedOffersItsKeycloakAndLocalAccounts() {
+    assertThat(list.execute(institution))
+        .containsExactlyElementsOf(AccessProviders.initial(institution).providers());
   }
 
   @Test
   void aStorageFailureIsNotHidden() {
     store.goDown();
 
-    assertThatThrownBy(() -> list.execute(institution)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> list.execute(institution))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 }

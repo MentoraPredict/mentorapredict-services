@@ -23,7 +23,6 @@ final class EmergencyEnrollmentAnswers {
               HttpStatus.UNPROCESSABLE_CONTENT,
               "The username or the password does not meet the rules");
       case REJECTED -> throw EmergencyRefusals.refused();
-      case UNAVAILABLE -> throw EmergencyRefusals.unavailable();
     };
   }
 }

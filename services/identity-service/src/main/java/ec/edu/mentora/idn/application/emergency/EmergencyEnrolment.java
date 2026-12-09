@@ -2,15 +2,17 @@ package ec.edu.mentora.idn.application.emergency;
 
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
-import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorPort;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
 import ec.edu.mentora.idn.domain.emergency.EmergencyFactors;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
+import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 
 /** Gives an account its password and a new second factor. It stays inactive until confirmed. */
+@UseCase
 public final class EmergencyEnrolment {
   private final EmergencyAccountStorePort store;
   private final PasswordHashPort passwords;

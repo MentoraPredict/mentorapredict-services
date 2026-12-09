@@ -1,11 +1,12 @@
 package ec.edu.mentora.idn.interfaces.security;
 
 import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
+import ec.edu.mentora.idn.domain.token.VerificationKey;
+import java.util.List;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
@@ -13,10 +14,11 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 final class OwnTokenDecoder {
   private OwnTokenDecoder() {}
 
-  static JwtDecoder of(AccessTokenSettings settings, JWKSet keys) {
+  static JwtDecoder of(AccessTokenSettings settings, List<VerificationKey> keys) {
     DefaultJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
     processor.setJWSKeySelector(
-        new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, new ImmutableJWKSet<>(keys)));
+        new JWSVerificationKeySelector<>(
+            JWSAlgorithm.RS256, new ImmutableJWKSet<>(PublishedKeys.asKeySet(keys))));
     // The claims are checked by the validators below.
     processor.setJWTClaimsSetVerifier((claims, context) -> {});
     NimbusJwtDecoder decoder = new NimbusJwtDecoder(processor);

@@ -5,11 +5,13 @@ import ec.edu.mentora.idn.application.port.in.role.UserRolesResult;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.role.BaseRole;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
 /** Only roles that exist in the institution can be given. */
+@UseCase
 public final class AssignUserRole implements AssignUserRoleUseCase {
   private final UserRoleStorePort store;
   private final CustomRoleStorePort customRoles;
@@ -21,11 +23,7 @@ public final class AssignUserRole implements AssignUserRoleUseCase {
 
   @Override
   public UserRolesResult execute(UUID institutionId, UUID userId, String role) {
-    try {
-      return assign(institutionId, userId, role);
-    } catch (IllegalStateException unavailable) {
-      return UserRolesResult.of(UserRolesResult.Status.UNAVAILABLE);
-    }
+    return assign(institutionId, userId, role);
   }
 
   private UserRolesResult assign(UUID institutionId, UUID userId, String role) {

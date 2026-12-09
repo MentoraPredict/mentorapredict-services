@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountResult;
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -50,8 +51,8 @@ class AccountRouteSuccessTest {
         .thenReturn(
             new CreateAccountResult(CreateAccountResult.Status.ALREADY_CREATED, account),
             new CreateAccountResult(CreateAccountResult.Status.PERSON_NOT_CONFIRMED, null),
-            new CreateAccountResult(CreateAccountResult.Status.CONFLICT, null),
-            new CreateAccountResult(CreateAccountResult.Status.UNAVAILABLE, null));
+            new CreateAccountResult(CreateAccountResult.Status.CONFLICT, null))
+        .thenThrow(new ServiceUnavailableException("down"));
     String token = TestAuthority.token(TestAuthority.claims(institution));
     String request = "{\"personId\":\"%s\",\"email\":\"person@example.com\"}".formatted(person);
 

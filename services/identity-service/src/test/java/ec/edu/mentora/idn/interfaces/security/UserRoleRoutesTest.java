@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.ReadUserRolesUseCase;
 import ec.edu.mentora.idn.application.port.in.role.UserRolesResult;
 import ec.edu.mentora.idn.application.port.in.role.UserRolesResult.Status;
@@ -42,8 +43,8 @@ class UserRoleRoutesTest {
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
     when(read.execute(any(), any()))
-        .thenReturn(
-            UserRolesResult.of(Status.USER_NOT_FOUND), UserRolesResult.of(Status.UNAVAILABLE));
+        .thenReturn(UserRolesResult.of(Status.USER_NOT_FOUND))
+        .thenThrow(new ServiceUnavailableException("down"));
     String token = TestAuthority.token(claims);
 
     assertThat(api.call("GET", ROUTE, token).status()).isEqualTo(404);

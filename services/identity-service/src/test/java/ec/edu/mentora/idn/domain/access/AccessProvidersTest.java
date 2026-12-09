@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.domain.access;
 
 import static ec.edu.mentora.idn.domain.access.ProviderKind.KEYCLOAK;
+import static ec.edu.mentora.idn.domain.access.ProviderKind.LOCAL;
 import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -18,7 +19,7 @@ class AccessProvidersTest {
   private final AccessProviders providers = new AccessProviders(List.of(google, microsoft));
 
   @Test
-  void startsWithTheKeycloakAccountsUnderAStableIdentifier() {
+  void startsWithTheKeycloakAndLocalAccountsUnderStableIdentifiers() {
     UUID institution = UUID.randomUUID();
 
     AccessProviders initial = AccessProviders.initial(institution);
@@ -26,9 +27,8 @@ class AccessProvidersTest {
     assertThat(initial).isEqualTo(AccessProviders.initial(institution));
     assertThat(initial).isNotEqualTo(AccessProviders.initial(UUID.randomUUID()));
     assertThat(initial.providers())
-        .singleElement()
         .extracting(AccessProvider::kind)
-        .isEqualTo(KEYCLOAK);
+        .containsExactly(KEYCLOAK, LOCAL);
     assertThat(initial.hasEnabledProvider()).isTrue();
   }
 
@@ -36,8 +36,8 @@ class AccessProvidersTest {
   void keepsTwoProvidersOfOneKindInTheOrderAsked() {
     AccessProviders arranged =
         providers
-            .arrange(
-                List.of(
+            .apply(
+                change(
                     new ProviderSetting(microsoft.id(), true),
                     new ProviderSetting(google.id(), false)))
             .orElseThrow();
@@ -50,10 +50,25 @@ class AccessProvidersTest {
   void anArrangementNamesEveryProviderExactlyOnce() {
     ProviderSetting first = new ProviderSetting(google.id(), true);
 
-    assertThat(providers.arrange(List.of(first))).isEmpty();
-    assertThat(providers.arrange(List.of(first, first))).isEmpty();
-    assertThat(providers.arrange(List.of(first, new ProviderSetting(UUID.randomUUID(), true))))
+    assertThat(providers.apply(change(first))).isEmpty();
+    assertThat(providers.apply(change(first, first))).isEmpty();
+    assertThat(providers.apply(change(first, new ProviderSetting(UUID.randomUUID(), true))))
         .isEmpty();
+  }
+
+  @Test
+  void anInstitutionHasOneProviderOfLocalAccounts() {
+    AccessProvider local = new AccessProvider(UUID.randomUUID(), LOCAL, "Local", false);
+    AccessProvider other = new AccessProvider(UUID.randomUUID(), LOCAL, "More local", false);
+
+    assertThat(new AccessProviders(List.of(local, google)).hasLocalAccounts()).isTrue();
+    assertThat(providers.hasLocalAccounts()).isFalse();
+    assertThatThrownBy(() -> new AccessProviders(List.of(local, other)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static AccessProviderChange change(ProviderSetting... settings) {
+    return new AccessProviderChange(List.of(settings), false);
   }
 
   @Test

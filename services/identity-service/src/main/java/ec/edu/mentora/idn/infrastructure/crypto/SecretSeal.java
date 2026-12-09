@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.crypto;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -41,7 +42,7 @@ final class SecretSeal {
 
   byte[] open(String sealed, String owner) {
     if (!sealed.startsWith(VERSION)) {
-      throw new IllegalStateException("Unknown format of a stored secret");
+      throw new ServiceUnavailableException("Unknown format of a stored secret");
     }
     byte[] all = Base64.getDecoder().decode(sealed.substring(VERSION.length()));
     return run(
@@ -58,7 +59,8 @@ final class SecretSeal {
       cipher.updateAAD(owner.getBytes(StandardCharsets.UTF_8));
       return cipher.doFinal(input);
     } catch (GeneralSecurityException failure) {
-      throw new IllegalStateException("A stored secret cannot be protected or opened", failure);
+      throw new ServiceUnavailableException(
+          "A stored secret cannot be protected or opened", failure);
     }
   }
 }

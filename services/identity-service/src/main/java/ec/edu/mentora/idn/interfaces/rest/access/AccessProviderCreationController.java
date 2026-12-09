@@ -23,7 +23,8 @@ public class AccessProviderCreationController implements AccessProviderCreationA
   public ResponseEntity<AccessProviderStatus> addAccessProvider(
       CreateAccessProviderRequest request) {
     AddAccessProviderResult result =
-        add.execute(TenantContext.require(), AccessProviderMapper.kind(request), request.getName());
+        add.execute(
+            TenantContext.require(), AccessProviderRequestMapper.kind(request), request.getName());
     return switch (result.status()) {
       case ADDED ->
           ResponseEntity.status(201)
@@ -31,9 +32,10 @@ public class AccessProviderCreationController implements AccessProviderCreationA
       case INVALID -> throw AccessProviderErrors.badRequest();
       case NAME_TAKEN ->
           throw AccessProviderErrors.conflict("The institution has a provider with that name");
+      case LOCAL_ACCOUNTS_PRESENT ->
+          throw AccessProviderErrors.conflict("The institution already has local accounts");
       case LIMIT_REACHED ->
           throw AccessProviderErrors.conflict("The institution cannot keep more providers");
-      case UNAVAILABLE -> throw AccessProviderErrors.unavailable();
     };
   }
 }

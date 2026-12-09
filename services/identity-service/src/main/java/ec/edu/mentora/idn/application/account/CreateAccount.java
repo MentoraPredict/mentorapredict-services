@@ -4,28 +4,27 @@ import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.CONFLICT;
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.CREATED;
 import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.PERSON_NOT_CONFIRMED;
-import static ec.edu.mentora.idn.application.port.in.account.CreateAccountResult.Status.UNAVAILABLE;
 
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountResult;
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
 import ec.edu.mentora.idn.application.port.out.account.AccountCreationStorePort;
-import ec.edu.mentora.idn.application.port.out.account.AccountProvisioningPort;
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
+import ec.edu.mentora.idn.application.port.out.provider.NewUser;
 import ec.edu.mentora.idn.domain.account.AccountLink;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 /** Confirms the person and commits the account link and pending events. */
+@UseCase
 public final class CreateAccount implements CreateAccountUseCase {
   private final PersonLookupPort people;
-  private final AccountProvisioningPort accounts;
+  private final OwnProviderAccounts accounts;
   private final AccountCreationStorePort creations;
 
   public CreateAccount(
-      PersonLookupPort people,
-      AccountProvisioningPort accounts,
-      AccountCreationStorePort creations) {
+      PersonLookupPort people, OwnProviderAccounts accounts, AccountCreationStorePort creations) {
     this.people = people;
     this.accounts = accounts;
     this.creations = creations;
@@ -34,12 +33,8 @@ public final class CreateAccount implements CreateAccountUseCase {
   @Override
   public CreateAccountResult execute(UUID institutionId, UUID personId, String email) {
     String normalizedEmail = email.strip().toLowerCase(Locale.ROOT);
-    try {
-      return creations.forPerson(
-          institutionId, personId, () -> createOrRecover(institutionId, personId, normalizedEmail));
-    } catch (IllegalStateException unavailable) {
-      return new CreateAccountResult(UNAVAILABLE, null);
-    }
+    return creations.forPerson(
+        institutionId, personId, () -> createOrRecover(institutionId, personId, normalizedEmail));
   }
 
   private CreateAccountResult createOrRecover(UUID institutionId, UUID personId, String email) {
@@ -49,11 +44,16 @@ public final class CreateAccount implements CreateAccountUseCase {
     Optional<UUID> linked = creations.findAccount(institutionId, personId);
     if (linked.isPresent()) {
       UUID accountId = linked.orElseThrow();
-      return accounts.matchesAccount(institutionId, personId, email, accountId)
+      return accounts.holds(institutionId, new NewUser(personId, email), accountId)
           ? new CreateAccountResult(ALREADY_CREATED, accountId)
           : new CreateAccountResult(CONFLICT, null);
     }
-    Optional<UUID> account = accounts.ensureAccount(institutionId, personId, email);
+    // A user without a Keycloak account has a local one; they cannot be given both yet, and nothing
+    // must be left behind in Keycloak.
+    if (creations.isUser(institutionId, personId)) {
+      return new CreateAccountResult(CONFLICT, null);
+    }
+    Optional<UUID> account = accounts.ensure(institutionId, new NewUser(personId, email));
     if (account.isEmpty()) {
       return new CreateAccountResult(CONFLICT, null);
     }

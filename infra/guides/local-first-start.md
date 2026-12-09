@@ -13,7 +13,7 @@ The "State" line of each step records what has actually been run. Update it when
 | Docker Desktop running | `docker version` must show a server version. |
 | JDK 21 | Only for step 7. |
 | Python 3.12 or later | Only for step 3. |
-| A `.env` file | If you have none: `Copy-Item .env.example .env`, then set `KEYCLOAK_DB_PASSWORD` and `KEYCLOAK_ADMIN_PASSWORD`. Both apply only when the Keycloak database is new. Never commit it. |
+| A `.env` file | If you have none: `Copy-Item .env.example .env`, then set `KEYCLOAK_DB_PASSWORD` and `KEYCLOAK_ADMIN_PASSWORD`. Both apply only when the Keycloak database is new. Set also `IDN_FIRST_ADMINISTRATOR_PASSWORD`: 8 characters or more, without the user name in it. Never commit the file. |
 | Memory | On a machine with about 8 GB, follow the order and stop what the next step does not need. |
 
 The first start of an image downloads it, and building `identity-service` or `eureka-server`
@@ -68,13 +68,10 @@ if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
 cd ..\Mentorapredict-services
 ```
 
-Create a fictitious user in the local Keycloak, which has none. It needs Keycloak and
-`identity-service` running, and prints the password once:
-
-```powershell
-$tid = docker compose exec -T identity-postgres psql -U identity_local_admin -d identity -tAc "select institution_id from idn.installation"
-node ..\Mentorapredict-clients\web\scripts\dev-user.mjs --roles ADM,DOC --tid $tid
-```
+Sign in to the web with user `adminmentorapredict` and the password you put in
+`IDN_FIRST_ADMINISTRATOR_PASSWORD`. The first sign-in asks for a new one. `identity-service` creates
+that administrator when it starts, if no account has that name; if you added the variable later, run
+the `up` command again.
 
 Then start what you need, each in its own terminal, from `mentorapredict-clients`:
 
@@ -86,9 +83,8 @@ Then start what you need, each in its own terminal, from `mentorapredict-clients
 
 What does not work yet:
 
-- Creating an account from the web: `compose.yml` does not pass `identity-service` the Keycloak and
-  event settings it needs.
-- Roles assigned to a user do not change the token that Keycloak issues.
+- Creating an account with an invitation from the web has not been verified locally: events are off
+  in `compose.yml`.
 - Direct permissions, support access and change of email are previews without a server contract.
 - The mobile application does not talk to any server: it offers a test sign-in with invented data.
 

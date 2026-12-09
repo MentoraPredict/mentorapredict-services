@@ -2,14 +2,17 @@ package ec.edu.mentora.idn.application.access;
 
 import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
 import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult;
 import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult.Status;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +31,10 @@ class AddAccessProviderTest {
     assertThat(store.find(institution).orElseThrow().providers())
         .extracting(AccessProvider::name, AccessProvider::enabled)
         .containsExactly(
-            tuple("Cuentas propias", true), tuple("Google", false), tuple("Microsoft", false));
+            tuple("Cuentas propias", true),
+            tuple("Cuentas locales", true),
+            tuple("Google", false),
+            tuple("Microsoft", false));
   }
 
   @Test
@@ -56,8 +62,20 @@ class AddAccessProviderTest {
   }
 
   @Test
+  void addsTheLocalAccountsOnlyOnce() {
+    store.save(
+        institution,
+        new AccessProviders(List.of(AccessProviders.initial(institution).providers().getFirst())));
+
+    assertThat(add.execute(institution, ProviderKind.LOCAL, "Locales").status())
+        .isEqualTo(Status.ADDED);
+    assertThat(add.execute(institution, ProviderKind.LOCAL, "Otras cuentas").status())
+        .isEqualTo(Status.LOCAL_ACCOUNTS_PRESENT);
+  }
+
+  @Test
   void stopsAtTheMaximum() {
-    for (int number = 1; number < AccessProviders.MAX_PROVIDERS; number++) {
+    for (int number = 1; number < AccessProviders.MAX_PROVIDERS - 1; number++) {
       add.execute(institution, OIDC, "Provider " + number);
     }
 
@@ -65,9 +83,10 @@ class AddAccessProviderTest {
   }
 
   @Test
-  void aStorageFailureIsReported() {
+  void aStorageFailureIsNotHidden() {
     store.goDown();
 
-    assertThat(add.execute(institution, OIDC, "Google").status()).isEqualTo(Status.UNAVAILABLE);
+    assertThatThrownBy(() -> add.execute(institution, OIDC, "Google"))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 }

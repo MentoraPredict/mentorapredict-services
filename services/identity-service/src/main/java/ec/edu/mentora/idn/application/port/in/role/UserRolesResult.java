@@ -10,8 +10,7 @@ public record UserRolesResult(Status status, List<String> roles) {
   public enum Status {
     DONE,
     UNKNOWN_ROLE,
-    USER_NOT_FOUND,
-    UNAVAILABLE
+    USER_NOT_FOUND
   }
 
   public UserRolesResult {

@@ -32,7 +32,6 @@ public class EmergencyConfirmationController implements EmergencyConfirmationApi
     return switch (status) {
       case ACTIVATED -> ResponseEntity.noContent().build();
       case REJECTED -> throw EmergencyRefusals.refused();
-      case UNAVAILABLE -> throw EmergencyRefusals.unavailable();
     };
   }
 }

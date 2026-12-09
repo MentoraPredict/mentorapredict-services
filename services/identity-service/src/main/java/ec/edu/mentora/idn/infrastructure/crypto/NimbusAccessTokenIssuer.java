@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.infrastructure.crypto;
 
 import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
-import ec.edu.mentora.idn.application.port.out.token.IssuedAccessToken;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
+import ec.edu.mentora.idn.domain.token.IssuedAccessToken;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

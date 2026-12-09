@@ -30,8 +30,6 @@ public class LoginMethodController implements LoginMethodsApi {
       UUID institutionId = installation.institutionId();
       TenantContext.set(institutionId);
       return ResponseEntity.ok(LoginMethodMapper.response(loginMethods.execute(institutionId)));
-    } catch (IllegalStateException unavailable) {
-      throw AccessProviderErrors.unavailable();
     } finally {
       TenantContext.clear();
     }

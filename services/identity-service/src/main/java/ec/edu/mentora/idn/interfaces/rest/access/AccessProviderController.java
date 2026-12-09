@@ -32,7 +32,7 @@ public class AccessProviderController implements AccessProvidersApi {
       AccessProvidersRequest request) {
     UUID institutionId = TenantContext.require();
     return switch (configure
-        .execute(institutionId, AccessProviderMapper.settings(request))
+        .execute(institutionId, AccessProviderRequestMapper.change(request))
         .status()) {
       case SAVED -> ResponseEntity.ok(current(institutionId));
       case INVALID -> throw AccessProviderErrors.badRequest();
@@ -41,15 +41,10 @@ public class AccessProviderController implements AccessProvidersApi {
       case PROVIDER_UNAVAILABLE ->
           throw AccessProviderErrors.conflict(
               "A provider that is not available cannot be activated");
-      case UNAVAILABLE -> throw AccessProviderErrors.unavailable();
     };
   }
 
   private AccessProvidersResponse current(UUID institutionId) {
-    try {
-      return AccessProviderMapper.response(read.execute(institutionId));
-    } catch (IllegalStateException unavailable) {
-      throw AccessProviderErrors.unavailable();
-    }
+    return AccessProviderMapper.response(read.execute(institutionId));
   }
 }

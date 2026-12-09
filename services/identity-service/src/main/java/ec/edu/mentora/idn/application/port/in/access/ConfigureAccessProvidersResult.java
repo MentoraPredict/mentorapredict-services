@@ -11,7 +11,6 @@ public record ConfigureAccessProvidersResult(Status status) {
     /** No provider would stay offered. */
     LAST_ACTIVE_PROVIDER,
     /** The change offers a provider that cannot be used yet. */
-    PROVIDER_UNAVAILABLE,
-    UNAVAILABLE
+    PROVIDER_UNAVAILABLE
   }
 }

@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.crypto;
 
-import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorPort;
+import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;

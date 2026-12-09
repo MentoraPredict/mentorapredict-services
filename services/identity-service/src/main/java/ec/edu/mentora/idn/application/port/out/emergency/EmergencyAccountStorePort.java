@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.emergency;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
@@ -9,7 +10,7 @@ import java.util.function.Supplier;
 
 /**
  * The emergency accounts of each institution and the record of their use. Every method may fail
- * with {@link IllegalStateException} when the storage cannot answer.
+ * with {@link ServiceUnavailableException} when the storage cannot answer.
  */
 public interface EmergencyAccountStorePort {
   Optional<EmergencyAccount> find(UUID institutionId, EmergencyUsername username);

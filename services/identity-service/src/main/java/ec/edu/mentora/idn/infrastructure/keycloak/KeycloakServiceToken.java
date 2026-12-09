@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
@@ -20,7 +21,7 @@ final class KeycloakServiceToken {
   /** A new token for each call: these calls are rare, so nothing is cached. */
   String request() {
     if (settings.clientSecret().isBlank()) {
-      throw new IllegalStateException("Keycloak service account is not configured");
+      throw new ServiceUnavailableException("Keycloak service account is not configured");
     }
     MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
     form.add("grant_type", "client_credentials");
@@ -35,7 +36,7 @@ final class KeycloakServiceToken {
             .body(TokenResponse.class);
     String token = response == null ? null : response.accessToken();
     if (token == null || token.isBlank()) {
-      throw new IllegalStateException("Keycloak did not return an access token");
+      throw new ServiceUnavailableException("Keycloak did not return an access token");
     }
     return token;
   }

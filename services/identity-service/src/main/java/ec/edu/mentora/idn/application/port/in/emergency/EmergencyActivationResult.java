@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.emergency;
 
-import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
 import org.jspecify.annotations.Nullable;
 
 /** Outcome of starting the activation of an emergency account. */
@@ -11,8 +11,7 @@ public record EmergencyActivationResult(
   public enum Status {
     ENROLLED,
     INVALID,
-    REJECTED,
-    UNAVAILABLE
+    REJECTED
   }
 
   public static EmergencyActivationResult enrolled(SecondFactorEnrollment enrollment) {

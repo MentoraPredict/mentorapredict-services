@@ -5,8 +5,10 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** User roles in PostgreSQL, isolated by row-level security. */
+@Component
 final class JdbcUserRoleStore implements UserRoleStorePort {
   private final InstitutionJdbc db;
 

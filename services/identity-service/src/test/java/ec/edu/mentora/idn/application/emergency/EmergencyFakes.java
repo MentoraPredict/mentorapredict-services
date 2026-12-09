@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.emergency;
 
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
-import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorEnrollment;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorPort;
+import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
 import java.time.Instant;
 import java.util.OptionalLong;
 import java.util.UUID;

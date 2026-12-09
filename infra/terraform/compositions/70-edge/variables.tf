@@ -42,6 +42,9 @@ variable "public_routes" {
     "/v1/login-methods"      = "GET"
     "/oauth2/jwks"           = "GET"
     "/v1/emergency-sessions" = "POST"
+    "/v1/sessions"           = "POST"
+    "/v1/sessions/renewal"   = "POST"
+    "/v1/sessions/closure"   = "POST"
   }
 }
 variable "enable_default_endpoint" {

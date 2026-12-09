@@ -4,13 +4,15 @@ import ec.edu.mentora.idn.application.port.in.emergency.BeginEmergencyActivation
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyActivationResult;
 import ec.edu.mentora.idn.application.port.out.emergency.BootstrapSecretPort;
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
 import ec.edu.mentora.idn.domain.emergency.PasswordPolicy;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.UUID;
 
 /** Starts the first emergency account of the institution with the installation secret. */
+@UseCase
 public final class BeginEmergencyActivation implements BeginEmergencyActivationUseCase {
   private final EmergencyAccountStorePort store;
   private final BootstrapSecretPort bootstrap;
@@ -45,8 +47,6 @@ public final class BeginEmergencyActivation implements BeginEmergencyActivationU
             enrolment.refuse(institutionId, username);
             return EmergencyActivationResult.of(EmergencyActivationResult.Status.REJECTED);
           });
-    } catch (IllegalStateException unavailable) {
-      return EmergencyActivationResult.of(EmergencyActivationResult.Status.UNAVAILABLE);
     } finally {
       Arrays.fill(password, '\0');
     }

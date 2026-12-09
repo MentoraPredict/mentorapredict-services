@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.AssignUserRoleUseCase;
 import ec.edu.mentora.idn.application.port.in.role.RemoveUserRoleUseCase;
 import ec.edu.mentora.idn.application.port.in.role.UserRolesResult;
@@ -49,9 +50,8 @@ class UserRoleAssignmentRoutesTest {
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
     when(remove.execute(any(), any(), any()))
         .thenReturn(
-            UserRolesResult.of(Status.UNKNOWN_ROLE),
-            UserRolesResult.of(Status.USER_NOT_FOUND),
-            UserRolesResult.of(Status.UNAVAILABLE));
+            UserRolesResult.of(Status.UNKNOWN_ROLE), UserRolesResult.of(Status.USER_NOT_FOUND))
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(send("DELETE", "DOC").status()).isEqualTo(422);
     assertThat(send("DELETE", "DOC").status()).isEqualTo(404);

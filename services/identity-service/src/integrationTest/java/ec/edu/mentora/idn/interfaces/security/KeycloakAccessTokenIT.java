@@ -32,7 +32,7 @@ class KeycloakAccessTokenIT {
     assertThat(InstitutionClaim.of(token)).contains(INSTITUTION);
     assertThat(new InstitutionRoles(() -> INSTITUTION).convert(token))
         .extracting(Object::toString)
-        .containsExactly("ROLE_ADM");
+        .containsExactly("INSTITUTION_MEMBER", "ROLE_ADM");
   }
 
   @Test

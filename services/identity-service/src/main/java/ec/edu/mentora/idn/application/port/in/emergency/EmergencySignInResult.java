@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.emergency;
 
-import ec.edu.mentora.idn.application.port.out.token.IssuedAccessToken;
+import ec.edu.mentora.idn.domain.token.IssuedAccessToken;
 import org.jspecify.annotations.Nullable;
 
 /** Outcome of an emergency sign-in. A refusal never says which part was wrong. */
@@ -9,8 +9,7 @@ public record EmergencySignInResult(Status status, @Nullable IssuedAccessToken t
   /** The possible outcomes. */
   public enum Status {
     SIGNED_IN,
-    REJECTED,
-    UNAVAILABLE
+    REJECTED
   }
 
   public static EmergencySignInResult signedIn(IssuedAccessToken token) {

@@ -18,7 +18,6 @@ final class UserRoleAnswers {
           throw new ResponseStatusException(
               HttpStatus.UNPROCESSABLE_CONTENT, "The institution has no such role");
       case USER_NOT_FOUND -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-      case UNAVAILABLE -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     };
   }
 }

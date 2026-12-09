@@ -9,9 +9,11 @@ import ec.edu.mentora.idn.application.port.out.access.ProviderAvailabilityPort;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 
 /** Adds a provider that nobody is offered until an administrator enables it. */
+@UseCase
 public final class AddAccessProvider implements AddAccessProviderUseCase {
   private final AccessProviderStorePort store;
 
@@ -30,16 +32,15 @@ public final class AddAccessProvider implements AddAccessProviderUseCase {
     } catch (IllegalArgumentException invalid) {
       return AddAccessProviderResult.of(Status.INVALID);
     }
-    try {
-      return store.inTransaction(institutionId, () -> add(institutionId, provider));
-    } catch (IllegalStateException unavailable) {
-      return AddAccessProviderResult.of(Status.UNAVAILABLE);
-    }
+    return store.inTransaction(institutionId, () -> add(institutionId, provider));
   }
 
   private AddAccessProviderResult add(UUID institutionId, AccessProvider provider) {
     AccessProviders current =
         store.find(institutionId).orElseGet(() -> AccessProviders.initial(institutionId));
+    if (provider.kind() == ProviderKind.LOCAL && current.hasLocalAccounts()) {
+      return AddAccessProviderResult.of(Status.LOCAL_ACCOUNTS_PRESENT);
+    }
     if (current.hasName(provider.name())) {
       return AddAccessProviderResult.of(Status.NAME_TAKEN);
     }

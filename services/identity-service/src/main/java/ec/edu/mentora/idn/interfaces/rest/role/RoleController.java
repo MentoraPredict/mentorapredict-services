@@ -35,16 +35,11 @@ public class RoleController implements RolesApi {
       case UNKNOWN_PERMISSIONS ->
           throw RoleResponses.unknownPermissions(result.unknownPermissions());
       case NAME_TAKEN -> throw RoleResponses.nameTaken();
-      case UNAVAILABLE -> throw RoleResponses.unavailable();
     };
   }
 
   @Override
   public ResponseEntity<RolesResponse> listRoles() {
-    try {
-      return ResponseEntity.ok(RoleResponses.roles(list.execute(TenantContext.require())));
-    } catch (IllegalStateException unavailable) {
-      throw RoleResponses.unavailable();
-    }
+    return ResponseEntity.ok(RoleResponses.roles(list.execute(TenantContext.require())));
   }
 }

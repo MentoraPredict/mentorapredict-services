@@ -2,6 +2,9 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.application.port.out.provider.NewUser;
+import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.idn.domain.access.ProviderRef;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -54,8 +57,11 @@ class KeycloakAccountProvisioningTest {
   }
 
   private boolean matches() {
-    return new KeycloakAccountProvisioning(keycloak.settings())
-        .matchesAccount(institution, person, EMAIL, account);
+    return new KeycloakAccountProvisioning(keycloak.connections())
+        .holds(
+            new ProviderRef(institution, UUID.randomUUID(), ProviderKind.KEYCLOAK),
+            new NewUser(person, EMAIL),
+            account.toString());
   }
 
   private void answerUserWithInstitutions(String values) {

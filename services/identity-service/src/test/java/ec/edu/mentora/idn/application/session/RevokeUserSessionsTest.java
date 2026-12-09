@@ -1,15 +1,16 @@
 package ec.edu.mentora.idn.application.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult.Status;
-import ec.edu.mentora.idn.application.port.out.session.SessionLogoutPort;
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
 import ec.edu.mentora.idn.domain.session.SessionRevocation;
 import java.time.Clock;
@@ -25,9 +26,9 @@ class RevokeUserSessionsTest {
   private static final Instant NOW = Instant.parse("2026-12-02T10:15:30Z");
 
   private final SessionRevocationStorePort store = mock(SessionRevocationStorePort.class);
-  private final SessionLogoutPort logout = mock(SessionLogoutPort.class);
+  private final ProviderSessions providers = mock(ProviderSessions.class);
   private final RevokeUserSessions revoke =
-      new RevokeUserSessions(store, logout, Clock.fixed(NOW, ZoneOffset.UTC));
+      new RevokeUserSessions(store, providers, Clock.fixed(NOW, ZoneOffset.UTC));
   private final UUID institution = UUID.randomUUID();
   private final UUID user = UUID.randomUUID();
 
@@ -40,7 +41,7 @@ class RevokeUserSessionsTest {
               calls.add("record");
               return Optional.of(new SessionRevocation(NOW));
             });
-    doAnswer(invocation -> calls.add("logout")).when(logout).endSessions(user);
+    doAnswer(invocation -> calls.add("logout")).when(providers).endAll(institution, user);
 
     RevokeUserSessionsResult result = revoke.execute(institution, user);
 
@@ -53,23 +54,25 @@ class RevokeUserSessionsTest {
     when(store.revoke(institution, user, NOW)).thenReturn(Optional.empty());
 
     assertThat(revoke.execute(institution, user).status()).isEqualTo(Status.USER_NOT_FOUND);
-    verifyNoInteractions(logout);
+    verifyNoInteractions(providers);
   }
 
   @Test
   void aStorageFailureClosesNothing() {
-    when(store.revoke(institution, user, NOW)).thenThrow(new IllegalStateException());
+    when(store.revoke(institution, user, NOW)).thenThrow(new ServiceUnavailableException("down"));
 
-    assertThat(revoke.execute(institution, user).status()).isEqualTo(Status.UNAVAILABLE);
-    verifyNoInteractions(logout);
+    assertThatThrownBy(() -> revoke.execute(institution, user))
+        .isInstanceOf(ServiceUnavailableException.class);
+    verifyNoInteractions(providers);
   }
 
   @Test
   void anIdentityProviderFailureIsNotReportedAsSuccess() {
     stored();
-    doThrow(new IllegalStateException()).when(logout).endSessions(user);
+    doThrow(new ServiceUnavailableException("down")).when(providers).endAll(institution, user);
 
-    assertThat(revoke.execute(institution, user).status()).isEqualTo(Status.UNAVAILABLE);
+    assertThatThrownBy(() -> revoke.execute(institution, user))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 
   private void stored() {

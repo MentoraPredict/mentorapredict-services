@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.stereotype.Component;
 
 /** Keeps one row per provider, isolated by institution through row-level security. */
+@Component
 final class JdbcAccessProviderStore implements AccessProviderStorePort {
   private final InstitutionJdbc db;
 

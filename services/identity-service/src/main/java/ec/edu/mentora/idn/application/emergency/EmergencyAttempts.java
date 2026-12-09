@@ -3,9 +3,10 @@ package ec.edu.mentora.idn.application.emergency;
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorPort;
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
+import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.Optional;
@@ -15,6 +16,7 @@ import java.util.UUID;
  * Checks both factors of an emergency account, counts failures, locks and records every attempt. It
  * must run inside the transaction of the username, so attempts cannot be tried in parallel.
  */
+@UseCase
 public final class EmergencyAttempts {
   private final EmergencyAccountStorePort store;
   private final PasswordHashPort passwords;

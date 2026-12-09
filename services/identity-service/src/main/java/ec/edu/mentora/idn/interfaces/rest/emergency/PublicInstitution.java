@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.rest.emergency;
 
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -18,21 +18,13 @@ final class PublicInstitution {
       String username,
       String password,
       BiFunction<UUID, PasswordCredentials, T> operation) {
-    UUID institutionId = identifier(installation);
+    UUID institutionId = installation.institutionId();
     TenantContext.set(institutionId);
     try (PasswordCredentials credentials =
         new PasswordCredentials(username, password.toCharArray())) {
       return operation.apply(institutionId, credentials);
     } finally {
       TenantContext.clear();
-    }
-  }
-
-  private static UUID identifier(ReadInstallationUseCase installation) {
-    try {
-      return installation.institutionId();
-    } catch (IllegalStateException unavailable) {
-      throw EmergencyRefusals.unavailable();
     }
   }
 }

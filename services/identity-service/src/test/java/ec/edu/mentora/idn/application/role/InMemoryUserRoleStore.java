@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.role;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -49,7 +50,7 @@ final class InMemoryUserRoleStore implements UserRoleStorePort {
 
   private void check() {
     if (down) {
-      throw new IllegalStateException("down");
+      throw new ServiceUnavailableException("down");
     }
   }
 }

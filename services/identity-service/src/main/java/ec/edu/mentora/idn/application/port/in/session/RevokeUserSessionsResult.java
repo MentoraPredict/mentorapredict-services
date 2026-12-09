@@ -9,8 +9,7 @@ public record RevokeUserSessionsResult(Status status, @Nullable Instant revokedA
   /** The possible outcomes. */
   public enum Status {
     REVOKED,
-    USER_NOT_FOUND,
-    UNAVAILABLE
+    USER_NOT_FOUND
   }
 
   /** Every token issued up to that moment is rejected and the sessions are closed. */
