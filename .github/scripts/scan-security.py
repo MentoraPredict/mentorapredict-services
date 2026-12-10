@@ -112,8 +112,9 @@ def show_exceptions(exceptions: list[dict], reports: Path | None) -> None:
     if active and os.environ.get("GITHUB_ACTIONS") == "true":
         print(f"::warning::The security scan is applying {active} exception(s).")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        listed = "\n".join(lines or ["none"])
+    # Without exceptions there is nothing to look at in the page of the run.
+    if summary and lines:
+        listed = "\n".join(lines)
         with open(summary, "a", encoding="utf-8") as stream:
             stream.write(f"## {title}\n\n~~~text\n{listed}\n~~~\n")
     if reports:
