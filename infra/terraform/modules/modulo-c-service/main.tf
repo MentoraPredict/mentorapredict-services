@@ -241,6 +241,13 @@ resource "aws_ssm_parameter" "consumed_topics" {
   value = join(",", var.consumed_topics)
   tags  = local.tags
 }
+
+resource "aws_ssm_parameter" "lake_ingestion_topics" {
+  name  = format("%s/services/%s/lake_ingestion_topics", var.ssm_prefix, local.service_lower)
+  type  = "StringList"
+  value = join(",", var.lake_ingestion_topics)
+  tags  = local.tags
+}
 resource "aws_ssm_parameter" "level" {
   name  = format("%s/services/%s/level", var.ssm_prefix, local.service_lower)
   type  = "String"

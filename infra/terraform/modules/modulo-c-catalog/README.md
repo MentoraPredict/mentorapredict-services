@@ -7,7 +7,7 @@ The catalogue composes two canonical contract files instead of maintaining a sec
 
 Terraform reads those files directly. A topic is created by composition `82-modulo-c-topics` only when it is in the Module C-owned catalogue; external A/B topics are consumer dependencies and are never created by C.
 
-AUL publishes only its four topics and consumes only its six declared A/B inputs. ATT publishes only `mp.att.asistencia.v1` and `mp.att.justificacion.v1`, and consumes only `mp.aul.aula.v1` and `mp.peo.persona.v1`. No wildcard topic list is generated.
+AUL publishes only its four topics and consumes only its six declared A/B inputs. ATT publishes only `mp.att.asistencia.v1` and `mp.att.justificacion.v1`, and consumes only `mp.aul.aula.v1` and `mp.peo.persona.v1`. Restricted reads are separated from the analytics lake-ingestion path: RSK is the direct consumer of `mp.aul.actividad.v1`, while ANL receives it only in the `lake_ingestion_topics` list. No wildcard topic list is generated.
 
 Valkey remains enabled only for AUL and CNT. ATT does not receive S3 access: evidence and attachments belong to the shared FIL service.
 

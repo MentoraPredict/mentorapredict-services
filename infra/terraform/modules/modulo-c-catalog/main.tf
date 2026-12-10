@@ -4,7 +4,10 @@ terraform {
 
 locals {
   topic_contract = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-topics.json"))
-  service_topic_contract = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-service-topics.json")).services
+  service_topic_catalog = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-service-topics.json"))
+  service_topic_contract = local.service_topic_catalog.services
+  restricted_reads = local.service_topic_catalog.restrictedReads
+  lake_ingestion = local.service_topic_catalog.lakeIngestion
 
   service_definitions = {
     AUL = {
@@ -93,10 +96,22 @@ locals {
     for code, service in local.service_definitions :
     code => merge(service, {
       produced_topics = local.service_topic_contract[lower(code)].produces
-      consumed_topics = local.service_topic_contract[lower(code)].consumes
+      consumed_topics = [
+        for topic in local.service_topic_contract[lower(code)].consumes :
+        topic
+        if !contains(keys(local.restricted_reads), topic) ||
+        contains(lookup(local.restricted_reads, topic, []), lower(code))
+      ]
+      lake_ingestion_topics = lookup(local.lake_ingestion, lower(code), [])
       topics = distinct(concat(
         local.service_topic_contract[lower(code)].produces,
-        local.service_topic_contract[lower(code)].consumes
+        [
+          for topic in local.service_topic_contract[lower(code)].consumes :
+          topic
+          if !contains(keys(local.restricted_reads), topic) ||
+          contains(lookup(local.restricted_reads, topic, []), lower(code))
+        ],
+        lookup(local.lake_ingestion, lower(code), [])
       ))
     })
   }
@@ -113,20 +128,25 @@ locals {
       partition_key      = topic.partitionKey
       schema             = topic.schema
       schema_status      = topic.schemaStatus
+      restricted_readers = lookup(local.restricted_reads, topic.topic, [])
       consumers = [
-        for code, service in local.service_topic_contract :
-        upper(code) if contains(service.consumes, topic.topic)
+        for code, service in local.services :
+        upper(code) if contains(service.consumed_topics, topic.topic)
+      ]
+      lake_ingestion_consumers = [
+        for code, service in local.services :
+        upper(code) if contains(service.lake_ingestion_topics, topic.topic)
       ]
     }
   }
 }
 
 output "services" {
-  description = "Module C service catalogue with explicit producer and consumer topic permissions."
+  description = "Module C service catalogue with explicit producer, direct-consumer and lake-ingestion topic permissions."
   value       = local.services
 }
 
 output "topics" {
-  description = "Only the 17 Module C-owned topics from the canonical contract, including ownership and schema metadata."
+  description = "Only the 17 Module C-owned topics from the canonical contract, including ownership, restricted readers and schema metadata."
   value       = local.topics
 }

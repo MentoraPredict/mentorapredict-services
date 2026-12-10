@@ -58,7 +58,13 @@ variable "produced_topics" {
 }
 
 variable "consumed_topics" {
-  description = "Exact Module C and approved external topics this service is allowed to consume."
+  description = "Exact Module C and approved external topics this service is allowed to consume directly."
+  type        = list(string)
+  default     = []
+}
+
+variable "lake_ingestion_topics" {
+  description = "Restricted topics this service may receive only through the approved analytics lake-ingestion path."
   type        = list(string)
   default     = []
 }

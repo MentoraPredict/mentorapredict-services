@@ -92,6 +92,7 @@ module "service" {
   topics                      = each.value.topics
   produced_topics             = each.value.produced_topics
   consumed_topics             = each.value.consumed_topics
+  lake_ingestion_topics        = each.value.lake_ingestion_topics
   valkey_enabled              = each.value.valkey_enabled
   role_name_prefix            = var.role_name_prefix
   db_host                     = module.data.rds_address

@@ -63,8 +63,12 @@ output "service_produced_topics" {
   value       = { for code, service in module.service : code => service.produced_topics }
 }
 output "service_consumed_topics" {
-  description = "Exact consumed topic lists keyed by Module C service code."
+  description = "Exact direct-consumer topic lists keyed by Module C service code."
   value       = { for code, service in module.service : code => service.consumed_topics }
+}
+output "service_lake_ingestion_topics" {
+  description = "Restricted topic lists for approved lake-ingestion paths, keyed by service code."
+  value       = { for code, service in module.service : code => service.lake_ingestion_topics }
 }
 output "replicas_min" {
   description = "Minimum replicas derived from the service catalogue criticality level."
@@ -79,7 +83,8 @@ output "topic_access" {
   value = {
     for code, service in module.catalog.services : code => {
       produced = service.produced_topics
-      consumed = service.consumed_topics
+      consumed       = service.consumed_topics
+      lake_ingestion = service.lake_ingestion_topics
     }
   }
 }

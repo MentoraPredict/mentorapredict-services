@@ -180,6 +180,40 @@ def validate_service_catalog(
                     f"services.{code} consumes {topic!r}, outside the owned and allowed external catalogues"
                 )
 
+    restricted_reads = service_catalog.get("restrictedReads", {})
+    lake_ingestion = service_catalog.get("lakeIngestion", {})
+    if not isinstance(restricted_reads, dict) or not isinstance(lake_ingestion, dict):
+        raise ValueError("restrictedReads and lakeIngestion must be JSON objects")
+
+    for topic, readers in restricted_reads.items():
+        if topic not in topic_owners:
+            raise ValueError(f"restrictedReads references unknown topic {topic!r}")
+        if not isinstance(readers, list) or not readers:
+            raise ValueError(f"restrictedReads.{topic} must list at least one direct reader")
+        for reader in readers:
+            if reader not in services or topic not in services[reader]["consumes"]:
+                raise ValueError(
+                    f"restricted reader {reader!r} must be a declared consumer of {topic!r}"
+                )
+        for code, service in services.items():
+            if (
+                topic in service["consumes"]
+                and code not in readers
+                and topic not in lake_ingestion.get(code, [])
+            ):
+                raise ValueError(
+                    f"services.{code} cannot directly consume restricted topic {topic!r}"
+                )
+
+    for code, topics in lake_ingestion.items():
+        if code not in services or not isinstance(topics, list):
+            raise ValueError(f"lakeIngestion.{code} must reference a known service and topic list")
+        for topic in topics:
+            if topic not in services[code]["consumes"] or topic not in restricted_reads:
+                raise ValueError(
+                    f"lakeIngestion.{code} may only include topics declared as restricted consumes"
+                )
+
     missing_producers = set(topic_owners).difference(published_by)
     if missing_producers:
         raise ValueError(

@@ -75,6 +75,11 @@ run "plans_service_role" {
     condition     = output.consumed_topics == ["mp.peo.persona.v1"]
     error_message = "The task role catalogue must expose the exact consumed topics."
   }
+
+  assert {
+    condition     = output.lake_ingestion_topics == []
+    error_message = "AUL must not receive analytics lake-ingestion topics."
+  }
 }
 
 run "reuses_existing_role" {

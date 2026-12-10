@@ -34,8 +34,13 @@ output "produced_topics" {
 }
 
 output "consumed_topics" {
-  description = "Explicit topics this service consumes."
+  description = "Explicit topics this service consumes directly."
   value       = var.consumed_topics
+}
+
+output "lake_ingestion_topics" {
+  description = "Restricted topics available only through the approved lake-ingestion path."
+  value       = var.lake_ingestion_topics
 }
 
 output "replicas_min" {

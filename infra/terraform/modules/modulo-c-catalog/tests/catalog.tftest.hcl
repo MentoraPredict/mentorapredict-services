@@ -78,10 +78,30 @@ run "declares_aul_and_att_topic_access" {
   assert {
     condition = alltrue(flatten([
       for service in values(output.services) : [
-        for topic in concat(service.produced_topics, service.consumed_topics) :
+        for topic in concat(service.produced_topics, service.consumed_topics, service.lake_ingestion_topics) :
         !strcontains(topic, "*")
       ]
     ]))
     error_message = "No service may receive wildcard topic access."
+  }
+
+  assert {
+    condition     = !contains(output.services["ANL"].consumed_topics, "mp.aul.actividad.v1")
+    error_message = "ANL must not receive direct access to the restricted activity topic."
+  }
+
+  assert {
+    condition     = output.services["ANL"].lake_ingestion_topics == ["mp.aul.actividad.v1"]
+    error_message = "ANL may receive the restricted activity event only through its declared lake-ingestion path."
+  }
+
+  assert {
+    condition     = contains(output.services["RSK"].consumed_topics, "mp.aul.actividad.v1")
+    error_message = "RSK is the only direct service consumer of the restricted activity topic."
+  }
+
+  assert {
+    condition     = output.topics["mp.aul.actividad.v1"].consumers == ["RSK"] && output.topics["mp.aul.actividad.v1"].lake_ingestion_consumers == ["ANL"]
+    error_message = "The topic output must distinguish direct consumers from lake ingestion."
   }
 }
