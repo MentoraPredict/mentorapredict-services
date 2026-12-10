@@ -70,7 +70,9 @@ jobs:
       # already run them, as cd.yml does, skips them here.
       - name: Probar los scripts del pipeline
         if: ${{ !inputs.omitir_pruebas_scripts }}
-        run: python3 -m unittest discover -s .github/scripts/tests
+        # -b shows the output of a test only when it fails: the scripts under test print annotations
+        # of GitHub, which would appear in the run as errors and warnings of this job.
+        run: python3 -m unittest discover -b -s .github/scripts/tests
       - name: Seleccionar proyectos e imágenes afectados
         id: detectar
         env:
@@ -107,6 +109,7 @@ jobs:
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
+          add-job-summary: on-failure
           # By default only the default branch writes the cache. Writing it here lets the next
           # jobs and the next push to the same pull request reuse it.
           cache-read-only: false
@@ -217,6 +220,8 @@ jobs:
           java-version: '21'
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          add-job-summary: on-failure
       - name: Ejecutar las pruebas unitarias
         env:
           TAREAS: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].unitarias }}
@@ -227,6 +232,19 @@ jobs:
         env:
           PROYECTO: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].servicios }}
         run: python3 .github/scripts/verify-quality-gates.py
+      # The counts, always: the summary of the last job reads them.
+      - name: Contar las pruebas
+        if: always()
+        continue-on-error: true
+        run: python3 .github/scripts/summarize-tests.py collect unitarias resumen-pruebas.json
+      - name: Guardar los resultados de las pruebas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resultados-unitarias-${{ matrix.proyecto }}
+          path: resumen-pruebas.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Guardar reportes si falla el trabajo
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -264,11 +282,26 @@ jobs:
           java-version: '21'
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          add-job-summary: on-failure
       - name: Ejecutar las pruebas funcionales y de integración
         if: fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].funcionales != ''
         env:
           TAREAS: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].funcionales }}
         run: ./gradlew $TAREAS --continue
+      # The counts, always: the summary of the last job reads them.
+      - name: Contar las pruebas
+        if: always()
+        continue-on-error: true
+        run: python3 .github/scripts/summarize-tests.py collect funcionales resumen-pruebas.json
+      - name: Guardar los resultados de las pruebas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resultados-funcionales-${{ matrix.proyecto }}
+          path: resumen-pruebas.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Guardar reportes si falla el trabajo
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -309,6 +342,8 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Construir la imagen
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_SUMMARY: false
         with:
           context: .
           file: services/${{ matrix.proyecto }}/Dockerfile
@@ -364,7 +399,7 @@ jobs:
           persist-credentials: false
       # The version of the laboratory machines (see TERRAFORM_IMAGE in deploy-environment.py).
       - name: Preparar Terraform
-        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.2
           terraform_wrapper: false
@@ -376,7 +411,21 @@ jobs:
       - name: Revisar el formato, validar y probar
         run: |
           mkdir -p "$TF_PLUGIN_CACHE_DIR"
-          sh .github/scripts/check-terraform.sh
+          # The log is kept to count the tests; pipefail keeps the result of the check.
+          set -o pipefail
+          sh .github/scripts/check-terraform.sh 2>&1 | tee "$RUNNER_TEMP/terraform.log"
+      - name: Contar las pruebas
+        if: always()
+        continue-on-error: true
+        run: python3 .github/scripts/summarize-tests.py terraform "$RUNNER_TEMP/terraform.log" resumen-pruebas.json
+      - name: Guardar los resultados de las pruebas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resultados-terraform
+          path: resumen-pruebas.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Lint of the OpenAPI contracts. The rules are in .github/redocly.yaml. It runs only when a
   # contract changes.
@@ -424,27 +473,22 @@ jobs:
       FUNCIONALES_EN_DEV: ${{ vars.CI_FUNCIONALES_EN_DEV == 'true' }}
       IMAGENES_EN_DEV: ${{ vars.CI_IMAGENES_EN_DEV == 'true' }}
     steps:
+      # The summary is extra: if reading the reports fails, the required check does not.
+      - name: Descargar el script del resumen
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Descargar los resultados de las pruebas
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: resultados-*
+          path: resultados
       - name: Resumir el resultado
-        run: |
-          {
-            echo '## Resumen de CI'
-            printf -- '- Proyectos seleccionados: `%s`\n' "${SELECCION:-no disponibles}"
-            printf -- '- Imágenes a comprobar: `%s`\n\n' "${IMAGENES:-no disponibles}"
-            echo '| Trabajo | Resultado |'
-            echo '| --- | --- |'
-            printf '| 1. Detectar cambios | %s |\n' "$CAMBIOS"
-            printf '| 2. Análisis estático | %s |\n' "$ESTATICO"
-            printf '| 3. Pruebas unitarias | %s |\n' "$UNITARIAS"
-            printf '| 4. Pruebas funcionales | %s |\n' "$FUNCIONALES"
-            printf '| 5. Comprobar imagen | %s |\n' "$IMAGEN"
-            printf '| 6. Escaneo de secretos | %s |\n' "$SECRETOS"
-            if [ "$RAPIDO" = true ] && { [ "$UNITARIAS_EN_DEV" != true ] || [ "$FUNCIONALES_EN_DEV" != true ]; }; then
-              printf '\nEn PR hacia dev hay pruebas desactivadas; ejecútalas en local.\n'
-            fi
-            if [ "$RAPIDO" = true ] && [ "$IMAGENES_EN_DEV" != true ] && [ "$IMAGENES" != '[]' ]; then
-              printf '\nImágenes no comprobadas: se activa con la variable `CI_IMAGENES_EN_DEV`.\n'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        continue-on-error: true
+        run: python3 .github/scripts/summarize-tests.py report resultados carga >> "$GITHUB_STEP_SUMMARY"
       - name: Verificar el resultado
         run: |
           test "$SECRETOS" = success

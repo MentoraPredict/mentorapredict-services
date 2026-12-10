@@ -383,10 +383,13 @@ def summary(projects: list[str], rows: list[tuple[str, str]], root: Path, images
         chosen = [label for name, label in OTHER_CHECKS.items() if others[name]]
         lines += ["", f"Otras comprobaciones: {', '.join(chosen) if chosen else 'ninguna'}."]
     if rows:
-        lines += ["", "| Archivo | Efecto |", "| --- | --- |"]
+        # Folded: a large change would hide the summaries below it.
+        lines += ["", f"<details><summary>Archivos cambiados ({len(rows)})</summary>",
+                  "", "| Archivo | Efecto |", "| --- | --- |"]
         lines += [f"| `{path}` | {effect} |" for path, effect in rows[:SUMMARY_ROWS]]
         if len(rows) > SUMMARY_ROWS:
             lines += ["", f"Y {len(rows) - SUMMARY_ROWS} archivos más."]
+        lines += ["", "</details>"]
     return "\n".join(lines)
 
 

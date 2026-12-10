@@ -1,0 +1,126 @@
+spring:
+  application:
+    name: identity-service
+  threads:
+    virtual:
+      enabled: true
+  kafka:
+    bootstrap-servers: ${IDN_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        max.block.ms: 5000
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    url: ${DB_MIGRATION_URL:${DB_URL}}
+    user: ${DB_MIGRATION_USER}
+    password: ${DB_MIGRATION_PASSWORD}
+    clean-disabled: true
+    validate-migration-naming: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      show-components: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+
+# Access tokens of Keycloak. Without an issuer the service starts and rejects every token, so the
+# business routes cannot be used. The JWKS address is optional: set it when the service reaches
+# Keycloak through another address than the one in the tokens.
+mentora:
+  keycloak:
+    base-url: ${IDN_KEYCLOAK_BASE_URL:http://localhost:8180}
+    realm: ${IDN_KEYCLOAK_REALM:mentora}
+    client-id: ${IDN_KEYCLOAK_CLIENT_ID:identity-service}
+    client-secret: ${IDN_KEYCLOAK_CLIENT_SECRET:}
+    # Addresses an administrator may use besides any https one, such as plain http inside a
+    # private network. Separated by commas.
+    allowed-base-urls: ${IDN_KEYCLOAK_ALLOWED_BASE_URLS:}
+    # Keycloak as browsers reach it. Empty when it is the same address as base-url.
+    public-url: ${IDN_KEYCLOAK_PUBLIC_URL:}
+  # Encrypts the secrets an administrator saves. A base64 key of 32 bytes kept out of the database.
+  provider-secrets:
+    key-file: ${IDN_PROVIDER_SECRETS_KEY_FILE:}
+  # Kinds of access provider an institution may enable, besides Keycloak, which is always
+  # available. LOCAL needs identity-service to sign tokens. OIDC, SAML and ACTIVE_DIRECTORY stay
+  # off until their adapters exist (HU-IDN-001, HU-IDN-013); list them here, separated by commas,
+  # once they work.
+  access-providers:
+    available: ${IDN_ACCESS_PROVIDERS_AVAILABLE:KEYCLOAK,LOCAL}
+  # Sign-in with user name and password. Refused attempts of one address are limited within fifteen
+  # minutes. Behind proxies, forwarded-hops is how many entries they add to X-Forwarded-For; with
+  # zero the address of the connection is used, which behind a proxy is the same for everybody.
+  # Created when the service starts, only if both are set and the user name is free.
+  first-administrator:
+    username: ${IDN_FIRST_ADMINISTRATOR_USERNAME:}
+    password: ${IDN_FIRST_ADMINISTRATOR_PASSWORD:}
+    # The account of Keycloak it signs in with where a password alone is not enough, as in QA.
+    keycloak-username: ${IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME:}
+  sign-in:
+    # Temporary exception until the second factor of MPC-84. The deployments turn it on.
+    administrator-password: ${IDN_ADMIN_PASSWORD_SIGN_IN:false}
+    # Sign-in on the page of a provider: the address of this service the provider sends people back
+    # to, and the only addresses of the applications they may be returned to, separated by commas.
+    callback-url: ${IDN_SIGN_IN_CALLBACK_URL:}
+    return-urls: ${IDN_SIGN_IN_RETURN_URLS:}
+    failures-per-address: ${IDN_SIGN_IN_FAILURES_PER_ADDRESS:100}
+    forwarded-hops: ${IDN_FORWARDED_HOPS:0}
+  # The web application in the browser: the origins it is served from, separated by commas, and the
+  # cookie that renews its sessions. The path includes any prefix the gateway adds.
+  web:
+    allowed-origins: ${IDN_WEB_ORIGINS:}
+    cookie-path: ${IDN_SESSION_COOKIE_PATH:/v1/sessions}
+    cookie-same-site: ${IDN_SESSION_COOKIE_SAME_SITE:Strict}
+  events:
+    enabled: ${IDN_EVENTS_ENABLED:false}
+  # State the API Gateway authorizer reads from Valkey. The address may carry a password, as in
+  # rediss://:password@host:6379, so pass it as a secret.
+  authorizer:
+    enabled: ${IDN_AUTHORIZER_ENABLED:false}
+    valkey-url: ${IDN_VALKEY_URL:redis://localhost:6380}
+  security:
+    access-token:
+      issuer: ${IDN_TOKEN_ISSUER:}
+      jwks-uri: ${IDN_TOKEN_JWKS_URI:}
+  # Tokens signed by identity-service. Set the issuer and the signing key together, or neither.
+  # Keys are PEM files outside the database and the repository; published-keys lists public keys
+  # to publish besides the signing one while keys are rotated.
+  token-issuer:
+    issuer: ${IDN_ISSUER:}
+    signing-key: ${IDN_SIGNING_KEY_FILE:}
+    published-keys: ${IDN_PUBLISHED_KEY_FILES:}
+  # Emergency administrators. Without the key file there are none. The bootstrap secret creates the
+  # first one and stops working once that account is active.
+  emergency:
+    secrets-key-file: ${IDN_EMERGENCY_KEY_FILE:}
+    bootstrap-secret: ${IDN_EMERGENCY_BOOTSTRAP_SECRET:}
+
+# The local documentation interface is enabled only by the dev profile.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

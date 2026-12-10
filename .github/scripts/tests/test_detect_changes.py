@@ -405,6 +405,8 @@ class AffectedSelectionTest(unittest.TestCase):
         text = DETECT.summary(["risk-service"], DETECT.explain(paths, self.root), self.root, [])
         self.assertEqual(text.count("| revisa risk-service |"), DETECT.SUMMARY_ROWS)
         self.assertIn("Y 5 archivos más.", text)
+        self.assertIn(f"<summary>Archivos cambiados ({len(paths)})</summary>", text)
+        self.assertTrue(text.endswith("</details>"))
 
     def test_summary_of_a_manual_run_gives_the_reason(self):
         text = DETECT.summary(["ALL-SERVICES"], [], self.root, [], "**Se revisa todo.** Manual.")
