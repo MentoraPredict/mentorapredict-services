@@ -116,6 +116,18 @@ class SummarizeTestsTest(unittest.TestCase):
         self.assertIn("| Duración p95 | 310 ms |", text)
         self.assertIn("| Duración p99 | n/d |", text)
 
+    def test_adds_the_counts_and_keeps_the_worst_times_of_several_laboratories(self):
+        for lab, requests, p95 in (("A", 100, 200), ("B", 50, 400)):
+            metrics = {"checks": {"passes": requests, "fails": 0}, "http_reqs": {"count": requests},
+                       "http_req_duration": {"p(95)": p95}}
+            self.write(f"load/load-tests-qa-{lab}/summary.json", json.dumps({"metrics": metrics}))
+
+        text = self.report({**PASSED, "CARGA": "success"})
+
+        self.assertIn("2 laboratorios", text)
+        self.assertIn("| Peticiones | 150 |", text)
+        self.assertIn("| Duración p95 | 400 ms |", text)
+
     def test_says_when_the_load_tests_could_not_run(self):
         text = self.report({**PASSED, "CARGA": "failure"})
 

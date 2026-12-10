@@ -58,7 +58,7 @@ choose a new one. In QA the administrator can sign in with a password only while
 Five wrong passwords in a row lock the account for fifteen minutes, so `setup()` signs in once before the
 load starts and stops with the reason if it fails. The scripts never send a wrong password.
 
-Use a **dedicated account** and fictitious data. The `authorized` scenario keeps one session per VU open
+Use a **dedicated account** and fictitious data. In QA and production it is `pruebascarga`, created by the deployment. The `authorized` scenario keeps one session per VU open
 until the end of the run; those sessions expire by themselves (14 days without use for `MOBILE`) and can be
 revoked at once with `POST /v1/users/{userId}/session-revocations`. The `sign-in` scenario leaves none open.
 
@@ -67,7 +67,7 @@ revoked at once with `POST /v1/users/{userId}/session-revocations`. The `sign-in
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `BASE_URL` | `http://localhost:8081` | `identity-service` or the API Gateway, with no trailing slash |
-| `TARGET_ENV` | | Must be `qa` when `BASE_URL` is not local. Nothing else is accepted: never run it against production |
+| `TARGET_ENV` | | `qa` or `prod` when `BASE_URL` is not local; it names the environment, because the address does not. `prod` takes only `PROFILE=smoke` |
 | `LOAD_USERNAME`, `LOAD_PASSWORD` | | The account. Required unless `SCENARIOS=public` |
 | `PROFILE` | `smoke` | `smoke`, `load` or `stress` |
 | `SCENARIOS` | `public,sign-in,authorized` | A comma-separated subset |
@@ -98,6 +98,62 @@ k6 run -e BASE_URL=$url -e TARGET_ENV=qa -e PROFILE=load --summary-export tests/
 ```
 
 `tests/load/results/` is ignored by git. To look at one scenario only: `-e SCENARIOS=public`.
+
+## In GitHub Actions
+
+The workflow `Load tests` (`.github/workflows/load-tests.yml`) runs `module-a.js` against the QA or the
+production of a laboratory. It runs in two places and can also be run alone (Actions > Load tests > Run
+workflow, choosing `entorno`):
+
+| Where | When | Environment |
+| --- | --- | --- |
+| Job `9. Pruebas de carga` of the CI (`ci.yml`) | Pull request to `qa` or `main`, and a manual run of the CI with `pruebas_de_carga` | `MOD-<lab>-QA` |
+| Job `7. Pruebas de carga en producción` of the CD (`cd.yml`) | After the deployment of production, on every push to `main` | `MOD-<lab>-PROD` |
+
+Neither is part of the pull requests to `dev`, and no other job of the CI waits for the first one.
+
+**What an environment needs: the secret `LOAD_PASSWORD`.** The rest is found by itself:
+
+| What | Where it comes from |
+| --- | --- |
+| User name | `pruebascarga`, the administrator `identity-service` creates when the deployment gives it `LOAD_PASSWORD`. `LOAD_USERNAME` overrides it |
+| Password | `LOAD_PASSWORD`: 12 to 128 characters, without the user name |
+| Address | The API Gateway of the account of the laboratory, asked with its credentials (`AWS_*`, `AWS_REGION`, `PERMITIR_DESPLIEGUE_AWS` set to `true`). The variable `LOAD_BASE_URL` overrides it |
+
+QA and production work the same way, each with its own password. The full checklist is in
+[environment setup](../../.github/ENVIRONMENT-SETUP.md).
+
+**Which laboratories are tested.** Job 9 tries A, B and C (`laboratorio` set to `TODOS`). A laboratory
+without the password, without a deployed QA or whose session ended is skipped, saying why. A run
+chosen for one laboratory, and production, test only that one.
+
+**The run is red when it cannot test.** It fails when no laboratory could be tested, when an
+environment is deployed and does not answer `GET /v1/login-methods`, when k6 crosses a threshold,
+when the inputs are wrong (an unknown profile or scenario, a factor that is not a positive number)
+and when `LOAD_BASE_URL` is not an `https` address. A pass that tested nothing would hide a
+laboratory that is off.
+
+With `escenarios` set to `public` the account is not needed.
+
+**Switch for production.** The repository variable `LOAD_TESTS_PROD` (**Settings > Secrets and variables >
+Actions > Variables**) is on unless it is set to `false`. With `false`, the load tests of production do not run
+after the deployment, and a direct run with `entorno=prod` is skipped. QA has no switch: job 9 is part of the
+CI, and it is red while no laboratory is on.
+
+**Production** takes only the `smoke` profile: about a minute of light traffic that proves the deployment
+answers. `lib/config.js` and the script of the workflow refuse `load` and `stress` there, because they look for
+the limit of the service. The job waits for the reviewers of `MOD-<lab>-PROD` and does not start without them.
+It runs the same scenarios as QA, with `pruebascarga`, and leaves the sessions of `authorized` open. This
+is **provisional**, only while production holds fictitious data and until the team confirms whether it keeps
+load tests at all.
+
+Inputs: `laboratorio` (`TODOS` by default, A, B or C), `entorno` (`qa` or `prod`), `guion` (`tests/load/module-a.js` by default;
+another module adds its own script under `tests/load` and names it here, with no copy of the workflow),
+`perfil` (`smoke` by default), `escenarios` and `factor_de_tasa` (`RATE_FACTOR`). The result of k6 is in the
+summary of the run and, as `summary.json`, in the artifact `load-tests-<qa|prod>-<lab>` of each laboratory
+tested, for 14 days. One run
+per laboratory and environment at a time. `smoke` takes about a minute; `stress` takes 16 and the job stops
+at 30.
 
 ## Read the results with care
 

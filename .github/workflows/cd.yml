@@ -1,0 +1,541 @@
+name: CD
+
+# Delivery of everything that runs. See .github/DEPLOY.md and .github/BUILD-IMAGES.md.
+# - Push to qa: builds, scans and publishes the images, and creates or updates the whole QA of each
+#   laboratory (A, B and C) that allows it, with Terraform.
+# - Push to main: after the approval of the environment MOD-<lab>-PROD, creates or updates
+#   production with the images that QA published. Only the Lambda authorizer is built again.
+# - After the production deployment, the job "7. Pruebas de carga en producción" runs the smoke profile
+#   of k6 against it, with the same scenarios and account as QA (provisional). The repository
+#   variable LOAD_TESTS_PROD set to "false" turns it off.
+# publish-image-manual.yml looks for the job "3. Construir (<service>)": keep both names in step.
+# Runs are never cancelled halfway.
+
+on:
+  push:
+    branches: [qa, main]
+  workflow_dispatch:
+    inputs:
+      servicio:
+        description: Nombre del servicio o ALL-SERVICES
+        required: true
+        type: string
+        default: ALL-SERVICES
+      laboratorio:
+        description: Laboratorio de AWS donde publicar
+        required: true
+        type: choice
+        options: [TODOS, A, B, C]
+        default: TODOS
+  workflow_call:
+    inputs:
+      servicio:
+        description: Nombre del servicio o ALL-SERVICES
+        required: false
+        type: string
+        default: ALL-SERVICES
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: 1. Seleccionar servicios
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.select.outputs.servicios }}
+      missing: ${{ steps.select.outputs.sin_dockerfile }}
+      test_targets: ${{ steps.select.outputs.pruebas }}
+      labs: ${{ steps.labs.outputs.labs }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Probar los scripts del pipeline
+        run: python3 -m unittest discover -s .github/scripts/tests -v -b
+      - name: Seleccionar imágenes afectadas
+        id: select
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE: ${{ github.event.before }}
+          SERVICIO: ${{ inputs.servicio }}
+        run: python3 .github/scripts/detect-changes.py images >> "$GITHUB_OUTPUT"
+      - name: Seleccionar laboratorios
+        id: labs
+        env:
+          LAB: ${{ inputs.laboratorio }}
+        run: |
+          case "$LAB" in
+            A | B | C) echo "labs=[\"$LAB\"]" ;;
+            *) echo 'labs=["A","B","C"]' ;;
+          esac >> "$GITHUB_OUTPUT"
+      - name: Resumir la selección
+        env:
+          SERVICES: ${{ steps.select.outputs.servicios }}
+          MISSING: ${{ steps.select.outputs.sin_dockerfile }}
+          TEST_TARGETS: ${{ steps.select.outputs.pruebas }}
+        run: |
+          {
+            echo '## Selección de imágenes'
+            printf -- '- Servicios con Dockerfile: `%s`\n' "$SERVICES"
+            printf -- '- Servicios sin Dockerfile: `%s`\n' "$MISSING"
+            printf -- '- Pruebas previas: `%s`\n' "$TEST_TARGETS"
+            echo 'El responsable de cada servicio mantiene su Dockerfile.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    name: 2. Pruebas previas
+    needs: changes
+    if: needs.changes.outputs.test_targets != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.test_targets) }}
+    # The job of the load tests inside the CI asks for actions: read. It does not run from here, but
+    # GitHub refuses a workflow that could ask for more than its caller grants.
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      servicio: ${{ matrix.service }}
+      # The job "changes" has already run them, once for the whole run.
+      omitir_pruebas_scripts: true
+
+  build:
+    name: 3. Construir (${{ matrix.service }})
+    needs: [changes, tests]
+    # Without a changed service there is nothing to test, and the images are still needed.
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped') &&
+      needs.changes.outputs.services != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Comprobar el realm
+        if: matrix.service == 'keycloak'
+        run: python3 -m unittest discover -s infra/keycloak -p "test_*.py" -v
+      - name: Preparar Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Construir la imagen OCI para amd64
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.service == 'keycloak' && 'infra/keycloak' || '.' }}
+          file: ${{ matrix.service == 'keycloak' && 'infra/keycloak/Dockerfile' || format('services/{0}/Dockerfile', matrix.service) }}
+          platforms: linux/amd64
+          push: false
+          outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.service }}.tar
+          # mode=max also stores the intermediate stages, where the dependency layer lives.
+          cache-from: type=gha,scope=image-${{ matrix.service }}
+          cache-to: type=gha,scope=image-${{ matrix.service }},mode=max
+      - name: Escanear la imagen
+        env:
+          ARCHIVE: ${{ runner.temp }}/${{ matrix.service }}.tar
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REPORTS: ${{ runner.temp }}/scan-reports
+        run: |
+          test -n "$DIGEST"
+          python3 .github/scripts/scan-security.py image "$ARCHIVE" \
+            --expected-digest "$DIGEST" --reports "$REPORTS"
+      - name: Guardar los reportes del escaneo
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-${{ matrix.service }}-${{ github.sha }}
+          path: ${{ runner.temp }}/scan-reports
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Instalar la herramienta de copia de imágenes
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y skopeo
+          fi
+      # Keycloak needs its database and realm to start; the deployment checks that it answers.
+      - name: Arrancar la imagen y comprobar que responde
+        if: matrix.service != 'keycloak'
+        env:
+          SERVICE: ${{ matrix.service }}
+          ARCHIVE: ${{ runner.temp }}/${{ matrix.service }}.tar
+        run: python3 .github/scripts/smoke-test-image.py "$SERVICE" --archive "$ARCHIVE"
+      # Runs only if the scan and the start passed, so later stages cannot receive a bad image.
+      - name: Conservar la imagen para publicarla
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.service }}-${{ github.sha }}
+          path: ${{ runner.temp }}/${{ matrix.service }}.tar
+          if-no-files-found: error
+          # A week, so that a laboratory started later can still receive this image.
+          retention-days: 7
+          compression-level: 0
+
+  authorizer:
+    name: 3. Empaquetar el autorizador
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preparar Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preparar Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Probar y empaquetar
+        run: ./gradlew :services:api-authorizer:build :services:api-authorizer:lambdaZip
+      - name: Conservar el paquete
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: authorizer-${{ github.sha }}
+          path: services/api-authorizer/build/lambda/api-authorizer.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # A new laboratory has no image repository, and the publication needs it.
+  registry:
+    name: 4. Preparar la cuenta ${{ matrix.lab }}
+    needs: [changes, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/qa'
+    strategy:
+      fail-fast: false
+      matrix:
+        lab: ${{ fromJSON(needs.changes.outputs.labs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: MOD-${{ matrix.lab }}-QA
+    concurrency:
+      group: deploy-qa-${{ matrix.lab }}
+      cancel-in-progress: false
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history tells which published image was built from this code.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Crear el estado de Terraform y los repositorios de imágenes
+        env:
+          ENTORNO: qa
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          COST_CENTER: ${{ vars.COST_CENTER }}
+        run: python3 .github/scripts/deploy-environment.py registry
+
+  publish:
+    name: 5. Publicar ${{ matrix.service }} en ${{ matrix.lab }}
+    needs: [changes, tests, build, registry]
+    # A laboratory whose preparation failed does not keep the others from receiving the images.
+    if: >-
+      !cancelled() &&
+      needs.build.result == 'success' &&
+      needs.changes.outputs.services != '[]' &&
+      github.ref == 'refs/heads/qa' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+        lab: ${{ fromJSON(needs.changes.outputs.labs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Each person keeps the credentials of their laboratory in their own environment.
+    environment: MOD-${{ matrix.lab }}-QA
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Descargar la imagen verificada
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-${{ matrix.service }}-${{ github.sha }}
+          path: ${{ runner.temp }}/scanned-image
+      - name: Descargar la identidad del escaneo
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scan-${{ matrix.service }}-${{ github.sha }}
+          path: ${{ runner.temp }}/scan-identity
+      - name: Instalar la herramienta de copia de imágenes
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y skopeo
+          fi
+      - name: Publicar la imagen en ECR
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
+          SERVICE: ${{ matrix.service }}
+          COMMIT: ${{ github.sha }}
+          LAB: ${{ matrix.lab }}
+        run: |
+          python3 .github/scripts/publish-ecr.py \
+            --archive "$RUNNER_TEMP/scanned-image/$SERVICE.tar" \
+            --identity "$RUNNER_TEMP/scan-identity/image-identity.txt" \
+            --service "$SERVICE" --commit "$COMMIT" \
+            --region "$AWS_REGION" --account "$AWS_ACCOUNT_ID" --lab "$LAB" \
+            --evidence "$RUNNER_TEMP/publication/$SERVICE.$LAB.json"
+      # There is no evidence when the laboratory was skipped.
+      - name: Guardar la evidencia de publicación
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publication-${{ matrix.service }}-${{ matrix.lab }}-${{ github.sha }}
+          path: ${{ runner.temp }}/publication/${{ matrix.service }}.${{ matrix.lab }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # One job creates or updates the whole environment, so a run that failed can simply be repeated.
+  deploy:
+    name: 6. Desplegar QA en ${{ matrix.lab }}
+    needs: [changes, build, authorizer, publish]
+    # Not tied to the publication: one laboratory that failed there must not stop the others, and
+    # the deployment itself fails when the image of this code is missing. The build does count:
+    # it is skipped when the tests fail, and then nothing may change in AWS.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/qa' &&
+      needs.authorizer.result == 'success' && needs.build.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        lab: ${{ fromJSON(needs.changes.outputs.labs) }}
+    runs-on: ubuntu-latest
+    # The first start creates the databases one after another. A laboratory session lasts 4 hours.
+    timeout-minutes: 180
+    environment: MOD-${{ matrix.lab }}-QA
+    # One deployment of a laboratory at a time, and never cancelled halfway.
+    concurrency:
+      group: deploy-qa-${{ matrix.lab }}
+      cancel-in-progress: false
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history tells which published image was built from this code.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Descargar el paquete del autorizador
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: authorizer-${{ github.sha }}
+          path: ${{ runner.temp }}/authorizer
+      # The database roles and the state of the institution are reached through the bastion.
+      - name: Preparar el complemento de Session Manager
+        run: |
+          if ! command -v session-manager-plugin >/dev/null; then
+            curl -fsSL -o "$RUNNER_TEMP/session-manager-plugin.deb" \
+              https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+            sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
+          fi
+      - name: Crear o actualizar QA
+        env:
+          ENTORNO: qa
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          COST_CENTER: ${{ vars.COST_CENTER }}
+          WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+          FIRST_ADMINISTRATOR_PASSWORD: ${{ secrets.FIRST_ADMINISTRATOR_PASSWORD }}
+          AUTHORIZER_PACKAGE: ${{ runner.temp }}/authorizer/api-authorizer.zip
+          # The account of the load tests.
+          LOAD_TEST_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
+        run: python3 .github/scripts/deploy-environment.py apply
+
+  production:
+    name: 6. Desplegar producción
+    needs: authorizer
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+    # Waits for the reviewers of this environment. The laboratory of production is the repository
+    # variable PRODUCTION_LAB, or A.
+    environment: MOD-${{ vars.PRODUCTION_LAB || 'A' }}-PROD
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    steps:
+      - name: Exigir que el ambiente pida aprobación
+        if: vars.PERMITIR_DESPLIEGUE_AWS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ENVIRONMENT_NAME: MOD-${{ vars.PRODUCTION_LAB || 'A' }}-PROD
+        run: |
+          reviewers="$(gh api "repos/$REPO/environments/$ENVIRONMENT_NAME" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length')"
+          if [ "$reviewers" = 0 ]; then
+            echo "::error::Agregue revisores obligatorios al ambiente $ENVIRONMENT_NAME: producción no se despliega sin aprobación."
+            exit 1
+          fi
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history tells which published image was built from this code.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Instalar la herramienta de copia de imágenes
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y skopeo
+          fi
+      - name: Descargar el paquete del autorizador
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: authorizer-${{ github.sha }}
+          path: ${{ runner.temp }}/authorizer
+      # The database roles and the state of the institution are reached through the bastion.
+      - name: Preparar el complemento de Session Manager
+        run: |
+          if ! command -v session-manager-plugin >/dev/null; then
+            curl -fsSL -o "$RUNNER_TEMP/session-manager-plugin.deb" \
+              https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+            sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
+          fi
+      - name: Crear o actualizar producción
+        env:
+          ENTORNO: prod
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          COST_CENTER: ${{ vars.COST_CENTER }}
+          WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+          FIRST_ADMINISTRATOR_PASSWORD: ${{ secrets.FIRST_ADMINISTRATOR_PASSWORD }}
+          AUTHORIZER_PACKAGE: ${{ runner.temp }}/authorizer/api-authorizer.zip
+          SOURCE_AWS_ACCESS_KEY_ID: ${{ secrets.SOURCE_AWS_ACCESS_KEY_ID }}
+          SOURCE_AWS_SECRET_ACCESS_KEY: ${{ secrets.SOURCE_AWS_SECRET_ACCESS_KEY }}
+          SOURCE_AWS_SESSION_TOKEN: ${{ secrets.SOURCE_AWS_SESSION_TOKEN }}
+          SOURCE_AWS_ACCOUNT_ID: ${{ secrets.SOURCE_AWS_ACCOUNT_ID }}
+          SOURCE_AWS_REGION: ${{ vars.SOURCE_AWS_REGION }}
+          # Provisional: the account of the load tests, while the team confirms whether production
+          # keeps them. Another password than the one of QA.
+          LOAD_TEST_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
+        run: python3 .github/scripts/deploy-environment.py apply
+
+  # A minute of light traffic (smoke profile) that proves production answers after the deployment. It
+  # waits for the reviewers of MOD-<lab>-PROD and fails, red, if the environment has no address and
+  # account of the test or production does not answer. Turn it off with the repository variable
+  # LOAD_TESTS_PROD set to "false". It is not part of "7. Resultado de QA", which is for qa.
+  production-load:
+    name: 7. Pruebas de carga en producción
+    needs: production
+    if: github.ref == 'refs/heads/main' && vars.PERMITIR_DESPLIEGUE_AWS == 'true' && vars.LOAD_TESTS_PROD != 'false'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/load-tests.yml
+    with:
+      entorno: prod
+      laboratorio: ${{ vars.PRODUCTION_LAB || 'A' }}
+      perfil: smoke
+    secrets: inherit
+
+  result:
+    name: 7. Resultado de QA
+    if: always() && github.ref != 'refs/heads/main'
+    needs: [changes, tests, build, authorizer, registry, publish, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reunir las evidencias de publicación
+        if: needs.publish.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: publication-*-${{ github.sha }}
+          path: ${{ runner.temp }}/publications
+          merge-multiple: true
+      - name: Verificar el resultado
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          TESTS: ${{ needs.tests.result }}
+          BUILD: ${{ needs.build.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          AUTHORIZER: ${{ needs.authorizer.result }}
+          REGISTRY: ${{ needs.registry.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          SERVICES: ${{ needs.changes.outputs.services }}
+          TEST_TARGETS: ${{ needs.changes.outputs.test_targets }}
+          MISSING: ${{ needs.changes.outputs.missing }}
+        run: |
+          {
+            echo '## Resultado de QA'
+            printf -- '- Selección: `%s`\n' "$CHANGES"
+            printf -- '- Pruebas previas: `%s`\n' "$TESTS"
+            printf -- '- Construcción, escaneo y arranque: `%s`\n' "$BUILD"
+            printf -- '- Preparación de la cuenta: `%s`\n' "$REGISTRY"
+            printf -- '- Publicación: `%s`\n' "$PUBLISH"
+            printf -- '- Despliegue: `%s`\n' "$DEPLOY"
+            printf -- '- Servicios sin Dockerfile: `%s`\n' "${MISSING:-no disponible}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$CHANGES" = success
+          test -n "$MISSING"
+          test -n "$SERVICES"
+          test -n "$TEST_TARGETS"
+          test "$AUTHORIZER" = success
+          test "$REGISTRY" = success || test "$REGISTRY" = skipped
+          test "$DEPLOY" = success || test "$DEPLOY" = skipped
+          if [ "$MISSING" != '[]' ]; then
+            echo "::warning::Estos servicios no tienen Dockerfile y no se construyeron: $MISSING"
+          fi
+          if [ "$TEST_TARGETS" = '[]' ]; then
+            test "$TESTS" = skipped
+          else
+            test "$TESTS" = success
+          fi
+          if [ "$SERVICES" = '[]' ]; then
+            test "$BUILD" = skipped
+          else
+            test "$BUILD" = success
+          fi
+          if [ "$SERVICES" != '[]' ] && [ "$REF" = 'refs/heads/qa' ] && { [ "$EVENT" = push ] || [ "$EVENT" = workflow_dispatch ]; }; then
+            test "$PUBLISH" = success
+            # A laboratory can be skipped, but every image must reach at least one.
+            missing=0
+            for service in $(jq -r '.[]' <<< "$SERVICES"); do
+              if ! compgen -G "$RUNNER_TEMP/publications/$service.*.json" > /dev/null; then
+                echo "::error::Ningún laboratorio recibió $service: en alguno ponga PERMITIR_DESPLIEGUE_AWS en true, inícielo, actualice sus credenciales y vuelva a ejecutar todos los trabajos."
+                missing=1
+              fi
+            done
+            test "$missing" = 0
+          else
+            test "$PUBLISH" = skipped
+          fi
