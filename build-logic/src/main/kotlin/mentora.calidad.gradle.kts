@@ -16,6 +16,8 @@ plugins {
 val libs = the<VersionCatalogsExtension>().named("libs")
 
 repositories {
+    // The copy of Maven Central kept by Google goes first (see build-logic/settings.gradle.kts).
+    maven("https://maven-central.storage-download.googleapis.com/maven2/")
     mavenCentral()
 }
 
