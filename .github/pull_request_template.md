@@ -70,6 +70,17 @@ Closes: MPC-
 
 ---
 
+## Provenance (optional)
+
+<!-- Only in a promotion PR that copies part of the files of the source branch (a slice) instead of merging the whole branch. Say where the files come from, so the reviewer can check that nothing else is in the PR. Delete this section in work PRs and in promotions that merge the whole branch. -->
+
+- **Source:** commit `<short SHA>` of `dev` (or `qa`).
+- **Files:** N files, copied unchanged from that commit.
+- **Differences from the source:** none. If a file is different on purpose (for example a provisional file that a later PR replaces), list it here and say why.
+- **How to check:** `git diff <short SHA> HEAD -- <folder or files>` shows only the differences listed above.
+
+---
+
 ## Changes
 
 <!-- Required. Describe the changes that were applied, not only the title or the commit list. Use bullet lists, subheadings (for example one per service or subtask), paragraphs or a mix, whatever explains them best. -->
@@ -103,11 +114,28 @@ Closes: MPC-
 
 ---
 
-## How it was tested
+## Test evidence
 
-<!-- Tests added or run, commands, and manual checks. Example: ./gradlew :services:grading-service:test -->
+<!-- Required. What you ran and what the pipeline said, so the reviewer does not have to take it on trust. Fill in the CI part when the checks have finished, and update it if you push more commits. Keep the rows of the jobs that ran and write "Skipped: not affected" for the ones the pipeline skipped. -->
+
+**Run by hand:** tests added or run, commands, and manual checks. Example: `./gradlew :services:grading-service:test`
 
 - 
+
+**CI run:** <link to the run of the last commit, from the "Checks" tab> (commit `<short SHA>`)
+
+| Job | Result |
+| --- | --- |
+| 1. Detectar cambios | Passed |
+| 2. Análisis estático | Passed |
+| 3. Pruebas unitarias | Passed |
+| 4. Pruebas funcionales | Passed |
+| 5. Comprobar imagen | Passed |
+| 6. Escaneo de secretos | Passed |
+| 7. Terraform | Skipped: not affected |
+| 8. Contratos OpenAPI | Passed |
+| Resultado de CI | Passed |
+| commitlint | Passed |
 
 ---
 
