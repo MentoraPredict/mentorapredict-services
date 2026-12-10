@@ -4,11 +4,11 @@ name: CD · Versiones
 #   qa   -> release candidate vX.Y.Z-rc.N (pre-release)
 #   main -> stable release vX.Y.Z
 # The version is calculated from the conventional commits since the last stable tag.
+# cd.yml calls it only after a deployment succeeds, so that a tag means "this is deployed".
 # Run it by hand to force a version (for example 1.0.0).
 
 on:
-  push:
-    branches: [qa, main]
+  workflow_call:
   workflow_dispatch:
     inputs:
       version:
