@@ -1,92 +1,303 @@
-"""Summarise the JUnit reports that the test jobs of CI leave as artifacts, in a Markdown table.
+"""Count the tests of the CI jobs and write the summary of a run.
 
-Usage: python3 summarize-tests.py <folder>
+  summarize-tests.py collect <unitarias|funcionales> <out.json>
+      In a test job: counts the JUnit reports of Gradle by module, keeps the failed tests and, for the
+      unit tests, the architecture tests and the domain coverage.
+  summarize-tests.py terraform <log> <out.json>
+      In the Terraform job: counts the tests of `terraform test` in the log of check-terraform.sh.
+  summarize-tests.py report <results folder> <load tests folder>
+      In the last job: prints the summary of the run in Markdown, from the files above, the summary of
+      k6 and the result of each job (environment variables).
 
-The folder holds one subfolder per artifact, named `resultados-<type>-<project>` (for example
-`resultados-unitarias-identity-service`), with the `TEST-*.xml` files that Gradle wrote. The
-table has one row per type and project, so unit and functional tests are told apart. The script
-only reports: it never fails because of the numbers, as the jobs that ran the tests already do.
+Each file says inside what it counts. The download of artifacts puts a single artifact straight in
+the folder, without one folder per artifact, so nothing is read from the folder names.
+The script only reports: it never fails because of the numbers, as the jobs already do.
 """
 
-from dataclasses import dataclass
+import importlib.util
+import json
+import os
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 
-PREFIX = "resultados-"
-TYPES = {"unitarias": "Unitarias", "funcionales": "Funcionales e integración"}
+FILE_NAME = "resumen-pruebas.json"
+TASKS = {"unitarias": "test", "funcionales": "integrationTest"}
+LABELS = {"unitarias": "Unitarias", "funcionales": "Funcionales e integración", "terraform": "Terraform"}
+ARCHITECTURE_SUITE = "ArquitecturaHexagonalTest"
+SHOWN_FAILURES = 20
+STATES = {"success": "✅ Correcto", "failure": "❌ Falló", "cancelled": "⚠️ Cancelado",
+          "skipped": "⚪ Omitido"}
 
 
-@dataclass
-class Counts:
-    tests: int = 0
-    failed: int = 0
-    skipped: int = 0
-    seconds: float = 0.0
-    unreadable: int = 0
-
-    @property
-    def passed(self) -> int:
-        return max(self.tests - self.failed - self.skipped, 0)
+def counts(name: str = "") -> dict:
+    return {"name": name, "tests": 0, "failed": 0, "skipped": 0, "seconds": 0.0, "unreadable": 0}
 
 
-def split_name(folder: str) -> tuple[str, str] | None:
-    """Return the type and the project of an artifact folder, or None if it is not ours."""
-    if not folder.startswith(PREFIX):
-        return None
-    kind, _, project = folder[len(PREFIX):].partition("-")
-    if kind not in TYPES or not project:
-        return None
-    return kind, project
-
-
-def count(folder: Path) -> Counts:
-    """Add up the test suites of every report under `folder`."""
-    total = Counts()
-    for report in sorted(folder.rglob("TEST-*.xml")):
-        try:
-            suite = ET.parse(report).getroot()
-            total.tests += int(suite.get("tests", 0))
-            total.failed += int(suite.get("failures", 0)) + int(suite.get("errors", 0))
-            total.skipped += int(suite.get("skipped", 0))
-            total.seconds += float(suite.get("time", 0))
-        except (ET.ParseError, ValueError):
-            total.unreadable += 1
+def add(total: dict, part: dict) -> dict:
+    for key in ("tests", "failed", "skipped", "seconds", "unreadable"):
+        total[key] += part.get(key, 0)
     return total
 
 
-def summarize(root: Path) -> str:
-    """Return the table, or a sentence when no test job left a report."""
+def passed(total: dict) -> int:
+    return max(total["tests"] - total["failed"] - total["skipped"], 0)
+
+
+def one_line(text: str, limit: int = 160) -> str:
+    """Text of a test that is safe inside a Markdown list or table."""
+    text = " ".join(text.split()).replace("`", "'").replace("|", "\\|").replace("<", "&lt;")
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+# In the test jobs -------------------------------------------------------------------------------
+
+def domain_coverage(root: Path) -> list[dict]:
+    """Domain line coverage of each service, read as verify-quality-gates.py does."""
+    gates = Path(__file__).with_name("verify-quality-gates.py")
+    spec = importlib.util.spec_from_file_location("verify_quality_gates", gates)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
     rows = []
-    if root.is_dir():
-        for folder in sorted(root.iterdir()):
-            name = split_name(folder.name)
-            if name and folder.is_dir():
-                rows.append((name, count(folder)))
-    if not rows:
-        return "No quedó ningún reporte de pruebas: los trabajos no se ejecutaron o no escribieron ninguno.\n"
-    # Unit tests first, then functional ones, and the projects in order.
-    rows.sort(key=lambda row: (list(TYPES).index(row[0][0]), row[0][1]))
-    lines = [
-        "| Tipo | Proyecto | Pruebas | Correctas | Fallidas | Omitidas | Tiempo |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
-    ]
-    for (kind, project), counts in rows:
-        note = f" (reportes ilegibles: {counts.unreadable})" if counts.unreadable else ""
-        lines.append(
-            f"| {TYPES[kind]} | {project}{note} | {counts.tests} | {counts.passed} | "
-            f"{counts.failed} | {counts.skipped} | {counts.seconds:.1f} s |"
-        )
+    for report in sorted(root.glob("services/*/build/reports/jacoco")):
+        service = report.parents[1].parent.name
+        result = module.domain_coverage(root, service)
+        if not isinstance(result, str) and sum(result):
+            rows.append({"service": service, "covered": result[0], "total": sum(result),
+                         "minimum": module.MINIMUM_DOMAIN_COVERAGE})
+    return rows
+
+
+def collect(kind: str, root: Path) -> dict:
+    modules: dict[str, dict] = {}
+    architecture = None
+    failures = []
+    pattern = f"*/*/build/test-results/{TASKS[kind]}/TEST-*.xml"
+    for report in sorted(root.glob(pattern)):
+        name = report.relative_to(root).parts[1]
+        total = modules.setdefault(name, counts(name))
+        try:
+            suite = ET.parse(report).getroot()
+            part = {"tests": int(suite.get("tests", 0)),
+                    "failed": int(suite.get("failures", 0)) + int(suite.get("errors", 0)),
+                    "skipped": int(suite.get("skipped", 0)),
+                    "seconds": float(suite.get("time", 0))}
+        except (ET.ParseError, ValueError):
+            total["unreadable"] += 1
+            continue
+        add(total, part)
+        if ARCHITECTURE_SUITE in suite.get("name", ""):
+            architecture = add(architecture or counts(), part)
+        for case in suite.iter("testcase"):
+            problem = case.find("failure")
+            problem = case.find("error") if problem is None else problem
+            if problem is not None:
+                test = f"{case.get('classname', '').rsplit('.', 1)[-1]}.{case.get('name', '')}"
+                failures.append({"module": name, "test": one_line(test),
+                                 "message": one_line(problem.get("message", ""))})
+    data = {"kind": kind, "modules": list(modules.values()), "failures": failures}
+    if kind == "unitarias":
+        data["architecture"] = architecture
+        data["coverage"] = domain_coverage(root)
+    return data
+
+
+def terraform(log: str) -> dict:
+    """The counts `terraform test` printed for each folder of the log of check-terraform.sh."""
+    modules, failures, folder = [], [], ""
+    for line in log.splitlines():
+        if line.startswith("== "):
+            folder = line[3:].strip().removeprefix("infra/terraform/")
+        elif match := re.match(r"(?:Success|Failure)! (\d+) passed, (\d+) failed(?:, (\d+) skipped)?\.", line):
+            good, bad, skipped = (int(value or 0) for value in match.groups())
+            modules.append({**counts(folder), "tests": good + bad + skipped, "failed": bad,
+                            "skipped": skipped})
+        elif match := re.match(r'\s*run "([^"]+)"\.\.\. fail', line):
+            failures.append({"module": folder, "test": one_line(match.group(1)), "message": ""})
+    return {"kind": "terraform", "modules": modules, "failures": failures}
+
+
+# In the last job --------------------------------------------------------------------------------
+
+def read_results(root: Path) -> tuple[dict, dict, list, list]:
+    """Modules by type and name, architecture, coverage and failures of every file under root."""
+    modules: dict[str, dict] = {}
+    architecture: dict = {}
+    coverage, failures = [], []
+    for path in sorted(root.rglob(FILE_NAME)) if root.is_dir() else []:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            kind = data["kind"]
+        except (ValueError, KeyError):
+            continue
+        by_name = modules.setdefault(kind, {})
+        for part in data.get("modules", []):
+            add(by_name.setdefault(part["name"], counts(part["name"])), part)
+        if data.get("architecture"):
+            add(architecture.setdefault("total", counts()), data["architecture"])
+        coverage += data.get("coverage", [])
+        failures += [{**failure, "kind": kind} for failure in data.get("failures", [])]
+    return modules, architecture.get("total"), coverage, failures
+
+
+def read_load(root: Path) -> dict | None:
+    """The measures of the summary k6 exported, if the load tests ran."""
+    found = sorted(root.rglob("summary.json")) if root.is_dir() else []
+    if not found:
+        return None
+    try:
+        metrics = json.loads(found[0].read_text(encoding="utf-8")).get("metrics", {})
+    except ValueError:
+        return None
+
+    def value(name: str, *keys: str):
+        data = metrics.get(name) or {}
+        data = data.get("values") or data
+        return next((data[key] for key in keys if key in data), None)
+
+    return {
+        "passes": value("checks", "passes") or 0,
+        "fails": value("checks", "fails") or 0,
+        "requests": value("http_reqs", "count"),
+        "failed_rate": value("http_req_failed", "rate", "value"),
+        "p95": value("http_req_duration", "p(95)"),
+        "p99": value("http_req_duration", "p(99)"),
+        "dropped": value("dropped_iterations", "count"),
+    }
+
+
+def skip_reason(job: str, env: dict) -> str:
+    if env.get("CAMBIOS") == "failure" or (job != "ESTATICO" and env.get("ESTATICO") == "failure"):
+        return "falló un trabajo anterior"
+    if env.get("RAPIDO") == "true" and env.get(f"{job}_EN_DEV") != "true" and env.get("PROYECTOS") != "[]":
+        return "en PR a dev no se ejecutan"
+    return "el cambio no le afecta"
+
+
+def state(job: str, env: dict) -> str:
+    result = env.get(job, "")
+    if job == "CARGA" and not result:
+        return "⚪ Todavía no está en el CI de esta rama"
+    if result == "skipped":
+        if job == "CARGA":
+            return "⚪ Omitido: solo en PR a qa o main, o si se pide"
+        return f"⚪ Omitido: {skip_reason(job, env)}"
+    return STATES.get(result, "⚪ Sin resultado")
+
+
+def count_row(label: str, job_state: str, total: dict | None, time: bool = True) -> str:
+    if not total or not total["tests"]:
+        if job_state == STATES["success"]:
+            job_state = "✅ Correcto (sin pruebas)"
+        return f"| {label} | {job_state} | – | – | – | – | – |"
+    seconds = f"{total['seconds']:.1f} s" if time else "–"
+    return (f"| {label} | {job_state} | {total['tests']} | {passed(total)} | {total['failed']} | "
+            f"{total['skipped']} | {seconds} |")
+
+
+def sum_of(by_name: dict) -> dict:
+    total = counts()
+    for part in by_name.values():
+        add(total, part)
+    return total
+
+
+JOBS = [("CAMBIOS", "1. Detectar cambios"), ("ESTATICO", "2. Análisis estático"),
+        ("UNITARIAS", "3. Pruebas unitarias"), ("FUNCIONALES", "4. Pruebas funcionales"),
+        ("IMAGEN", "5. Comprobar imagen"), ("SECRETOS", "6. Escaneo de secretos"),
+        ("TERRAFORM", "7. Terraform"), ("OPENAPI", "8. Contratos OpenAPI"),
+        ("CARGA", "9. Pruebas de carga")]
+
+
+def report(results: Path, load_folder: Path, env: dict) -> str:
+    modules, architecture, coverage, failures = read_results(results)
+    load = read_load(load_folder)
+    broken = [label for job, label in JOBS if env.get(job) in ("failure", "cancelled")]
+    lines = ["## Resumen de CI", "",
+             f"**❌ Con fallos:** {', '.join(broken)}." if broken else "**✅ Ningún trabajo falló.**", "",
+             "### Pruebas", "",
+             "| Tipo | Estado | Total | Correctas | Fallidas | Omitidas | Tiempo |",
+             "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+    for kind, job in (("unitarias", "UNITARIAS"), ("funcionales", "FUNCIONALES")):
+        lines.append(count_row(LABELS[kind], state(job, env), sum_of(modules.get(kind, {}))))
+        if kind == "unitarias" and architecture:
+            outcome = STATES["failure"] if architecture["failed"] else STATES["success"]
+            lines.append(count_row("↳ de ellas, de arquitectura", outcome, architecture))
+    lines.append(count_row(LABELS["terraform"], state("TERRAFORM", env),
+                           sum_of(modules.get("terraform", {})), time=False))
+    checks = None
+    if load:
+        checks = {**counts(), "tests": load["passes"] + load["fails"], "failed": load["fails"]}
+    lines.append(count_row("Carga (k6, verificaciones)", state("CARGA", env), checks, time=False))
+    lines.append("| Extremo a extremo | ⚪ Todavía no hay una suite | – | – | – | – | – |")
+
+    detail = [(kind, part) for kind in LABELS for _, part in sorted(modules.get(kind, {}).items())]
+    if detail:
+        lines += ["", "### Por proyecto", "",
+                  "| Tipo | Proyecto | Total | Correctas | Fallidas | Omitidas |",
+                  "| --- | --- | ---: | ---: | ---: | ---: |"]
+        for kind, part in detail:
+            note = f" (reportes ilegibles: {part['unreadable']})" if part["unreadable"] else ""
+            lines.append(f"| {LABELS[kind]} | {part['name']}{note} | {part['tests']} | {passed(part)} | "
+                         f"{part['failed']} | {part['skipped']} |")
+    if coverage:
+        lines += ["", "### Cobertura de líneas del dominio", "",
+                  "| Servicio | Cobertura | Líneas | Mínimo |", "| --- | ---: | ---: | ---: |"]
+        for row in sorted(coverage, key=lambda row: row["service"]):
+            percentage = row["covered"] * 100 / row["total"]
+            mark = "✅" if percentage >= row["minimum"] else "❌"
+            lines.append(f"| {row['service']} | {mark} {percentage:.2f} % | "
+                         f"{row['covered']}/{row['total']} | {row['minimum']:.0f} % |")
+    if load:
+        def shown(value, pattern: str) -> str:
+            return "n/d" if value is None else pattern.format(value)
+
+        failed_rate = None if load["failed_rate"] is None else load["failed_rate"] * 100
+        lines += ["", "### Carga (k6)", "", "| Medida | Valor |", "| --- | ---: |",
+                  f"| Peticiones | {shown(load['requests'], '{:.0f}')} |",
+                  f"| Peticiones fallidas | {shown(failed_rate, '{:.2f} %')} |",
+                  f"| Duración p95 | {shown(load['p95'], '{:.0f} ms')} |",
+                  f"| Duración p99 | {shown(load['p99'], '{:.0f} ms')} |",
+                  f"| Iteraciones descartadas | {shown(load['dropped'], '{:.0f}')} |"]
+    elif env.get("CARGA") == "failure":
+        lines += ["", "La carga no dejó mediciones: el entorno no está listo o k6 no arrancó. "
+                      "El motivo está en el resumen del trabajo 9."]
+    if failures:
+        lines += ["", "### Pruebas fallidas", ""]
+        for failure in failures[:SHOWN_FAILURES]:
+            message = f": {failure['message']}" if failure["message"] else ""
+            lines.append(f"- {LABELS[failure['kind']]}, {failure['module']}: `{failure['test']}`{message}")
+        if len(failures) > SHOWN_FAILURES:
+            lines.append(f"- y {len(failures) - SHOWN_FAILURES} más, en los reportes del trabajo.")
+
+    lines += ["", "### Trabajos", "", "| Trabajo | Resultado |", "| --- | --- |"]
+    lines += [f"| {label} | {state(job, env)} |" for job, label in JOBS]
+    lines += ["", f"Proyectos seleccionados: `{env.get('SELECCION') or 'no disponibles'}`. "
+                  f"Imágenes a comprobar: `{env.get('IMAGENES') or 'no disponibles'}`."]
+    if env.get("RAPIDO") == "true" and env.get("IMAGENES_EN_DEV") != "true" and env.get("IMAGENES") not in (None, "", "[]"):
+        lines += ["", "Imágenes no comprobadas: se activa con la variable `CI_IMAGENES_EN_DEV`."]
     return "\n".join(lines) + "\n"
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("Usage: summarize-tests.py <folder>", file=sys.stderr)
+def main(argv: list[str], env: dict) -> int:
+    command = argv[1] if len(argv) == 4 else ""
+    if command == "collect" and argv[2] in TASKS:
+        data = collect(argv[2], Path.cwd())
+    elif command == "terraform":
+        log = Path(argv[2])
+        data = terraform(log.read_text(encoding="utf-8", errors="replace") if log.is_file() else "")
+    elif command == "report":
+        # The tables have marks and accents, whatever the encoding of the terminal.
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(report(Path(argv[2]), Path(argv[3]), env), end="")
+        return 0
+    else:
+        print(__doc__, file=sys.stderr)
         return 2
-    print(summarize(Path(argv[1])), end="")
+    Path(argv[3]).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main(sys.argv, dict(os.environ)))
