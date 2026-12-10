@@ -83,10 +83,10 @@ output "topics" {
   value       = module.catalog.topics
 }
 output "topic_access" {
-  description = "Per-service producer and consumer topic contract."
+  description = "Per-service producer, direct-consumer and lake-ingestion topic contract."
   value = {
     for code, service in module.catalog.services : code => {
-      produced = service.produced_topics
+      produced       = service.produced_topics
       consumed       = service.consumed_topics
       lake_ingestion = service.lake_ingestion_topics
     }
