@@ -32,6 +32,16 @@ public interface LocalAccountUseCase {
    */
   boolean createFirstAdministrator(UUID institutionId, String username, char[] password);
 
+  /**
+   * Whether the account of the load tests was created: an administrator without a person whose
+   * password is the one given and is not temporary, so that an automated run can sign in. An
+   * account that already has that user name is left as it is. Only for installations with
+   * fictitious data.
+   *
+   * @throws IllegalArgumentException when the user name or the password cannot be used
+   */
+  boolean createLoadTestAccount(UUID institutionId, String username, char[] password);
+
   /** Outcome of giving a person a local account. Only a success carries what the person needs. */
   record CreateLocalAccountResult(Status status, @Nullable Issued issued) {
 

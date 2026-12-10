@@ -76,6 +76,17 @@ final class JdbcAdministratorStore implements AdministratorStorePort {
 
   @Override
   public LocalAccount create(UUID institutionId, String username, String passwordHash) {
+    return insert(institutionId, username, passwordHash, true);
+  }
+
+  @Override
+  public LocalAccount createWithLastingPassword(
+      UUID institutionId, String username, String passwordHash) {
+    return insert(institutionId, username, passwordHash, false);
+  }
+
+  private LocalAccount insert(
+      UUID institutionId, String username, String passwordHash, boolean temporary) {
     return db.run(
         institutionId,
         () -> {
@@ -92,20 +103,22 @@ final class JdbcAdministratorStore implements AdministratorStorePort {
           db.jdbc()
               .update(
                   """
-                  insert into idn.local_accounts (tenant_id, user_id, username, password_hash)
-                  values (?, ?, ?, ?)
+                  insert into idn.local_accounts
+                    (tenant_id, user_id, username, password_hash, password_temporary)
+                  values (?, ?, ?, ?, ?)
                   """,
                   institutionId,
                   userId,
                   username,
-                  passwordHash);
+                  passwordHash,
+                  temporary);
           db.jdbc()
               .update(
                   "insert into idn.user_roles (tenant_id, user_id, role) values (?, ?, ?)",
                   institutionId,
                   userId,
                   BaseRole.ADM.name());
-          return new LocalAccount(userId, username, true);
+          return new LocalAccount(userId, username, temporary);
         });
   }
 }

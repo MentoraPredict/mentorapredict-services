@@ -79,6 +79,12 @@ mentora:
     password: ${IDN_FIRST_ADMINISTRATOR_PASSWORD:}
     # The account of Keycloak it signs in with where a password alone is not enough, as in QA.
     keycloak-username: ${IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME:}
+  # The account the load tests sign in with: an administrator whose password is not temporary.
+  # Created like the first administrator. The deployments set it while every installation holds
+  # fictitious data; it has to go before real data.
+  load-test-account:
+    username: ${IDN_LOAD_TEST_USERNAME:}
+    password: ${IDN_LOAD_TEST_PASSWORD:}
   sign-in:
     # Temporary exception until the second factor of MPC-84. The deployments turn it on.
     administrator-password: ${IDN_ADMIN_PASSWORD_SIGN_IN:false}
