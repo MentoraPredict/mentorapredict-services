@@ -1,0 +1,472 @@
+syntax = "proto3";
+
+package mentora.attendance.v1;
+
+option java_package = "ec.edu.mentora.contracts.attendance.v1";
+option java_multiple_files = true;
+option java_outer_classname = "AttendanceServiceProto";
+
+// Internal attendance API.
+//
+// attendance-service does not expose a public REST API: classroom-service publishes the REST
+// facade and delegates here over the internal network. The institution, the actor and the roles
+// always come from the validated bearer token carried in the gRPC metadata; no request field can
+// select an institution. Instant values travel as Unix epoch milliseconds and dates as ISO-8601
+// calendar dates (YYYY-MM-DD).
+service AttendanceService {
+  // Opens the session of a classroom and date, or returns the existing session.
+  rpc OpenSession(OpenSessionRequest) returns (OpenSessionResponse);
+
+  // Reads one attendance session.
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+
+  // Closes a session. A repeated close returns the same session and emits no second event.
+  rpc CloseSession(CloseSessionRequest) returns (CloseSessionResponse);
+
+  // Records one student state in an open session. The record id is idempotent per key.
+  rpc RecordAttendance(RecordAttendanceRequest) returns (RecordAttendanceResponse);
+
+  // Corrects the state of an existing record using optimistic concurrency.
+  rpc CorrectAttendance(CorrectAttendanceRequest) returns (CorrectAttendanceResponse);
+
+  // Reads one attendance record.
+  rpc GetAttendance(GetAttendanceRequest) returns (GetAttendanceResponse);
+
+  // Lists the records of a session with cursor pagination.
+  rpc ListSessionAttendance(ListSessionAttendanceRequest) returns (ListSessionAttendanceResponse);
+
+  // Lists the records of a student in a date range with cursor pagination.
+  rpc ListStudentAttendance(ListStudentAttendanceRequest) returns (ListStudentAttendanceResponse);
+
+  // Lists the records of a classroom in a date range with cursor pagination.
+  rpc ListClassroomAttendance(ListClassroomAttendanceRequest) returns (ListClassroomAttendanceResponse);
+
+  // Applies a roll call captured offline. The whole batch is idempotent by Idempotency-Key.
+  rpc SyncRollCall(SyncRollCallRequest) returns (SyncRollCallResponse);
+
+  // Requests an evidence-backed justification for an unjustified absence.
+  rpc RequestJustification(RequestJustificationRequest) returns (RequestJustificationResponse);
+
+  // Reads one justification.
+  rpc GetJustification(GetJustificationRequest) returns (GetJustificationResponse);
+
+  // Approves a pending justification and marks the absence as justified.
+  rpc ApproveJustification(ApproveJustificationRequest) returns (ApproveJustificationResponse);
+
+  // Rejects a pending justification with a reason.
+  rpc RejectJustification(RejectJustificationRequest) returns (RejectJustificationResponse);
+
+  // Issues a pre-signed upload grant for the evidence object.
+  rpc CreateEvidenceUpload(CreateEvidenceUploadRequest) returns (CreateEvidenceUploadResponse);
+
+  // Issues a pre-signed download grant for the evidence object.
+  rpc CreateEvidenceDownload(CreateEvidenceDownloadRequest) returns (CreateEvidenceDownloadResponse);
+}
+
+// Explicit attendance states. A missing record is not an absence and never becomes a zero.
+enum AttendanceState {
+  // No state was provided.
+  ATTENDANCE_STATE_UNSPECIFIED = 0;
+  // The student attended on time.
+  ATTENDANCE_STATE_PRESENTE = 1;
+  // The student attended late.
+  ATTENDANCE_STATE_ATRASO = 2;
+  // The student was absent with an approved justification.
+  ATTENDANCE_STATE_FALTA_JUSTIFICADA = 3;
+  // The student was absent without a justification.
+  ATTENDANCE_STATE_FALTA_INJUSTIFICADA = 4;
+  // The student had an authorized leave.
+  ATTENDANCE_STATE_PERMISO = 5;
+}
+
+// Lifecycle of an attendance session.
+enum SessionState {
+  // No state was provided.
+  SESSION_STATE_UNSPECIFIED = 0;
+  // The session accepts attendance records.
+  SESSION_STATE_ABIERTA = 1;
+  // The session is closed and immutable except for audited corrections.
+  SESSION_STATE_CERRADA = 2;
+}
+
+// State of a justification request.
+enum JustificationState {
+  // No state was provided.
+  JUSTIFICATION_STATE_UNSPECIFIED = 0;
+  // The request is waiting for a decision.
+  JUSTIFICATION_STATE_REQUESTED = 1;
+  // The request was approved.
+  JUSTIFICATION_STATE_APPROVED = 2;
+  // The request was rejected.
+  JUSTIFICATION_STATE_REJECTED = 3;
+}
+
+// How the record was captured. Free-form device data never enters the event payload.
+enum AttendanceOrigin {
+  // No origin was provided.
+  ATTENDANCE_ORIGIN_UNSPECIFIED = 0;
+  // A teacher recorded the state online.
+  ATTENDANCE_ORIGIN_DOCENTE = 1;
+  // A teacher synchronized a roll call captured offline on an authorized device.
+  ATTENDANCE_ORIGIN_DISPOSITIVO_AUTORIZADO = 2;
+}
+
+// Result of one item of an offline synchronization.
+enum SyncStatus {
+  // No status was provided.
+  SYNC_STATUS_UNSPECIFIED = 0;
+  // The record was created by this request.
+  SYNC_STATUS_CREATED = 1;
+  // The record already existed with the same state and was not duplicated.
+  SYNC_STATUS_ALREADY_RECORDED = 2;
+  // The record existed with a different state and was left unchanged.
+  SYNC_STATUS_CONFLICT = 3;
+}
+
+// One attendance session.
+message Session {
+  // Session identifier.
+  string id = 1;
+  // Classroom identifier.
+  string classroom_id = 2;
+  // Academic date in ISO-8601 (YYYY-MM-DD).
+  string date = 3;
+  // Session lifecycle state.
+  SessionState state = 4;
+  // Server opening instant as Unix epoch milliseconds.
+  int64 opened_at = 5;
+  // Server closing instant as Unix epoch milliseconds, present only when closed.
+  optional int64 closed_at = 6;
+}
+
+// One explicit attendance record.
+message AttendanceRecord {
+  // Record identifier.
+  string id = 1;
+  // Session identifier.
+  string session_id = 2;
+  // Student identifier.
+  string student_id = 3;
+  // Explicit attendance state.
+  AttendanceState state = 4;
+  // Server registration instant as Unix epoch milliseconds.
+  int64 recorded_at = 5;
+  // Optimistic concurrency version; it changes on every correction.
+  int64 version = 6;
+  // Device instant as metadata only; the server instant remains authoritative.
+  optional int64 device_recorded_at = 7;
+  // Device UTC offset in minutes as metadata only.
+  optional int32 device_offset_minutes = 8;
+}
+
+// One attendance justification.
+message Justification {
+  // Justification identifier.
+  string id = 1;
+  // Attendance record identifier.
+  string attendance_record_id = 2;
+  // Representative that requested it.
+  string representative_id = 3;
+  // Declared reason.
+  string reason = 4;
+  // Object key of the evidence in the private bucket.
+  string evidence_object_key = 5;
+  // Current state.
+  JustificationState state = 6;
+  // Request instant as Unix epoch milliseconds.
+  int64 requested_at = 7;
+  // Reviewer identifier, present after a decision.
+  optional string reviewer_id = 8;
+  // Decision instant as Unix epoch milliseconds, present after a decision.
+  optional int64 reviewed_at = 9;
+  // Rejection reason, present only when rejected.
+  optional string rejection_reason = 10;
+}
+
+// Opens the session of a classroom and date.
+message OpenSessionRequest {
+  // Classroom identifier.
+  string classroom_id = 1;
+  // Academic date in ISO-8601 (YYYY-MM-DD).
+  string date = 2;
+}
+
+// The opened or existing session.
+message OpenSessionResponse {
+  // Session details.
+  Session session = 1;
+}
+
+// Reads one session.
+message GetSessionRequest {
+  // Session identifier.
+  string session_id = 1;
+}
+
+// The requested session.
+message GetSessionResponse {
+  // Session details.
+  Session session = 1;
+}
+
+// Closes one session.
+message CloseSessionRequest {
+  // Session identifier.
+  string session_id = 1;
+}
+
+// The closed session.
+message CloseSessionResponse {
+  // Session details.
+  Session session = 1;
+}
+
+// Records one student state.
+message RecordAttendanceRequest {
+  // Session identifier.
+  string session_id = 1;
+  // Student identifier.
+  string student_id = 2;
+  // Explicit state to record.
+  AttendanceState state = 3;
+  // Optional Idempotency-Key; a redelivery returns the original record.
+  optional string idempotency_key = 4;
+  // Device instant as metadata only.
+  optional int64 device_recorded_at = 5;
+  // Device UTC offset in minutes as metadata only.
+  optional int32 device_offset_minutes = 6;
+}
+
+// The recorded or previously recorded attendance.
+message RecordAttendanceResponse {
+  // Attendance record.
+  AttendanceRecord record = 1;
+}
+
+// Corrects an existing attendance record.
+message CorrectAttendanceRequest {
+  // Record identifier.
+  string record_id = 1;
+  // New explicit state.
+  AttendanceState state = 2;
+  // Version read by the client; the correction is rejected when it is stale.
+  int64 expected_version = 3;
+  // Device instant as metadata only.
+  optional int64 device_recorded_at = 4;
+  // Device UTC offset in minutes as metadata only.
+  optional int32 device_offset_minutes = 5;
+}
+
+// The corrected attendance record.
+message CorrectAttendanceResponse {
+  // Attendance record with the new version.
+  AttendanceRecord record = 1;
+}
+
+// Reads one attendance record.
+message GetAttendanceRequest {
+  // Record identifier.
+  string record_id = 1;
+}
+
+// The requested attendance record.
+message GetAttendanceResponse {
+  // Attendance record.
+  AttendanceRecord record = 1;
+}
+
+// Lists the attendance of one session.
+message ListSessionAttendanceRequest {
+  // Session identifier.
+  string session_id = 1;
+  // Optional state filter.
+  optional AttendanceState state = 2;
+  // Maximum number of records to return.
+  int32 page_size = 3;
+  // Opaque cursor returned by the previous page.
+  string page_token = 4;
+}
+
+// One page of attendance records.
+message ListSessionAttendanceResponse {
+  // Records ordered by registration instant and identifier.
+  repeated AttendanceRecord records = 1;
+  // Cursor for the next page, empty on the last page.
+  string next_page_token = 2;
+}
+
+// Lists the attendance of one student in a date range.
+message ListStudentAttendanceRequest {
+  // Student identifier.
+  string student_id = 1;
+  // First academic date of the range in ISO-8601.
+  string from_date = 2;
+  // Last academic date of the range in ISO-8601.
+  string to_date = 3;
+  // Maximum number of records to return.
+  int32 page_size = 4;
+  // Opaque cursor returned by the previous page.
+  string page_token = 5;
+}
+
+// One page of attendance records of a student.
+message ListStudentAttendanceResponse {
+  // Records ordered by registration instant and identifier.
+  repeated AttendanceRecord records = 1;
+  // Cursor for the next page, empty on the last page.
+  string next_page_token = 2;
+}
+
+// Lists the attendance of one classroom in a date range.
+message ListClassroomAttendanceRequest {
+  // Classroom identifier.
+  string classroom_id = 1;
+  // First academic date of the range in ISO-8601.
+  string from_date = 2;
+  // Last academic date of the range in ISO-8601.
+  string to_date = 3;
+  // Maximum number of records to return.
+  int32 page_size = 4;
+  // Opaque cursor returned by the previous page.
+  string page_token = 5;
+}
+
+// One page of attendance records of a classroom.
+message ListClassroomAttendanceResponse {
+  // Records ordered by registration instant and identifier.
+  repeated AttendanceRecord records = 1;
+  // Cursor for the next page, empty on the last page.
+  string next_page_token = 2;
+}
+
+// One record captured offline.
+message SyncAttendanceItem {
+  // Client-generated record identifier; a retry with the same id does not duplicate the row.
+  string client_record_id = 1;
+  // Student identifier.
+  string student_id = 2;
+  // Explicit state captured offline.
+  AttendanceState state = 3;
+  // Instant captured on the device as metadata only.
+  optional int64 device_recorded_at = 4;
+  // Device UTC offset in minutes as metadata only.
+  optional int32 device_offset_minutes = 5;
+}
+
+// Synchronizes one offline roll call.
+message SyncRollCallRequest {
+  // Session identifier.
+  string session_id = 1;
+  // Idempotency-Key of the whole batch.
+  string idempotency_key = 2;
+  // Records captured offline.
+  repeated SyncAttendanceItem items = 3;
+}
+
+// Result of one synchronized record.
+message SyncAttendanceResult {
+  // Student identifier.
+  string student_id = 1;
+  // Resulting record identifier.
+  string record_id = 2;
+  // Outcome of the item.
+  SyncStatus status = 3;
+}
+
+// Result of an offline synchronization.
+message SyncRollCallResponse {
+  // One result per item, in request order.
+  repeated SyncAttendanceResult results = 1;
+  // True when the Idempotency-Key had already been processed.
+  bool replayed = 2;
+}
+
+// Requests a justification.
+message RequestJustificationRequest {
+  // Attendance record identifier.
+  string record_id = 1;
+  // Declared reason.
+  string reason = 2;
+  // Object key returned by the upload grant.
+  string evidence_object_key = 3;
+}
+
+// The requested justification.
+message RequestJustificationResponse {
+  // Justification details.
+  Justification justification = 1;
+}
+
+// Reads one justification.
+message GetJustificationRequest {
+  // Justification identifier.
+  string justification_id = 1;
+}
+
+// The requested justification.
+message GetJustificationResponse {
+  // Justification details.
+  Justification justification = 1;
+}
+
+// Approves one justification.
+message ApproveJustificationRequest {
+  // Justification identifier.
+  string justification_id = 1;
+}
+
+// The approved justification.
+message ApproveJustificationResponse {
+  // Justification details.
+  Justification justification = 1;
+}
+
+// Rejects one justification.
+message RejectJustificationRequest {
+  // Justification identifier.
+  string justification_id = 1;
+  // Mandatory rejection reason.
+  string rejection_reason = 2;
+}
+
+// The rejected justification.
+message RejectJustificationResponse {
+  // Justification details.
+  Justification justification = 1;
+}
+
+// Requests an evidence upload grant.
+message CreateEvidenceUploadRequest {
+  // Attendance record identifier.
+  string record_id = 1;
+  // Allowed content type (application/pdf, image/jpeg or image/png).
+  string content_type = 2;
+  // Object size in bytes.
+  int64 size = 3;
+}
+
+// Pre-signed upload grant.
+message CreateEvidenceUploadResponse {
+  // Object key that must be sent back in the justification.
+  string object_key = 1;
+  // Pre-signed URL.
+  string url = 2;
+  // Expiration instant as Unix epoch milliseconds.
+  int64 expires_at = 3;
+  // Content type the upload must use.
+  string required_content_type = 4;
+}
+
+// Requests an evidence download grant.
+message CreateEvidenceDownloadRequest {
+  // Justification identifier.
+  string justification_id = 1;
+}
+
+// Pre-signed download grant.
+message CreateEvidenceDownloadResponse {
+  // Pre-signed URL.
+  string url = 1;
+  // Expiration instant as Unix epoch milliseconds.
+  int64 expires_at = 2;
+}
