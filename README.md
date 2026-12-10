@@ -489,7 +489,7 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 9. Pruebas de carga | k6 against the QA of a laboratory (`tests/load`, `smoke` profile). Red while QA has no address and account of the test or does not answer | No | Yes. Also in a manual run with `pruebas_de_carga` |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 
-The summary of **Resultado de CI** lists every job above and, below it, a table with the tests, passed, failed and skipped of each project, with unit and functional tests in separate rows (`.github/scripts/summarize-tests.py` reads the JUnit reports that the test jobs upload). Load tests (k6, `tests/load`) and end-to-end tests are not part of CI: the first are run by hand and there is no suite of the second yet; the summary says so.
+The summary of **Resultado de CI** lists every job above and, below it, a table with the tests, passed, failed and skipped of each project, with unit and functional tests in separate rows (`.github/scripts/summarize-tests.py` reads the JUnit reports that the test jobs upload). Load tests (k6, `tests/load`) are the job 9 and are not counted in that table; there is no suite of end-to-end tests yet, and the summary says so.
 
 Tests and the image check are off in pull requests to `dev` to keep them short. To turn them on, set the repository variables `CI_UNITARIAS_EN_DEV`, `CI_FUNCIONALES_EN_DEV` or `CI_IMAGENES_EN_DEV` to `true` (**Settings > Secrets and variables > Actions > Variables**). While they are off, run `build` and `integrationTest` locally and, after changing how an image is built, `docker compose build <service>`; the pull request to `qa` checks the images again.
 
