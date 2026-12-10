@@ -12,25 +12,18 @@ import xml.etree.ElementTree as ET
 
 ARCHITECTURE_SUITE = "ArquitecturaHexagonalTest"
 MINIMUM_DOMAIN_COVERAGE = 80.0
-EXCLUDED = {"sample-service"}
 
 
 def services(root: Path, selection: str) -> list[str]:
     """Return the services to check: all of them, or those named in `selection`, by spaces."""
     if selection == "ALL-SERVICES":
-        return sorted(
-            path.parent.name
-            for path in (root / "services").glob("*/build.gradle.kts")
-            if path.parent.name not in EXCLUDED
-        )
+        return sorted(path.parent.name for path in (root / "services").glob("*/build.gradle.kts"))
     names = selection.split()
     if not names:
         raise ValueError("No service is named")
     for name in names:
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
             raise ValueError(f"Invalid service name: {name!r}")
-        if name in EXCLUDED:
-            raise ValueError(f"{name} is excluded from the quality gates")
         if not (root / "services" / name / "build.gradle.kts").is_file():
             raise ValueError(f"Unknown service: {name}")
     return names
