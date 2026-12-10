@@ -167,6 +167,21 @@ class ManageLocalAccountsTest {
     }
 
     @Test
+    void theAccountOfTheLoadTestsKeepsItsPasswordAndIsCreatedOnlyOnce() {
+      assertThat(
+              locals.createLoadTestAccount(
+                  institution, ADMIN, "chosen for the tests".toCharArray()))
+          .isTrue();
+
+      existing(false, true);
+      assertThat(locals.createLoadTestAccount(institution, ADMIN, "another one".toCharArray()))
+          .isFalse();
+
+      verify(administrators).createWithLastingPassword(institution, ADMIN, "hash");
+      verify(administrators, never()).create(any(), any(), any());
+    }
+
+    @Test
     void theFirstAdministratorNeedsAUsableNameAndPassword() {
       assertThatThrownBy(
               () ->

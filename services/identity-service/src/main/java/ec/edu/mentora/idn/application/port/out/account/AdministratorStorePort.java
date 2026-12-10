@@ -22,4 +22,7 @@ public interface AdministratorStorePort {
    * to other services.
    */
   LocalAccount create(UUID institutionId, String username, String passwordHash);
+
+  /** The same, with a password that is not temporary: for an account no person signs in with. */
+  LocalAccount createWithLastingPassword(UUID institutionId, String username, String passwordHash);
 }
