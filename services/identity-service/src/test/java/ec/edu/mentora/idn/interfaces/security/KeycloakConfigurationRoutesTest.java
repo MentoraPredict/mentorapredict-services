@@ -6,11 +6,10 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.access.KeycloakChangeResult;
-import ec.edu.mentora.idn.application.port.in.access.ReadKeycloakConfigurationUseCase;
-import ec.edu.mentora.idn.application.port.in.access.SaveKeycloakConfigurationUseCase;
+import ec.edu.mentora.idn.application.port.in.access.KeycloakConfigurationUseCase;
+import ec.edu.mentora.idn.application.port.in.access.KeycloakConfigurationUseCase.ChangeResult;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
-import ec.edu.mentora.idn.domain.access.KeycloakProblem;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakProblem;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -27,12 +26,11 @@ class KeycloakConfigurationRoutesTest {
           + "\"realm\":\"school\",\"clientId\":\"client\",\"secret\":\"value\"}";
 
   @Autowired private TestApi api;
-  @MockitoBean private ReadKeycloakConfigurationUseCase read;
-  @MockitoBean private SaveKeycloakConfigurationUseCase save;
+  @MockitoBean private KeycloakConfigurationUseCase configuration;
 
   @Test
   void administratorReadsTheSettingsWithoutTheSecret() {
-    when(read.execute(TestInstallation.INSTITUTION))
+    when(configuration.read(TestInstallation.INSTITUTION))
         .thenReturn(
             Optional.of(
                 new KeycloakConnection(
@@ -49,9 +47,9 @@ class KeycloakConfigurationRoutesTest {
 
   @Test
   void tellsWhyTheConfigurationWasNotSaved() {
-    when(save.execute(any(), any(), anyBoolean(), any()))
-        .thenReturn(new KeycloakChangeResult.Refused(KeycloakProblem.CLIENT_REJECTED))
-        .thenReturn(new KeycloakChangeResult.ConfirmationNeeded(3));
+    when(configuration.save(any(), any(), anyBoolean(), any()))
+        .thenReturn(new ChangeResult.Refused(KeycloakProblem.CLIENT_REJECTED))
+        .thenReturn(new ChangeResult.ConfirmationNeeded(3));
 
     var refused = api.put(PATH, administrator(), Map.of(), BODY);
     var unconfirmed = api.put(PATH, administrator(), Map.of(), BODY);
@@ -73,7 +71,7 @@ class KeycloakConfigurationRoutesTest {
     assertThat(api.call("DELETE", PATH, teacher).status()).isEqualTo(403);
     assertThat(api.put(PATH, teacher, Map.of(), BODY).status()).isEqualTo(403);
     assertThat(api.post(PATH + "/test", teacher, Map.of(), BODY).status()).isEqualTo(403);
-    verifyNoInteractions(read, save);
+    verifyNoInteractions(configuration);
   }
 
   private static String administrator() {

@@ -16,8 +16,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** The audit of sign-ins with the permissions of the application. */
-// A test against a container names more types than a production class.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class SignInRecordsIT {
   private static final InvitationDatabase DATABASE = new InvitationDatabase();
   private static final String ADDRESS = "203.0.113.7";

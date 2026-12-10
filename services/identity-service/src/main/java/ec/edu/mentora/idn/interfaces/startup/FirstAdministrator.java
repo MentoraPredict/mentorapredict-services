@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.startup;
 
-import ec.edu.mentora.idn.application.port.in.account.CreateFirstAdministratorUseCase;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Arrays;
@@ -21,13 +21,13 @@ final class FirstAdministrator implements ApplicationRunner {
   private static final Logger LOG = LoggerFactory.getLogger(FirstAdministrator.class);
 
   private final ReadInstallationUseCase installation;
-  private final CreateFirstAdministratorUseCase administrators;
+  private final LocalAccountUseCase administrators;
   private final String username;
   private final String password;
 
   FirstAdministrator(
       ReadInstallationUseCase installation,
-      CreateFirstAdministratorUseCase administrators,
+      LocalAccountUseCase administrators,
       @Value("${mentora.first-administrator.username:}") String username,
       @Value("${mentora.first-administrator.password:}") String password) {
     this.installation = installation;
@@ -45,7 +45,7 @@ final class FirstAdministrator implements ApplicationRunner {
     try {
       UUID institution = installation.institutionId();
       TenantContext.set(institution);
-      if (administrators.execute(institution, username, chosen)) {
+      if (administrators.createFirstAdministrator(institution, username, chosen)) {
         LOG.info("First administrator created: {}", username);
       }
     } catch (RuntimeException failure) {

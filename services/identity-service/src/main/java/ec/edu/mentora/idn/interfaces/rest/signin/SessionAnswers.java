@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.interfaces.rest.signin;
 
-import ec.edu.mentora.idn.application.port.in.session.IssuedSession;
-import ec.edu.mentora.idn.application.port.in.session.SessionResult;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.IssuedSession;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.idn.interfaces.rest.model.SessionResponse;
 import java.time.ZoneOffset;
 import java.util.Objects;

@@ -3,7 +3,8 @@ package ec.edu.mentora.idn.interfaces.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ec.edu.mentora.idn.domain.account.PersonRegistration;
+import ec.edu.mentora.idn.domain.account.PersonName.PersonRegistration;
+import ec.edu.mentora.idn.interfaces.events.PersonRegistrationConfiguration.PersonRegistrationListener.PersonRegistrationEvents;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 

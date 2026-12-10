@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.messaging;
 
+import ec.edu.mentora.idn.infrastructure.messaging.AccountEventConfiguration.AccountOutboxRelay;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;

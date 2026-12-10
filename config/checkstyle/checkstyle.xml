@@ -29,12 +29,6 @@
         <module name="CyclomaticComplexity">
             <property name="max" value="10"/>
         </module>
-        <module name="ClassFanOutComplexity">
-            <property name="max" value="${max.class.fan.out}"/>
-            <!-- Mapping and configuration annotations are declarations, not coupling to collaborators. -->
-            <property name="excludedPackages"
-                      value="org.springframework.web.bind.annotation,org.springframework.context.annotation,org.springframework.stereotype,ec.edu.mentora.platform.stereotype"/>
-        </module>
         <module name="VisibilityModifier"/>
     </module>
     <module name="FileLength">

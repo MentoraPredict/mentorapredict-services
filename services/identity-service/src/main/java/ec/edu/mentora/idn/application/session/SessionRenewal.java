@@ -1,9 +1,10 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.port.in.session.SessionResult;
-import ec.edu.mentora.idn.application.port.in.session.SessionResult.Status;
-import ec.edu.mentora.idn.domain.session.PresentedToken;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult.Status;
+import ec.edu.mentora.idn.application.session.SessionIssuer.SessionRoles;
 import ec.edu.mentora.idn.domain.session.UserSession;
+import ec.edu.mentora.idn.domain.session.UserSession.PresentedToken;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;

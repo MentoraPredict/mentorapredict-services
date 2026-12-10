@@ -7,19 +7,19 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.account.LinkKeycloakAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase;
 import ec.edu.mentora.idn.application.port.out.account.AdministratorStorePort;
 import ec.edu.mentora.idn.application.port.out.history.HistoryStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;
-import ec.edu.mentora.idn.domain.account.FirstLinkOutcome;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount;
-import ec.edu.mentora.idn.domain.account.LinkOutcome;
-import ec.edu.mentora.idn.domain.account.LocalAccount;
-import ec.edu.mentora.idn.domain.history.HistoryAction;
-import ec.edu.mentora.idn.domain.history.HistoryAuthor;
-import ec.edu.mentora.idn.domain.history.HistoryContent;
-import ec.edu.mentora.idn.domain.history.HistoryEntry;
-import ec.edu.mentora.idn.domain.history.HistorySubject;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.FirstLinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAction;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAuthor;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryContent;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryEntry;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistorySubject;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 class LinkFirstAdministratorTest {
   private final AdministratorStorePort administrators = mock(AdministratorStorePort.class);
   private final KeycloakAccountDirectoryPort directory = mock(KeycloakAccountDirectoryPort.class);
-  private final LinkKeycloakAccountUseCase links = mock(LinkKeycloakAccountUseCase.class);
+  private final KeycloakLinkUseCase links = mock(KeycloakLinkUseCase.class);
   private final HistoryStorePort history = mock(HistoryStorePort.class);
   private final UUID institution = UUID.randomUUID();
   private final UUID user = UUID.randomUUID();
@@ -45,7 +45,7 @@ class LinkFirstAdministratorTest {
     when(administrators.isAdministrative(institution, user)).thenReturn(true);
     when(directory.search(institution, "admin"))
         .thenReturn(List.of(new KeycloakAccount("subject", "admin", null, null, null)));
-    when(links.execute(institution, user, "subject", user)).thenReturn(LinkOutcome.LINKED);
+    when(links.link(institution, user, "subject", user)).thenReturn(LinkOutcome.LINKED);
   }
 
   @Test
@@ -59,7 +59,7 @@ class LinkFirstAdministratorTest {
         .thenReturn(List.of(new KeycloakAccount("other", "someone", "admin", null, null)));
 
     assertThat(run()).isEqualTo(FirstLinkOutcome.PENDING);
-    verify(links, never()).execute(any(), any(), any(), any());
+    verify(links, never()).link(any(), any(), any(), any());
   }
 
   @Test
@@ -67,7 +67,7 @@ class LinkFirstAdministratorTest {
     when(administrators.isAdministrative(institution, user)).thenReturn(false);
 
     assertThat(run()).isEqualTo(FirstLinkOutcome.SETTLED);
-    verify(links, never()).execute(any(), any(), any(), any());
+    verify(links, never()).link(any(), any(), any(), any());
   }
 
   @Test
@@ -78,7 +78,7 @@ class LinkFirstAdministratorTest {
     when(history.latest(institution, HistorySubject.user(user))).thenReturn(List.of(removed));
 
     assertThat(run()).isEqualTo(FirstLinkOutcome.SETTLED);
-    verify(links, never()).execute(any(), any(), any(), any());
+    verify(links, never()).link(any(), any(), any(), any());
   }
 
   private FirstLinkOutcome run() {

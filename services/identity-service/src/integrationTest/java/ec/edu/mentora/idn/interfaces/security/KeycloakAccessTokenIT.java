@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakTestRealm;
+import ec.edu.mentora.idn.interfaces.security.AccessTokenDecoderConfiguration.ExternalTokenDecoder;
+import ec.edu.mentora.idn.interfaces.security.SecurityConfiguration.InstitutionClaim;
+import ec.edu.mentora.idn.interfaces.security.SecurityConfiguration.InstitutionRoles;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

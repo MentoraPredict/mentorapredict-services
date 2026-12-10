@@ -1,15 +1,15 @@
 package ec.edu.mentora.idn.application.account;
 
+import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase;
 import ec.edu.mentora.idn.application.port.in.account.LinkFirstAdministratorUseCase;
-import ec.edu.mentora.idn.application.port.in.account.LinkKeycloakAccountUseCase;
 import ec.edu.mentora.idn.application.port.out.account.AdministratorStorePort;
 import ec.edu.mentora.idn.application.port.out.history.HistoryStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;
-import ec.edu.mentora.idn.domain.account.FirstLinkOutcome;
-import ec.edu.mentora.idn.domain.account.LinkOutcome;
-import ec.edu.mentora.idn.domain.account.LocalAccount;
-import ec.edu.mentora.idn.domain.history.HistoryAction;
-import ec.edu.mentora.idn.domain.history.HistorySubject;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.FirstLinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAction;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistorySubject;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,13 +19,13 @@ import java.util.UUID;
 public final class LinkFirstAdministrator implements LinkFirstAdministratorUseCase {
   private final AdministratorStorePort administrators;
   private final KeycloakAccountDirectoryPort directory;
-  private final LinkKeycloakAccountUseCase links;
+  private final KeycloakLinkUseCase links;
   private final HistoryStorePort history;
 
   public LinkFirstAdministrator(
       AdministratorStorePort administrators,
       KeycloakAccountDirectoryPort directory,
-      LinkKeycloakAccountUseCase links,
+      KeycloakLinkUseCase links,
       HistoryStorePort history) {
     this.administrators = administrators;
     this.directory = directory;
@@ -48,7 +48,7 @@ public final class LinkFirstAdministrator implements LinkFirstAdministratorUseCa
     return directory.search(institutionId, keycloakUsername).stream()
         .filter(found -> found.username().equalsIgnoreCase(keycloakUsername))
         .findFirst()
-        .map(found -> links.execute(institutionId, userId, found.subject(), userId))
+        .map(found -> links.link(institutionId, userId, found.subject(), userId))
         .map(outcome -> outcome == LinkOutcome.LINKED)
         .map(linked -> linked ? FirstLinkOutcome.LINKED : FirstLinkOutcome.SETTLED)
         .orElse(FirstLinkOutcome.PENDING);

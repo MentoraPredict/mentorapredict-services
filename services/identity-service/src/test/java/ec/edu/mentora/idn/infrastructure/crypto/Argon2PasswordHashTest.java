@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.infrastructure.crypto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.Argon2PasswordHash;
 import org.junit.jupiter.api.Test;
 
 class Argon2PasswordHashTest {

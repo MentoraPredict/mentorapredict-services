@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.account;
 import ec.edu.mentora.idn.application.port.out.account.PasswordBlocklistPort;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
-import ec.edu.mentora.idn.domain.account.LocalPasswordPolicy;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalPasswordPolicy;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.Optional;

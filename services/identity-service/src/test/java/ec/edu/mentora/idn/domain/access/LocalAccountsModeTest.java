@@ -4,6 +4,9 @@ import static ec.edu.mentora.idn.domain.access.ProviderKind.LOCAL;
 import static ec.edu.mentora.idn.domain.access.ProviderKind.OIDC;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessMode;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
+import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

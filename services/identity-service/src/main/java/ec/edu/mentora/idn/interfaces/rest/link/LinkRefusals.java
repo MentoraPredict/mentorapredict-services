@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.rest.link;
 
-import ec.edu.mentora.idn.domain.account.LinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;

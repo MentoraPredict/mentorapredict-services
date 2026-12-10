@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.SecondFactorEnrollment;
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencyBootstrapConfiguration.InstallationBootstrapSecret;
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.SecondFactors.TotpSecondFactor;
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.SecondFactors.TotpSecondFactor.Totp;
+import ec.edu.mentora.idn.infrastructure.crypto.ProviderSecretProtection.SecretSeal;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

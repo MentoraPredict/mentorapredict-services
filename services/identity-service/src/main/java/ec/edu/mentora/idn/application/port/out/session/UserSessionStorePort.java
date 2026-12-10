@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.port.out.session;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.domain.session.PresentedToken;
 import ec.edu.mentora.idn.domain.session.UserSession;
+import ec.edu.mentora.idn.domain.session.UserSession.PresentedToken;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

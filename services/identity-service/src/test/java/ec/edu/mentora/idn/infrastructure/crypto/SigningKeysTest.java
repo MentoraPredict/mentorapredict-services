@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nimbusds.jose.jwk.JWK;
+import ec.edu.mentora.idn.infrastructure.crypto.TokenIssuingConfiguration.SigningKeys;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.util.List;

@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.domain.access;
 
-import ec.edu.mentora.idn.domain.history.FieldChange;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,5 +54,31 @@ public record KeycloakConnection(URI baseUrl, URI publicUrl, String realm, Strin
 
   private static URI withoutTrailingSlash(URI address) {
     return URI.create(address.toString().replaceAll("/+$", ""));
+  }
+
+  /** A connection together with the secret of its client, which is never printed. */
+  public record KeycloakCredentials(KeycloakConnection connection, String secret) {
+    @Override
+    public String toString() {
+      return "KeycloakCredentials[redacted]";
+    }
+  }
+
+  /** Why a Keycloak configuration cannot be used. */
+  public enum KeycloakProblem {
+    /** The address is malformed, not https, or points inside this server. */
+    ADDRESS_NOT_ALLOWED,
+    /** There is no stored secret that may be sent to that address. */
+    SECRET_REQUIRED,
+    UNREACHABLE,
+    REALM_NOT_FOUND,
+    /** The realm names another public address as its issuer. */
+    PUBLIC_ADDRESS_MISMATCH,
+    /** The client identifier or its secret are not accepted. */
+    CLIENT_REJECTED,
+    /** The service account cannot manage the users of the realm. */
+    MISSING_PERMISSIONS,
+    /** The client does not allow signing in and coming back to this service. */
+    CALLBACK_NOT_ALLOWED
   }
 }

@@ -2,6 +2,8 @@ package ec.edu.mentora.idn.domain.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;

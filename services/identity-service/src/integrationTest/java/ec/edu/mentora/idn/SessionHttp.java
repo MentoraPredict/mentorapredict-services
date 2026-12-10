@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn;
 
 import com.jayway.jsonpath.JsonPath;
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -19,8 +19,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /** Test support: the requests of an application against the routes of the sessions. */
-// It translates the requests of a test into those of the web layer, with its own types.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @TestComponent
 class SessionHttp {
   static final String CHOSEN = "mi clave larga 2026";

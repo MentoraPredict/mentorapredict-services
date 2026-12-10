@@ -5,8 +5,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.account.CreateAccountResult;
-import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase.CreateAccountResult;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
 import java.util.UUID;
@@ -18,7 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ConfiguredApiTest
 class AccountRouteSuccessTest {
   @Autowired private TestApi api;
-  @MockitoBean private CreateAccountUseCase accounts;
+  @MockitoBean private PersonAccountUseCase accounts;
 
   @Test
   void anAdministratorUsesTheInstitutionFromTheToken() {
@@ -26,7 +26,7 @@ class AccountRouteSuccessTest {
     UUID person = UUID.randomUUID();
     UUID account = UUID.randomUUID();
     String other = UUID.randomUUID().toString();
-    when(accounts.execute(institution, person, "person@example.com"))
+    when(accounts.createAccount(institution, person, "person@example.com"))
         .thenReturn(new CreateAccountResult(CreateAccountResult.Status.CREATED, account));
 
     TestApi.Reply reply =
@@ -38,7 +38,7 @@ class AccountRouteSuccessTest {
 
     assertThat(reply.status()).isEqualTo(201);
     assertThat(reply.body()).contains(account.toString());
-    verify(accounts).execute(institution, person, "person@example.com");
+    verify(accounts).createAccount(institution, person, "person@example.com");
     assertThat(TenantContext.current()).isEmpty();
   }
 
@@ -47,7 +47,7 @@ class AccountRouteSuccessTest {
     UUID institution = TestInstallation.INSTITUTION;
     UUID person = UUID.randomUUID();
     UUID account = UUID.randomUUID();
-    when(accounts.execute(institution, person, "person@example.com"))
+    when(accounts.createAccount(institution, person, "person@example.com"))
         .thenReturn(
             new CreateAccountResult(CreateAccountResult.Status.ALREADY_CREATED, account),
             new CreateAccountResult(CreateAccountResult.Status.PERSON_NOT_CONFIRMED, null),

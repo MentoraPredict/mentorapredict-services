@@ -3,9 +3,7 @@ package ec.edu.mentora.idn.interfaces.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderUseCase;
-import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUseCase;
-import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -23,9 +21,7 @@ class AccessProviderSecurityTest {
   private static final String ADD = "{\"kind\":\"OIDC\",\"name\":\"Google\"}";
 
   @Autowired private TestApi api;
-  @MockitoBean private ReadAccessProvidersUseCase read;
-  @MockitoBean private ConfigureAccessProvidersUseCase configure;
-  @MockitoBean private AddAccessProviderUseCase add;
+  @MockitoBean private AccessProviderUseCase providers;
 
   private final Map<String, Object> claims = TestAuthority.claims(TestInstallation.INSTITUTION);
 
@@ -59,6 +55,6 @@ class AccessProviderSecurityTest {
     assertThat(api.call("GET", ROUTE, token).status()).isEqualTo(status);
     assertThat(api.put(ROUTE, token, Map.of(), ARRANGE).status()).isEqualTo(status);
     assertThat(api.post(ROUTE, token, Map.of(), ADD).status()).isEqualTo(status);
-    verifyNoInteractions(read, configure, add);
+    verifyNoInteractions(providers);
   }
 }

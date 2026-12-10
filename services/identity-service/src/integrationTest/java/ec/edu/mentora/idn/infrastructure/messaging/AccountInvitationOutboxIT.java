@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.infrastructure.messaging.AccountEventConfiguration.AccountOutboxRelay;
 import ec.edu.mentora.idn.infrastructure.persistence.InvitationDatabase;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
 import java.time.Instant;

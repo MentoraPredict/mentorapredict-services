@@ -10,11 +10,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
-import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersResult;
-import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersResult.Status;
-import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUseCase;
-import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AccessProviderView;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.ConfigureResult;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.ConfigureStatus;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +33,7 @@ class AccessProviderRoutesTest {
       "{\"providers\":[{\"id\":\"" + PROVIDER + "\",\"enabled\":true}]}";
 
   @Autowired private TestApi api;
-  @MockitoBean private ReadAccessProvidersUseCase read;
-  @MockitoBean private ConfigureAccessProvidersUseCase configure;
+  @MockitoBean private AccessProviderUseCase providers;
 
   private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
@@ -44,7 +42,7 @@ class AccessProviderRoutesTest {
   void anAdministratorReadsTheProvidersOfTheInstitutionInTheToken() {
     String other = UUID.randomUUID().toString();
     AccessProvider google = new AccessProvider(PROVIDER, OIDC, "Google", false);
-    when(read.execute(institution)).thenReturn(List.of(new AccessProviderView(google, false)));
+    when(providers.read(institution)).thenReturn(List.of(new AccessProviderView(google, false)));
 
     TestApi.Reply reply =
         api.call("GET", ROUTE + "?tid=" + other, token(), Map.of("X-Tenant-Id", other));
@@ -57,8 +55,7 @@ class AccessProviderRoutesTest {
 
   @Test
   void savesTheOrderForTheInstitutionInTheToken() {
-    when(configure.execute(any(), any()))
-        .thenReturn(new ConfigureAccessProvidersResult(Status.SAVED));
+    when(providers.configure(any(), any())).thenReturn(new ConfigureResult(ConfigureStatus.SAVED));
 
     assertThat(api.put(ROUTE, token(), Map.of(), BODY).status()).isEqualTo(200);
 
@@ -67,8 +64,7 @@ class AccessProviderRoutesTest {
 
   @Test
   void aSaveMayAskToKeepTheLocalAccounts() {
-    when(configure.execute(any(), any()))
-        .thenReturn(new ConfigureAccessProvidersResult(Status.SAVED));
+    when(providers.configure(any(), any())).thenReturn(new ConfigureResult(ConfigureStatus.SAVED));
     String body = BODY.replace("{\"providers\"", "{\"keepLocalAccounts\":true,\"providers\"");
 
     assertThat(api.put(ROUTE, token(), Map.of(), body).status()).isEqualTo(200);
@@ -77,8 +73,8 @@ class AccessProviderRoutesTest {
   }
 
   private void verifySaved(boolean keepLocalAccounts) {
-    verify(configure)
-        .execute(
+    verify(providers)
+        .configure(
             eq(institution),
             argThat(
                 change ->
@@ -89,11 +85,11 @@ class AccessProviderRoutesTest {
 
   @Test
   void mapsEveryOutcomeOfASaveToTheDocumentedStatus() {
-    when(configure.execute(any(), any()))
+    when(providers.configure(any(), any()))
         .thenReturn(
-            new ConfigureAccessProvidersResult(Status.INVALID),
-            new ConfigureAccessProvidersResult(Status.LAST_ACTIVE_PROVIDER),
-            new ConfigureAccessProvidersResult(Status.PROVIDER_UNAVAILABLE))
+            new ConfigureResult(ConfigureStatus.INVALID),
+            new ConfigureResult(ConfigureStatus.LAST_ACTIVE_PROVIDER),
+            new ConfigureResult(ConfigureStatus.PROVIDER_UNAVAILABLE))
         .thenThrow(new ServiceUnavailableException("down"));
     String token = token();
 
@@ -105,7 +101,7 @@ class AccessProviderRoutesTest {
 
   @Test
   void aStorageFailureWhenReadingAnswers503() {
-    when(read.execute(any())).thenThrow(new ServiceUnavailableException("down"));
+    when(providers.read(any())).thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(api.call("GET", ROUTE, token()).status()).isEqualTo(503);
   }
@@ -123,7 +119,7 @@ class AccessProviderRoutesTest {
   void aMalformedRequestIsRejectedBeforeTheUseCase(String body) {
     assertThat(api.put(ROUTE, token(), Map.of(), body).status()).isEqualTo(400);
 
-    verifyNoInteractions(configure);
+    verifyNoInteractions(providers);
   }
 
   private String token() {

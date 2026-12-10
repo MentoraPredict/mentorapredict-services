@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.port.out.emergency;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.SecondFactorEnrollment;
 import java.time.Instant;
 import java.util.OptionalLong;
 import java.util.UUID;

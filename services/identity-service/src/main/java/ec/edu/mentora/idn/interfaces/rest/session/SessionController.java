@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.rest.session;
 
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.interfaces.rest.api.SessionsApi;
 import ec.edu.mentora.idn.interfaces.rest.model.SessionRevocationResponse;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -17,15 +17,15 @@ import org.springframework.web.server.ResponseStatusException;
 /** REST adapter that ends the sessions of a user of the institution of the administrator. */
 @RestController
 public class SessionController implements SessionsApi {
-  private final RevokeUserSessionsUseCase revoke;
+  private final SessionRevocationUseCase revoke;
 
-  public SessionController(RevokeUserSessionsUseCase revoke) {
+  public SessionController(SessionRevocationUseCase revoke) {
     this.revoke = revoke;
   }
 
   @Override
   public ResponseEntity<SessionRevocationResponse> revokeUserSessions(UUID userId) {
-    RevokeUserSessionsResult result = revoke.execute(TenantContext.require(), userId);
+    RevokeUserSessionsResult result = revoke.revoke(TenantContext.require(), userId);
     return switch (result.status()) {
       case REVOKED ->
           ResponseEntity.ok(

@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
-import ec.edu.mentora.idn.domain.account.LocalAccount;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import java.util.UUID;
 

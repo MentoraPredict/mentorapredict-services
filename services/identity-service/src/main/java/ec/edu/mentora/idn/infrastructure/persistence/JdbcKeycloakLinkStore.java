@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.account.KeycloakLinkStorePort;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
-import ec.edu.mentora.idn.domain.account.LinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import java.util.List;
 import java.util.Optional;

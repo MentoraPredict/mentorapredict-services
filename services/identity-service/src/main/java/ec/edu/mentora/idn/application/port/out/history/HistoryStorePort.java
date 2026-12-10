@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.port.out.history;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.domain.history.HistoryEntry;
-import ec.edu.mentora.idn.domain.history.HistorySubject;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryEntry;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistorySubject;
 import java.util.List;
 import java.util.UUID;
 

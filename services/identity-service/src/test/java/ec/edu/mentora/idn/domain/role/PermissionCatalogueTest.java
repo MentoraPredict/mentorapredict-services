@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.domain.role;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.role.CustomRole.PermissionCatalogue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

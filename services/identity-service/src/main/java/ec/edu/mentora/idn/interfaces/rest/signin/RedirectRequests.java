@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.rest.signin;
 
-import ec.edu.mentora.idn.application.port.in.session.RedirectAnswer;
+import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase.RedirectAnswer;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;

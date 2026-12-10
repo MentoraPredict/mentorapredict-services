@@ -3,8 +3,8 @@ package ec.edu.mentora.idn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
-import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
+import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakTestRealm;
 import java.net.URI;
@@ -21,8 +21,6 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** Acceptance of the sign-in with Keycloak: from the account to a token of identity-service. */
-// The scenario crosses the account, Keycloak, the routes and the revocation.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @LocalSignInTest
 class KeycloakSignInIT {
   private static final String APPLICATION = "https://app.example.test/auth/callback";
@@ -37,8 +35,8 @@ class KeycloakSignInIT {
 
   @Autowired private SessionHttp http;
   @Autowired private LocalPeople people;
-  @Autowired private CreateAccountUseCase accounts;
-  @Autowired private RevokeUserSessionsUseCase revocation;
+  @Autowired private PersonAccountUseCase accounts;
+  @Autowired private SessionRevocationUseCase revocation;
   @Autowired private TenantDatabase database;
   @Autowired private JdbcTemplate jdbc;
 
@@ -69,7 +67,7 @@ class KeycloakSignInIT {
     MockHttpServletResponse renewed = http.renew(SessionHttp.field(session, "refreshToken"));
     assertThat(renewed.getStatus()).isEqualTo(200);
 
-    people.asInstitution(() -> revocation.execute(people.institution(), account));
+    people.asInstitution(() -> revocation.revoke(people.institution(), account));
     assertThat(http.renew(SessionHttp.field(renewed, "refreshToken")).getStatus()).isEqualTo(401);
   }
 
@@ -123,7 +121,7 @@ class KeycloakSignInIT {
     UUID account =
         Objects.requireNonNull(
             people
-                .asInstitution(() -> accounts.execute(people.institution(), person, email))
+                .asInstitution(() -> accounts.createAccount(people.institution(), person, email))
                 .accountId());
     KeycloakTestRealm.shared().activate(account, people.institution(), email, PASSWORD);
     return account;

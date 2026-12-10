@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.domain.session.EndedSession;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
-import ec.edu.mentora.idn.domain.session.UserRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
+import ec.edu.mentora.idn.infrastructure.authorizer.AuthorizerStateConfiguration.ValkeyAuthorizerState;
+import ec.edu.mentora.idn.infrastructure.authorizer.AuthorizerStateConfiguration.ValkeyConnection;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,8 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 
 /** The keys of the authorizer contract in a real Valkey. */
-// A test against a container names more types than a production class.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class ValkeyAuthorizerStateIT {
   private static final GenericContainer<?> VALKEY =
       new GenericContainer<>("valkey/valkey:8-alpine").withExposedPorts(6379);

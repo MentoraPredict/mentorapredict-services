@@ -4,7 +4,7 @@ import static ec.edu.mentora.idn.SessionHttp.CHOSEN;
 import static ec.edu.mentora.idn.SessionHttp.credentials;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import java.util.List;
 import java.util.UUID;
@@ -18,8 +18,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /** Acceptance of the sign-in with user name and password, from the account to its token. */
-// The acceptance scenarios cross the account, its roles, the routes and the logs.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @LocalSignInTest
 @ExtendWith(OutputCaptureExtension.class)
 class LocalSignInIT {

@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.application.port.out.token;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
-import ec.edu.mentora.idn.domain.token.IssuedAccessToken;
+import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;
 
 /** Signs the access tokens of identity-service. */
 public interface AccessTokenIssuerPort {

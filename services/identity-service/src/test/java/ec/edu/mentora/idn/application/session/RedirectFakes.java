@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.session;
 import ec.edu.mentora.idn.application.port.out.session.RedirectSignInStorePort;
 import ec.edu.mentora.idn.application.port.out.session.RefreshTokenPort;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
-import ec.edu.mentora.idn.domain.session.SignInGrant;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.SignInGrant;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

@@ -5,8 +5,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.access.ListLoginMethodsUseCase;
-import ec.edu.mentora.idn.application.port.in.emergency.SignInEmergencyAdministratorUseCase;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
+import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
@@ -20,8 +20,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class UnreadableInstallationTest {
   @Autowired private TestApi api;
   @MockitoBean private ReadInstallationUseCase installation;
-  @MockitoBean private ListLoginMethodsUseCase loginMethods;
-  @MockitoBean private SignInEmergencyAdministratorUseCase signIn;
+  @MockitoBean private AccessProviderUseCase loginMethods;
+  @MockitoBean private EmergencyAdministratorUseCase signIn;
 
   @BeforeEach
   void breakTheStorage() {

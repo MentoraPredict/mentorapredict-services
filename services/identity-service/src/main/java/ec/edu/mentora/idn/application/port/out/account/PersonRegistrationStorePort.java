@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.account;
 
-import ec.edu.mentora.idn.domain.account.PersonRegistration;
+import ec.edu.mentora.idn.domain.account.PersonName.PersonRegistration;
 import java.util.UUID;
 
 /** The local copy of the registrations of the people service. */

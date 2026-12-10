@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.infrastructure.config;
 
+import ec.edu.mentora.idn.application.session.AdmittedRoles.SignInPolicy;
 import ec.edu.mentora.idn.application.session.RedirectSignInSettings;
-import ec.edu.mentora.idn.application.session.SignInLimits;
-import ec.edu.mentora.idn.application.session.SignInPolicy;
+import ec.edu.mentora.idn.application.session.SignInGate.SignInLimits;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.net.URI;
 import java.time.Clock;

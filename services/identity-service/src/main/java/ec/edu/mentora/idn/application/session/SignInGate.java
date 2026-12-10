@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.access.LocalSignInMethod;
+import ec.edu.mentora.idn.application.access.SignInMethods;
 import ec.edu.mentora.idn.application.port.out.account.SignInRecordPort;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
@@ -16,13 +16,13 @@ public final class SignInGate {
   /** How far back the refused attempts of an address count. */
   public static final Duration WINDOW = Duration.ofMinutes(15);
 
-  private final LocalSignInMethod method;
+  private final SignInMethods method;
   private final SignInRecordPort records;
   private final int refusalsPerAddress;
   private final Clock clock;
 
   public SignInGate(
-      LocalSignInMethod method, SignInRecordPort records, SignInLimits limits, Clock clock) {
+      SignInMethods method, SignInRecordPort records, SignInLimits limits, Clock clock) {
     this.method = method;
     this.records = records;
     this.refusalsPerAddress = limits.refusalsPerAddress();
@@ -35,6 +35,9 @@ public final class SignInGate {
   }
 
   boolean offers(UUID institutionId, UUID methodId) {
-    return method.offeredAs(institutionId, methodId);
+    return method.localOfferedAs(institutionId, methodId);
   }
+
+  /** How many refused sign-ins one address may have within the window before it has to wait. */
+  public record SignInLimits(int refusalsPerAddress) {}
 }

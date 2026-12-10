@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.account;
 
-import ec.edu.mentora.idn.domain.account.LocalAccount;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;

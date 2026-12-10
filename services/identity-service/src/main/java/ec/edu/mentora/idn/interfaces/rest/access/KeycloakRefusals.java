@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.rest.access;
 
-import ec.edu.mentora.idn.application.port.in.access.KeycloakChangeResult;
+import ec.edu.mentora.idn.application.port.in.access.KeycloakConfigurationUseCase.ChangeResult;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -11,12 +11,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(assignableTypes = KeycloakConfigurationController.class)
 class KeycloakRefusals {
 
-  static ResponseEntity<Void> answer(KeycloakChangeResult result) {
+  static ResponseEntity<Void> answer(ChangeResult result) {
     return switch (result) {
-      case KeycloakChangeResult.Accepted accepted -> ResponseEntity.noContent().build();
-      case KeycloakChangeResult.Refused refused ->
+      case ChangeResult.Accepted accepted -> ResponseEntity.noContent().build();
+      case ChangeResult.Refused refused ->
           throw new Unchanged(HttpStatus.UNPROCESSABLE_CONTENT, "reason", refused.problem().name());
-      case KeycloakChangeResult.ConfirmationNeeded needed ->
+      case ChangeResult.ConfirmationNeeded needed ->
           throw new Unchanged(
               HttpStatus.CONFLICT, "accountsThatStopWorking", needed.accountsThatStopWorking());
     };

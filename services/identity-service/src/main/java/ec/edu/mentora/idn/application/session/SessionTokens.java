@@ -1,12 +1,12 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.port.in.session.IssuedSession;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.IssuedSession;
 import ec.edu.mentora.idn.application.port.out.session.RefreshTokenPort;
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
 import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
 import ec.edu.mentora.idn.domain.session.UserSession;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
-import ec.edu.mentora.idn.domain.token.SignIn;
+import ec.edu.mentora.idn.domain.token.AccessGrant.SignIn;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Set;
 import java.util.UUID;

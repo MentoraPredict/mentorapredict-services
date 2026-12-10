@@ -5,7 +5,7 @@ import static ec.edu.mentora.idn.SessionHttp.credentials;
 import static ec.edu.mentora.idn.SessionHttp.field;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
@@ -18,14 +18,12 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /** Acceptance of the renewal, the closure, the revocation and the change of password. */
 @LocalSignInTest
-// The scenarios cross the routes of the sessions and the revocation.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class LocalSessionIT {
   private static final String OTHER = "otra clave larga 2027";
 
   @Autowired private SessionHttp http;
   @Autowired private LocalPeople people;
-  @Autowired private RevokeUserSessionsUseCase revocation;
+  @Autowired private SessionRevocationUseCase revocation;
 
   @Test
   void aRenewalTokenUsedTwiceEndsTheSession() {
@@ -94,7 +92,7 @@ class LocalSessionIT {
   void revokingTheSessionsOfAUserEndsTheirs() {
     var signed = http.newSignedIn();
 
-    people.asInstitution(() -> revocation.execute(people.institution(), signed.account().userId()));
+    people.asInstitution(() -> revocation.revoke(people.institution(), signed.account().userId()));
 
     assertThat(http.renew(signed.refreshToken()).getStatus()).isEqualTo(401);
   }

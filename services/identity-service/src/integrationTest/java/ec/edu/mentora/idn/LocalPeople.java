@@ -1,15 +1,13 @@
 package ec.edu.mentora.idn;
 
-import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderUseCase;
-import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUseCase;
-import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
-import ec.edu.mentora.idn.domain.access.AccessProviderChange;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
+import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderSetting;
 import ec.edu.mentora.idn.domain.account.PersonName;
 import java.util.List;
 import java.util.Objects;
@@ -21,14 +19,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Test support: the institution of the installation, its local method and its people. */
 @TestComponent
-// It prepares the data through the use cases an administrator reaches.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class LocalPeople {
   @Autowired private ReadInstallationUseCase installation;
-  @Autowired private ReadAccessProvidersUseCase providers;
-  @Autowired private AddAccessProviderUseCase addition;
-  @Autowired private ConfigureAccessProvidersUseCase configuration;
-  @Autowired private CreateLocalAccountUseCase accounts;
+  @Autowired private AccessProviderUseCase providers;
+  @Autowired private LocalAccountUseCase accounts;
   @Autowired private TenantDatabase database;
   @Autowired private JdbcTemplate jdbc;
 
@@ -41,18 +35,18 @@ class LocalPeople {
     return asInstitution(
         () -> {
           if (local().isEmpty()) {
-            addition.execute(institution(), ProviderKind.LOCAL, "Cuentas locales");
+            providers.register(institution(), ProviderKind.LOCAL, "Cuentas locales");
           }
           UUID method = local().getFirst().id();
           List<ProviderSetting> settings =
-              providers.execute(institution()).stream()
+              providers.read(institution()).stream()
                   .map(view -> view.provider())
                   .map(
                       provider ->
                           new ProviderSetting(
                               provider.id(), provider.id().equals(method) ? offered : true))
                   .toList();
-          configuration.execute(institution(), new AccessProviderChange(settings, true));
+          providers.configure(institution(), new AccessProviderChange(settings, true));
           return method;
         });
   }
@@ -69,7 +63,8 @@ class LocalPeople {
         () ->
             Objects.requireNonNull(
                 accounts
-                    .execute(institution(), person, new PersonName("María", "José", "Pérez"))
+                    .createForPerson(
+                        institution(), person, new PersonName("María", "José", "Pérez"))
                     .issued()));
   }
 
@@ -83,7 +78,7 @@ class LocalPeople {
   }
 
   private List<AccessProvider> local() {
-    return providers.execute(institution()).stream()
+    return providers.read(institution()).stream()
         .map(view -> view.provider())
         .filter(provider -> provider.kind() == ProviderKind.LOCAL)
         .toList();

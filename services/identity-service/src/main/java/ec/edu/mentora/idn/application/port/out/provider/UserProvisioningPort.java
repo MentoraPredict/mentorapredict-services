@@ -1,7 +1,9 @@
 package ec.edu.mentora.idn.application.port.out.provider;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Creates and disables users in a provider that allows it. Linking a user that already exists never
@@ -29,4 +31,33 @@ public interface UserProvisioningPort extends AccessProviderPort {
    * @throws ServiceUnavailableException when the provider does not confirm it
    */
   void disableUser(ProviderRef provider, String externalSubject);
+
+  /** A person of the institution who needs a user in a provider. The email is never printed. */
+  record NewUser(UUID personId, String email) {
+    public NewUser {
+      Objects.requireNonNull(personId, "personId");
+      Objects.requireNonNull(email, "email");
+    }
+
+    @Override
+    public String toString() {
+      return "NewUser[personId=" + personId + "]";
+    }
+  }
+
+  /** What happened when a user was requested from a provider. */
+  sealed interface ProvisioningOutcome {
+
+    /** The provider has the user, created now or by a previous attempt. */
+    record Ready(String externalSubject) implements ProvisioningOutcome {
+      public Ready {
+        if (externalSubject.isBlank()) {
+          throw new IllegalArgumentException("A subject is required");
+        }
+      }
+    }
+
+    /** Another user of the provider already holds the data of this one. */
+    record Conflict() implements ProvisioningOutcome {}
+  }
 }

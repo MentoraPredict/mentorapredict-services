@@ -1,12 +1,13 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.port.in.session.IssuedSession;
-import ec.edu.mentora.idn.domain.session.SessionClient;
-import ec.edu.mentora.idn.domain.session.SessionSource;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.IssuedSession;
 import ec.edu.mentora.idn.domain.session.UserSession;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -39,5 +40,12 @@ public final class SessionIssuer {
 
   IssuedSession renew(UUID institutionId, UserSession session, String usedHash, SessionRoles user) {
     return tokens.next(institutionId, session.renewedAt(clock.instant()), usedHash, user.roles());
+  }
+
+  /** A user who may hold a session opened that way, and their roles. */
+  record SessionRoles(UUID userId, Set<String> roles, SessionSource source) {
+    SessionRoles {
+      roles = Set.copyOf(roles);
+    }
   }
 }

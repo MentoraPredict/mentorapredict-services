@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -143,5 +144,53 @@ public record AccessProviders(List<AccessProvider> providers) {
 
   private static String comparable(String name) {
     return name.toLowerCase(Locale.ROOT);
+  }
+
+  /** Whether the login screen offers one provider. */
+  public record ProviderSetting(UUID providerId, boolean enabled) {
+    public ProviderSetting {
+      Objects.requireNonNull(providerId, "providerId");
+    }
+  }
+
+  /**
+   * What an administrator asks of the providers: their order, which ones are offered and whether
+   * the local accounts stay offered next to a provider that starts to be.
+   */
+  public record AccessProviderChange(List<ProviderSetting> settings, boolean keepLocalAccounts) {
+
+    public AccessProviderChange {
+      settings = List.copyOf(Objects.requireNonNull(settings, "settings"));
+    }
+  }
+
+  /**
+   * How the people of an institution sign in, which follows from the providers it offers. The
+   * emergency account stays available in every mode.
+   */
+  public enum AccessMode {
+    /** Only with the local accounts. */
+    PROPIO,
+    /** Only with other providers. */
+    FEDERADO,
+    /** With the local accounts and other providers. */
+    MIXTO;
+
+    /** The mode of an institution that offers the enabled ones of these providers. */
+    public static AccessMode of(List<AccessProvider> providers) {
+      boolean local = false;
+      boolean other = false;
+      for (AccessProvider provider : providers) {
+        if (provider.enabled() && provider.kind() == ProviderKind.LOCAL) {
+          local = true;
+        } else if (provider.enabled()) {
+          other = true;
+        }
+      }
+      if (!local) {
+        return FEDERADO;
+      }
+      return other ? MIXTO : PROPIO;
+    }
   }
 }

@@ -8,10 +8,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.port.in.history.HistoryUseCase;
-import ec.edu.mentora.idn.domain.history.HistoryAuthor;
-import ec.edu.mentora.idn.domain.history.HistoryContent;
-import ec.edu.mentora.idn.domain.history.HistoryEntry;
-import ec.edu.mentora.idn.domain.history.HistorySubject;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAuthor;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryContent;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryEntry;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistorySubject;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

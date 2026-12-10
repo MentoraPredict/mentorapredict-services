@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.domain.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 

@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.interfaces.startup;
 
 import ec.edu.mentora.idn.application.port.in.account.LinkFirstAdministratorUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
-import ec.edu.mentora.idn.domain.account.FirstLinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.FirstLinkOutcome;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import org.slf4j.Logger;

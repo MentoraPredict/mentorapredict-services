@@ -18,8 +18,6 @@ import java.time.Duration;
 import java.util.List;
 
 /** An issuer with one signing key, whose key set can be taken down. */
-// A fixture that signs real tokens names the whole signing library.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 final class TestIssuer implements KeySetSource {
   static final String NAME = "https://idn.example";
   static final String KEY = "current";

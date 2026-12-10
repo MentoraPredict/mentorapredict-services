@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.application.port.out.session;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
-import ec.edu.mentora.idn.domain.session.SignInGrant;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.SignInGrant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;

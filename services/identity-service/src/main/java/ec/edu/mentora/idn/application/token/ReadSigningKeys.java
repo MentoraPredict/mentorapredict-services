@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.application.token;
 
 import ec.edu.mentora.idn.application.port.in.token.ReadSigningKeysUseCase;
 import ec.edu.mentora.idn.application.port.out.token.SigningKeyPort;
-import ec.edu.mentora.idn.domain.token.VerificationKey;
+import ec.edu.mentora.idn.domain.token.AccessGrant.VerificationKey;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.List;
 

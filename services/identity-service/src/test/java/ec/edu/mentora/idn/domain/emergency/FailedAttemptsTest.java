@@ -2,6 +2,9 @@ package ec.edu.mentora.idn.domain.emergency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.FailedAttempts;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.PasswordPolicy;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

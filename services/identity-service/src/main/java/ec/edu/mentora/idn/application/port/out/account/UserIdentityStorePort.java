@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.port.out.account;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.domain.account.ExternalIdentity;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import java.util.Optional;
 import java.util.UUID;
 

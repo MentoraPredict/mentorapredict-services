@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
-import ec.edu.mentora.idn.domain.token.SignIn;
+import ec.edu.mentora.idn.domain.token.AccessGrant.SignIn;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;

@@ -5,9 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.account.LinkKeycloakAccountUseCase;
-import ec.edu.mentora.idn.application.port.in.account.UnlinkKeycloakAccountUseCase;
-import ec.edu.mentora.idn.domain.account.LinkOutcome;
+import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,12 +20,11 @@ class KeycloakAccountRoutesTest {
   private static final String BODY = "{\"subject\":\"" + UUID.randomUUID() + "\"}";
 
   @Autowired private TestApi api;
-  @MockitoBean private LinkKeycloakAccountUseCase link;
-  @MockitoBean private UnlinkKeycloakAccountUseCase unlink;
+  @MockitoBean private KeycloakLinkUseCase link;
 
   @Test
   void tellsWhyAnAccountWasNotLinked() {
-    when(link.execute(any(), any(), any(), any()))
+    when(link.link(any(), any(), any(), any()))
         .thenReturn(LinkOutcome.ACCOUNT_IN_USE)
         .thenReturn(LinkOutcome.LINKED);
     String administrator = TestAuthority.token(TestAuthority.claims(TestInstallation.INSTITUTION));
@@ -50,6 +48,6 @@ class KeycloakAccountRoutesTest {
     assertThat(api.put(PATH, teacher, Map.of(), BODY).status()).isEqualTo(403);
     assertThat(api.call("DELETE", PATH, teacher).status()).isEqualTo(403);
     assertThat(api.call("DELETE", PATH, "").status()).isEqualTo(401);
-    verifyNoInteractions(link, unlink);
+    verifyNoInteractions(link);
   }
 }

@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.domain.access;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.domain.history.FieldChange;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 

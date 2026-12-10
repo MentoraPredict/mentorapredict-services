@@ -2,6 +2,8 @@ package ec.edu.mentora.idn.infrastructure.crypto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.infrastructure.crypto.LocalAccountSecretsConfiguration.BundledPasswordBlocklist;
+import ec.edu.mentora.idn.infrastructure.crypto.LocalAccountSecretsConfiguration.Sha256RefreshTokens;
 import org.junit.jupiter.api.Test;
 
 class SessionSecretsTest {

@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.account;
 
-import ec.edu.mentora.idn.domain.account.LinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import java.util.Optional;
 import java.util.UUID;
