@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.access.RedirectSignInMethods;
+import ec.edu.mentora.idn.application.access.SignInMethods;
 import ec.edu.mentora.idn.application.port.in.session.CompleteRedirectSignInUseCase;
 import ec.edu.mentora.idn.application.port.in.session.RedirectAnswer;
 import ec.edu.mentora.idn.application.port.out.provider.RedirectReturn;
@@ -16,12 +16,12 @@ import java.util.UUID;
  */
 @UseCase
 public final class CompleteRedirectSignIn implements CompleteRedirectSignInUseCase {
-  private final RedirectSignInMethods methods;
+  private final SignInMethods methods;
   private final OneTimeSignIns signIns;
   private final RedirectAdmission admission;
 
   public CompleteRedirectSignIn(
-      RedirectSignInMethods methods, OneTimeSignIns signIns, RedirectAdmission admission) {
+      SignInMethods methods, OneTimeSignIns signIns, RedirectAdmission admission) {
     this.methods = methods;
     this.signIns = signIns;
     this.admission = admission;
@@ -37,7 +37,7 @@ public final class CompleteRedirectSignIn implements CompleteRedirectSignInUseCa
   /** Empty when the method is no longer offered or the person may not get in. */
   private Optional<String> code(UUID institutionId, PendingSignIn pending, RedirectAnswer answer) {
     return methods
-        .find(institutionId, pending.methodId())
+        .redirection(institutionId, pending.methodId())
         .flatMap(
             method -> {
               var outcome =

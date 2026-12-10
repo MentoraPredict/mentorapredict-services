@@ -9,8 +9,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.access.LocalSignInMethod;
-import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
+import ec.edu.mentora.idn.application.access.AccessProviderRegistry;
+import ec.edu.mentora.idn.application.access.SignInMethods;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
 import ec.edu.mentora.idn.application.port.in.session.PasswordSignInRequest;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
@@ -20,6 +21,7 @@ import ec.edu.mentora.idn.domain.session.SessionClient;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +38,8 @@ class SignInWithPasswordTest {
       new SignInWithPassword(
           store,
           new SignInGate(
-              new LocalSignInMethod(mock(ReadAccessProvidersUseCase.class)),
+              new SignInMethods(
+                  mock(AccessProviderUseCase.class), new AccessProviderRegistry(List.of())),
               records,
               new SignInLimits(3),
               Clock.fixed(NOW, ZoneOffset.UTC)),

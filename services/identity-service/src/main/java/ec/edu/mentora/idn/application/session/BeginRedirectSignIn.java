@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.access.RedirectSignInMethods;
+import ec.edu.mentora.idn.application.access.SignInMethods;
 import ec.edu.mentora.idn.application.port.in.session.BeginRedirectSignInUseCase;
 import ec.edu.mentora.idn.application.port.in.session.RedirectSignInStart;
 import ec.edu.mentora.idn.application.port.out.provider.SignInRequest;
@@ -12,12 +12,12 @@ import java.util.UUID;
 /** Remembers what the application asked for and sends the person to the provider. */
 @UseCase
 public final class BeginRedirectSignIn implements BeginRedirectSignInUseCase {
-  private final RedirectSignInMethods methods;
+  private final SignInMethods methods;
   private final OneTimeSignIns signIns;
   private final RedirectSignInSettings settings;
 
   public BeginRedirectSignIn(
-      RedirectSignInMethods methods, OneTimeSignIns signIns, RedirectSignInSettings settings) {
+      SignInMethods methods, OneTimeSignIns signIns, RedirectSignInSettings settings) {
     this.methods = methods;
     this.signIns = signIns;
     this.settings = settings;
@@ -30,7 +30,7 @@ public final class BeginRedirectSignIn implements BeginRedirectSignInUseCase {
       return Optional.empty();
     }
     return methods
-        .find(institutionId, start.methodId())
+        .redirection(institutionId, start.methodId())
         .map(
             method -> {
               var state = signIns.random();

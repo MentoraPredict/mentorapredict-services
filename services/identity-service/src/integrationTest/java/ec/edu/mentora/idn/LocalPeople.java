@@ -1,8 +1,6 @@
 package ec.edu.mentora.idn;
 
-import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderUseCase;
-import ec.edu.mentora.idn.application.port.in.access.ConfigureAccessProvidersUseCase;
-import ec.edu.mentora.idn.application.port.in.access.ReadAccessProvidersUseCase;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
 import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
 import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
@@ -23,9 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @TestComponent
 class LocalPeople {
   @Autowired private ReadInstallationUseCase installation;
-  @Autowired private ReadAccessProvidersUseCase providers;
-  @Autowired private AddAccessProviderUseCase addition;
-  @Autowired private ConfigureAccessProvidersUseCase configuration;
+  @Autowired private AccessProviderUseCase providers;
   @Autowired private CreateLocalAccountUseCase accounts;
   @Autowired private TenantDatabase database;
   @Autowired private JdbcTemplate jdbc;
@@ -39,18 +35,18 @@ class LocalPeople {
     return asInstitution(
         () -> {
           if (local().isEmpty()) {
-            addition.execute(institution(), ProviderKind.LOCAL, "Cuentas locales");
+            providers.add(institution(), ProviderKind.LOCAL, "Cuentas locales");
           }
           UUID method = local().getFirst().id();
           List<ProviderSetting> settings =
-              providers.execute(institution()).stream()
+              providers.read(institution()).stream()
                   .map(view -> view.provider())
                   .map(
                       provider ->
                           new ProviderSetting(
                               provider.id(), provider.id().equals(method) ? offered : true))
                   .toList();
-          configuration.execute(institution(), new AccessProviderChange(settings, true));
+          providers.configure(institution(), new AccessProviderChange(settings, true));
           return method;
         });
   }
@@ -81,7 +77,7 @@ class LocalPeople {
   }
 
   private List<AccessProvider> local() {
-    return providers.execute(institution()).stream()
+    return providers.read(institution()).stream()
         .map(view -> view.provider())
         .filter(provider -> provider.kind() == ProviderKind.LOCAL)
         .toList();
