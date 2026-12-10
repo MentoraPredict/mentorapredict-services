@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.role;
 
 import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;

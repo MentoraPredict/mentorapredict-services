@@ -7,8 +7,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult.Status;
+import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult.Status;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
 import java.time.Instant;
 import java.util.List;

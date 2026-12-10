@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase.RolesResult;
 import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase.RolesResult.Status;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

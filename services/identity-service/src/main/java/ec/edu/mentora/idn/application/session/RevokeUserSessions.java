@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult.Status;
+import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult.Status;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
 import ec.edu.mentora.idn.domain.session.SessionRevocation;

@@ -11,9 +11,8 @@ import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.account.ChangePasswordUseCase;
-import ec.edu.mentora.idn.application.port.in.session.CloseSessionUseCase;
-import ec.edu.mentora.idn.application.port.in.session.RenewSessionUseCase;
-import ec.edu.mentora.idn.application.port.in.session.SessionResult;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
 import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import java.util.Map;
@@ -36,8 +35,7 @@ class SessionRoutesTest {
 
   @Autowired private TestApi api;
   @MockitoBean private SignInWithPasswordUseCase signIn;
-  @MockitoBean private RenewSessionUseCase renewal;
-  @MockitoBean private CloseSessionUseCase closure;
+  @MockitoBean private SessionUseCase sessions;
   @MockitoBean private ChangePasswordUseCase passwords;
 
   @Test
@@ -70,12 +68,12 @@ class SessionRoutesTest {
 
   @Test
   void renewingAndClosingNeedNoAccessToken() {
-    when(renewal.execute(TestInstallation.INSTITUTION, "opaque", SessionClient.MOBILE))
+    when(sessions.renew(TestInstallation.INSTITUTION, "opaque", SessionClient.MOBILE))
         .thenReturn(SessionResult.rejected());
     doNothing()
         .doThrow(new ServiceUnavailableException("down"))
-        .when(closure)
-        .execute(TestInstallation.INSTITUTION, "opaque");
+        .when(sessions)
+        .close(TestInstallation.INSTITUTION, "opaque");
 
     assertThat(post("/v1/sessions/renewal", TOKEN)).isEqualTo(401);
     assertThat(post("/v1/sessions/closure", TOKEN)).isEqualTo(204);
@@ -85,7 +83,7 @@ class SessionRoutesTest {
   @Test
   void aRenewalWithoutATokenIsRefused() {
     assertThat(post("/v1/sessions/renewal", "{}")).isEqualTo(401);
-    verifyNoInteractions(renewal);
+    verifyNoInteractions(sessions);
   }
 
   @Test

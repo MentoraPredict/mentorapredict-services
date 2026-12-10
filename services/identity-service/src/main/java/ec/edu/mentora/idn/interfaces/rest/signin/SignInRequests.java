@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.rest.signin;
 
-import ec.edu.mentora.idn.application.port.in.session.PasswordSignInRequest;
-import ec.edu.mentora.idn.application.port.in.session.SessionResult;
+import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase.PasswordSignInRequest;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
 import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase;
 import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.session.SessionClient;

@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.session;
 import ec.edu.mentora.idn.application.account.ChosenPasswords;
 import ec.edu.mentora.idn.application.account.PasswordCheck;
 import ec.edu.mentora.idn.application.port.in.account.ChangePasswordUseCase.Status;
-import ec.edu.mentora.idn.application.port.in.account.PasswordChange;
+import ec.edu.mentora.idn.application.port.in.account.ChangePasswordUseCase.PasswordChange;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
 import ec.edu.mentora.idn.domain.account.SignInRecord.Outcome;
 import ec.edu.mentora.platform.stereotype.UseCase;

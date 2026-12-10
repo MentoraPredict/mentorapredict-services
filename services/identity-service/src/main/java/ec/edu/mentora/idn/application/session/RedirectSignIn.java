@@ -1,34 +1,64 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.access.SignInMethods;
-import ec.edu.mentora.idn.application.port.in.session.CompleteRedirectSignInUseCase;
-import ec.edu.mentora.idn.application.port.in.session.RedirectAnswer;
+import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase;
 import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.RedirectReturn;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInRequest;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.net.URI;
 import java.util.Optional;
 import java.util.UUID;
+import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase.RedirectSignInStart;
+import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase.RedirectAnswer;
 
 /**
- * Asks the provider who came back and returns the person to the application. The provider is asked
+ * Remembers what the application asked for, sends the person to the provider and, when they come
+ * back, asks the provider who they are and returns them to the application. The provider is asked
  * outside any transaction, so a slow one holds no connection to the database.
  */
 @UseCase
-public final class CompleteRedirectSignIn implements CompleteRedirectSignInUseCase {
+public final class RedirectSignIn implements RedirectSignInUseCase {
+
   private final SignInMethods methods;
   private final OneTimeSignIns signIns;
+  private final RedirectSignInSettings settings;
   private final RedirectAdmission admission;
 
-  public CompleteRedirectSignIn(
-      SignInMethods methods, OneTimeSignIns signIns, RedirectAdmission admission) {
+  public RedirectSignIn(
+      SignInMethods methods,
+      OneTimeSignIns signIns,
+      RedirectSignInSettings settings,
+      RedirectAdmission admission) {
     this.methods = methods;
     this.signIns = signIns;
+    this.settings = settings;
     this.admission = admission;
   }
 
   @Override
-  public Optional<URI> execute(UUID institutionId, RedirectAnswer answer) {
+  public Optional<URI> begin(UUID institutionId, RedirectSignInStart start) {
+    URI callback = settings.requiredCallback();
+    if (!settings.mayReturnTo(start.returnTo())) {
+      return Optional.empty();
+    }
+    return methods
+        .redirection(institutionId, start.methodId())
+        .map(
+            method -> {
+              var state = signIns.random();
+              URI page =
+                  method
+                      .adapter()
+                      .start(method.provider(), new SignInRequest(callback, state.value()))
+                      .location();
+              signIns.await(institutionId, state.hash(), start::pendingUntil);
+              return page;
+            });
+  }
+
+  @Override
+  public Optional<URI> complete(UUID institutionId, RedirectAnswer answer) {
     return signIns
         .resume(institutionId, answer.state())
         .map(pending -> back(pending, code(institutionId, pending, answer)));
