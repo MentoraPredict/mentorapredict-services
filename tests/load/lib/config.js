@@ -14,18 +14,23 @@ export function env(name, fallback) {
 
 export const BASE_URL = env('BASE_URL', 'http://localhost:8081').replace(/\/+$/, '');
 
-// A load test fills the database with sessions and can lock accounts. Only the local stack and QA are
-// valid targets, and QA has to be named, because its address does not tell it apart from production.
+// A load test fills the database with sessions and can lock accounts. The valid targets are the local
+// stack, QA and, with the smoke profile only, production. A remote target has to be named, because its
+// address does not tell QA and production apart. The heavier profiles look for the limit of the service,
+// so they are refused in production.
 function assertSafeTarget() {
   const host = BASE_URL.replace(/^https?:\/\//, '').split(/[/:]/)[0];
   if (host === 'localhost' || host === '127.0.0.1') {
     return;
   }
-  if (env('TARGET_ENV', '') !== 'qa') {
+  const target = env('TARGET_ENV', '');
+  if (target !== 'qa' && target !== 'prod') {
     throw new Error(
-      `BASE_URL ${BASE_URL} is not local. Load tests run only against the local stack or QA: ` +
-        'set TARGET_ENV=qa to confirm that the target is QA.',
+      `BASE_URL ${BASE_URL} is not local. Set TARGET_ENV to qa or prod to confirm which environment it is.`,
     );
+  }
+  if (target === 'prod' && env('PROFILE', 'smoke') !== 'smoke') {
+    throw new Error('Production takes only PROFILE=smoke. Run the load and stress profiles against QA.');
   }
 }
 assertSafeTarget();
