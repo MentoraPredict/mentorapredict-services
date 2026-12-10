@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.domain.session.SessionRevocation.UserRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.time.Instant;
 import java.util.UUID;

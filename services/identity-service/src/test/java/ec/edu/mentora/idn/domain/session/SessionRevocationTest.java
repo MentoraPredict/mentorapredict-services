@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 
 class SessionRevocationTest {
   private static final Instant MOMENT = Instant.parse("2026-12-02T10:15:30.500Z");

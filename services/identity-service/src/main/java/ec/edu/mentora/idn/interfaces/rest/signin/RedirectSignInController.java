@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase.RedirectSignInStart;
 import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 
 /** REST adapter of the way to a provider and back. Public: a browser walks it without a token. */
 @RestController

@@ -14,7 +14,7 @@ import ec.edu.mentora.idn.application.port.in.account.ChangePasswordUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
 import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.interfaces.rest.signin;
 
 import ec.edu.mentora.idn.application.port.in.session.ExchangeSignInCodeUseCase.CodeExchange;
 import ec.edu.mentora.idn.application.port.in.session.ExchangeSignInCodeUseCase;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.idn.interfaces.rest.api.RedirectSessionApi;
 import ec.edu.mentora.idn.interfaces.rest.model.RedirectSessionRequest;
 import ec.edu.mentora.idn.interfaces.rest.model.SessionResponse;

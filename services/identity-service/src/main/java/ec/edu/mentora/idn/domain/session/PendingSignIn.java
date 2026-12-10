@@ -9,6 +9,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.regex.Pattern;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 
 /** A sign-in sent to the page of a provider, waiting for the person to come back. */
 public record PendingSignIn(

@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.port.in.session;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.UUID;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import java.util.Objects;
 
 /** Turns the one-time code of a sign-in with a provider into a session. */

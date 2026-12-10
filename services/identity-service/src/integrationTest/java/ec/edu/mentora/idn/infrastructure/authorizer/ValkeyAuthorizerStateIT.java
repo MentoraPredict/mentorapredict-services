@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
-import ec.edu.mentora.idn.domain.session.SessionRevocation.UserRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;

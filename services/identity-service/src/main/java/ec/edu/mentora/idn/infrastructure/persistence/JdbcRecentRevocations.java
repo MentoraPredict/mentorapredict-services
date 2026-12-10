@@ -2,8 +2,8 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.authorizer.RecentRevocationsPort;
 import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
-import ec.edu.mentora.idn.domain.session.SessionRevocation.UserRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;

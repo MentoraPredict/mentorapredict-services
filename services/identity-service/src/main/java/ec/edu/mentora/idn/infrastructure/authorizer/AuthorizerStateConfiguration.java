@@ -18,7 +18,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.authorizer.AuthorizerStatePort;
 import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
-import ec.edu.mentora.idn.domain.session.SessionRevocation.UserRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
 import io.lettuce.core.RedisException;
 import io.lettuce.core.ScriptOutputType;
 import java.time.Duration;

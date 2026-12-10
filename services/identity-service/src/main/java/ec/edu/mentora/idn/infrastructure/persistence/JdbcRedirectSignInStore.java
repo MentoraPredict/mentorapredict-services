@@ -11,7 +11,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.springframework.jdbc.core.JdbcTemplate;
 import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import java.net.URI;
 import java.sql.ResultSet;
 import java.sql.SQLException;

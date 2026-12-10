@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.session;
 
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;

@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
-import ec.edu.mentora.idn.domain.session.SessionSource;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;
 import java.util.Set;

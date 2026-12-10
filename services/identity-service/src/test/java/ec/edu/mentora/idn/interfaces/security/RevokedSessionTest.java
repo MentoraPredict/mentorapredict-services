@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.time.Instant;
 import java.util.Map;

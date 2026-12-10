@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Map;

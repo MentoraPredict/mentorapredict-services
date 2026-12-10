@@ -12,13 +12,13 @@ import org.springframework.stereotype.Component;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.springframework.jdbc.core.JdbcTemplate;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
 import org.springframework.jdbc.core.RowMapper;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.session.SessionSource;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 import java.util.Arrays;
 
 /** Sessions and the hashes of their tokens in PostgreSQL, isolated by row-level security. */

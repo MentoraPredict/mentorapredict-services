@@ -4,7 +4,7 @@ import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.R
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult.Status;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.time.Instant;

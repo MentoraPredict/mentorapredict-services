@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.session;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase;
 import ec.edu.mentora.idn.application.port.out.session.RefreshTokenPort;
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
-import ec.edu.mentora.idn.domain.session.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
