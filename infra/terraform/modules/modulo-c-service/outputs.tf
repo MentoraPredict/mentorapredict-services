@@ -28,9 +28,14 @@ output "kms_key_arn" {
   value       = aws_kms_key.service.arn
 }
 
-output "service_account_name" {
-  description = "Kubernetes service account bound to the IRSA role."
-  value       = local.service_account
+output "produced_topics" {
+  description = "Explicit topics this service produces."
+  value       = var.produced_topics
+}
+
+output "consumed_topics" {
+  description = "Explicit topics this service consumes."
+  value       = var.consumed_topics
 }
 
 output "replicas_min" {

@@ -59,26 +59,16 @@ variable "data_subnet_ids" {
   }
 }
 variable "client_security_group_ids" {
-  description = "Legacy QA workload security groups. ECS ingress is attached by composition 83."
+  description = "Existing Module A ECS/Fargate task security groups allowed to reach Module C PostgreSQL and Valkey."
   type        = list(string)
   default     = []
 }
-variable "oidc_provider_arn" {
-  description = "Legacy QA EKS OIDC provider ARN. Production ECS roles are created by composition 83."
-  type        = string
-  default     = ""
-}
-variable "oidc_issuer" {
-  description = "Legacy QA EKS OIDC issuer without https://."
-  type        = string
-  default     = ""
-}
-variable "kafka_bootstrap_brokers" {
+ variable "kafka_bootstrap_brokers" {
   type    = string
   default = ""
 }
 variable "create_service_roles" {
-  description = "Create legacy QA IRSA roles. Set false for production; composition 83 creates ECS task roles."
+  description = "Create one ECS task role and least-privilege policy per service. Set false only when the lab forces reuse of an existing role."
   type        = bool
   default     = true
 }
@@ -104,12 +94,7 @@ variable "role_name_prefix" {
   type    = string
   default = "mentora-qa"
 }
-variable "namespace" {
-  description = "Legacy Kubernetes namespace retained for QA IRSA."
-  type        = string
-  default     = "modulo-c"
-}
-variable "ssm_prefix" {
+ variable "ssm_prefix" {
   type    = string
   default = "/mentora/staging/modulo-c"
 }

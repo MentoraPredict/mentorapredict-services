@@ -6,9 +6,18 @@ cost_center             = "replace-with-the-budget-code"
 infrastructure_version  = "replace-with-the-repository-version-tag"
 vpc_id                  = "replace-with-the-module-a-vpc-id"
 data_subnet_ids         = ["replace-with-data-subnet-a", "replace-with-data-subnet-b"]
-client_security_group_ids = ["replace-with-the-eks-node-security-group-id"]
-oidc_provider_arn       = "replace-with-the-eks-oidc-provider-arn"
-oidc_issuer             = "oidc.eks.us-east-1.amazonaws.com/id/replace-with-the-cluster-id"
+client_security_group_ids = [
+  "replace-with-classroom-service-task-security-group-id",
+  "replace-with-content-service-task-security-group-id",
+  "replace-with-assignment-service-task-security-group-id",
+  "replace-with-quiz-service-task-security-group-id",
+  "replace-with-grading-service-task-security-group-id",
+  "replace-with-attendance-service-task-security-group-id",
+  "replace-with-attendance-compliance-service-task-security-group-id",
+  "replace-with-analytics-service-task-security-group-id",
+  "replace-with-reporting-service-task-security-group-id",
+  "replace-with-risk-service-task-security-group-id"
+]
 kafka_bootstrap_brokers = "replace-with-the-62-brokers-kafka_bootstrap_servers"
 # The Learner Lab only provides LabRole. Remove these two lines on a full account.
 create_service_roles       = false

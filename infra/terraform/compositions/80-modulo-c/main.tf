@@ -27,13 +27,7 @@ check "service_role_source" {
     error_message = "Use an existing role for legacy QA, or disable legacy role creation only in production where ECS roles are created by composition 83."
   }
 }
-check "oidc_configuration" {
-  assert {
-    condition     = !var.create_service_roles || (var.oidc_provider_arn != "" && var.oidc_issuer != "")
-    error_message = "Legacy QA IRSA role creation requires the EKS OIDC provider ARN and issuer."
-  }
-}
-check "production_high_availability_profile" {
+ check "production_high_availability_profile" {
   assert {
     condition = var.environment != "production" || (
       var.rds_multi_az &&
@@ -95,12 +89,10 @@ module "service" {
   level                       = each.value.level
   database_name               = each.value.database_name
   topics                      = each.value.topics
+  produced_topics             = each.value.produced_topics
+  consumed_topics             = each.value.consumed_topics
   valkey_enabled              = each.value.valkey_enabled
-  namespace                   = var.namespace
-  service_account_name        = format("%s-%s", var.role_name_prefix, lower(each.key))
   role_name_prefix            = var.role_name_prefix
-  oidc_provider_arn           = var.oidc_provider_arn
-  oidc_issuer                 = var.oidc_issuer
   db_host                     = module.data.rds_address
   db_port                     = module.data.rds_port
   valkey_endpoint             = each.value.valkey_enabled ? module.data.valkey_endpoint : ""

@@ -40,11 +40,10 @@ variables {
   service_name            = "classroom-service"
   level                   = 1
   database_name           = "aula_db"
-  topics                  = ["mp.aul.aula.v1", "mp.aul.entrega.v1"]
+  topics                  = ["mp.aul.aula.v1", "mp.aul.unidad.v1", "mp.peo.persona.v1"]
+  produced_topics         = ["mp.aul.aula.v1", "mp.aul.unidad.v1"]
+  consumed_topics         = ["mp.peo.persona.v1"]
   valkey_enabled          = true
-  service_account_name    = "mentora-qa-aul"
-  oidc_provider_arn       = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE123"
-  oidc_issuer             = "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE123"
   db_host                 = "postgres.modulo-c.internal"
   db_port                 = 5432
   valkey_endpoint         = "valkey.modulo-c.internal"
@@ -68,8 +67,13 @@ run "plans_service_role" {
   }
 
   assert {
-    condition     = output.service_account_name == "mentora-qa-aul"
-    error_message = "The IRSA role must bind to the service account."
+    condition     = output.produced_topics == ["mp.aul.aula.v1", "mp.aul.unidad.v1"]
+    error_message = "The task role catalogue must expose the exact produced topics."
+  }
+
+  assert {
+    condition     = output.consumed_topics == ["mp.peo.persona.v1"]
+    error_message = "The task role catalogue must expose the exact consumed topics."
   }
 }
 

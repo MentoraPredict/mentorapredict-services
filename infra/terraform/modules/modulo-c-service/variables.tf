@@ -28,7 +28,7 @@ variable "service" {
 }
 
 variable "service_name" {
-  description = "Kubernetes and Kafka name of the service."
+  description = "ECS service name associated with this task role."
   type        = string
 }
 
@@ -47,8 +47,20 @@ variable "database_name" {
 }
 
 variable "topics" {
-  description = "Kafka topics produced or consumed by the service."
+  description = "Combined topic list retained for existing consumers of the parameter."
   type        = list(string)
+}
+
+variable "produced_topics" {
+  description = "Exact Module C topics this service is allowed to produce."
+  type        = list(string)
+  default     = []
+}
+
+variable "consumed_topics" {
+  description = "Exact Module C and approved external topics this service is allowed to consume."
+  type        = list(string)
+  default     = []
 }
 
 variable "valkey_enabled" {
@@ -56,34 +68,13 @@ variable "valkey_enabled" {
   type        = bool
 }
 
-variable "namespace" {
-  description = "Kubernetes namespace of the Module C services."
-  type        = string
-  default     = "modulo-c"
-}
-
-variable "service_account_name" {
-  description = "Kubernetes service account bound to the IRSA role."
-  type        = string
-}
-
-variable "role_name_prefix" {
+ variable "role_name_prefix" {
   description = "Prefix of the IRSA role and database secret names."
   type        = string
   default     = "mentora-qa"
 }
 
-variable "oidc_provider_arn" {
-  description = "ARN of the Module A EKS OIDC provider."
-  type        = string
-}
-
-variable "oidc_issuer" {
-  description = "Issuer URL of the Module A EKS OIDC provider without the https:// prefix."
-  type        = string
-}
-
-variable "db_host" {
+ variable "db_host" {
   description = "PostgreSQL writer endpoint."
   type        = string
 }

@@ -1,7 +1,5 @@
 locals {
-  oidc_issuer      = replace(var.oidc_issuer, "https://", "")
   service_lower    = lower(var.service)
-  service_account  = var.service_account_name != "" ? var.service_account_name : format("%s-%s", var.role_name_prefix, local.service_lower)
   replicas_min     = var.level == 1 ? 3 : 2
   tags             = merge(var.tags, { servicio = var.service })
   service_role_arn = var.create_iam_role ? one(aws_iam_role.service[*].arn) : var.existing_role_arn
@@ -84,23 +82,27 @@ resource "aws_secretsmanager_secret_rotation" "db_owner" {
 }
 data "aws_iam_policy_document" "assume_role" {
   count = var.create_iam_role ? 1 : 0
+
   statement {
-    sid     = "AllowModuleCServiceAccount"
+    sid     = "AllowEcsTasks"
     effect  = "Allow"
-    actions = ["sts:AssumeRoleWithWebIdentity"]
+    actions = ["sts:AssumeRole"]
+
     principals {
-      type        = "Federated"
-      identifiers = [var.oidc_provider_arn]
+      type        = "Service"
+      identifiers = ["ecs-tasks.amazonaws.com"]
     }
+
     condition {
       test     = "StringEquals"
-      variable = format("%s:sub", local.oidc_issuer)
-      values   = [format("system:serviceaccount:%s:%s", var.namespace, local.service_account)]
+      variable = "aws:SourceAccount"
+      values   = [var.account_id]
     }
+
     condition {
-      test     = "StringEquals"
-      variable = format("%s:aud", local.oidc_issuer)
-      values   = ["sts.amazonaws.com"]
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:ecs:${var.region}:${var.account_id}:*"]
     }
   }
 }
@@ -223,6 +225,20 @@ resource "aws_ssm_parameter" "topics" {
   name  = format("%s/services/%s/topics", var.ssm_prefix, local.service_lower)
   type  = "String"
   value = join(",", var.topics)
+  tags  = local.tags
+}
+
+resource "aws_ssm_parameter" "produced_topics" {
+  name  = format("%s/services/%s/produced_topics", var.ssm_prefix, local.service_lower)
+  type  = "StringList"
+  value = join(",", var.produced_topics)
+  tags  = local.tags
+}
+
+resource "aws_ssm_parameter" "consumed_topics" {
+  name  = format("%s/services/%s/consumed_topics", var.ssm_prefix, local.service_lower)
+  type  = "StringList"
+  value = join(",", var.consumed_topics)
   tags  = local.tags
 }
 resource "aws_ssm_parameter" "level" {
