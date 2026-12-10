@@ -6,7 +6,8 @@ name: CD
 # - Push to main: after the approval of the environment MOD-<lab>-PROD, creates or updates
 #   production with the images that QA published. Only the Lambda authorizer is built again.
 # - After the production deployment, the job "7. Pruebas de carga en producción" runs the smoke profile
-#   of k6 against it. The repository variable LOAD_TESTS_PROD set to "false" turns it off.
+#   of k6 against it, with the same scenarios and account as QA (provisional). The repository
+#   variable LOAD_TESTS_PROD set to "false" turns it off.
 # publish-image-manual.yml looks for the job "3. Construir (<service>)": keep both names in step.
 # Runs are never cancelled halfway.
 
@@ -93,6 +94,11 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changes.outputs.test_targets) }}
+    # The job of the load tests inside the CI asks for actions: read. It does not run from here, but
+    # GitHub refuses a workflow that could ask for more than its caller grants.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
     with:
       servicio: ${{ matrix.service }}
@@ -361,6 +367,8 @@ jobs:
           WEB_BUCKET: ${{ vars.WEB_BUCKET }}
           FIRST_ADMINISTRATOR_PASSWORD: ${{ secrets.FIRST_ADMINISTRATOR_PASSWORD }}
           AUTHORIZER_PACKAGE: ${{ runner.temp }}/authorizer/api-authorizer.zip
+          # The account of the load tests.
+          LOAD_TEST_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
         run: python3 .github/scripts/deploy-environment.py apply
 
   production:
@@ -436,6 +444,9 @@ jobs:
           SOURCE_AWS_SESSION_TOKEN: ${{ secrets.SOURCE_AWS_SESSION_TOKEN }}
           SOURCE_AWS_ACCOUNT_ID: ${{ secrets.SOURCE_AWS_ACCOUNT_ID }}
           SOURCE_AWS_REGION: ${{ vars.SOURCE_AWS_REGION }}
+          # Provisional: the account of the load tests, while the team confirms whether production
+          # keeps them. Another password than the one of QA.
+          LOAD_TEST_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
         run: python3 .github/scripts/deploy-environment.py apply
 
   # A minute of light traffic (smoke profile) that proves production answers after the deployment. It
@@ -454,6 +465,7 @@ jobs:
       entorno: prod
       laboratorio: ${{ vars.PRODUCTION_LAB || 'A' }}
       perfil: smoke
+    secrets: inherit
 
   result:
     name: 7. Resultado de QA

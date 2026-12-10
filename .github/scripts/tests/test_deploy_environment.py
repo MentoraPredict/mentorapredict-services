@@ -153,6 +153,29 @@ def regional(name, region):
                            web_bucket="web")
 
 
+class LoadTestAccountTest(unittest.TestCase):
+    def identity(self, name, secrets):
+        return layers.identity_service(settings(name), "image", IDENTITY, secrets)
+
+    def with_password(self):
+        secrets = Secrets()
+        secrets["IDN_LOAD_TEST_PASSWORD"] = "arn:load"
+        return secrets
+
+    def test_both_environments_receive_the_account_when_there_is_a_password(self):
+        for name in ("qa", "prod"):
+            with self.subTest(name=name):
+                service = self.identity(name, self.with_password())
+                self.assertEqual("pruebascarga", service["environment"]["IDN_LOAD_TEST_USERNAME"])
+                self.assertEqual("arn:load", service["secrets"]["IDN_LOAD_TEST_PASSWORD"])
+
+    def test_without_a_password_there_is_no_account(self):
+        for name in ("qa", "prod"):
+            with self.subTest(name=name):
+                environment = self.identity(name, Secrets())["environment"]
+                self.assertNotIn("IDN_LOAD_TEST_USERNAME", environment)
+
+
 class FakeCloud:
     """Answers the questions of a recovery."""
 
@@ -380,6 +403,32 @@ class SecretsTest(unittest.TestCase):
         self.assertEqual(first.store, again.store)
         self.assertEqual("key-id", key_id)
         self.assertEqual(secrets["MENTORA_IDENTITY_CLIENT_SECRET"], secrets["IDN_KEYCLOAK_CLIENT_SECRET"])
+
+    def test_the_password_of_the_load_tests_is_kept_only_when_it_is_given(self):
+        first = {"FIRST_ADMINISTRATOR_PASSWORD": "A-temporary-password"}
+        _, (without, _) = self.run_it(first)
+        self.assertNotIn("IDN_LOAD_TEST_PASSWORD", without)
+        cloud, (secrets, _) = self.run_it({**first, "LOAD_TEST_PASSWORD": "A-lasting-password"})
+        self.assertEqual("A-lasting-password",
+                         cloud.store["mp-qa/identity-service/load-test-password"])
+        self.assertIn("IDN_LOAD_TEST_PASSWORD", secrets)
+
+    def test_a_password_of_the_load_tests_the_service_would_refuse_stops_the_run(self):
+        for value in ("short", "x" * 129, "my-PruebasCarga-password"):
+            with self.subTest(value=value[:20]), self.assertRaises(deploy.DeployError):
+                self.run_it({"FIRST_ADMINISTRATOR_PASSWORD": "A-temporary-password",
+                             "LOAD_TEST_PASSWORD": value})
+
+    def test_a_changed_password_of_the_load_tests_is_reported(self):
+        env = {"FIRST_ADMINISTRATOR_PASSWORD": "A-temporary-password",
+               "LOAD_TEST_PASSWORD": "A-lasting-password"}
+        first, _ = self.run_it(env)
+        with mock.patch("builtins.print") as printed:
+            again, _ = self.run_it({**env, "LOAD_TEST_PASSWORD": "Another-password-now"},
+                                   first.store)
+        self.assertEqual(first.store, again.store)
+        lines = [call.args[0] for call in printed.call_args_list]
+        self.assertTrue(any(line.startswith("::warning::LOAD_PASSWORD") for line in lines))
 
 
 class OrderTest(unittest.TestCase):

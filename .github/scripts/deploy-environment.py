@@ -13,6 +13,8 @@ Environment variables:
   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, AWS_ACCOUNT_ID, AWS_REGION
   FIRST_ADMINISTRATOR_PASSWORD   temporary password of the first administrator; read only while
                                  its secrets do not exist
+  LOAD_TEST_PASSWORD             optional: password of the account of the load tests, which
+                                 identity-service creates; kept as first written
   AUTHORIZER_PACKAGE             ZIP of the Lambda authorizer (apply)
   RESTAURAR_RESPALDOS            "true" creates production in us-west-2 from the last backups of
                                  us-east-1 (infra/guides/recovery.md)
@@ -422,6 +424,31 @@ def administrator_password(env):
     return read
 
 
+def load_test_password(env):
+    def read() -> str:
+        value = env.get("LOAD_TEST_PASSWORD", "")
+        if not 12 <= len(value) <= 128 or layers.LOAD_TEST_ACCOUNT in value.lower():
+            raise DeployError("The secret LOAD_PASSWORD needs 12 to 128 characters, without "
+                              f"the user name {layers.LOAD_TEST_ACCOUNT}.")
+        return value
+    return read
+
+
+def add_load_test_password(cloud: Cloud, env, secrets: dict) -> None:
+    """Only when the GitHub environment has the password."""
+    value = env.get("LOAD_TEST_PASSWORD", "")
+    if not value:
+        return
+    arn = cloud.secret(f"{cloud.settings.secret_prefix}/identity-service/load-test-password",
+                       load_test_password(env))
+    secrets["IDN_LOAD_TEST_PASSWORD"] = arn
+    # The account was created with the first value and keeps it: say so instead of failing later.
+    if cloud.read_secret(arn) != value:
+        print("::warning::LOAD_PASSWORD differs from the password the account of the load tests "
+              "was created with: unless the account was changed too, they cannot sign in. See "
+              ".github/ENVIRONMENT-SETUP.md.", flush=True)
+
+
 def signing_key(cloud: Cloud):
     return lambda: cloud.command(["openssl", "genpkey", "-algorithm", "RSA",
                                   "-pkeyopt", "rsa_keygen_bits:3072"], "openssl genpkey") + "\n"
@@ -461,6 +488,7 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
         "n8n_db_password": cloud.secret(f"{prefix}/n8n/db-password", password),
     }
     secrets["IDN_KEYCLOAK_CLIENT_SECRET"] = secrets["MENTORA_IDENTITY_CLIENT_SECRET"]
+    add_load_test_password(cloud, env, secrets)
 
     name = f"{prefix}-installation"
     key_id = cloud.aws("apigateway", "get-api-keys", "--name-query", name,

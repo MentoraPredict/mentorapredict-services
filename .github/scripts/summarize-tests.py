@@ -142,14 +142,30 @@ def read_results(root: Path) -> tuple[dict, dict, list, list]:
 
 
 def read_load(root: Path) -> dict | None:
-    """The measures of the summary k6 exported, if the load tests ran."""
-    found = sorted(root.rglob("summary.json")) if root.is_dir() else []
-    if not found:
+    """The measures of the summaries k6 exported, one per laboratory tested.
+
+    With several laboratories the counts are added and the times are the worst of them.
+    """
+    measures = []
+    for path in sorted(root.rglob("summary.json")) if root.is_dir() else []:
+        try:
+            measures.append(measures_of(json.loads(path.read_text(encoding="utf-8"))))
+        except ValueError:
+            continue
+    if not measures:
         return None
-    try:
-        metrics = json.loads(found[0].read_text(encoding="utf-8")).get("metrics", {})
-    except ValueError:
-        return None
+
+    def known(key: str) -> list:
+        return [measure[key] for measure in measures if measure[key] is not None]
+
+    total = {key: sum(known(key)) if known(key) else None
+             for key in ("passes", "fails", "requests", "dropped")}
+    worst = {key: max(known(key), default=None) for key in ("failed_rate", "p95", "p99")}
+    return {**total, **worst, "laboratories": len(measures)}
+
+
+def measures_of(summary: dict) -> dict:
+    metrics = summary.get("metrics", {})
 
     def value(name: str, *keys: str):
         data = metrics.get(name) or {}
@@ -254,7 +270,9 @@ def report(results: Path, load_folder: Path, env: dict) -> str:
             return "n/d" if value is None else pattern.format(value)
 
         failed_rate = None if load["failed_rate"] is None else load["failed_rate"] * 100
-        lines += ["", "### Carga (k6)", "", "| Medida | Valor |", "| --- | ---: |",
+        several = load["laboratories"]
+        title = "### Carga (k6)" if several == 1 else f"### Carga (k6, {several} laboratorios: sumas y peores tiempos)"
+        lines += ["", title, "", "| Medida | Valor |", "| --- | ---: |",
                   f"| Peticiones | {shown(load['requests'], '{:.0f}')} |",
                   f"| Peticiones fallidas | {shown(failed_rate, '{:.2f} %')} |",
                   f"| Duración p95 | {shown(load['p95'], '{:.0f} ms')} |",

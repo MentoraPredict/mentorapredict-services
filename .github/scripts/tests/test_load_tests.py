@@ -1,8 +1,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import urllib.error
 
 spec = importlib.util.spec_from_file_location("load_script", Path(__file__).parents[1] / "load-tests.py")
@@ -124,88 +126,149 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual("URLError", failure)
 
 
-class PrecheckTest(unittest.TestCase):
-    def up(self, url):
-        return None
+def nothing(env, target):
+    return None, "the account has no deployed environment"
 
+
+def check(env, probe=lambda url: None, discover=nothing):
+    return load_script.precheck(env, probe=probe, discover=discover)
+
+
+class PrecheckTest(unittest.TestCase):
     def down(self, url):
         return "HTTP 503"
 
     def test_a_configured_and_reachable_qa_is_ready(self):
-        decision = load_script.precheck(CONFIGURED, probe=self.up)
+        decision = check(CONFIGURED)
         self.assertTrue(decision["ready"])
         self.assertEqual(URL, decision["base_url"])
 
-    def test_without_settings_it_is_not_ready_and_says_what_is_missing(self):
-        decision = load_script.precheck({}, probe=self.up)
-        self.assertFalse(decision["ready"])
-        text = " ".join(decision["reasons"])
-        for name in ("LOAD_BASE_URL", "LOAD_USERNAME", "LOAD_PASSWORD"):
-            self.assertIn(name, text)
+    def test_both_environments_need_only_the_password_and_find_the_rest(self):
+        for target in ("qa", "prod"):
+            with self.subTest(target=target):
+                decision = check({"ENTORNO": target, "LOAD_PASSWORD": "not-a-real-password"},
+                                 discover=lambda env, target: (URL, ""))
+                self.assertTrue(decision["ready"])
+                self.assertEqual((URL, "pruebascarga"), (decision["base_url"], decision["default_username"]))
+
+    def test_without_a_password_the_laboratory_is_skipped(self):
+        decision = check({})
+        self.assertEqual((False, False), (decision["ready"], decision["broken"]))
+        self.assertIn("LOAD_PASSWORD", decision["reasons"][0])
+        self.assertNotIn("LOAD_USERNAME", decision["reasons"][0])
 
     def test_empty_secrets_count_as_missing(self):
-        decision = load_script.precheck({**CONFIGURED, "LOAD_PASSWORD": "  "}, probe=self.up)
-        self.assertFalse(decision["ready"])
+        self.assertFalse(check({**CONFIGURED, "LOAD_PASSWORD": "  "})["ready"])
 
     def test_the_public_scenario_needs_no_account(self):
-        decision = load_script.precheck({"LOAD_BASE_URL": URL, "SCENARIOS": "public"}, probe=self.up)
-        self.assertTrue(decision["ready"])
+        self.assertTrue(check({"LOAD_BASE_URL": URL, "SCENARIOS": "public"})["ready"])
 
-    def test_a_laboratory_that_does_not_answer_is_not_ready(self):
-        decision = load_script.precheck(CONFIGURED, probe=self.down)
-        self.assertFalse(decision["ready"])
+    def test_a_laboratory_without_a_deployment_is_skipped_and_says_why(self):
+        decision = check({"LOAD_PASSWORD": "not-a-real-password"})
+        self.assertEqual((False, False), (decision["ready"], decision["broken"]))
+        self.assertIn("no deployed environment", decision["reasons"][0])
+
+    def test_a_deployment_that_does_not_answer_is_broken(self):
+        decision = check(CONFIGURED, probe=self.down)
+        self.assertEqual((False, True), (decision["ready"], decision["broken"]))
         self.assertIn("HTTP 503", decision["reasons"][0])
 
     def test_the_reasons_name_the_environment_that_is_tested(self):
-        self.assertIn("production", load_script.precheck({"ENTORNO": "prod"}, probe=self.up)["reasons"][0])
-        self.assertIn("production", load_script.precheck({**CONFIGURED, "ENTORNO": "prod"}, probe=self.down)["reasons"][0])
-        self.assertIn("QA", load_script.precheck({}, probe=self.up)["reasons"][0])
+        self.assertIn("production", check({**CONFIGURED, "ENTORNO": "prod"}, probe=self.down)["reasons"][0])
+        self.assertIn("QA", check(CONFIGURED, probe=self.down)["reasons"][0])
 
     def test_a_bad_address_is_an_error(self):
         with self.assertRaises(load_script.InputError):
-            load_script.precheck({**CONFIGURED, "LOAD_BASE_URL": "http://localhost:8081"}, probe=self.up)
+            check({**CONFIGURED, "LOAD_BASE_URL": "http://localhost:8081"})
 
     def test_wrong_inputs_fail_even_when_the_settings_are_missing(self):
         with self.assertRaises(load_script.InputError):
-            load_script.precheck({"PROFILE": "soak"}, probe=self.up)
+            check({"PROFILE": "soak"})
+
+
+class DiscoveryTest(unittest.TestCase):
+    LABORATORY = {"PERMITIR_DESPLIEGUE_AWS": "true", "AWS_REGION": "us-east-1", "AWS_ACCESS_KEY_ID": "key"}
+
+    def discover(self, env, stdout="abc123", code=0, target="qa"):
+        self.asked = []
+
+        def run(command, **kwargs):
+            self.asked.append(command)
+            return subprocess.CompletedProcess(command, code, stdout, "")
+        return load_script.discover_url(env, target, run)
+
+    def test_it_builds_the_address_of_the_api_of_the_environment(self):
+        self.assertEqual((URL, ""), self.discover(self.LABORATORY))
+        self.assertIn("mp-stg-", " ".join(self.asked[0]))
+        address, _ = self.discover(self.LABORATORY, target="prod")
+        self.assertTrue(address.endswith("/prod"))
+
+    def test_a_laboratory_that_is_not_allowed_is_not_asked(self):
+        address, why = self.discover({**self.LABORATORY, "PERMITIR_DESPLIEGUE_AWS": "false"})
+        self.assertIsNone(address)
+        self.assertIn("PERMITIR_DESPLIEGUE_AWS", why)
+        self.assertEqual([], self.asked)
+
+    def test_without_credentials_or_region_it_is_not_asked(self):
+        for name in ("AWS_REGION", "AWS_ACCESS_KEY_ID"):
+            with self.subTest(name=name):
+                self.assertIsNone(self.discover({**self.LABORATORY, name: ""})[0])
+                self.assertEqual([], self.asked)
+
+    def test_a_session_that_ended_or_an_empty_account_has_no_address(self):
+        self.assertIn("session", self.discover(self.LABORATORY, code=255)[1])
+        self.assertIn("no deployed", self.discover(self.LABORATORY, stdout="")[1])
 
 
 class OutputsTest(unittest.TestCase):
-    def test_the_outputs_and_the_summary_of_a_run_that_did_not_start(self):
-        with tempfile.TemporaryDirectory() as folder:
-            output, summary = Path(folder, "output"), Path(folder, "summary")
-            decision = load_script.precheck({}, probe=lambda url: None)
+    def write(self, decision):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        output, summary = Path(folder.name, "output"), Path(folder.name, "summary")
+        with mock.patch("builtins.print") as printed:
             load_script.write_outputs(decision, str(output), str(summary), "A")
-            self.assertIn("ready=false", output.read_text(encoding="utf-8"))
-            text = summary.read_text(encoding="utf-8")
-            self.assertIn("not run", text)
-            self.assertIn("fails on purpose", text)
-            self.assertIn("LOAD_BASE_URL", text)
+        self.printed = " ".join(str(call.args[0]) for call in printed.call_args_list)
+        return output.read_text(encoding="utf-8"), summary
+
+    def test_a_skipped_laboratory_is_a_notice(self):
+        output, summary = self.write(check({}))
+        self.assertIn("ready=false", output)
+        self.assertIn("skipped", summary.read_text(encoding="utf-8"))
+        self.assertIn("::notice", self.printed)
+
+    def test_a_broken_environment_is_an_error(self):
+        _, summary = self.write(check(CONFIGURED, probe=lambda url: "HTTP 503"))
+        self.assertIn("failed", summary.read_text(encoding="utf-8"))
+        self.assertIn("::error", self.printed)
 
     def test_a_ready_run_writes_no_summary(self):
-        with tempfile.TemporaryDirectory() as folder:
-            output, summary = Path(folder, "output"), Path(folder, "summary")
-            decision = load_script.precheck(CONFIGURED, probe=lambda url: None)
-            load_script.write_outputs(decision, str(output), str(summary), "A")
-            self.assertIn("ready=true", output.read_text(encoding="utf-8"))
-            self.assertIn(f"base_url={URL}", output.read_text(encoding="utf-8"))
-            self.assertFalse(summary.exists())
+        output, summary = self.write(check(CONFIGURED))
+        self.assertIn("ready=true", output)
+        self.assertIn(f"base_url={URL}", output)
+        self.assertFalse(summary.exists())
 
 
 class ExitCodeTest(unittest.TestCase):
-    """The step of the workflow is red when the tests cannot run: a pass that tested nothing is a lie."""
+    """A skipped laboratory does not fail its job; the run fails when none was tested."""
 
-    def run_precheck(self, env):
-        with tempfile.TemporaryDirectory() as folder:
-            output = Path(folder, "output")
-            env = {**env, "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(Path(folder, "summary"))}
-            return load_script.main(["load-tests.py", "precheck"], env)
+    def run_main(self, command, env):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("builtins.print"):
+            env = {"GITHUB_OUTPUT": str(Path(folder, "output")),
+                   "GITHUB_STEP_SUMMARY": str(Path(folder, "summary")), **env}
+            return load_script.main(["load-tests.py", command], env)
 
-    def test_it_fails_when_the_environment_is_not_configured(self):
-        self.assertEqual(1, self.run_precheck({}))
+    def test_a_laboratory_that_is_not_configured_is_skipped(self):
+        self.assertEqual(0, self.run_main("precheck", {}))
 
     def test_it_fails_when_the_inputs_are_wrong(self):
-        self.assertEqual(1, self.run_precheck({"PROFILE": "soak"}))
+        self.assertEqual(1, self.run_main("precheck", {"PROFILE": "soak"}))
+
+    def test_a_run_that_tested_nothing_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(1, self.run_main("result", {"RESULTS_FOLDER": folder}))
+            Path(folder, "load-tests-qa-B").mkdir()
+            Path(folder, "load-tests-qa-B", "summary.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(0, self.run_main("result", {"RESULTS_FOLDER": folder}))
 
 
 class SummaryTest(unittest.TestCase):
