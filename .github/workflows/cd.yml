@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       servicio:
-        description: Nombre del servicio o ALL-SERVICES (excluye sample-service)
+        description: Nombre del servicio o ALL-SERVICES
         required: true
         type: string
         default: ALL-SERVICES
@@ -27,7 +27,7 @@ on:
   workflow_call:
     inputs:
       servicio:
-        description: Nombre del servicio o ALL-SERVICES (excluye sample-service)
+        description: Nombre del servicio o ALL-SERVICES
         required: false
         type: string
         default: ALL-SERVICES

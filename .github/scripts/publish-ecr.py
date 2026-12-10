@@ -97,8 +97,8 @@ def summarize(line: str) -> None:
 
 def publish(archive: Path, report: Path, service: str, commit: str,
             region: str, account: str, evidence: Path, lab: str = "") -> None:
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", service) or service == "sample-service":
-        raise PublishError("Invalid or excluded service name.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", service):
+        raise PublishError("Invalid service name.")
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise PublishError("Commit SHA must contain 40 lowercase hexadecimal characters.")
     # The owner of the laboratory decides: without an explicit "true", nothing is sent to it.
