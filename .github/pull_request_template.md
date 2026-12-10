@@ -1,7 +1,7 @@
 <!--
 Which kind of PR is this?
 - Work PR (feat/fix/chore/docs/ci -> dev): fill "Commits Included" and "Changes". Skip "PRs Included".
-- Promotion PR (dev -> qa, qa -> main): fill "PRs Included" and "Changes" (summary level). Skip "Commits Included".
+- Promotion PR (dev -> qa, qa -> main): fill "PRs Included" and "Changes". Skip "Commits Included".
 Delete, with their heading, the sections that do not apply or have nothing to say.
 Never leave a section with only "N/A" or "None".
 In the sections with options (Module, Type of change, Impact) keep ONLY the
@@ -11,7 +11,7 @@ Before opening the PR, see the self-review recommendations in CONTRIBUTING.md, s
 
 ## Summary
 
-<!-- One or two sentences: what this PR does and why. The PR title follows Conventional Commits in English: type(scope): description -->
+<!-- What this PR does, why, and what it leaves out, usually in one or two short paragraphs. Someone who reads only this section must understand what is being merged. The PR title follows Conventional Commits in English: type(scope): description -->
 
 ---
 
@@ -83,7 +83,7 @@ Closes: MPC-
 
 ## Changes
 
-<!-- Required. Describe the changes that were applied, not only the title or the commit list. Use bullet lists, subheadings (for example one per service or subtask), paragraphs or a mix, whatever explains them best. -->
+<!-- Required. Describe the changes that were applied, not only the title or the commit list. Use bullet lists, subheadings (for example one per service or subtask), tables, paragraphs or a mix, whatever explains them best. Write them from the diff, with enough detail to understand them without opening it; in a promotion, say what each part does, not only which PRs enter. -->
 
 - 
 - 
@@ -116,26 +116,13 @@ Closes: MPC-
 
 ## Test evidence
 
-<!-- Required. What you ran and what the pipeline said, so the reviewer does not have to take it on trust. Fill in the CI part when the checks have finished, and update it if you push more commits. Keep the rows of the jobs that ran and write "Skipped: not affected" for the ones the pipeline skipped. -->
+<!-- Required. What you ran and what the pipeline said, so the reviewer does not have to take it on trust. Add the link when the checks have finished, and update it if you push more commits. It must end in /actions/runs/<number>: that page has the summary with every job and test, so their results are not copied here. A link with /job/ opens the logs instead. -->
 
 **Run by hand:** tests added or run, commands, and manual checks. Example: `./gradlew :services:grading-service:test`
 
 - 
 
-**CI run:** <link to the run of the last commit, from the "Checks" tab> (commit `<short SHA>`)
-
-| Job | Result |
-| --- | --- |
-| 1. Detectar cambios | Passed |
-| 2. Análisis estático | Passed |
-| 3. Pruebas unitarias | Passed |
-| 4. Pruebas funcionales | Passed |
-| 5. Comprobar imagen | Passed |
-| 6. Escaneo de secretos | Passed |
-| 7. Terraform | Skipped: not affected |
-| 8. Contratos OpenAPI | Passed |
-| Resultado de CI | Passed |
-| commitlint | Passed |
+**CI run:** <link to the summary of the run of the last commit> (commit `<short SHA>`)
 
 ---
 
