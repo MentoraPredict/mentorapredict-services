@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.attendance.application.AsistenciaService;
-import ec.edu.mentora.attendance.application.ConflictoAsistenciaException;
 import ec.edu.mentora.attendance.application.RecursoNoEncontradoException;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider.Actor;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider.Role;
+import ec.edu.mentora.attendance.application.port.out.ProyeccionRelaciones;
+import ec.edu.mentora.attendance.application.port.out.RelacionAcademicaPort;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
+import ec.edu.mentora.attendance.domain.RegistroAsistencia;
+import ec.edu.mentora.platform.tenant.TenantContext;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -19,6 +23,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +51,8 @@ class AsistenciaConcurrenciaIT {
   private static final LocalDate DATE = LocalDate.parse("2026-11-30");
 
   @Autowired private AsistenciaService service;
+  @Autowired private RelacionAcademicaPort relaciones;
+  @Autowired private ProyeccionRelaciones proyeccion;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private PlatformTransactionManager transactionManager;
 
@@ -63,7 +70,8 @@ class AsistenciaConcurrenciaIT {
   }
 
   @Test
-  void onlyOneConcurrentAttendanceRecordCanBeCreatedAndCloseEventIsUnique() throws Exception {
+  @SuppressWarnings("checkstyle:MethodLength")
+  void concurrentDuplicateRegistrationsKeepOneRecordAndOneEvent() throws Exception {
     UUID classroomId = UUID.randomUUID();
     UUID studentId = UUID.randomUUID();
     givenClassroom(classroomId, studentId);
@@ -73,13 +81,15 @@ class AsistenciaConcurrenciaIT {
 
     CountDownLatch ready = new CountDownLatch(2);
     CountDownLatch start = new CountDownLatch(1);
+    RegistroAsistencia first;
+    RegistroAsistencia second;
     try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-      Future<Boolean> first =
+      Future<RegistroAsistencia> firstCall =
           executor.submit(
               () ->
                   registrarUnaVez(
                       new ConcurrentAttempt(TENANT, session.id(), studentId, ready, start)));
-      Future<Boolean> second =
+      Future<RegistroAsistencia> secondCall =
           executor.submit(
               () ->
                   registrarUnaVez(
@@ -87,9 +97,12 @@ class AsistenciaConcurrenciaIT {
 
       ready.await();
       start.countDown();
-      int created = (first.get() ? 1 : 0) + (second.get() ? 1 : 0);
-      assertThat(created).isEqualTo(1);
+      first = firstCall.get();
+      second = secondCall.get();
     }
+
+    // A replay with the same state is idempotent: both callers receive the same record.
+    assertThat(second.id()).isEqualTo(first.id());
 
     service.cerrarSesion(TENANT, session.id());
     service.cerrarSesion(TENANT, session.id());
@@ -97,12 +110,19 @@ class AsistenciaConcurrenciaIT {
     Long attendanceCount =
         queryInTenant(
             TENANT, "select count(*) from registro_asistencia where sesion_id = ?", session.id());
+    Long recordEvents =
+        queryInTenant(
+            TENANT,
+            "select count(*) from outbox"
+                + " where aggregate_id = ? and event_type = 'AsistenciaRegistrada'",
+            session.id());
     Long closeEvents =
         queryInTenant(
             TENANT,
             "select count(*) from outbox where aggregate_id = ? and event_type = 'SesionCerrada'",
             session.id());
     assertThat(attendanceCount).isEqualTo(1L);
+    assertThat(recordEvents).isEqualTo(1L);
     assertThat(closeEvents).isEqualTo(1L);
   }
 
@@ -175,6 +195,93 @@ class AsistenciaConcurrenciaIT {
     assertThat(rlsIsForced("representante_estudiante")).isTrue();
   }
 
+  @Test
+  @SuppressWarnings("checkstyle:MethodLength")
+  void projectionsApplyAddRemoveAndIgnoreDuplicatedOrOutOfOrderEvents() {
+    UUID classroomId = UUID.randomUUID();
+    UUID teacherId = UUID.randomUUID();
+    UUID studentId = UUID.randomUUID();
+    UUID representativeId = UUID.randomUUID();
+    UUID linkId = UUID.randomUUID();
+    Instant first = Instant.parse("2026-11-30T08:00:00Z");
+    Instant removal = first.plusSeconds(3_600);
+
+    inTenantTransaction(
+        TENANT,
+        () -> {
+          proyeccion.docenteDeAula(classroomId, teacherId, first);
+          proyeccion.matricular(classroomId, studentId, first);
+          proyeccion.vincular(linkId, representativeId, studentId, first);
+          return null;
+        });
+
+    assertThat(
+            inTenantTransaction(TENANT, () -> relaciones.docenteAsignado(classroomId, teacherId)))
+        .isTrue();
+    assertThat(
+            inTenantTransaction(
+                TENANT, () -> relaciones.estudianteMatriculado(classroomId, studentId)))
+        .isTrue();
+    assertThat(
+            inTenantTransaction(
+                TENANT, () -> relaciones.representanteVinculado(representativeId, studentId)))
+        .isTrue();
+    assertThat(
+            inTenantTransaction(
+                TENANT,
+                () -> relaciones.representanteTieneEstudianteEnAula(representativeId, classroomId)))
+        .isTrue();
+
+    inTenantTransaction(
+        TENANT,
+        () -> {
+          proyeccion.retirar(classroomId, studentId, removal);
+          proyeccion.revocarVinculo(linkId, representativeId, studentId, removal);
+          return null;
+        });
+    assertThat(
+            inTenantTransaction(
+                TENANT, () -> relaciones.estudianteMatriculado(classroomId, studentId)))
+        .isFalse();
+    assertThat(
+            inTenantTransaction(
+                TENANT, () -> relaciones.representanteVinculado(representativeId, studentId)))
+        .isFalse();
+
+    inTenantTransaction(
+        TENANT,
+        () -> {
+          proyeccion.matricular(classroomId, studentId, first);
+          proyeccion.vincular(linkId, representativeId, studentId, first);
+          return null;
+        });
+    assertThat(
+            inTenantTransaction(
+                TENANT, () -> relaciones.estudianteMatriculado(classroomId, studentId)))
+        .isFalse();
+    assertThat(
+            inTenantTransaction(
+                TENANT, () -> relaciones.representanteVinculado(representativeId, studentId)))
+        .isFalse();
+
+    Instant reinstated = removal.plusSeconds(60);
+    inTenantTransaction(
+        TENANT,
+        () -> {
+          proyeccion.matricular(classroomId, studentId, reinstated);
+          proyeccion.vincular(linkId, representativeId, studentId, reinstated);
+          return null;
+        });
+    assertThat(
+            inTenantTransaction(
+                TENANT, () -> relaciones.estudianteMatriculado(classroomId, studentId)))
+        .isTrue();
+    assertThat(
+            inTenantTransaction(
+                TENANT, () -> relaciones.representanteVinculado(representativeId, studentId)))
+        .isTrue();
+  }
+
   private void givenClassroom(UUID classroomId, UUID studentId) {
     inTenant(
         TENANT,
@@ -212,16 +319,13 @@ class AsistenciaConcurrenciaIT {
         "Expected the migrated table to exist");
   }
 
-  private boolean registrarUnaVez(ConcurrentAttempt attempt) {
+  private RegistroAsistencia registrarUnaVez(ConcurrentAttempt attempt) {
     StubActorConfiguration.ACTOR.set(teacher);
     attempt.ready().countDown();
     try {
       attempt.start().await();
-      service.registrar(
+      return service.registrar(
           attempt.tenantId(), attempt.sessionId(), attempt.studentId(), EstadoAsistencia.PRESENTE);
-      return true;
-    } catch (ConflictoAsistenciaException exception) {
-      return false;
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("Concurrent attendance test was interrupted", exception);
@@ -241,6 +345,21 @@ class AsistenciaConcurrenciaIT {
               "select set_config('app.tenant_id', ?, true)", String.class, tenantId.toString());
           work.run();
         });
+  }
+
+  private <T> T inTenantTransaction(UUID tenantId, Supplier<T> work) {
+    TenantContext.set(tenantId);
+    try {
+      TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+      return transaction.execute(
+          status -> {
+            jdbc.queryForObject(
+                "select set_config('app.tenant_id', ?, true)", String.class, tenantId.toString());
+            return work.get();
+          });
+    } finally {
+      TenantContext.clear();
+    }
   }
 
   private Long queryInTenant(UUID tenantId, String query, UUID sessionId) {

@@ -71,7 +71,10 @@
         "mp.att.asistencia.v1",
         "mp.att.justificacion.v1"
       ],
-      "consumes": []
+      "consumes": [
+        "mp.aul.aula.v1",
+        "mp.peo.persona.v1"
+      ]
     },
     "atc": {
       "name": "attendance-compliance-service",

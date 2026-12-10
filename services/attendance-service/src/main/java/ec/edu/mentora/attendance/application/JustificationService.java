@@ -157,11 +157,9 @@ public class JustificationService {
             "JustificacionSolicitada",
             now,
             Map.of(
-                "justificationId", saved.id(),
-                "attendanceRecordId", submission.recordId(),
-                "representativeId", submission.actor().actorId(),
-                "evidenceObjectKey", submission.evidenceKey(),
-                "requestedAt", now.toEpochMilli())));
+                "justificacionId", saved.id(),
+                "registroId", submission.recordId(),
+                "solicitadaEn", now.toEpochMilli())));
   }
 
   @Transactional
@@ -293,28 +291,17 @@ public class JustificationService {
   }
 
   private static Map<String, Object> decisionPayload(DecisionContext decision) {
-    if (decision.target() == Justification.Status.APPROVED) {
-      return Map.of(
-          "justificationId",
-          decision.current().id(),
-          "attendanceRecordId",
-          decision.current().attendanceRecordId(),
-          "reviewerId",
-          decision.actor().actorId(),
-          "reviewedAt",
-          decision.now().toEpochMilli());
-    }
+    // The raw reason of a rejection stays in the protected workflow; only the identifiers and the
+    // decision instant reach the topic.
     return Map.of(
-        "justificationId",
+        "justificacionId",
         decision.current().id(),
-        "attendanceRecordId",
+        "registroId",
         decision.current().attendanceRecordId(),
-        "reviewerId",
-        decision.actor().actorId(),
-        "rejectionReason",
-        decision.rejectionReason().orElseThrow(),
-        "reviewedAt",
-        decision.now().toEpochMilli());
+        "decididaEn",
+        decision.now().toEpochMilli(),
+        "decisorId",
+        decision.actor().actorId());
   }
 
   private record SubmissionContext(

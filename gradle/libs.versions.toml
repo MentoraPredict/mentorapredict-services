@@ -24,6 +24,12 @@ bouncycastle = "1.87"
 spotbugs-annotations = "4.10.5"
 nimbus-jose-jwt = "10.9.1"
 aws-sdk = "2.31.54"
+protobuf = "4.37.0"
+protobuf-plugin = "0.10.1"
+grpc = "1.86.0"
+javax-annotation = "1.3.2"
+# Pinned by the contracts job in .github/workflows/ci.yml; keep both in sync.
+buf = "1.76.0"
 
 [libraries]
 # Gradle plugins used by build-logic (convention plugins)
@@ -32,6 +38,14 @@ spotbugs-gradle-plugin = { module = "com.github.spotbugs.snom:spotbugs-gradle-pl
 errorprone-gradle-plugin = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version.ref = "errorprone-plugin" }
 spotless-gradle-plugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless-plugin" }
 openapi-generator-gradle-plugin = { module = "org.openapitools:openapi-generator-gradle-plugin", version.ref = "openapi-generator" }
+protobuf-gradle-plugin = { module = "com.google.protobuf:protobuf-gradle-plugin", version.ref = "protobuf-plugin" }
+
+# Internal service contract (gRPC/Protobuf). The schema lives in libs/contracts/proto.
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
+grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
+grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
+javax-annotation-api = { module = "javax.annotation:javax.annotation-api", version.ref = "javax-annotation" }
 
 # Compiler checks (DOC-CAL-08 section 2.1): Error Prone with NullAway, null-marked packages with JSpecify
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }

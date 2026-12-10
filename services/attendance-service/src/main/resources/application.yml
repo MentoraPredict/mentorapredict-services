@@ -23,14 +23,48 @@ spring:
         jwt:
           issuer-uri: ${JWT_ISSUER_URI:http://localhost:9000}
           jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:9000/oauth2/jwks}
+  # Attendance consumes Module A/B events and publishes its own events through the outbox relay.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+    listener:
+      ack-mode: record
+      auto-startup: ${ATT_KAFKA_LISTENERS_ENABLED:true}
 mentora:
   security:
     jwt:
-      audience: ${JWT_AUDIENCE:attendance-service}
+      # ATT accepts its own audience and the classroom-service audience forwarded by the facade.
+      audience: ${JWT_AUDIENCE:attendance-service,classroom-service}
   attendance:
     evidence:
       bucket: ${ATTENDANCE_EVIDENCE_BUCKET:mentora-attendance-evidence}
       region: ${AWS_REGION:us-east-1}
+  events:
+    # The relay bean is always present; the scheduler only runs when this flag is on.
+    enabled: ${ATT_EVENTS_ENABLED:false}
+    outbox-delay-ms: ${ATT_OUTBOX_DELAY_MS:1000}
+
+# Internal gRPC listener. ATT has no public REST API; classroom-service publishes the facade.
+att:
+  grpc:
+    enabled: ${ATT_GRPC_ENABLED:true}
+    port: ${ATT_GRPC_PORT:9095}
+  eventos:
+    topicos:
+      asistencia: ${ATT_TOPIC_ASISTENCIA:mp.att.asistencia.v1}
+      justificacion: ${ATT_TOPIC_JUSTIFICACION:mp.att.justificacion.v1}
+      aula: ${ATT_TOPIC_AULA:mp.aul.aula.v1}
+      persona: ${ATT_TOPIC_PERSONA:mp.peo.persona.v1}
+    grupos:
+      aula: ${ATT_GROUP_AULA:modulo-c.attendance-service.consumidor.mp.aul.aula.v1}
+      persona: ${ATT_GROUP_PERSONA:modulo-c.attendance-service.consumidor.mp.peo.persona.v1}
 management:
   endpoints:
     web:
