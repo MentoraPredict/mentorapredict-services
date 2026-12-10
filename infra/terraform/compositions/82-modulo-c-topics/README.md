@@ -1,9 +1,11 @@
 # Module C Kafka topics
 
-This composition creates the eleven Module C topics from the single catalogue in \`../../modules/modulo-c-catalog\`. It consumes the broker; it never creates Kafka infrastructure.
+This composition creates only the 17 topics owned by Module C, using the canonical topic and service-access contracts. It consumes the existing Module A broker; it never creates Kafka, an ECS cluster, a VPC, a load balancer or a separate compute platform.
 
-QA uses the 62-brokers single-node Kafka listener on port 9092 with no TLS or authentication and replication factor one. Production uses the shared MSK TLS/IAM listener on port 9098, replication factor three and the Kafka provider's AWS IAM authentication. The production Terraform runner must have the approved Kafka cluster/topic administration permissions; the provider uses its AWS credential chain unless kafka_iam_role_arn is supplied.
+QA uses the single Kafka node from `62-brokers` behind the existing internal NLB on port 9092. That broker currently has no TLS or client authentication, so QA topic ACLs cannot be enforced. The Terraform provider connects through the existing NLB; the runner must have network access to that private endpoint.
 
-Use separate QA and production backend keys. Production does not reuse QA topics or broker endpoints.
+The catalogue retains the contract's three-replica production value, while QA overrides it to one because the shared broker has one node. Topic partitions and retention remain those defined in the contract. The three previously missing topics are now included: `mp.aul.unidad.v1`, `mp.att.asistencia.v1` and `mp.att.justificacion.v1`.
 
-Run \`terraform init\`, \`terraform plan -var-file=prod.tfvars\`, review the topic diff, and apply only after the shared MSK cluster and IAM policy are ready. Do not store static Kafka passwords.
+Use a separate backend key for this composition. Do not apply until the 80 data layer and 81 database layer have been applied and the QA broker is reachable. Review the plan to confirm it creates only the Module C topic set and does not modify shared broker resources.
+
+The per-service producer/consumer lists are exported in the 80 data layer as SSM parameters. They document exact permissions and contain no wildcards. Actual broker ACL enforcement remains dependent on the Module A Kafka authentication/authorizer work.

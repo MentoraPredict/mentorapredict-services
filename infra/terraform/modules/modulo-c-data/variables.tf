@@ -15,7 +15,7 @@ variable "data_subnet_ids" {
   }
 }
 variable "client_security_group_ids" {
-  description = "Legacy QA workload security groups allowed to reach PostgreSQL and Valkey. Production ECS task rules are attached by composition 83."
+  description = "Existing Module A ECS/Fargate task security groups allowed to reach Module C PostgreSQL and Valkey."
   type        = list(string)
   default     = []
 }
