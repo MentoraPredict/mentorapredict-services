@@ -1,9 +1,9 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase.PasswordSignInRequest;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult.Status;
 import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase.PasswordSignInRequest;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;

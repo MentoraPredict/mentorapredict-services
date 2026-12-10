@@ -56,8 +56,7 @@ class EmergencyRoutesTest {
             ActivationResult.enrolled(
                 new SecondFactorEnrollment("sealed", "BASE32", "otpauth://totp/x")),
             ActivationResult.of(ActivationStatus.INVALID));
-    when(emergency.confirmActivation(any(), any(), any()))
-        .thenReturn(ConfirmationStatus.ACTIVATED);
+    when(emergency.confirmActivation(any(), any(), any())).thenReturn(ConfirmationStatus.ACTIVATED);
 
     TestApi.Reply enrolled = post("/emergency-activations", ACTIVATION);
 

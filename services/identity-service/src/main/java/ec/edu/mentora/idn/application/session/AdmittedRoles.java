@@ -1,12 +1,12 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
+import ec.edu.mentora.idn.application.session.SessionIssuer.SessionRoles;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import ec.edu.mentora.idn.application.session.SessionIssuer.SessionRoles;
 
 /** The roles a user may open a session with, given how the user signed in. */
 @UseCase
@@ -30,8 +30,8 @@ public final class AdmittedRoles {
   /**
    * What this installation accepts at sign-in.
    *
-   * @param administratorPassword whether an administrator may sign in with a local password alone. It
-   *     is a temporary exception until the second factor of MPC-84 exists.
+   * @param administratorPassword whether an administrator may sign in with a local password alone.
+   *     It is a temporary exception until the second factor of MPC-84 exists.
    */
   public record SignInPolicy(boolean administratorPassword) {}
 }

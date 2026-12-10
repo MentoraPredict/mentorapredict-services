@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAuthorizations.KeycloakIdTokens;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -8,7 +9,6 @@ import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
-import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAuthorizations.KeycloakIdTokens;
 
 /**
  * What an ID token of Keycloak must prove: its signature, issuer, audience and expiry. One reader

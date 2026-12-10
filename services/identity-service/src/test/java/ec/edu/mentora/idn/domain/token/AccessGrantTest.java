@@ -2,11 +2,11 @@ package ec.edu.mentora.idn.domain.token;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.domain.token.AccessGrant.SignIn;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import ec.edu.mentora.idn.domain.token.AccessGrant.SignIn;
 
 class AccessGrantTest {
   private final SignIn signIn = new SignIn(UUID.randomUUID(), "propio", List.of("pwd"), "web");

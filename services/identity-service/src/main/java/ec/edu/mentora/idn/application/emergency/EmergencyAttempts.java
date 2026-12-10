@@ -6,12 +6,12 @@ import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorPort;
 import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUse;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
-import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -87,8 +87,8 @@ public final class EmergencyAttempts {
     private EmergencyLookup() {}
 
     /**
-     * Signing in needs an active account. Activating needs one that is not active, in an institution
-     * where none is: the installation secret only serves to create the first one.
+     * Signing in needs an active account. Activating needs one that is not active, in an
+     * institution where none is: the installation secret only serves to create the first one.
      */
     static @Nullable EmergencyAccount eligible(
         EmergencyAccountStorePort store,

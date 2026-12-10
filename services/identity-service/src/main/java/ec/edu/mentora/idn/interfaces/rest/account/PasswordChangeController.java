@@ -6,9 +6,9 @@ import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.api.PasswordChangesApi;
 import ec.edu.mentora.idn.interfaces.rest.model.PasswordChangeRequest;
 import ec.edu.mentora.platform.tenant.TenantContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /** REST adapter of the change of password of a signed-in user. */

@@ -1,33 +1,33 @@
 package ec.edu.mentora.idn.infrastructure.crypto;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
 import ec.edu.mentora.idn.application.port.out.emergency.SecondFactorPort;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import java.nio.CharBuffer;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
-import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.SecondFactorEnrollment;
+import ec.edu.mentora.idn.infrastructure.crypto.ProviderSecretProtection.SecretSeal;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.util.Base64;
-import java.util.OptionalLong;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Arrays;
-import java.nio.ByteBuffer;
-import java.security.GeneralSecurityException;
+import java.util.Base64;
 import java.util.Locale;
+import java.util.OptionalLong;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import ec.edu.mentora.idn.infrastructure.crypto.ProviderSecretProtection.SecretSeal;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 /** Wires what protects the credentials of the emergency accounts. */
 @Configuration(proxyBeanMethods = false)
@@ -111,7 +111,9 @@ class EmergencySecretsConfiguration {
       }
     }
 
-    /** Second factor with an authenticator application. One step of clock difference is tolerated. */
+    /**
+     * Second factor with an authenticator application. One step of clock difference is tolerated.
+     */
     static final class TotpSecondFactor implements SecondFactorPort {
       private static final int SECRET_BYTES = 20;
       private static final String ISSUER = "MentoraPredict";
@@ -131,7 +133,14 @@ class EmergencySecretsConfiguration {
           String text = Base32.encode(secret);
           // Account names only have letters, digits, dots, hyphens and underscores.
           String uri =
-              "otpauth://totp/" + ISSUER + ":" + accountName + "?secret=" + text + "&issuer=" + ISSUER;
+              "otpauth://totp/"
+                  + ISSUER
+                  + ":"
+                  + accountName
+                  + "?secret="
+                  + text
+                  + "&issuer="
+                  + ISSUER;
           return new SecondFactorEnrollment(seal.seal(secret, accountId.toString()), text, uri);
         } finally {
           Arrays.fill(secret, (byte) 0);
@@ -161,8 +170,8 @@ class EmergencySecretsConfiguration {
       }
 
       /**
-       * Time-based one-time codes of RFC 6238 with the parameters authenticator applications use: HMAC
-       * with SHA-1, 30 seconds and six digits.
+       * Time-based one-time codes of RFC 6238 with the parameters authenticator applications use:
+       * HMAC with SHA-1, 30 seconds and six digits.
        */
       static final class Totp {
         static final int PERIOD_SECONDS = 30;

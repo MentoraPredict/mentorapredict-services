@@ -1,11 +1,11 @@
 package ec.edu.mentora.idn.application.port.in.session;
 
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** What the owner of a session does with it: exchanging its token for new ones, or ending it. */
 public interface SessionUseCase {

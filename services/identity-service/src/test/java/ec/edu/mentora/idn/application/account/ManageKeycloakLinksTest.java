@@ -10,13 +10,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.out.account.KeycloakLinkStorePort;
 import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;
-import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import java.time.Instant;
 import java.util.Optional;
@@ -103,7 +103,8 @@ class ManageKeycloakLinksTest {
     @Test
     void anIdentityNobodyLinkedHasNoUser() {
       assertThat(
-              keycloakLinks.resolve(institution, new ExternalIdentity(linked.providerId(), "other")))
+              keycloakLinks.resolve(
+                  institution, new ExternalIdentity(linked.providerId(), "other")))
           .isEmpty();
       assertThat(
               keycloakLinks.resolve(
@@ -114,7 +115,8 @@ class ManageKeycloakLinksTest {
 
     @Test
     void aStorageFailureIsNotMistakenForAnUnknownIdentity() {
-      when(identities.findUser(institution, linked)).thenThrow(new ServiceUnavailableException("down"));
+      when(identities.findUser(institution, linked))
+          .thenThrow(new ServiceUnavailableException("down"));
 
       assertThatThrownBy(() -> keycloakLinks.resolve(institution, linked))
           .isInstanceOf(ServiceUnavailableException.class);

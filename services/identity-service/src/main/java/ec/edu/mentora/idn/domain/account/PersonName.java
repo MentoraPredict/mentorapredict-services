@@ -2,11 +2,11 @@ package ec.edu.mentora.idn.domain.account;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
-import java.util.Objects;
-import java.util.UUID;
 
 /**
  * The names of a person, from which the user name of a local account is built: the initial of the

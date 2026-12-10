@@ -1,34 +1,34 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
-import ec.edu.mentora.idn.application.session.RedirectSignInSettings;
-import java.util.UUID;
-import org.springframework.stereotype.Component;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInOutcome;
+import ec.edu.mentora.idn.application.session.RedirectSignInSettings;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.stream.Collectors;
-import java.util.Optional;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClientException;
 import java.security.GeneralSecurityException;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
-import org.springframework.web.client.RestClient;
-import java.util.List;
-import java.util.Set;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /** The authorization code flow against the Keycloak an institution uses at this moment. */
 @Component
@@ -53,7 +53,7 @@ final class KeycloakAuthorizations {
   }
 
   /** The two ends of the authorization code flow with the client of identity-service. */
-  private static class KeycloakAuthorization {
+  static class KeycloakAuthorization {
     private final KeycloakSettings settings;
     private final KeycloakPublicAddress address;
     private final RedirectSignInSettings redirects;
@@ -165,8 +165,8 @@ final class KeycloakAuthorizations {
 
     /**
      * The PKCE verifier and the nonce of one sign-in, derived from its random state with the client
-     * secret. They cannot be guessed from the state, which travels in the browser, and nothing has to
-     * be stored to know them again when the person comes back.
+     * secret. They cannot be guessed from the state, which travels in the browser, and nothing has
+     * to be stored to know them again when the person comes back.
      */
     private static final class KeycloakSignInSecrets {
       private static final String ALGORITHM = "HmacSHA256";

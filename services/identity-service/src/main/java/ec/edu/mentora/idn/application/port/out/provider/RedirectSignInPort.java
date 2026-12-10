@@ -2,10 +2,10 @@ package ec.edu.mentora.idn.application.port.out.provider;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
-import java.util.Set;
+import java.net.URI;
 import java.util.Map;
 import java.util.Objects;
-import java.net.URI;
+import java.util.Set;
 
 /** Signs in by sending the person to the page of the provider, which sees the password. */
 public interface RedirectSignInPort extends AccessProviderPort {
@@ -15,7 +15,7 @@ public interface RedirectSignInPort extends AccessProviderPort {
    *
    * @throws ServiceUnavailableException when the provider is not set up or cannot be reached
    */
-  RedirectStart start(ProviderRef provider, SignInRequest request);
+  RedirectStart start(ProviderRef provider, RedirectStartRequest request);
 
   /**
    * Checks what the person brought back from the provider.
@@ -25,8 +25,8 @@ public interface RedirectSignInPort extends AccessProviderPort {
   SignInOutcome complete(ProviderRef provider, RedirectReturn answer);
 
   /**
-   * What a provider says about a sign-in. Being authenticated gives no access by itself: the subject
-   * must be linked to a user of the institution.
+   * What a provider says about a sign-in. Being authenticated gives no access by itself: the
+   * subject must be linked to a user of the institution.
    */
   sealed interface SignInOutcome {
 
@@ -46,8 +46,8 @@ public interface RedirectSignInPort extends AccessProviderPort {
   }
 
   /**
-   * What came back from the provider, with the state sent at the start. The parameters carry one-time
-   * codes or assertions, so they are never printed.
+   * What came back from the provider, with the state sent at the start. The parameters carry
+   * one-time codes or assertions, so they are never printed.
    */
   record RedirectReturn(String state, Map<String, String> parameters) {
     public RedirectReturn {
@@ -69,8 +69,8 @@ public interface RedirectSignInPort extends AccessProviderPort {
   }
 
   /** Where the provider has to send the person back, and the value that ties both steps. */
-  record SignInRequest(URI returnTo, String state) {
-    public SignInRequest {
+  record RedirectStartRequest(URI returnTo, String state) {
+    public RedirectStartRequest {
       Objects.requireNonNull(returnTo, "returnTo");
       Objects.requireNonNull(state, "state");
     }

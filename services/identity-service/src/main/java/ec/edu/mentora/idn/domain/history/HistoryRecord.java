@@ -1,15 +1,11 @@
 package ec.edu.mentora.idn.domain.history;
 
 import ec.edu.mentora.idn.domain.account.KeycloakAccount;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import java.util.Objects;
-import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
-import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAction;
-import java.time.Instant;
-import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAuthor;
-import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryContent;
 
 /** A change about to be written in the history, in the same transaction that makes it. */
 public record HistoryRecord(

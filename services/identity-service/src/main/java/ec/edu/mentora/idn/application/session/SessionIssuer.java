@@ -1,14 +1,14 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.IssuedSession;
+import ec.edu.mentora.idn.domain.session.UserSession;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
-import ec.edu.mentora.idn.domain.session.UserSession;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Opens and renews sessions with the roles the user has at that moment. It must run inside a

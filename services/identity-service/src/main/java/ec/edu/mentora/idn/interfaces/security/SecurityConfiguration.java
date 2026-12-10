@@ -1,39 +1,39 @@
 package ec.edu.mentora.idn.interfaces.security;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.access.intercept.AuthorizationFilter;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.platform.tenant.TenantContext;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import org.springframework.web.filter.OncePerRequestFilter;
-import ec.edu.mentora.platform.tenant.TenantContext;
-import java.util.Optional;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import jakarta.servlet.DispatcherType;
-import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
-import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import java.util.regex.Pattern;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Stateless API protected with bearer access tokens. */
 @Configuration(proxyBeanMethods = false)
@@ -145,7 +145,8 @@ class SecurityConfiguration {
   /** Who can call each route. A route without a rule here is denied. */
   private static final class RouteRules
       implements Customizer<
-          AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry> {
+          AuthorizeHttpRequestsConfigurer<HttpSecurity>
+              .AuthorizationManagerRequestMatcherRegistry> {
 
     private static final String[] ADMINISTRATOR_READS = {
       "/v1/permissions",
@@ -180,7 +181,8 @@ class SecurityConfiguration {
       "/v1/redirect-sign-ins/sessions"
     };
 
-    // The login screen asks before anybody is identified, the keys that verify tokens are public and
+    // The login screen asks before anybody is identified, the keys that verify tokens are public
+    // and
     // a browser goes to a provider and back: none of these carries a token.
     private static final String[] OPEN_READS = {
       "/v1/login-methods", "/oauth2/jwks", "/v1/redirect-sign-ins", "/v1/redirect-sign-ins/callback"
@@ -217,7 +219,8 @@ class SecurityConfiguration {
           .hasRole("ADM")
           .requestMatchers(HttpMethod.GET, OPEN_READS)
           .permitAll()
-          // How somebody gets, renews and gives up a token, so these cannot ask for one: they check a
+          // How somebody gets, renews and gives up a token, so these cannot ask for one: they check
+          // a
           // password or the token of a session instead.
           .requestMatchers(HttpMethod.POST, ENTRY)
           .permitAll()
@@ -230,8 +233,8 @@ class SecurityConfiguration {
   }
 
   /**
-   * Sets the institution of an authorized request from its validated token, and clears it afterwards.
-   * Headers and parameters sent by the client are never read.
+   * Sets the institution of an authorized request from its validated token, and clears it
+   * afterwards. Headers and parameters sent by the client are never read.
    */
   private static final class TenantContextFilter extends OncePerRequestFilter {
 
@@ -252,10 +255,10 @@ class SecurityConfiguration {
   }
 
   /**
-   * Turns the {@code roles} claim into authorities. Institution roles only count when the token names
-   * the institution of this installation: a valid token of another one grants nothing, and neither
-   * does any token while that identifier cannot be read. Platform roles grant nothing here: the
-   * service has no platform routes.
+   * Turns the {@code roles} claim into authorities. Institution roles only count when the token
+   * names the institution of this installation: a valid token of another one grants nothing, and
+   * neither does any token while that identifier cannot be read. Platform roles grant nothing here:
+   * the service has no platform routes.
    */
   static final class InstitutionRoles implements Converter<Jwt, Collection<GrantedAuthority>> {
     /** Held by every valid token of the institution, with roles or without them. */
@@ -274,7 +277,8 @@ class SecurityConfiguration {
       if (!isOfThisInstallation(token)) {
         return List.of();
       }
-      List<?> roles = token.getClaims().get("roles") instanceof List<?> claimed ? claimed : List.of();
+      List<?> roles =
+          token.getClaims().get("roles") instanceof List<?> claimed ? claimed : List.of();
       Stream<String> granted =
           roles.stream()
               .filter(String.class::isInstance)
@@ -309,7 +313,8 @@ class SecurityConfiguration {
 
     /** Empty unless the claim is a single text with a UUID. */
     static Optional<UUID> of(Jwt token) {
-      return token.getClaims().get("tid") instanceof String text && UUID_TEXT.matcher(text).matches()
+      return token.getClaims().get("tid") instanceof String text
+              && UUID_TEXT.matcher(text).matches()
           ? Optional.of(UUID.fromString(text))
           : Optional.empty();
     }

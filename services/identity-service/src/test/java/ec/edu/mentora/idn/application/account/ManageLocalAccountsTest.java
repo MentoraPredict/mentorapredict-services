@@ -154,7 +154,9 @@ class ManageLocalAccountsTest {
 
     @Test
     void theFirstAdministratorIsCreatedOnlyOnce() {
-      assertThat(locals.createFirstAdministrator(institution, ADMIN, "chosen at install".toCharArray()))
+      assertThat(
+              locals.createFirstAdministrator(
+                  institution, ADMIN, "chosen at install".toCharArray()))
           .isTrue();
 
       existing(true, true);

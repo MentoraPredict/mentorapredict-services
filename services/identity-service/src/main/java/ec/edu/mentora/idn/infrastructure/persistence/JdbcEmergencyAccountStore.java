@@ -2,24 +2,24 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyFactors;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.function.Supplier;
-import org.springframework.stereotype.Component;
-import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyFactors;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.FailedAttempts;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
-import java.util.Objects;
-import org.springframework.jdbc.core.RowMapper;
 import java.time.ZoneOffset;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Component;
 
 /** Emergency accounts in PostgreSQL, isolated by row-level security. */
 @Component

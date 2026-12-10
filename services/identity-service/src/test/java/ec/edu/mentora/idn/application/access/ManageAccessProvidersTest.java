@@ -11,10 +11,10 @@ import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AddRe
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AddStatus;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.ConfigureStatus;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
-import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
-import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
+import ec.edu.mentora.idn.domain.access.ProviderKind;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,9 +36,9 @@ class ManageAccessProvidersTest {
 
     @Test
     void addsTwoProvidersOfOneKindAfterTheKeycloakAccountsWithoutOfferingThem() {
-      providers.add(institution, OIDC, "Google");
+      providers.register(institution, OIDC, "Google");
 
-      AddResult result = providers.add(institution, OIDC, "Microsoft");
+      AddResult result = providers.register(institution, OIDC, "Microsoft");
 
       assertThat(result.status()).isEqualTo(AddStatus.ADDED);
       assertThat(store.find(institution).orElseThrow().providers())
@@ -54,25 +54,26 @@ class ManageAccessProvidersTest {
     void saysWhetherTheKindCanBeUsed() {
       oidcAvailable = false;
 
-      assertThat(providers.add(institution, OIDC, "Google").provider())
+      assertThat(providers.register(institution, OIDC, "Google").provider())
           .extracting(AccessProviderView::available)
           .isEqualTo(false);
-      assertThat(providers.add(institution, ProviderKind.KEYCLOAK, "Second realm").provider())
+      assertThat(providers.register(institution, ProviderKind.KEYCLOAK, "Second realm").provider())
           .extracting(AccessProviderView::available)
           .isEqualTo(true);
     }
 
     @Test
     void refusesANameAlreadyUsed() {
-      assertThat(providers.add(institution, OIDC, "keyCLOAK").status())
+      assertThat(providers.register(institution, OIDC, "keyCLOAK").status())
           .isEqualTo(AddStatus.NAME_TAKEN);
       assertThat(store.find(institution)).isEmpty();
     }
 
     @Test
     void refusesAnInvalidProviderAndTheEmergencyAccount() {
-      assertThat(providers.add(institution, OIDC, " ").status()).isEqualTo(AddStatus.INVALID);
-      assertThat(providers.add(institution, ProviderKind.LOCAL_EMERGENCY, "Emergency").status())
+      assertThat(providers.register(institution, OIDC, " ").status()).isEqualTo(AddStatus.INVALID);
+      assertThat(
+              providers.register(institution, ProviderKind.LOCAL_EMERGENCY, "Emergency").status())
           .isEqualTo(AddStatus.INVALID);
     }
 
@@ -80,19 +81,19 @@ class ManageAccessProvidersTest {
     void addsTheLocalAccountsOnlyOnce() {
       store.save(institution, new AccessProviders(List.of(keycloak)));
 
-      assertThat(providers.add(institution, ProviderKind.LOCAL, "Locales").status())
+      assertThat(providers.register(institution, ProviderKind.LOCAL, "Locales").status())
           .isEqualTo(AddStatus.ADDED);
-      assertThat(providers.add(institution, ProviderKind.LOCAL, "Otras cuentas").status())
+      assertThat(providers.register(institution, ProviderKind.LOCAL, "Otras cuentas").status())
           .isEqualTo(AddStatus.LOCAL_ACCOUNTS_PRESENT);
     }
 
     @Test
     void stopsAtTheMaximum() {
       for (int number = 1; number < AccessProviders.MAX_PROVIDERS - 1; number++) {
-        providers.add(institution, OIDC, "Provider " + number);
+        providers.register(institution, OIDC, "Provider " + number);
       }
 
-      assertThat(providers.add(institution, OIDC, "One more").status())
+      assertThat(providers.register(institution, OIDC, "One more").status())
           .isEqualTo(AddStatus.LIMIT_REACHED);
     }
 
@@ -100,7 +101,7 @@ class ManageAccessProvidersTest {
     void aStorageFailureIsNotHidden() {
       store.goDown();
 
-      assertThatThrownBy(() -> providers.add(institution, OIDC, "Google"))
+      assertThatThrownBy(() -> providers.register(institution, OIDC, "Google"))
           .isInstanceOf(ServiceUnavailableException.class);
     }
   }

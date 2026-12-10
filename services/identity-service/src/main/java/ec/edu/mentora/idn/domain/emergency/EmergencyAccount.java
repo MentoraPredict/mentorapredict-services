@@ -1,14 +1,13 @@
 package ec.edu.mentora.idn.domain.emergency;
 
-import java.time.Instant;
-import java.util.Objects;
-import java.util.UUID;
 import java.time.Duration;
-import org.jspecify.annotations.Nullable;
+import java.time.Instant;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
-import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An emergency administrator of one institution. It signs in only once it is active, which happens
@@ -43,10 +42,11 @@ public record EmergencyAccount(
   }
 
   /**
-   * What proves who an emergency administrator is: the hash of the password, the second factor as it
-   * is stored and the last time step whose code was used, so a code works only once.
+   * What proves who an emergency administrator is: the hash of the password, the second factor as
+   * it is stored and the last time step whose code was used, so a code works only once.
    */
-  public record EmergencyFactors(String passwordHash, String sealedSecondFactor, long lastUsedStep) {
+  public record EmergencyFactors(
+      String passwordHash, String sealedSecondFactor, long lastUsedStep) {
 
     public EmergencyFactors usedAt(long step) {
       return new EmergencyFactors(passwordHash, sealedSecondFactor, step);
@@ -80,7 +80,9 @@ public record EmergencyAccount(
     }
   }
 
-  /** The name an emergency administrator signs in with, in lowercase. It is not an email address. */
+  /**
+   * The name an emergency administrator signs in with, in lowercase. It is not an email address.
+   */
   public record EmergencyUsername(String value) {
     private static final Pattern FORM = Pattern.compile("[a-z0-9][a-z0-9._-]{2,63}");
 
@@ -90,7 +92,9 @@ public record EmergencyAccount(
       }
     }
 
-    /** The username as typed, without surrounding spaces or capitals, when it has the right form. */
+    /**
+     * The username as typed, without surrounding spaces or capitals, when it has the right form.
+     */
     public static Optional<EmergencyUsername> read(String typed) {
       String value = typed.strip().toLowerCase(Locale.ROOT);
       return FORM.matcher(value).matches()
@@ -100,8 +104,8 @@ public record EmergencyAccount(
   }
 
   /**
-   * What a password of an emergency account must be. Length is what is asked: composition rules lead
-   * to predictable passwords. The upper limit bounds the work of hashing it.
+   * What a password of an emergency account must be. Length is what is asked: composition rules
+   * lead to predictable passwords. The upper limit bounds the work of hashing it.
    */
   public static final class PasswordPolicy {
     public static final int MIN_LENGTH = 14;

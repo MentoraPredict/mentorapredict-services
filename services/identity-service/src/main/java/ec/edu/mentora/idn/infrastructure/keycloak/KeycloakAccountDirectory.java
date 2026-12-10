@@ -1,15 +1,15 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.springframework.stereotype.Component;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;

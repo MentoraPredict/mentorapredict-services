@@ -1,15 +1,15 @@
 package ec.edu.mentora.idn.interfaces.rest.signin;
 
-import ec.edu.mentora.idn.application.port.in.session.ExchangeSignInCodeUseCase.CodeExchange;
 import ec.edu.mentora.idn.application.port.in.session.ExchangeSignInCodeUseCase;
+import ec.edu.mentora.idn.application.port.in.session.ExchangeSignInCodeUseCase.CodeExchange;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.idn.interfaces.rest.api.RedirectSessionApi;
 import ec.edu.mentora.idn.interfaces.rest.model.RedirectSessionRequest;
 import ec.edu.mentora.idn.interfaces.rest.model.SessionResponse;
+import ec.edu.mentora.idn.interfaces.rest.signin.SessionRefreshController.PresentedRefreshToken;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
-import ec.edu.mentora.idn.interfaces.rest.signin.SessionRefreshController.PresentedRefreshToken;
 
 /** REST adapter of the exchange of a one-time code for a session. */
 @RestController

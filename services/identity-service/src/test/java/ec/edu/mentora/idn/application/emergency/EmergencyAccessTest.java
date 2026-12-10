@@ -32,16 +32,13 @@ class EmergencyAccessTest {
 
   @Test
   void theFirstAccountIsActivatedAndThenSignsIn() {
-    assertThat(begin("rector", PASSWORD, SECRET).status())
-        .isEqualTo(ActivationStatus.ENROLLED);
-    assertThat(signIn("rector", PASSWORD).status())
-        .isEqualTo(SignInStatus.REJECTED);
+    assertThat(begin("rector", PASSWORD, SECRET).status()).isEqualTo(ActivationStatus.ENROLLED);
+    assertThat(signIn("rector", PASSWORD).status()).isEqualTo(SignInStatus.REJECTED);
 
     assertThat(confirm("rector", PASSWORD)).isEqualTo(ConfirmationStatus.ACTIVATED);
     later();
 
-    assertThat(signIn("Rector", PASSWORD).status())
-        .isEqualTo(SignInStatus.SIGNED_IN);
+    assertThat(signIn("Rector", PASSWORD).status()).isEqualTo(SignInStatus.SIGNED_IN);
     assertThat(grants)
         .singleElement()
         .satisfies(grant -> assertThat(grant.roles()).containsExactly("ADM"));
@@ -51,8 +48,7 @@ class EmergencyAccessTest {
   void aCodeWorksOnlyOnce() {
     activate();
 
-    assertThat(signIn("rector", PASSWORD).status())
-        .isEqualTo(SignInStatus.REJECTED);
+    assertThat(signIn("rector", PASSWORD).status()).isEqualTo(SignInStatus.REJECTED);
   }
 
   @Test
@@ -63,31 +59,25 @@ class EmergencyAccessTest {
       signIn("rector", "wrong password here");
     }
 
-    assertThat(signIn("rector", PASSWORD).status())
-        .isEqualTo(SignInStatus.REJECTED);
+    assertThat(signIn("rector", PASSWORD).status()).isEqualTo(SignInStatus.REJECTED);
     assertThat(store.uses().getLast().outcome()).isEqualTo(EmergencyUse.Outcome.LOCKED);
 
     now = now.plus(FailedAttempts.LOCK);
-    assertThat(signIn("rector", PASSWORD).status())
-        .isEqualTo(SignInStatus.SIGNED_IN);
+    assertThat(signIn("rector", PASSWORD).status()).isEqualTo(SignInStatus.SIGNED_IN);
   }
 
   @Test
   void theInstallationSecretStopsWorkingOnceAnAccountIsActive() {
     activate();
 
-    assertThat(begin("intruder", PASSWORD, SECRET).status())
-        .isEqualTo(ActivationStatus.REJECTED);
+    assertThat(begin("intruder", PASSWORD, SECRET).status()).isEqualTo(ActivationStatus.REJECTED);
   }
 
   @Test
   void aWrongSecretOrAWeakPasswordStartsNothing() {
-    assertThat(begin("rector", PASSWORD, "guess").status())
-        .isEqualTo(ActivationStatus.REJECTED);
-    assertThat(begin("rector", "short", SECRET).status())
-        .isEqualTo(ActivationStatus.INVALID);
-    assertThat(signIn("nobody", PASSWORD).status())
-        .isEqualTo(SignInStatus.REJECTED);
+    assertThat(begin("rector", PASSWORD, "guess").status()).isEqualTo(ActivationStatus.REJECTED);
+    assertThat(begin("rector", "short", SECRET).status()).isEqualTo(ActivationStatus.INVALID);
+    assertThat(signIn("nobody", PASSWORD).status()).isEqualTo(SignInStatus.REJECTED);
     assertThat(store.uses()).allMatch(use -> use.outcome() == EmergencyUse.Outcome.REFUSED);
   }
 

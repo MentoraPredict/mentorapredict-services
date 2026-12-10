@@ -1,35 +1,35 @@
 package ec.edu.mentora.idn.infrastructure.authorizer;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.authorizer.PublishAuthorizerState;
+import ec.edu.mentora.idn.application.port.in.authorizer.PublishAuthorizerStateUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
+import ec.edu.mentora.idn.application.port.out.authorizer.AuthorizerStatePort;
+import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
 import ec.edu.mentora.idn.infrastructure.persistence.InstitutionJdbc;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcRecentRevocations;
+import ec.edu.mentora.platform.tenant.TenantContext;
+import io.lettuce.core.ClientOptions;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisException;
+import io.lettuce.core.RedisURI;
+import io.lettuce.core.ScriptOutputType;
+import io.lettuce.core.SocketOptions;
+import io.lettuce.core.api.StatefulRedisConnection;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import ec.edu.mentora.idn.application.port.in.authorizer.PublishAuthorizerStateUseCase;
-import ec.edu.mentora.platform.tenant.TenantContext;
-import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.out.authorizer.AuthorizerStatePort;
-import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
-import io.lettuce.core.RedisException;
-import io.lettuce.core.ScriptOutputType;
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
-import io.lettuce.core.ClientOptions;
-import io.lettuce.core.RedisClient;
-import io.lettuce.core.RedisURI;
-import io.lettuce.core.SocketOptions;
-import io.lettuce.core.api.StatefulRedisConnection;
-import org.jspecify.annotations.Nullable;
 
 /** Wires the publication of the authorizer state, off unless it is enabled. */
 @Configuration(proxyBeanMethods = false)
@@ -56,7 +56,7 @@ class AuthorizerStateConfiguration {
   }
 
   /** Publishes the authorizer state over and over; a failure is retried on the next turn. */
-  private static final class AuthorizerStatePublisher {
+  static final class AuthorizerStatePublisher {
     private final PublishAuthorizerStateUseCase publication;
     private final UUID institutionId;
 
@@ -148,8 +148,8 @@ class AuthorizerStateConfiguration {
   }
 
   /**
-   * One connection to Valkey, opened when first needed, so the service starts without it. While it is
-   * down commands fail at once instead of waiting in a queue.
+   * One connection to Valkey, opened when first needed, so the service starts without it. While it
+   * is down commands fail at once instead of waiting in a queue.
    */
   static final class ValkeyConnection implements AutoCloseable {
     private static final Duration PATIENCE = Duration.ofSeconds(2);

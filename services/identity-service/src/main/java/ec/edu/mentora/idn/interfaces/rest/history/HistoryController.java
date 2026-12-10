@@ -1,20 +1,20 @@
 package ec.edu.mentora.idn.interfaces.rest.history;
 
 import ec.edu.mentora.idn.application.port.in.history.HistoryUseCase;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryEntry;
 import ec.edu.mentora.idn.domain.history.HistoryRecord.HistorySubject;
 import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.api.HistoryApi;
+import ec.edu.mentora.idn.interfaces.rest.model.HistoryChange;
+import ec.edu.mentora.idn.interfaces.rest.model.HistoryItem;
 import ec.edu.mentora.idn.interfaces.rest.model.HistoryNoteRequest;
 import ec.edu.mentora.idn.interfaces.rest.model.HistoryResponse;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
-import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryEntry;
-import ec.edu.mentora.idn.interfaces.rest.model.HistoryItem;
-import java.time.ZoneOffset;
-import java.util.List;
-import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
-import ec.edu.mentora.idn.interfaces.rest.model.HistoryChange;
 
 /** REST adapter of the history of each record that has one. */
 @RestController

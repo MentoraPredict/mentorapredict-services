@@ -1,21 +1,21 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort;
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.NewUser;
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.ProvisioningOutcome;
-import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
-import org.springframework.stereotype.Component;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /** Creates and disables the users of Keycloak. */
 @Component

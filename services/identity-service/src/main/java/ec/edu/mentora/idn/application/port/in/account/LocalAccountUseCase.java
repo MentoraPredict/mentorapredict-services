@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.port.in.account;
 
 import ec.edu.mentora.idn.domain.account.PersonName;
-import java.util.UUID;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**

@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.account;
 
-import ec.edu.mentora.idn.application.port.in.account.LinkFirstAdministratorUseCase;
 import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase;
+import ec.edu.mentora.idn.application.port.in.account.LinkFirstAdministratorUseCase;
 import ec.edu.mentora.idn.application.port.out.account.AdministratorStorePort;
 import ec.edu.mentora.idn.application.port.out.history.HistoryStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;

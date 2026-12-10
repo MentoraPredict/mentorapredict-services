@@ -1,16 +1,16 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.account.AccountCreationStorePort;
+import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.AccountLink;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
-import ec.edu.mentora.idn.domain.access.AccessProviders;
-import java.util.Objects;
 
 @Component
-final class JdbcAccountCreationStore implements AccountCreationStorePort {
+public final class JdbcAccountCreationStore implements AccountCreationStorePort {
   private final InstitutionJdbc db;
   private final JdbcAccountLinkRepository links;
 

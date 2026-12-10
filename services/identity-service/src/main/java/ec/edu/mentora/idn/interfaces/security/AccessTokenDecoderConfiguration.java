@@ -1,35 +1,35 @@
 package ec.edu.mentora.idn.interfaces.security;
 
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import com.nimbusds.jose.proc.JWSVerificationKeySelector;
+import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.util.Base64URL;
+import com.nimbusds.jwt.JWTParser;
+import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import ec.edu.mentora.idn.application.port.in.token.ReadSigningKeysUseCase;
+import ec.edu.mentora.idn.domain.token.AccessGrant.VerificationKey;
+import java.text.ParseException;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
-import com.nimbusds.jose.proc.JWSVerificationKeySelector;
-import com.nimbusds.jose.proc.SecurityContext;
-import com.nimbusds.jwt.proc.DefaultJWTProcessor;
-import ec.edu.mentora.idn.domain.token.AccessGrant.VerificationKey;
-import java.util.List;
-import com.nimbusds.jose.jwk.JWK;
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jose.util.Base64URL;
-import com.nimbusds.jwt.JWTParser;
-import java.text.ParseException;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
-import java.util.Map;
-import java.util.Objects;
-import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /** Builds the verifier of access tokens: those of identity-service and those of Keycloak. */
 @Configuration(proxyBeanMethods = false)
@@ -159,7 +159,8 @@ class AccessTokenDecoderConfiguration {
    * issued. The standard conversion invents that moment from the expiry, and a revoked user would
    * then pass with such a token. A claim validator is too late: it only sees the invented value.
    */
-  private static final class IssuedAtRequiredClaims implements Converter<Map<String, Object>, Map<String, Object>> {
+  private static final class IssuedAtRequiredClaims
+      implements Converter<Map<String, Object>, Map<String, Object>> {
     private final MappedJwtClaimSetConverter standard =
         MappedJwtClaimSetConverter.withDefaults(Map.of());
 

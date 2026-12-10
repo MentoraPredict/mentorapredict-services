@@ -1,15 +1,17 @@
 package ec.edu.mentora.idn.application.port.in.account;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import ec.edu.mentora.idn.domain.account.KeycloakAccount;
 import org.jspecify.annotations.Nullable;
 
-/** What an administrator does to link a user with an account of Keycloak, and what that link means. */
+/**
+ * What an administrator does to link a user with an account of Keycloak, and what that link means.
+ */
 public interface KeycloakLinkUseCase {
 
   /** Looks up the accounts that match the text, each with the user already linked to it. */

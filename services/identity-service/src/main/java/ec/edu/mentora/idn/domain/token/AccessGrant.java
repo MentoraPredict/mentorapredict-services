@@ -1,10 +1,10 @@
 package ec.edu.mentora.idn.domain.token;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.time.Instant;
 
 /**
  * What an access token says: who, in which institution, with which roles and how they signed in. It
@@ -46,7 +46,8 @@ public record AccessGrant(UUID institutionId, UUID userId, Set<String> roles, Si
    * How a person got a session: its identifier, the connector that authenticated them, the methods
    * used and the client that asked.
    */
-  public record SignIn(UUID sessionId, String identityProvider, List<String> methods, String client) {
+  public record SignIn(
+      UUID sessionId, String identityProvider, List<String> methods, String client) {
     public SignIn {
       Objects.requireNonNull(sessionId, "sessionId");
       if (identityProvider.isBlank() || client.isBlank()) {

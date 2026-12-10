@@ -2,11 +2,11 @@ package ec.edu.mentora.idn.infrastructure.crypto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.SecondFactors.TotpSecondFactor.Base32;
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.SecondFactors.TotpSecondFactor.Totp;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.SecondFactors.TotpSecondFactor.Totp;
-import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.SecondFactors.TotpSecondFactor.Base32;
 
 /** The SHA-1 test values of RFC 6238, cut to six digits. */
 class TotpTest {

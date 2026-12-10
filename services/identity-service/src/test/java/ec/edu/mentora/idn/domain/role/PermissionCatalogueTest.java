@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.domain.role;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.role.CustomRole.PermissionCatalogue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,7 +11,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
-import ec.edu.mentora.idn.domain.role.CustomRole.PermissionCatalogue;
 
 class PermissionCatalogueTest {
   private static final Path CONTRACT = Path.of("../../libs/contracts/identity/permissions-v1.md");

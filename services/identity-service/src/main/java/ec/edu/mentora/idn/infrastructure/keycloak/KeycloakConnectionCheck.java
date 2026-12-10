@@ -1,17 +1,17 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakConnectionCheckPort;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakProblem;
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakUser;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import java.util.HashSet;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakUser;
 
 /** Runs the checks in order and reports the first one that fails. */
 @Component

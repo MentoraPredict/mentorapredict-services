@@ -2,12 +2,12 @@ package ec.edu.mentora.idn.domain.account;
 
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.FailedAttempts;
 import java.time.Instant;
-import java.util.Objects;
-import java.util.UUID;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.regex.Pattern;
 import java.util.Arrays;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** A local account with what is needed to check its password and to lock it. */
 public record LocalCredential(LocalAccount account, String passwordHash, FailedAttempts failures) {
@@ -45,8 +45,8 @@ public record LocalCredential(LocalAccount account, String passwordHash, FailedA
   }
 
   /**
-   * The account identity-service keeps for a user of an institution. A temporary password is one the
-   * system gave and the person has not replaced yet.
+   * The account identity-service keeps for a user of an institution. A temporary password is one
+   * the system gave and the person has not replaced yet.
    */
   public record LocalAccount(UUID userId, String username, boolean temporaryPassword) {
     public LocalAccount {

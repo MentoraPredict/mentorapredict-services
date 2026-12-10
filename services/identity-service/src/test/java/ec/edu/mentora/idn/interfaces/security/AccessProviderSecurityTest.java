@@ -1,10 +1,9 @@
 package ec.edu.mentora.idn.interfaces.security;
 
-import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

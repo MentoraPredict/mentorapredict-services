@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.account;
 
 import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase;
-import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult.Status;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult.Status;
 import ec.edu.mentora.idn.application.port.out.account.KeycloakLinkStorePort;
 import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;

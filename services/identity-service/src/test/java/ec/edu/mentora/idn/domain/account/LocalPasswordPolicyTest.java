@@ -2,8 +2,8 @@ package ec.edu.mentora.idn.domain.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.junit.jupiter.api.Test;
 import ec.edu.mentora.idn.domain.account.LocalCredential.LocalPasswordPolicy;
+import org.junit.jupiter.api.Test;
 
 class LocalPasswordPolicyTest {
 

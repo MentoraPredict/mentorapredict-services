@@ -4,9 +4,9 @@ import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUs
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
 import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.PasswordPolicy;
-import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUse;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;

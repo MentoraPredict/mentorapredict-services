@@ -1,16 +1,16 @@
 package ec.edu.mentora.idn.domain.session;
 
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 import java.net.URI;
-import java.time.Instant;
-import java.util.Objects;
-import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.regex.Pattern;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 
 /** A sign-in sent to the page of a provider, waiting for the person to come back. */
 public record PendingSignIn(
@@ -68,7 +68,8 @@ public record PendingSignIn(
     private static String digest(String verifier) {
       try {
         byte[] hash =
-            MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+            MessageDigest.getInstance("SHA-256")
+                .digest(verifier.getBytes(StandardCharsets.US_ASCII));
         return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
       } catch (NoSuchAlgorithmException impossible) {
         throw new IllegalStateException("SHA-256 is not available", impossible);

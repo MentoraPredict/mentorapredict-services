@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 import ec.edu.mentora.idn.application.port.in.access.KeycloakConfigurationUseCase.ChangeResult;
 import ec.edu.mentora.idn.application.port.out.provider.InstallationKeycloakPort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationStorePort;
+import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationStorePort.StoredKeycloakConfiguration;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakConnectionCheckPort;
 import ec.edu.mentora.idn.application.port.out.provider.ProviderSecretProtectionPort;
-import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationStorePort.StoredKeycloakConfiguration;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakProblem;
@@ -93,8 +93,7 @@ class ManageKeycloakConfigurationTest {
     @Test
     void asksForConfirmationWhenAccountsWouldStopWorking() {
       when(store.linkedSubjects(institution)).thenReturn(Set.of("a", "b", "c"));
-      when(connections.absent(proposal("https://one", "new"), Set.of("a", "b", "c")))
-          .thenReturn(2);
+      when(connections.absent(proposal("https://one", "new"), Set.of("a", "b", "c"))).thenReturn(2);
 
       assertThat(configuration.save(institution, proposal("https://one", "new"), false, author))
           .isEqualTo(new ChangeResult.ConfirmationNeeded(2));

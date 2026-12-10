@@ -1,11 +1,11 @@
 package ec.edu.mentora.idn.application.port.in.session;
 
-import java.util.UUID;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
 import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Opens a session for somebody who proves who they are with a user name and a password. */
@@ -23,7 +23,10 @@ public interface SignInWithPasswordUseCase {
     private final char @Nullable [] newPassword;
 
     public PasswordSignInRequest(
-        UUID methodId, PasswordCredentials credentials, Origin origin, @Nullable String newPassword) {
+        UUID methodId,
+        PasswordCredentials credentials,
+        Origin origin,
+        @Nullable String newPassword) {
       this.methodId = Objects.requireNonNull(methodId, "methodId");
       this.credentials = Objects.requireNonNull(credentials, "credentials");
       this.origin = Objects.requireNonNull(origin, "origin");

@@ -55,8 +55,7 @@ class AccessProviderRoutesTest {
 
   @Test
   void savesTheOrderForTheInstitutionInTheToken() {
-    when(providers.configure(any(), any()))
-        .thenReturn(new ConfigureResult(ConfigureStatus.SAVED));
+    when(providers.configure(any(), any())).thenReturn(new ConfigureResult(ConfigureStatus.SAVED));
 
     assertThat(api.put(ROUTE, token(), Map.of(), BODY).status()).isEqualTo(200);
 
@@ -65,8 +64,7 @@ class AccessProviderRoutesTest {
 
   @Test
   void aSaveMayAskToKeepTheLocalAccounts() {
-    when(providers.configure(any(), any()))
-        .thenReturn(new ConfigureResult(ConfigureStatus.SAVED));
+    when(providers.configure(any(), any())).thenReturn(new ConfigureResult(ConfigureStatus.SAVED));
     String body = BODY.replace("{\"providers\"", "{\"keepLocalAccounts\":true,\"providers\"");
 
     assertThat(api.put(ROUTE, token(), Map.of(), body).status()).isEqualTo(200);

@@ -1,41 +1,41 @@
 package ec.edu.mentora.idn.infrastructure.crypto;
 
-import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
-import java.time.Clock;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
-import ec.edu.mentora.idn.domain.token.AccessGrant;
-import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import ec.edu.mentora.idn.domain.token.AccessGrant.SignIn;
-import java.util.List;
-import java.util.UUID;
-import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
-import java.security.interfaces.RSAPrivateCrtKey;
-import java.security.interfaces.RSAPublicKey;
-import java.util.ArrayList;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.out.token.AccessTokenIssuerPort;
+import ec.edu.mentora.idn.domain.token.AccessGrant;
+import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;
+import ec.edu.mentora.idn.domain.token.AccessGrant.SignIn;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
+import java.security.interfaces.RSAPrivateCrtKey;
+import java.security.interfaces.RSAPublicKey;
 import java.security.spec.RSAPublicKeySpec;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.security.converter.RsaKeyConverters;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 /** Wires the issuer of access tokens. */
 @Configuration(proxyBeanMethods = false)
@@ -113,8 +113,8 @@ class TokenIssuingConfiguration {
   }
 
   /**
-   * The key that signs and the keys that are published. Each key is identified by its thumbprint, so
-   * the identifier never has to be configured.
+   * The key that signs and the keys that are published. Each key is identified by its thumbprint,
+   * so the identifier never has to be configured.
    */
   static final class SigningKeys {
     private static final int MIN_BITS = 2048;

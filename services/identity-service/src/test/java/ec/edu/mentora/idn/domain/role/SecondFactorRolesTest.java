@@ -2,9 +2,9 @@ package ec.edu.mentora.idn.domain.role;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.role.CustomRole.SecondFactorRoles;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import ec.edu.mentora.idn.domain.role.CustomRole.SecondFactorRoles;
 
 class SecondFactorRolesTest {
 

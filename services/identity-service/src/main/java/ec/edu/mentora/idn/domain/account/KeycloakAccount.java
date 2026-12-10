@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.domain.account;
 
-import org.jspecify.annotations.Nullable;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** An account that exists in Keycloak. It is shown to the administrator and never stored. */
 public record KeycloakAccount(
@@ -40,8 +40,9 @@ public record KeycloakAccount(
   }
 
   /**
-   * How one access provider knows a person: the provider and the identifier it never changes, such as
-   * the {@code sub} of its tokens. An email address is not one, because it can pass to someone else.
+   * How one access provider knows a person: the provider and the identifier it never changes, such
+   * as the {@code sub} of its tokens. An email address is not one, because it can pass to someone
+   * else.
    */
   public record ExternalIdentity(UUID providerId, String subject) {
     public static final int MAX_SUBJECT_LENGTH = 255;

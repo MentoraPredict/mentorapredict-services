@@ -4,11 +4,11 @@ import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AccessProviderView;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AddResult;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
-import ec.edu.mentora.idn.domain.access.AccessProviders.AccessMode;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessMode;
 import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
-import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
+import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.interfaces.rest.api.AccessProviderCreationApi;
 import ec.edu.mentora.idn.interfaces.rest.api.AccessProvidersApi;
 import ec.edu.mentora.idn.interfaces.rest.api.LoginMethodsApi;
@@ -69,7 +69,7 @@ public class AccessProviderController
   public ResponseEntity<AccessProviderStatus> addAccessProvider(
       CreateAccessProviderRequest request) {
     AddResult result =
-        providers.add(
+        providers.register(
             TenantContext.require(),
             ProviderKind.valueOf(request.getKind().name()),
             request.getName());
@@ -123,9 +123,7 @@ public class AccessProviderController
   private static LoginMethodsResponse loginMethods(List<AccessProvider> offered) {
     return new LoginMethodsResponse(
         offered.stream()
-            .map(
-                provider ->
-                    new LoginMethod(provider.id(), api(provider.kind()), provider.name()))
+            .map(provider -> new LoginMethod(provider.id(), api(provider.kind()), provider.name()))
             .toList());
   }
 

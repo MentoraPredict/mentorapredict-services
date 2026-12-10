@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakInstitutionAccounts.KeycloakUserClient;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakInstitutionAccounts.KeycloakUserClient;
 
 /** Reading accounts in a real Keycloak with the service account of the realm file. */
 class KeycloakUserClientIT {

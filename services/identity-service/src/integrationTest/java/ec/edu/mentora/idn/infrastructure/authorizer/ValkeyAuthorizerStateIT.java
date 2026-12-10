@@ -7,6 +7,8 @@ import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
+import ec.edu.mentora.idn.infrastructure.authorizer.AuthorizerStateConfiguration.ValkeyAuthorizerState;
+import ec.edu.mentora.idn.infrastructure.authorizer.AuthorizerStateConfiguration.ValkeyConnection;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,8 +19,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
-import ec.edu.mentora.idn.infrastructure.authorizer.AuthorizerStateConfiguration.ValkeyAuthorizerState;
-import ec.edu.mentora.idn.infrastructure.authorizer.AuthorizerStateConfiguration.ValkeyConnection;
 
 /** The keys of the authorizer contract in a real Valkey. */
 class ValkeyAuthorizerStateIT {

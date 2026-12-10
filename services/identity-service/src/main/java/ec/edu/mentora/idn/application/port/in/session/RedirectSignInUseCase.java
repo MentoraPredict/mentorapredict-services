@@ -1,15 +1,15 @@
 package ec.edu.mentora.idn.application.port.in.session;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.domain.session.PendingSignIn;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import java.net.URI;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
-import ec.edu.mentora.idn.domain.session.PendingSignIn;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
-import java.time.Instant;
-import java.util.Objects;
-import java.util.Map;
 
 /** The sign-in on the page of a provider: sending the person there and receiving them back. */
 public interface RedirectSignInUseCase {

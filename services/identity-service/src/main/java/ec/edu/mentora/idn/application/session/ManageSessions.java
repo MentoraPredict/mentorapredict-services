@@ -1,12 +1,12 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
 import ec.edu.mentora.idn.application.port.out.session.RefreshTokenPort;
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
-import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
 
 /**
  * Exchanges the token of a session for new ones, ending the session of a token used twice, and ends

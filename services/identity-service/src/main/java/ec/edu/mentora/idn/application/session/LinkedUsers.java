@@ -18,9 +18,7 @@ public final class LinkedUsers {
   private final UserSessionStorePort store;
 
   public LinkedUsers(
-      KeycloakLinkUseCase identities,
-      SessionIssuer sessions,
-      UserSessionStorePort store) {
+      KeycloakLinkUseCase identities, SessionIssuer sessions, UserSessionStorePort store) {
     this.identities = identities;
     this.sessions = sessions;
     this.store = store;

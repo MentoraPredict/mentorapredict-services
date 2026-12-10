@@ -1,12 +1,11 @@
 package ec.edu.mentora.idn.domain.role;
 
-import java.util.Set;
-import java.util.UUID;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
-import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
+import java.util.UUID;
 
 /**
  * A role defined by an institution. It is identified by a stable UUID, so renaming it does not
@@ -99,9 +98,9 @@ public record CustomRole(UUID id, String name, Set<String> permissions) {
   }
 
   /**
-   * The roles that may not sign in with a password alone: administration, support and platform. Until
-   * a second factor exists for the local accounts (MPC-84), they use the emergency account or an
-   * external provider.
+   * The roles that may not sign in with a password alone: administration, support and platform.
+   * Until a second factor exists for the local accounts (MPC-84), they use the emergency account or
+   * an external provider.
    */
   public static final class SecondFactorRoles {
     private static final String PLATFORM_PREFIX = "PLT_";

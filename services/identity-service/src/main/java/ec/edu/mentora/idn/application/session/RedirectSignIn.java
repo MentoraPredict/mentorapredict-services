@@ -2,15 +2,15 @@ package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.access.SignInMethods;
 import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase;
+import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase.RedirectAnswer;
+import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase.RedirectSignInStart;
 import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.RedirectReturn;
-import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInRequest;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.RedirectStartRequest;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.net.URI;
 import java.util.Optional;
 import java.util.UUID;
-import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase.RedirectSignInStart;
-import ec.edu.mentora.idn.application.port.in.session.RedirectSignInUseCase.RedirectAnswer;
 
 /**
  * Remembers what the application asked for, sends the person to the provider and, when they come
@@ -50,7 +50,7 @@ public final class RedirectSignIn implements RedirectSignInUseCase {
               URI page =
                   method
                       .adapter()
-                      .start(method.provider(), new SignInRequest(callback, state.value()))
+                      .start(method.provider(), new RedirectStartRequest(callback, state.value()))
                       .location();
               signIns.await(institutionId, state.hash(), start::pendingUntil);
               return page;

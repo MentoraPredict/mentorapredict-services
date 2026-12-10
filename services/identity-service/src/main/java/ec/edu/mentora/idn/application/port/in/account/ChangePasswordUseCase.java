@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.port.in.account;
 
-import java.util.UUID;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Changes the password of the local account of somebody who is signed in. */

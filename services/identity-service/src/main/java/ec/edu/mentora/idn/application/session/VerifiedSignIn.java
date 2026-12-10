@@ -1,8 +1,9 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.account.ChosenPasswords;
-import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase.PasswordSignInRequest;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
+import ec.edu.mentora.idn.application.port.in.session.SignInWithPasswordUseCase.PasswordSignInRequest;
+import ec.edu.mentora.idn.application.session.SessionIssuer.SessionRoles;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
 import ec.edu.mentora.idn.domain.account.SignInRecord.Outcome;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
@@ -10,7 +11,6 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
-import ec.edu.mentora.idn.application.session.SessionIssuer.SessionRoles;
 
 /**
  * What follows a right password: the roles must allow a password alone, a temporary password must

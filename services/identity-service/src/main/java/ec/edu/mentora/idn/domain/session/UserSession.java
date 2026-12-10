@@ -1,16 +1,16 @@
 package ec.edu.mentora.idn.domain.session;
 
-import java.time.Instant;
-import java.util.Objects;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
-import java.time.Duration;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 import ec.edu.mentora.idn.domain.role.CustomRole.SecondFactorRoles;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** A session of a user in one application, renewable until it is idle too long, ends or expires. */
 public record UserSession(
@@ -107,7 +107,8 @@ public record UserSession(
     private static final String PLATFORM_PREFIX = "PLT_";
 
     /** The user name and password identity-service keeps. */
-    public static final SessionSource OWN_PASSWORD = new SessionSource(ProviderKind.LOCAL, PASSWORD);
+    public static final SessionSource OWN_PASSWORD =
+        new SessionSource(ProviderKind.LOCAL, PASSWORD);
 
     public SessionSource {
       if (method != ProviderKind.LOCAL && method != ProviderKind.KEYCLOAK) {
@@ -132,8 +133,8 @@ public record UserSession(
 
     /**
      * Whether somebody with these roles may hold a session opened this way. A password alone is not
-     * enough for the roles that ask for a second factor; another provider answers for its own second
-     * factor. Platform roles never go into a session of an institution.
+     * enough for the roles that ask for a second factor; another provider answers for its own
+     * second factor. Platform roles never go into a session of an institution.
      */
     public boolean admits(Collection<String> roles) {
       return admits(roles, false);

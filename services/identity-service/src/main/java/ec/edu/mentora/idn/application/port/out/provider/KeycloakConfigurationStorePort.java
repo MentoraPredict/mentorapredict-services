@@ -1,10 +1,10 @@
 package ec.edu.mentora.idn.application.port.out.provider;
 
+import ec.edu.mentora.idn.domain.access.KeycloakConnection;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import ec.edu.mentora.idn.domain.access.KeycloakConnection;
 
 /** Stores the Keycloak configuration of an institution; the secret is already encrypted. */
 public interface KeycloakConfigurationStorePort {

@@ -37,7 +37,7 @@ class AccessProviderCreationRoutesTest {
   void addsAProviderThatIsNotOfferedYet() {
     UUID id = UUID.randomUUID();
     AccessProvider google = new AccessProvider(id, OIDC, "Google", false);
-    when(add.add(any(), any(), any()))
+    when(add.register(any(), any(), any()))
         .thenReturn(AddResult.added(new AccessProviderView(google, false)));
 
     TestApi.Reply reply = post(BODY);
@@ -45,12 +45,12 @@ class AccessProviderCreationRoutesTest {
     assertThat(reply.status()).isEqualTo(201);
     assertThat(reply.body())
         .contains("\"id\":\"" + id + "\"", "\"enabled\":false", "\"available\":false");
-    verify(add).add(institution, OIDC, "Google");
+    verify(add).register(institution, OIDC, "Google");
   }
 
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
-    when(add.add(any(), any(), any()))
+    when(add.register(any(), any(), any()))
         .thenReturn(
             AddResult.of(AddStatus.INVALID),
             AddResult.of(AddStatus.NAME_TAKEN),

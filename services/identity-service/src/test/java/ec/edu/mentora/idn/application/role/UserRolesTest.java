@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase.RolesResult;
 import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase.RolesResult.Status;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class UserRolesTest {
@@ -22,16 +24,7 @@ class UserRolesTest {
   private RevokeUserSessionsResult revocation = RevokeUserSessionsResult.revoked(Instant.EPOCH);
   private boolean unreachable;
   private final UserRoles roles =
-      new UserRoles(
-          store,
-          new NoCustomRoles(),
-          (id, userId) -> {
-            if (unreachable) {
-              throw new ServiceUnavailableException("down");
-            }
-            revoked.add(userId);
-            return revocation;
-          });
+      new UserRoles(store, new NoCustomRoles(), new RecordedRevocation());
 
   @Test
   void addsARoleOnceAndAnswersThemInOrder() {
@@ -125,5 +118,23 @@ class UserRolesTest {
         .isInstanceOf(ServiceUnavailableException.class);
 
     assertThat(revoked).isEmpty();
+  }
+
+  /** Records the users whose sessions were ended, and fails when the sessions cannot be reached. */
+  private final class RecordedRevocation implements SessionRevocationUseCase {
+    @Override
+    public RevokeUserSessionsResult revoke(UUID institutionId, UUID userId) {
+      if (unreachable) {
+        throw new ServiceUnavailableException("down");
+      }
+      revoked.add(userId);
+      return revocation;
+    }
+
+    @Override
+    public boolean isRevoked(
+        UUID institutionId, UUID userId, @Nullable Instant issuedAt, @Nullable UUID sessionId) {
+      return false;
+    }
   }
 }

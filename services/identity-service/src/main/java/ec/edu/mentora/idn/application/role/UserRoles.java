@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.role;
 
 import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
@@ -24,9 +24,7 @@ public final class UserRoles implements UserRoleUseCase {
   private final SessionRevocationUseCase sessions;
 
   public UserRoles(
-      UserRoleStorePort store,
-      CustomRoleStorePort customRoles,
-      SessionRevocationUseCase sessions) {
+      UserRoleStorePort store, CustomRoleStorePort customRoles, SessionRevocationUseCase sessions) {
     this.store = store;
     this.customRoles = customRoles;
     this.sessions = sessions;

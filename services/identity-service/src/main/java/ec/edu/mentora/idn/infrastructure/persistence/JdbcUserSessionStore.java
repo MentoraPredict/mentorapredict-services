@@ -1,25 +1,25 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
-import ec.edu.mentora.idn.domain.session.UserSession.PresentedToken;
+import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.session.UserSession;
+import ec.edu.mentora.idn.domain.session.UserSession.PresentedToken;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Component;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import org.springframework.jdbc.core.JdbcTemplate;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.Objects;
 import org.springframework.jdbc.core.RowMapper;
-import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
-import java.util.Arrays;
+import org.springframework.stereotype.Component;
 
 /** Sessions and the hashes of their tokens in PostgreSQL, isolated by row-level security. */
 @Component
@@ -71,7 +71,9 @@ final class JdbcUserSessionStore implements UserSessionStorePort {
                 db.jdbc(), new UserScope(institutionId, userId, kept), moment));
   }
 
-  /** The statements of the sessions. Each one must run inside the transaction of the institution. */
+  /**
+   * The statements of the sessions. Each one must run inside the transaction of the institution.
+   */
   private static final class SessionStatements {
     private SessionStatements() {}
 
@@ -98,7 +100,8 @@ final class JdbcUserSessionStore implements UserSessionStorePort {
      * Locks the session before reading whether its token was used: a statement after the lock sees
      * what another renewal committed while this one waited.
      */
-    static Optional<PresentedToken> present(JdbcTemplate jdbc, UUID institutionId, String tokenHash) {
+    static Optional<PresentedToken> present(
+        JdbcTemplate jdbc, UUID institutionId, String tokenHash) {
       Optional<UserSession> session =
           jdbc
               .query(
@@ -223,7 +226,8 @@ final class JdbcUserSessionStore implements UserSessionStorePort {
       return new SessionSource(
           ProviderKind.valueOf(Objects.requireNonNull(row.getString("method"))),
           Arrays.asList(
-              Objects.requireNonNull(row.getString("authentication_methods")).split(SEPARATOR, -1)));
+              Objects.requireNonNull(row.getString("authentication_methods"))
+                  .split(SEPARATOR, -1)));
     }
   }
 }

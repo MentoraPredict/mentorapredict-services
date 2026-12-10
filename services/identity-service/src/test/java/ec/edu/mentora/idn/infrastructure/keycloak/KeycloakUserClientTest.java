@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakInstitutionAccounts.KeycloakUserClient;
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakUser;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakInstitutionAccounts.KeycloakUserClient;
-import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakUser;
 
 class KeycloakUserClientTest {
   private final StubKeycloak keycloak = new StubKeycloak();

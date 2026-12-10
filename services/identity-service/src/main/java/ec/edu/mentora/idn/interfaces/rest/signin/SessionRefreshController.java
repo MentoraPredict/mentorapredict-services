@@ -47,8 +47,7 @@ public class SessionRefreshController implements SessionRenewalApi, SessionClosu
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     return answers.of(
         installation.run(
-            institutionId ->
-                sessions.renew(institutionId, presented.token(), presented.client())));
+            institutionId -> sessions.renew(institutionId, presented.token(), presented.client())));
   }
 
   @Override
@@ -73,8 +72,8 @@ public class SessionRefreshController implements SessionRenewalApi, SessionClosu
   }
 
   /**
-   * The renewal token of a request and which kind of application sent it: the mobile one writes it in
-   * the body, which no other site can forge, and the web one sends its cookie.
+   * The renewal token of a request and which kind of application sent it: the mobile one writes it
+   * in the body, which no other site can forge, and the web one sends its cookie.
    */
   record PresentedRefreshToken(String token, SessionClient client) {
 
@@ -93,12 +92,13 @@ public class SessionRefreshController implements SessionRenewalApi, SessionClosu
     }
 
     /**
-     * A browser sends cookies by itself, but only a page of an allowed origin can add a header of its
-     * own: without it the request could come from any site.
+     * A browser sends cookies by itself, but only a page of an allowed origin can add a header of
+     * its own: without it the request could come from any site.
      */
     static void requireCsrfHeader(@Nullable String value) {
       if (value == null || value.isBlank()) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The X-Mentora-CSRF header is due");
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "The X-Mentora-CSRF header is due");
       }
     }
 

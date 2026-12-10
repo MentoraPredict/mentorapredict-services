@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.domain.role;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,7 +16,6 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 
 class BaseRoleTest {
   private static final Path CONTRACT = Path.of("../../libs/contracts/identity/roles-v1.md");

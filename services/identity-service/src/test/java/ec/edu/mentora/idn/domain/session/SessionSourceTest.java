@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 
 class SessionSourceTest {
   private static final SessionSource KEYCLOAK = SessionSource.of(ProviderKind.KEYCLOAK, Set.of());

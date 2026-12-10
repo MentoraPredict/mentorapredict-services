@@ -24,8 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
  * account of a person and the accounts that administer the system.
  */
 @RestController
-public class AccountController
-    implements AccountsApi, LocalAccountsApi, AdministrativeAccountsApi {
+public class AccountController implements AccountsApi, LocalAccountsApi, AdministrativeAccountsApi {
 
   private final PersonAccountUseCase people;
   private final LocalAccountUseCase locals;

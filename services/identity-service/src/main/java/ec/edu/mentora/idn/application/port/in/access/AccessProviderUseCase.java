@@ -24,7 +24,7 @@ public interface AccessProviderUseCase {
   List<AccessProviderView> read(UUID institutionId);
 
   /** Adds the provider at the end of the list, not offered. Setting up its connection is apart. */
-  AddResult add(UUID institutionId, ProviderKind kind, String name);
+  AddResult register(UUID institutionId, ProviderKind kind, String name);
 
   /**
    * The settings of the change name every provider once; their order is the order of the login

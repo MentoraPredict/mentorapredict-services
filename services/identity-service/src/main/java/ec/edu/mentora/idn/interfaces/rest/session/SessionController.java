@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.rest.session;
 
-import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.interfaces.rest.api.SessionsApi;
 import ec.edu.mentora.idn.interfaces.rest.model.SessionRevocationResponse;
 import ec.edu.mentora.platform.tenant.TenantContext;

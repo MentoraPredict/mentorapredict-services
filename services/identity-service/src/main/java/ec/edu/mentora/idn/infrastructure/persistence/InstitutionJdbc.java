@@ -1,17 +1,17 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import org.springframework.core.NestedRuntimeException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.dao.InvalidDataAccessResourceUsageException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Joins a JDBC transaction and establishes the same tenant for every statement in it. */
 public final class InstitutionJdbc {

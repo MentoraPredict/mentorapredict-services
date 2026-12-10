@@ -20,9 +20,9 @@ import ec.edu.mentora.idn.application.access.AccessProviderRegistry;
 import ec.edu.mentora.idn.application.port.out.account.AccountCreationStorePort;
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
 import ec.edu.mentora.idn.application.port.out.account.PersonRegistrationStorePort;
+import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort;
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.NewUser;
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.ProvisioningOutcome;
-import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
@@ -49,8 +49,7 @@ class ManagePersonAccountsTest {
   private final PersonLookupPort people = mock(PersonLookupPort.class);
   private final UserProvisioningPort keycloak = mock(UserProvisioningPort.class);
   private final AccountCreationStorePort store = mock(AccountCreationStorePort.class);
-  private final PersonRegistrationStorePort registrations =
-      mock(PersonRegistrationStorePort.class);
+  private final PersonRegistrationStorePort registrations = mock(PersonRegistrationStorePort.class);
   private final ManagePersonAccounts accounts =
       new ManagePersonAccounts(
           people, store, registrations, new AccessProviderRegistry(List.of(keycloak)));

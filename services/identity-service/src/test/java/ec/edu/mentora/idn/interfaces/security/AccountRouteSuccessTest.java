@@ -5,8 +5,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase.CreateAccountResult;
 import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase.CreateAccountResult;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
 import java.util.UUID;

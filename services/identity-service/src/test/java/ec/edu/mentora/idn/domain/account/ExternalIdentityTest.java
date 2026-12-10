@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.domain.access.AccessProviders;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 
 class ExternalIdentityTest {
 

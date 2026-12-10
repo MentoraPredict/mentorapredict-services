@@ -2,22 +2,22 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.session.RedirectSignInStorePort;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
-import ec.edu.mentora.idn.domain.session.PendingSignIn.SignInGrant;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.function.Supplier;
-import org.springframework.stereotype.Component;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import org.springframework.jdbc.core.JdbcTemplate;
 import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.SignInGrant;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcUserSessionStore.SessionSourceColumns;
 import java.net.URI;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import ec.edu.mentora.idn.infrastructure.persistence.JdbcUserSessionStore.SessionSourceColumns;
+import org.springframework.stereotype.Component;
 
 /** Pending sign-ins and one-time codes in PostgreSQL, isolated by row-level security. */
 @Component
@@ -56,11 +56,14 @@ final class JdbcRedirectSignInStore implements RedirectSignInStorePort {
         institutionId, () -> RedirectStatements.takeGrant(db.jdbc(), institutionId, codeHash));
   }
 
-  /** The statements of a sign-in with a provider. Each runs inside the institution's transaction. */
+  /**
+   * The statements of a sign-in with a provider. Each runs inside the institution's transaction.
+   */
   private static final class RedirectStatements {
     private RedirectStatements() {}
 
-    static int keep(JdbcTemplate jdbc, UUID institutionId, String stateHash, PendingSignIn pending) {
+    static int keep(
+        JdbcTemplate jdbc, UUID institutionId, String stateHash, PendingSignIn pending) {
       // Nobody comes back for these, so they are forgotten when another one starts.
       jdbc.update(
           "delete from idn.redirect_sign_ins where tenant_id = ? and expires_at < clock_timestamp()",

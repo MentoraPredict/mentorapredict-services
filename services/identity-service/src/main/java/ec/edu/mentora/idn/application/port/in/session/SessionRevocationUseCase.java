@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.port.in.session;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import java.util.UUID;
 import java.time.Instant;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Ends every session and access token of one user of an institution, and tells which ended. */

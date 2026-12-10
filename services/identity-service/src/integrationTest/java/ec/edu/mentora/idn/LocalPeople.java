@@ -1,13 +1,13 @@
 package ec.edu.mentora.idn;
 
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
-import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
 import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
-import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
+import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.account.PersonName;
 import java.util.List;
 import java.util.Objects;
@@ -35,7 +35,7 @@ class LocalPeople {
     return asInstitution(
         () -> {
           if (local().isEmpty()) {
-            providers.add(institution(), ProviderKind.LOCAL, "Cuentas locales");
+            providers.register(institution(), ProviderKind.LOCAL, "Cuentas locales");
           }
           UUID method = local().getFirst().id();
           List<ProviderSetting> settings =
@@ -63,7 +63,8 @@ class LocalPeople {
         () ->
             Objects.requireNonNull(
                 accounts
-                    .createForPerson(institution(), person, new PersonName("María", "José", "Pérez"))
+                    .createForPerson(
+                        institution(), person, new PersonName("María", "José", "Pérez"))
                     .issued()));
   }
 

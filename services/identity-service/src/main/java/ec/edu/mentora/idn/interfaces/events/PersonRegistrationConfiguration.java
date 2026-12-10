@@ -2,17 +2,17 @@ package ec.edu.mentora.idn.interfaces.events;
 
 import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import ec.edu.mentora.idn.domain.account.PersonName.PersonRegistration;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.kafka.annotation.KafkaListener;
 import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.annotation.KafkaListener;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -85,15 +85,19 @@ class PersonRegistrationConfiguration {
         JsonNode data = event.path("data");
         JsonNode registered = data.path("registered");
         JsonNode revision = data.path("revision");
-        if (!registered.isBoolean() || !revision.isIntegralNumber() || !revision.canConvertToLong()) {
+        if (!registered.isBoolean()
+            || !revision.isIntegralNumber()
+            || !revision.canConvertToLong()) {
           throw new IllegalArgumentException("Invalid person registration snapshot");
         }
         String personText = data.path("personId").asString();
         UUID personId = UUID.fromString(personText);
-        if (!personId.toString().equals(personText) || !(institutionId + ":" + personId).equals(key)) {
+        if (!personId.toString().equals(personText)
+            || !(institutionId + ":" + personId).equals(key)) {
           throw new IllegalArgumentException("Invalid person registration key");
         }
-        return Optional.of(new PersonRegistration(personId, revision.asLong(), registered.asBoolean()));
+        return Optional.of(
+            new PersonRegistration(personId, revision.asLong(), registered.asBoolean()));
       }
 
       private boolean isRegistrationSnapshot(JsonNode event) {

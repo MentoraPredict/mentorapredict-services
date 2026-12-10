@@ -14,7 +14,7 @@ public enum ProviderKind {
   OIDC,
   SAML,
   /** The directory of an institution, reached through directory-service. */
-  ACTIVE_DIRECTORY
+  ACTIVE_DIRECTORY;
 
   /** One access provider configured by an institution. */
   public record ProviderRef(UUID institutionId, UUID providerId, ProviderKind kind) {

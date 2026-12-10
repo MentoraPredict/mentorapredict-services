@@ -2,12 +2,12 @@ package ec.edu.mentora.idn.domain.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
-import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
 
 class UserSessionTest {
   private static final Instant START = Instant.parse("2026-12-04T08:00:00Z");

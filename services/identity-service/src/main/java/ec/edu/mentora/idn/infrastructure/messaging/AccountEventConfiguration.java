@@ -1,24 +1,24 @@
 package ec.edu.mentora.idn.infrastructure.messaging;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.infrastructure.persistence.InstitutionJdbc;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEvent;
+import ec.edu.mentora.platform.tenant.TenantContext;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEvent;
-import ec.edu.mentora.platform.tenant.TenantContext;
-import java.util.Map;
-import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;
 import tools.jackson.databind.json.JsonMapper;
-import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "mentora.events.enabled", havingValue = "true")
@@ -113,7 +113,8 @@ class AccountEventConfiguration {
           kafka.send(topic, key, payload).get(5, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
           Thread.currentThread().interrupt();
-          throw new ServiceUnavailableException("Account event publication interrupted", interrupted);
+          throw new ServiceUnavailableException(
+              "Account event publication interrupted", interrupted);
         } catch (ExecutionException | TimeoutException failed) {
           throw new ServiceUnavailableException("Account event could not be published", failed);
         }

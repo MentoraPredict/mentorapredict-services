@@ -3,23 +3,23 @@ package ec.edu.mentora.idn.infrastructure.crypto;
 import ec.edu.mentora.idn.application.port.out.account.PasswordBlocklistPort;
 import ec.edu.mentora.idn.application.port.out.account.TemporaryPasswordPort;
 import ec.edu.mentora.idn.application.port.out.session.RefreshTokenPort;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.security.SecureRandom;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.Base64;
-import java.util.HexFormat;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 /** Wires what the credentials of the local accounts need. */
 @Configuration(proxyBeanMethods = false)
@@ -41,8 +41,8 @@ class LocalAccountSecretsConfiguration {
   }
 
   /**
-   * Common and compromised passwords that come with the service, one per line, so no password or part
-   * of its hash ever leaves it.
+   * Common and compromised passwords that come with the service, one per line, so no password or
+   * part of its hash ever leaves it.
    */
   static final class BundledPasswordBlocklist implements PasswordBlocklistPort {
     static final String RESOURCE = "/security/common-passwords.txt";
@@ -66,7 +66,8 @@ class LocalAccountSecretsConfiguration {
                 .filter(line -> !line.isEmpty() && !line.startsWith("#"))
                 .collect(Collectors.toUnmodifiableSet()));
       } catch (IOException unreadable) {
-        throw new UncheckedIOException("The list of common passwords could not be read", unreadable);
+        throw new UncheckedIOException(
+            "The list of common passwords could not be read", unreadable);
       }
     }
 
