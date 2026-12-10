@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.role;
 
 import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
@@ -21,12 +21,12 @@ public final class UserRoles implements UserRoleUseCase {
 
   private final UserRoleStorePort store;
   private final CustomRoleStorePort customRoles;
-  private final RevokeUserSessionsUseCase sessions;
+  private final SessionRevocationUseCase sessions;
 
   public UserRoles(
       UserRoleStorePort store,
       CustomRoleStorePort customRoles,
-      RevokeUserSessionsUseCase sessions) {
+      SessionRevocationUseCase sessions) {
     this.store = store;
     this.customRoles = customRoles;
     this.sessions = sessions;
@@ -67,7 +67,7 @@ public final class UserRoles implements UserRoleUseCase {
   }
 
   private RolesResult take(UUID institutionId, UUID userId, String role, Set<String> held) {
-    RevokeUserSessionsResult revocation = sessions.execute(institutionId, userId);
+    RevokeUserSessionsResult revocation = sessions.revoke(institutionId, userId);
     if (revocation.status() != RevokeUserSessionsResult.Status.REVOKED) {
       return RolesResult.of(RolesResult.Status.USER_NOT_FOUND);
     }

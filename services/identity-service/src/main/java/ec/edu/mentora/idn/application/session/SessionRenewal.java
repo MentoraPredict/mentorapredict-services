@@ -8,6 +8,7 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
+import ec.edu.mentora.idn.application.session.SessionIssuer.SessionRoles;
 
 /**
  * Decides what a presented token gets. A session ends when its token had been used, when the

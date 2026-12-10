@@ -9,6 +9,7 @@ import ec.edu.mentora.idn.interfaces.rest.model.SessionResponse;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import ec.edu.mentora.idn.interfaces.rest.signin.SessionRefreshController.PresentedRefreshToken;
 
 /** REST adapter of the exchange of a one-time code for a session. */
 @RestController

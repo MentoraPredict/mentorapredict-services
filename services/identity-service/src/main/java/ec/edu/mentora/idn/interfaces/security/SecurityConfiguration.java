@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.security;
 
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
-import ec.edu.mentora.idn.application.port.in.session.CheckSessionUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -42,7 +42,7 @@ class SecurityConfiguration {
   @Bean
   SecurityFilterChain apiSecurity(
       HttpSecurity http,
-      CheckSessionUseCase sessions,
+      SessionRevocationUseCase sessions,
       ReadInstallationUseCase installation,
       WebOrigins web) {
     JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
@@ -70,7 +70,7 @@ class SecurityConfiguration {
   private static final class RevokedSessionFilter extends OncePerRequestFilter {
     private final RequestRevocation revocation;
 
-    RevokedSessionFilter(CheckSessionUseCase sessions) {
+    RevokedSessionFilter(SessionRevocationUseCase sessions) {
       this.revocation = new RequestRevocation(sessions);
     }
 
@@ -95,9 +95,9 @@ class SecurityConfiguration {
 
     /** Tells whether the token of the current request belongs to sessions that were ended. */
     private static final class RequestRevocation {
-      private final CheckSessionUseCase sessions;
+      private final SessionRevocationUseCase sessions;
 
-      RequestRevocation(CheckSessionUseCase sessions) {
+      RequestRevocation(SessionRevocationUseCase sessions) {
         this.sessions = sessions;
       }
 

@@ -17,6 +17,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
 import org.springframework.jdbc.core.RowMapper;
+import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.idn.domain.session.SessionSource;
+import java.util.Arrays;
 
 /** Sessions and the hashes of their tokens in PostgreSQL, isolated by row-level security. */
 @Component
@@ -205,4 +208,22 @@ final class JdbcUserSessionStore implements UserSessionStorePort {
 
   /** The sessions of one user of an institution, except the kept one, if any. */
   private record UserScope(UUID institutionId, UUID userId, @Nullable UUID kept) {}
+
+  /** The columns {@code method} and {@code authentication_methods}, which keep a session source. */
+  static final class SessionSourceColumns {
+    private static final String SEPARATOR = " ";
+
+    private SessionSourceColumns() {}
+
+    static String methods(SessionSource source) {
+      return String.join(SEPARATOR, source.authenticationMethods());
+    }
+
+    static SessionSource read(ResultSet row) throws SQLException {
+      return new SessionSource(
+          ProviderKind.valueOf(Objects.requireNonNull(row.getString("method"))),
+          Arrays.asList(
+              Objects.requireNonNull(row.getString("authentication_methods")).split(SEPARATOR, -1)));
+    }
+  }
 }

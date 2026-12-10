@@ -10,6 +10,7 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
+import ec.edu.mentora.idn.application.session.SessionIssuer.SessionRoles;
 
 /**
  * What follows a right password: the roles must allow a password alone, a temporary password must

@@ -7,9 +7,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult.Status;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult.Status;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ConfiguredApiTest
 class SessionRevocationRoutesTest {
   @Autowired private TestApi api;
-  @MockitoBean private RevokeUserSessionsUseCase revoke;
+  @MockitoBean private SessionRevocationUseCase revoke;
 
   private final UUID institution = TestInstallation.INSTITUTION;
   private final UUID user = UUID.randomUUID();
@@ -32,7 +32,7 @@ class SessionRevocationRoutesTest {
 
   @Test
   void revokesTheUserInTheInstitutionOfTheToken() {
-    when(revoke.execute(any(), any()))
+    when(revoke.revoke(any(), any()))
         .thenReturn(RevokeUserSessionsResult.revoked(Instant.parse("2026-12-02T10:15:30Z")));
 
     TestApi.Reply reply = post(TestAuthority.token(claims));
@@ -41,12 +41,12 @@ class SessionRevocationRoutesTest {
     assertThat(reply.body())
         .contains("\"userId\":\"" + user + "\"")
         .contains("\"revokedAt\":\"2026-12-02T10:15:30Z\"");
-    verify(revoke).execute(institution, user);
+    verify(revoke).revoke(institution, user);
   }
 
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
-    when(revoke.execute(any(), any()))
+    when(revoke.revoke(any(), any()))
         .thenReturn(RevokeUserSessionsResult.of(Status.USER_NOT_FOUND))
         .thenThrow(new ServiceUnavailableException("down"));
     String token = TestAuthority.token(claims);

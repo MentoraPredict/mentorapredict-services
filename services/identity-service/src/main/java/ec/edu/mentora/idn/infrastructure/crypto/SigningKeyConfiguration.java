@@ -7,6 +7,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import ec.edu.mentora.idn.infrastructure.crypto.TokenIssuingConfiguration.SigningKeys;
 
 /** Reads the keys once at startup; there are none when no key is configured. */
 @Configuration(proxyBeanMethods = false)

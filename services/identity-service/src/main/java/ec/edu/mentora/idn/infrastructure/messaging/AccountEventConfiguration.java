@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import ec.edu.mentora.idn.infrastructure.persistence.OutboxEvent;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEvent;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
 import java.util.UUID;

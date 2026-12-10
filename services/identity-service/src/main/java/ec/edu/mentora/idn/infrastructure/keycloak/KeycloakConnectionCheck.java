@@ -11,6 +11,7 @@ import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.HashSet;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakUser;
 
 /** Runs the checks in order and reports the first one that fails. */
 @Component

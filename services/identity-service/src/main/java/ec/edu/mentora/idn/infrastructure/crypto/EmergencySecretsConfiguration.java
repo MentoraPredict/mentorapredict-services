@@ -27,6 +27,7 @@ import java.security.GeneralSecurityException;
 import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import ec.edu.mentora.idn.infrastructure.crypto.ProviderSecretProtection.SecretSeal;
 
 /** Wires what protects the credentials of the emergency accounts. */
 @Configuration(proxyBeanMethods = false)

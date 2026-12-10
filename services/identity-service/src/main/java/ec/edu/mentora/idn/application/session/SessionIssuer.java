@@ -8,6 +8,7 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
 
 /**
  * Opens and renews sessions with the roles the user has at that moment. It must run inside a
@@ -39,5 +40,12 @@ public final class SessionIssuer {
 
   IssuedSession renew(UUID institutionId, UserSession session, String usedHash, SessionRoles user) {
     return tokens.next(institutionId, session.renewedAt(clock.instant()), usedHash, user.roles());
+  }
+
+  /** A user who may hold a session opened that way, and their roles. */
+  record SessionRoles(UUID userId, Set<String> roles, SessionSource source) {
+    SessionRoles {
+      roles = Set.copyOf(roles);
+    }
   }
 }

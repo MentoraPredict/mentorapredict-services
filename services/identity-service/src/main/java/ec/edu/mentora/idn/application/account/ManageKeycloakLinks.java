@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.application.account;
 
 import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult.Status;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult.Status;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.application.port.out.account.KeycloakLinkStorePort;
 import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;
@@ -25,13 +25,13 @@ public final class ManageKeycloakLinks implements KeycloakLinkUseCase {
   private final KeycloakAccountDirectoryPort directory;
   private final KeycloakLinkStorePort links;
   private final UserIdentityStorePort identities;
-  private final RevokeUserSessionsUseCase sessions;
+  private final SessionRevocationUseCase sessions;
 
   public ManageKeycloakLinks(
       KeycloakAccountDirectoryPort directory,
       KeycloakLinkStorePort links,
       UserIdentityStorePort identities,
-      RevokeUserSessionsUseCase sessions) {
+      SessionRevocationUseCase sessions) {
     this.directory = directory;
     this.links = links;
     this.identities = identities;
@@ -79,7 +79,7 @@ public final class ManageKeycloakLinks implements KeycloakLinkUseCase {
             subject,
             HistoryRecord.accountLinked(userId, authorId, previous.orElse(null), account.get()));
     if (outcome == LinkOutcome.LINKED && previous.isPresent()) {
-      sessions.execute(institutionId, userId);
+      sessions.revoke(institutionId, userId);
     }
     return outcome;
   }
@@ -98,7 +98,7 @@ public final class ManageKeycloakLinks implements KeycloakLinkUseCase {
                     institutionId,
                     userId,
                     HistoryRecord.accountUnlinked(userId, authorId, previous)));
-    return sessions.execute(institutionId, userId).status() != Status.USER_NOT_FOUND;
+    return sessions.revoke(institutionId, userId).status() != Status.USER_NOT_FOUND;
   }
 
   @Override

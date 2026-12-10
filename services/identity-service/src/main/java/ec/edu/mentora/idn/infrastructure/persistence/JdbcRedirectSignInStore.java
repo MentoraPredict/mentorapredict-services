@@ -17,6 +17,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
 import org.springframework.jdbc.core.RowMapper;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcUserSessionStore.SessionSourceColumns;
 
 /** Pending sign-ins and one-time codes in PostgreSQL, isolated by row-level security. */
 @Component

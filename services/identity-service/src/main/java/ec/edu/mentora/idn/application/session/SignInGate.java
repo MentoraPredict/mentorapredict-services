@@ -37,4 +37,7 @@ public final class SignInGate {
   boolean offers(UUID institutionId, UUID methodId) {
     return method.localOfferedAs(institutionId, methodId);
   }
+
+  /** How many refused sign-ins one address may have within the window before it has to wait. */
+  public record SignInLimits(int refusalsPerAddress) {}
 }

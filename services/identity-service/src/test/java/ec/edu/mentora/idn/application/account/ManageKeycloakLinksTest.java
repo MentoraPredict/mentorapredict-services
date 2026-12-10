@@ -10,8 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase.RevokeUserSessionsResult;
-import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.application.port.out.account.KeycloakLinkStorePort;
 import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;
@@ -30,7 +30,7 @@ class ManageKeycloakLinksTest {
   private final KeycloakAccountDirectoryPort directory = mock(KeycloakAccountDirectoryPort.class);
   private final KeycloakLinkStorePort links = mock(KeycloakLinkStorePort.class);
   private final UserIdentityStorePort identities = mock(UserIdentityStorePort.class);
-  private final RevokeUserSessionsUseCase sessions = mock(RevokeUserSessionsUseCase.class);
+  private final SessionRevocationUseCase sessions = mock(SessionRevocationUseCase.class);
   private final UUID institution = UUID.randomUUID();
   private final UUID user = UUID.randomUUID();
   private final UUID author = UUID.randomUUID();
@@ -46,7 +46,7 @@ class ManageKeycloakLinksTest {
           .thenReturn(Optional.of(new KeycloakAccount("new", "jperez", null, null, null)));
       when(links.subjectOf(institution, user)).thenReturn(Optional.empty());
       when(links.link(any(), any(), any(), any())).thenReturn(LinkOutcome.LINKED);
-      when(sessions.execute(institution, user))
+      when(sessions.revoke(institution, user))
           .thenReturn(RevokeUserSessionsResult.revoked(Instant.EPOCH));
     }
 
@@ -54,7 +54,7 @@ class ManageKeycloakLinksTest {
     void linksAnExistingAccount() {
       assertThat(keycloakLinks.link(institution, user, "new", author))
           .isEqualTo(LinkOutcome.LINKED);
-      verify(sessions, never()).execute(any(), any());
+      verify(sessions, never()).revoke(any(), any());
     }
 
     @Test
@@ -70,7 +70,7 @@ class ManageKeycloakLinksTest {
 
       keycloakLinks.link(institution, user, "new", author);
 
-      verify(sessions).execute(institution, user);
+      verify(sessions).revoke(institution, user);
     }
 
     @Test
@@ -81,7 +81,7 @@ class ManageKeycloakLinksTest {
 
       var order = inOrder(links, sessions);
       order.verify(links).unlink(any(), any(), any());
-      order.verify(sessions).execute(institution, user);
+      order.verify(sessions).revoke(institution, user);
     }
   }
 
