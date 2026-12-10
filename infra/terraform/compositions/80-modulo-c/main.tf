@@ -53,29 +53,29 @@ check "distinct_data_availability_zones" {
 }
 
 module "data" {
-  source                            = "../../modules/modulo-c-data"
-  name_prefix                       = module.tags.name_prefix
+  source                             = "../../modules/modulo-c-data"
+  name_prefix                        = module.tags.name_prefix
   vpc_id                             = var.vpc_id
   data_subnet_ids                    = var.data_subnet_ids
   postgres_client_security_group_ids = var.postgres_client_security_group_ids
   valkey_client_security_group_ids   = var.valkey_client_security_group_ids
   kms_deletion_window_in_days        = var.kms_deletion_window_in_days
-  rds_instance_class              = var.rds_instance_class
-  rds_allocated_storage           = var.rds_allocated_storage
-  rds_max_allocated_storage       = var.rds_max_allocated_storage
-  rds_backup_retention_period     = var.rds_backup_retention_period
-  rds_multi_az                    = var.rds_multi_az
-  rds_deletion_protection         = var.rds_deletion_protection
-  rds_skip_final_snapshot         = var.rds_skip_final_snapshot
-  rds_master_username             = var.rds_master_username
-  rds_ca_cert_identifier          = var.rds_ca_cert_identifier
-  valkey_node_type                = var.valkey_node_type
-  valkey_num_cache_clusters       = var.valkey_num_cache_clusters
-  valkey_engine_version           = var.valkey_engine_version
-  valkey_snapshot_retention_limit = var.valkey_snapshot_retention_limit
-  kafka_bootstrap_brokers         = var.kafka_bootstrap_brokers
-  ssm_prefix                      = var.ssm_prefix
-  tags                            = module.tags.tags
+  rds_instance_class                 = var.rds_instance_class
+  rds_allocated_storage              = var.rds_allocated_storage
+  rds_max_allocated_storage          = var.rds_max_allocated_storage
+  rds_backup_retention_period        = var.rds_backup_retention_period
+  rds_multi_az                       = var.rds_multi_az
+  rds_deletion_protection            = var.rds_deletion_protection
+  rds_skip_final_snapshot            = var.rds_skip_final_snapshot
+  rds_master_username                = var.rds_master_username
+  rds_ca_cert_identifier             = var.rds_ca_cert_identifier
+  valkey_node_type                   = var.valkey_node_type
+  valkey_num_cache_clusters          = var.valkey_num_cache_clusters
+  valkey_engine_version              = var.valkey_engine_version
+  valkey_snapshot_retention_limit    = var.valkey_snapshot_retention_limit
+  kafka_bootstrap_brokers            = var.kafka_bootstrap_brokers
+  ssm_prefix                         = var.ssm_prefix
+  tags                               = module.tags.tags
 }
 
 module "service" {

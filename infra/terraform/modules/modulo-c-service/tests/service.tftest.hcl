@@ -67,17 +67,17 @@ run "plans_service_role" {
   }
 
   assert {
-    condition     = output.produced_topics == ["mp.aul.aula.v1", "mp.aul.unidad.v1"]
+    condition     = tolist(output.produced_topics) == tolist(["mp.aul.aula.v1", "mp.aul.unidad.v1"])
     error_message = "The task role catalogue must expose the exact produced topics."
   }
 
   assert {
-    condition     = output.consumed_topics == ["mp.peo.persona.v1"]
+    condition     = tolist(output.consumed_topics) == tolist(["mp.peo.persona.v1"])
     error_message = "The task role catalogue must expose the exact consumed topics."
   }
 
   assert {
-    condition     = output.lake_ingestion_topics == []
+    condition     = length(output.lake_ingestion_topics) == 0
     error_message = "AUL must not receive analytics lake-ingestion topics."
   }
 }

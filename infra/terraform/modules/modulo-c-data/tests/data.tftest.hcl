@@ -33,9 +33,9 @@ mock_provider "aws" {
 
 
 variables {
-  name_prefix               = "mp-stg-use1"
-  vpc_id                    = "vpc-0123456789abcdef0"
-  data_subnet_ids           = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+  name_prefix     = "mp-stg-use1"
+  vpc_id          = "vpc-0123456789abcdef0"
+  data_subnet_ids = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
   postgres_client_security_group_ids = [
     "sg-0123456789abcdef0",
     "sg-0123456789abcdef1",

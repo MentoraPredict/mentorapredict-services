@@ -42,6 +42,10 @@ output "ssm_prefix" {
   description = "SSM Parameter Store prefix for Module C endpoints."
   value       = var.ssm_prefix
 }
+output "service_role_names" {
+  description = "Created ECS task role names keyed by Module C service code; null when an existing role is reused."
+  value       = { for code, service in module.service : code => service.role_name }
+}
 output "service_role_arns" {
   description = "ECS task role ARNs keyed by service code for tasks running on the shared Module A Fargate cluster."
   value       = { for code, service in module.service : code => service.role_arn }
