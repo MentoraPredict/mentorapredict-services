@@ -13,6 +13,8 @@ Valkey remains enabled only for AUL and CNT. ATT does not receive S3 access: evi
 
 Some topic schemas are explicitly marked `pending-owner-schema` in the canonical contract. Terraform preserves that status rather than inventing schemas; those events need their owning service's schema before production use.
 
+The restricted-read rule for `mp.aul.actividad.v1` is preserved: RSK is the direct consumer; ANL receives the event only through the declared lake-ingestion path. The composition exposes separate `consumed_topics` and `lake_ingestion_topics` lists so a future broker ACL cannot accidentally turn the analytics ingestion exception into direct application access.
+
 ## QA transport limitation
 
 QA consumes the existing Module A Kafka node through its internal NLB. That broker currently has no TLS or client authentication, so the QA environment cannot enforce per-service Kafka ACLs. The catalogue and SSM parameters keep producer/consumer permissions explicit and ready for ACL provisioning when Module A enables an authenticated broker. This is not equivalent to enforced authorization; do not use real student data until that platform capability is deployed.

@@ -123,3 +123,8 @@ Multi-AZ RDS roughly doubles the RDS line to about 123 USD/month. Two Valkey nod
 - The database layer cannot run from a laptop outside the VPC. Use a runner inside the VPC or a Session Manager port-forward.
 - QA Kafka is plaintext and has no client ACL enforcement. Do not use real data, and enable TLS plus authenticated per-service ACLs before production.
 - Row-level security policies are applied by the service migrations, not by Terraform. Terraform creates the roles, grants and default privileges that make those policies effective.
+
+
+## Kafka topic access
+
+The per-service SSM parameters expose `produced_topics` and direct `consumed_topics` separately. The analytics-only exception for `mp.aul.actividad.v1` is exposed as `lake_ingestion_topics` for ANL; RSK remains the only direct consumer. The current QA Kafka broker has no authentication or ACL enforcement, so these values describe the intended access contract but do not enforce it.

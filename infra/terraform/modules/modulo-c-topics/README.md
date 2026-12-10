@@ -31,6 +31,6 @@ The topic module derives partitions and retention from the contract. QA override
 
 QA uses the existing single Kafka node of `62-brokers` behind the internal NLB on port 9092, without TLS or authentication. The composition therefore overrides the contract's replication factor with `kafka_replication_factor = 1`.
 
-AUL writes only its four contract events and reads only its six declared A/B inputs. ATT writes only its two attendance events and reads only aula and persona. The service catalog publishes separate `produced_topics` and `consumed_topics` SSM parameters. No wildcard topic grants are generated.
+AUL writes only its four contract events and reads only its six declared A/B inputs. ATT writes only its two attendance events and reads only aula and persona. The service catalog publishes separate `produced_topics` and `consumed_topics` SSM parameters and a `lake_ingestion_topics` parameter only where the contract allows it. For `mp.aul.actividad.v1`, RSK is the only direct consumer and ANL is a lake-ingestion consumer, not a direct application consumer. No wildcard topic grants are generated.
 
 **Important:** the current QA broker cannot enforce Kafka ACLs because authentication/authorization is not enabled. These lists are the exact authorization input for the platform's future ACL implementation; they are not a substitute for enforced broker ACLs. Do not use real student data until the broker supports authenticated clients.

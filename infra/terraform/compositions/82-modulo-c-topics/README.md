@@ -8,4 +8,4 @@ The catalogue retains the contract's three-replica production value, while QA ov
 
 Use a separate backend key for this composition. Do not apply until the 80 data layer and 81 database layer have been applied and the QA broker is reachable. Review the plan to confirm it creates only the Module C topic set and does not modify shared broker resources.
 
-The per-service producer/consumer lists are exported in the 80 data layer as SSM parameters. They document exact permissions and contain no wildcards. Actual broker ACL enforcement remains dependent on the Module A Kafka authentication/authorizer work.
+The per-service producer, direct-consumer and lake-ingestion lists are exported in the 80 data layer as SSM parameters. Restricted reads remain distinct and no wildcard permissions are generated. Actual broker ACL enforcement remains dependent on the Module A Kafka authentication/authorizer work.

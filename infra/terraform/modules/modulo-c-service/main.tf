@@ -243,6 +243,7 @@ resource "aws_ssm_parameter" "consumed_topics" {
 }
 
 resource "aws_ssm_parameter" "lake_ingestion_topics" {
+  count = length(var.lake_ingestion_topics) > 0 ? 1 : 0
   name  = format("%s/services/%s/lake_ingestion_topics", var.ssm_prefix, local.service_lower)
   type  = "StringList"
   value = join(",", var.lake_ingestion_topics)
