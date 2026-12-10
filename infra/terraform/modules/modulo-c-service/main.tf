@@ -253,13 +253,6 @@ resource "aws_ssm_parameter" "replicas_min" {
   value = tostring(local.replicas_min)
   tags  = local.tags
 }
-resource "aws_ssm_parameter" "service_account" {
-  count = var.environment == "production" ? 0 : 1
-  name  = format("%s/services/%s/service_account", var.ssm_prefix, local.service_lower)
-  type  = "String"
-  value = local.service_account
-  tags  = local.tags
-}
 resource "aws_ssm_parameter" "valkey_endpoint" {
   count = var.valkey_enabled ? 1 : 0
   name  = format("%s/services/%s/valkey_endpoint", var.ssm_prefix, local.service_lower)

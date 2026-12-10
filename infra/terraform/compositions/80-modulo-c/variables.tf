@@ -68,7 +68,7 @@ variable "valkey_client_security_group_ids" {
   type        = list(string)
   default     = []
 }
- variable "kafka_bootstrap_brokers" {
+variable "kafka_bootstrap_brokers" {
   type    = string
   default = ""
 }
@@ -99,7 +99,7 @@ variable "role_name_prefix" {
   type    = string
   default = "mentora-qa"
 }
- variable "ssm_prefix" {
+variable "ssm_prefix" {
   type    = string
   default = "/mentora/staging/modulo-c"
 }

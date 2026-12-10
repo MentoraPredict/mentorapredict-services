@@ -68,13 +68,13 @@ variable "valkey_enabled" {
   type        = bool
 }
 
- variable "role_name_prefix" {
-  description = "Prefix of the IRSA role and database secret names."
+variable "role_name_prefix" {
+  description = "Prefix of the ECS task role and database secret names."
   type        = string
   default     = "mentora-qa"
 }
 
- variable "db_host" {
+variable "db_host" {
   description = "PostgreSQL writer endpoint."
   type        = string
 }
@@ -115,13 +115,13 @@ variable "kafka_bootstrap_brokers" {
 }
 
 variable "create_iam_role" {
-  description = "Create one IRSA role and policy for the service. Set false to reuse an existing role, as the Learner Lab requires."
+  description = "Create one ECS task role and policy for the service. Set false to reuse an existing role, as the Learner Lab requires."
   type        = bool
   default     = true
 }
 
 variable "existing_role_arn" {
-  description = "Existing IAM role reused by the service when create_iam_role is false, for example LabRole."
+  description = "Existing IAM role reused by the Fargate task when create_iam_role is false, for example LabRole."
   type        = string
   default     = null
   nullable    = true

@@ -7,16 +7,86 @@ locals {
   service_topic_contract = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-service-topics.json")).services
 
   service_definitions = {
-    AUL = { name = "classroom-service", level = 1, database_name = "aula_db", valkey_enabled = true, s3_enabled = false, extensions = ["pgcrypto"] }
-    CNT = { name = "content-service", level = 1, database_name = "contenido_db", valkey_enabled = true, s3_enabled = true, extensions = ["pgcrypto"] }
-    ASG = { name = "assignment-service", level = 1, database_name = "tareas_db", valkey_enabled = false, s3_enabled = true, extensions = ["pgcrypto"] }
-    CUE = { name = "quiz-service", level = 1, database_name = "cuestionarios_db", valkey_enabled = false, s3_enabled = false, extensions = ["pgcrypto"] }
-    GRD = { name = "grading-service", level = 1, database_name = "calificaciones_db", valkey_enabled = false, s3_enabled = false, extensions = ["pgcrypto"] }
-    ATT = { name = "attendance-service", level = 1, database_name = "asistencia_db", valkey_enabled = false, s3_enabled = false, extensions = ["pgcrypto"] }
-    ATC = { name = "attendance-compliance-service", level = 2, database_name = "cumplimiento_db", valkey_enabled = false, s3_enabled = false, extensions = ["pgcrypto"] }
-    ANL = { name = "analytics-service", level = 2, database_name = "analitica_db", valkey_enabled = false, s3_enabled = true, extensions = ["pgcrypto"] }
-    RPT = { name = "reporting-service", level = 2, database_name = "reportes_db", valkey_enabled = false, s3_enabled = true, extensions = ["pgcrypto"] }
-    RSK = { name = "risk-service", level = 2, database_name = "riesgo_db", valkey_enabled = false, s3_enabled = false, extensions = ["pgcrypto"] }
+    AUL = {
+      name           = "classroom-service"
+      level          = 1
+      database_name  = "aula_db"
+      valkey_enabled = true
+      s3_enabled     = false
+      extensions     = ["pgcrypto"]
+    }
+    CNT = {
+      name           = "content-service"
+      level          = 1
+      database_name  = "contenido_db"
+      valkey_enabled = true
+      s3_enabled     = true
+      extensions     = ["pgcrypto"]
+    }
+    ASG = {
+      name           = "assignment-service"
+      level          = 1
+      database_name  = "tareas_db"
+      valkey_enabled = false
+      s3_enabled     = true
+      extensions     = ["pgcrypto"]
+    }
+    CUE = {
+      name           = "quiz-service"
+      level          = 1
+      database_name  = "cuestionarios_db"
+      valkey_enabled = false
+      s3_enabled     = false
+      extensions     = ["pgcrypto"]
+    }
+    GRD = {
+      name           = "grading-service"
+      level          = 1
+      database_name  = "calificaciones_db"
+      valkey_enabled = false
+      s3_enabled     = false
+      extensions     = ["pgcrypto"]
+    }
+    ATT = {
+      name           = "attendance-service"
+      level          = 1
+      database_name  = "asistencia_db"
+      valkey_enabled = false
+      s3_enabled     = false
+      extensions     = ["pgcrypto"]
+    }
+    ATC = {
+      name           = "attendance-compliance-service"
+      level          = 2
+      database_name  = "cumplimiento_db"
+      valkey_enabled = false
+      s3_enabled     = false
+      extensions     = ["pgcrypto"]
+    }
+    ANL = {
+      name           = "analytics-service"
+      level          = 2
+      database_name  = "analitica_db"
+      valkey_enabled = false
+      s3_enabled     = true
+      extensions     = ["pgcrypto"]
+    }
+    RPT = {
+      name           = "reporting-service"
+      level          = 2
+      database_name  = "reportes_db"
+      valkey_enabled = false
+      s3_enabled     = true
+      extensions     = ["pgcrypto"]
+    }
+    RSK = {
+      name           = "risk-service"
+      level          = 2
+      database_name  = "riesgo_db"
+      valkey_enabled = false
+      s3_enabled     = false
+      extensions     = ["pgcrypto"]
+    }
   }
 
   services = {
