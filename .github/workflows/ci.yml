@@ -147,10 +147,15 @@ jobs:
       # the pull request base so an incompatible change fails before merge. No parallel registry is
       # created: the shared repository plus this pipeline is the compatibility policy.
       - name: Preparar Buf
+        env:
+          BUF_VERSION: "1.76.0"
+          # sha256 of buf-Linux-x86_64 published by the v1.76.0 release.
+          BUF_SHA256: "a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8"
         run: |
           mkdir -p "$HOME/.local/bin"
-          curl -sSL "https://github.com/bufbuild/buf/releases/download/v1.76.0/buf-Linux-x86_64" \
+          curl -sSL "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64" \
             -o "$HOME/.local/bin/buf"
+          echo "${BUF_SHA256}  $HOME/.local/bin/buf" | sha256sum --check --strict
           chmod +x "$HOME/.local/bin/buf"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/buf" --version
