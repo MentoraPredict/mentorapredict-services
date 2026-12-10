@@ -15,10 +15,6 @@ public interface PersonAccountUseCase {
 
   /** Outcome of account provisioning and registration of pending events. */
   record CreateAccountResult(Status status, @Nullable UUID accountId) {
-    public static CreateAccountResult personNotConfirmed() {
-      return new CreateAccountResult(Status.PERSON_NOT_CONFIRMED, null);
-    }
-
     public enum Status {
       CREATED,
       ALREADY_CREATED,
