@@ -7,10 +7,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult;
-import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status;
-import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.role.ListCustomRolesUseCase;
+import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase;
+import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult;
+import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult.Status;
 import ec.edu.mentora.idn.domain.role.CustomRole;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.List;
@@ -30,8 +29,7 @@ class RoleRoutesTest {
       "{\"name\":\"Area coordinator\",\"permissions\":[\"grd.grade.read\",\"att.attendance.read\"]}";
 
   @Autowired private TestApi api;
-  @MockitoBean private CreateCustomRoleUseCase create;
-  @MockitoBean private ListCustomRolesUseCase list;
+  @MockitoBean private CustomRoleUseCase roles;
 
   private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
@@ -48,7 +46,7 @@ class RoleRoutesTest {
   void createsARoleForTheInstitutionInTheToken() {
     UUID id = UUID.randomUUID();
     CustomRole role = new CustomRole(id, "Area coordinator", Set.of("grd.grade.read"));
-    when(create.execute(any(), any(), any())).thenReturn(CreateCustomRoleResult.created(role));
+    when(roles.create(any(), any(), any())).thenReturn(CreateResult.created(role));
     String other = UUID.randomUUID().toString();
 
     TestApi.Reply reply =
@@ -58,15 +56,15 @@ class RoleRoutesTest {
     assertThat(reply.body())
         .contains("\"token\":\"CUSTOM:" + id + "\"")
         .contains("\"permissions\":[\"grd.grade.read\"]");
-    verify(create)
-        .execute(institution, "Area coordinator", List.of("grd.grade.read", "att.attendance.read"));
+    verify(roles)
+        .create(institution, "Area coordinator", List.of("grd.grade.read", "att.attendance.read"));
     assertThat(TenantContext.current()).isEmpty();
   }
 
   @Test
   void aPermissionOutsideTheCatalogueAnswers422AndNamesIt() {
-    when(create.execute(any(), any(), any()))
-        .thenReturn(CreateCustomRoleResult.unknownPermissions(List.of("root.all.do")));
+    when(roles.create(any(), any(), any()))
+        .thenReturn(CreateResult.unknownPermissions(List.of("root.all.do")));
 
     TestApi.Reply reply = api.post("/v1/roles", TestAuthority.token(claims), Map.of(), BODY);
 
@@ -76,9 +74,9 @@ class RoleRoutesTest {
 
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
-    when(create.execute(any(), any(), any()))
+    when(roles.create(any(), any(), any()))
         .thenReturn(
-            CreateCustomRoleResult.of(Status.INVALID), CreateCustomRoleResult.of(Status.NAME_TAKEN))
+            CreateResult.of(Status.INVALID), CreateResult.of(Status.NAME_TAKEN))
         .thenThrow(new ServiceUnavailableException("down"));
     String token = TestAuthority.token(claims);
 
@@ -90,7 +88,7 @@ class RoleRoutesTest {
   @Test
   void listsTheRolesOfTheInstitution() {
     UUID id = UUID.randomUUID();
-    when(list.execute(institution))
+    when(roles.list(institution))
         .thenReturn(List.of(new CustomRole(id, "Area coordinator", Set.of("grd.grade.read"))));
 
     TestApi.Reply reply = api.call("GET", "/v1/roles", TestAuthority.token(claims));
@@ -101,7 +99,7 @@ class RoleRoutesTest {
 
   @Test
   void aStorageFailureWhenListingAnswers503() {
-    when(list.execute(any())).thenThrow(new ServiceUnavailableException("down"));
+    when(roles.list(any())).thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(api.call("GET", "/v1/roles", TestAuthority.token(claims)).status()).isEqualTo(503);
   }
@@ -120,7 +118,7 @@ class RoleRoutesTest {
     assertThat(api.post("/v1/roles", TestAuthority.token(claims), Map.of(), body).status())
         .isEqualTo(400);
 
-    verifyNoInteractions(create);
+    verifyNoInteractions(roles);
   }
 
   @ParameterizedTest
@@ -133,7 +131,7 @@ class RoleRoutesTest {
     assertThat(api.call("GET", "/v1/roles", token).status()).isEqualTo(403);
     assertThat(api.call("GET", "/v1/permissions", token).status()).isEqualTo(403);
 
-    verifyNoInteractions(create, list);
+    verifyNoInteractions(roles);
   }
 
   @Test
@@ -142,7 +140,7 @@ class RoleRoutesTest {
 
     assertThat(api.post("/v1/roles", TestAuthority.token(claims), Map.of(), BODY).status())
         .isEqualTo(403);
-    verifyNoInteractions(create);
+    verifyNoInteractions(roles);
   }
 
   @Test
@@ -151,7 +149,7 @@ class RoleRoutesTest {
 
     assertThat(api.post("/v1/roles", TestAuthority.token(claims), Map.of(), BODY).status())
         .isEqualTo(403);
-    verifyNoInteractions(create);
+    verifyNoInteractions(roles);
   }
 
   @Test

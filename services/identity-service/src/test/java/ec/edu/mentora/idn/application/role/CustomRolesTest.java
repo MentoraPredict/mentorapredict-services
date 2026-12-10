@@ -1,9 +1,9 @@
 package ec.edu.mentora.idn.application.role;
 
-import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.CREATED;
-import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.INVALID;
-import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.NAME_TAKEN;
-import static ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult.Status.UNKNOWN_PERMISSIONS;
+import static ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult.Status.CREATED;
+import static ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult.Status.INVALID;
+import static ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult.Status.NAME_TAKEN;
+import static ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult.Status.UNKNOWN_PERMISSIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleResult;
+import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole;
 import java.util.List;
@@ -22,17 +22,17 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-class CreateCustomRoleTest {
+class CustomRolesTest {
   private final UUID institution = UUID.randomUUID();
   private final CustomRoleStorePort store = mock(CustomRoleStorePort.class);
-  private final CreateCustomRole useCase = new CreateCustomRole(store);
+  private final CustomRoles useCase = new CustomRoles(store);
 
   @Test
   void createsARoleFromPermissionsOfTheCatalogue() {
     when(store.save(any(), any())).thenReturn(true);
 
-    CreateCustomRoleResult result =
-        useCase.execute(
+    CreateResult result =
+        useCase.create(
             institution, "Area coordinator", List.of("grd.grade.read", "att.attendance.read"));
 
     assertThat(result.status()).isEqualTo(CREATED);
@@ -45,8 +45,8 @@ class CreateCustomRoleTest {
 
   @Test
   void rejectsAnyPermissionThatIsNotInTheCatalogueAndSavesNothing() {
-    CreateCustomRoleResult result =
-        useCase.execute(institution, "Role", List.of("grd.grade.read", "root.all.do", "a.b.c"));
+    CreateResult result =
+        useCase.create(institution, "Role", List.of("grd.grade.read", "root.all.do", "a.b.c"));
 
     assertThat(result.status()).isEqualTo(UNKNOWN_PERMISSIONS);
     assertThat(result.unknownPermissions()).containsExactly("a.b.c", "root.all.do");
@@ -55,8 +55,8 @@ class CreateCustomRoleTest {
 
   @Test
   void aRoleWithoutPermissionsOrWithABlankNameIsInvalid() {
-    assertThat(useCase.execute(institution, "Role", List.of()).status()).isEqualTo(INVALID);
-    assertThat(useCase.execute(institution, "  ", List.of("grd.grade.read")).status())
+    assertThat(useCase.create(institution, "Role", List.of()).status()).isEqualTo(INVALID);
+    assertThat(useCase.create(institution, "  ", List.of("grd.grade.read")).status())
         .isEqualTo(INVALID);
     verifyNoInteractions(store);
   }
@@ -65,7 +65,7 @@ class CreateCustomRoleTest {
   void aNameAlreadyUsedByTheInstitutionIsNotCreatedAgain() {
     when(store.save(any(), any())).thenReturn(false);
 
-    assertThat(useCase.execute(institution, "Role", List.of("grd.grade.read")).status())
+    assertThat(useCase.create(institution, "Role", List.of("grd.grade.read")).status())
         .isEqualTo(NAME_TAKEN);
   }
 
@@ -73,7 +73,7 @@ class CreateCustomRoleTest {
   void doesNotHideThatTheStorageIsDown() {
     when(store.save(any(), any())).thenThrow(new ServiceUnavailableException("down"));
 
-    assertThatThrownBy(() -> useCase.execute(institution, "Role", List.of("grd.grade.read")))
+    assertThatThrownBy(() -> useCase.create(institution, "Role", List.of("grd.grade.read")))
         .isInstanceOf(ServiceUnavailableException.class);
   }
 }

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
-import ec.edu.mentora.idn.application.port.in.role.CreateCustomRoleUseCase;
+import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -19,7 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class InstallationRoutesTest {
   @Autowired private TestApi api;
   @MockitoBean private CreateAccountUseCase accounts;
-  @MockitoBean private CreateCustomRoleUseCase roles;
+  @MockitoBean private CustomRoleUseCase roles;
 
   private final String foreign = TestAuthority.token(TestAuthority.claims(UUID.randomUUID()));
 
