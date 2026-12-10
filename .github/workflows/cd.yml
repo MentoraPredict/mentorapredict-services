@@ -5,6 +5,8 @@ name: CD
 #   laboratory (A, B and C) that allows it, with Terraform.
 # - Push to main: after the approval of the environment MOD-<lab>-PROD, creates or updates
 #   production with the images that QA published. Only the Lambda authorizer is built again.
+# - After the production deployment, the job "7. Pruebas de carga en producción" runs the smoke profile
+#   of k6 against it. The repository variable LOAD_TESTS_PROD set to "false" turns it off.
 # publish-image-manual.yml looks for the job "3. Construir (<service>)": keep both names in step.
 # Runs are never cancelled halfway.
 
@@ -435,6 +437,23 @@ jobs:
           SOURCE_AWS_ACCOUNT_ID: ${{ secrets.SOURCE_AWS_ACCOUNT_ID }}
           SOURCE_AWS_REGION: ${{ vars.SOURCE_AWS_REGION }}
         run: python3 .github/scripts/deploy-environment.py apply
+
+  # A minute of light traffic (smoke profile) that proves production answers after the deployment. It
+  # waits for the reviewers of MOD-<lab>-PROD and fails, red, if the environment has no address and
+  # account of the test or production does not answer. Turn it off with the repository variable
+  # LOAD_TESTS_PROD set to "false". It is not part of "7. Resultado de QA", which is for qa.
+  production-load:
+    name: 7. Pruebas de carga en producción
+    needs: production
+    if: github.ref == 'refs/heads/main' && vars.PERMITIR_DESPLIEGUE_AWS == 'true' && vars.LOAD_TESTS_PROD != 'false'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/load-tests.yml
+    with:
+      entorno: prod
+      laboratorio: ${{ vars.PRODUCTION_LAB || 'A' }}
+      perfil: smoke
 
   result:
     name: 7. Resultado de QA

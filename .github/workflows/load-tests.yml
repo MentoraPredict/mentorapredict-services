@@ -1,0 +1,188 @@
+name: Load tests
+
+# k6 load tests (tests/load; module A by default) against the QA or the production of a laboratory,
+# through its API Gateway.
+# - ci.yml calls it as job 9 (environment qa) in a pull request to qa or main and when a manual run of
+#   the CI asks for it. cd.yml calls it after the deployment of production (environment prod).
+#   It can also be run alone: Actions > Load tests > Run workflow.
+# - The GitHub environment is MOD-<lab>-QA or MOD-<lab>-PROD, with its own address and account of the
+#   test. Production takes only the smoke profile; tests/load/lib/config.js enforces it too, and the
+#   environment of production waits for its reviewers.
+# - It is red when it cannot test: the environment is not configured, or the laboratory is off or does
+#   not answer. A green run that tested nothing would hide a laboratory that is down.
+# - The repository variable LOAD_TESTS_PROD set to "false" turns off the runs against production (here,
+#   for a direct run, and in cd.yml). There is no switch for QA: it is part of the CI.
+# The settings are listed in tests/load/README.md, section "In GitHub Actions".
+
+on:
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: Entorno que se prueba (producción solo admite el perfil smoke)
+        required: true
+        type: choice
+        options: [qa, prod]
+        default: qa
+      laboratorio:
+        description: Laboratorio cuyo entorno se prueba
+        required: true
+        type: choice
+        options: [A, B, C]
+        default: A
+      guion:
+        description: Guion de k6 dentro de tests/load
+        required: true
+        type: string
+        default: tests/load/module-a.js
+      perfil:
+        description: Perfil de carga (smoke 1 min, load 5 min, stress 16 min)
+        required: true
+        type: choice
+        options: [smoke, load, stress]
+        default: smoke
+      escenarios:
+        description: Escenarios separados por comas (public, sign-in, authorized)
+        required: true
+        type: string
+        default: public,sign-in,authorized
+      factor_de_tasa:
+        description: Multiplica todas las tasas (1 = las del perfil)
+        required: true
+        type: string
+        default: "1"
+  workflow_call:
+    inputs:
+      entorno:
+        required: false
+        type: string
+        default: qa
+      laboratorio:
+        required: false
+        type: string
+        default: A
+      guion:
+        required: false
+        type: string
+        default: tests/load/module-a.js
+      perfil:
+        required: false
+        type: string
+        default: smoke
+      escenarios:
+        required: false
+        type: string
+        default: public,sign-in,authorized
+      factor_de_tasa:
+        required: false
+        type: string
+        default: "1"
+
+permissions:
+  contents: read
+
+env:
+  # sha256 of k6-v1.8.3-linux-amd64.tar.gz, from k6-v1.8.3-checksums.txt of the release.
+  K6_VERSION: "1.8.3"
+  K6_SHA256: "c4f9525c6fbd544a27e9bd72edbb318627ecdb16a4b9cd0ffd8b6ea1006bd8a3"
+
+jobs:
+  carga:
+    name: 1. Pruebas de carga (${{ inputs.entorno }} ${{ inputs.laboratorio }})
+    # Production can be switched off with the repository variable LOAD_TESTS_PROD set to "false".
+    if: ${{ inputs.entorno != 'prod' || vars.LOAD_TESTS_PROD != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    environment: MOD-${{ inputs.laboratorio }}-${{ inputs.entorno == 'prod' && 'PROD' || 'QA' }}
+    # One run per laboratory and environment: two at once would double the load and lock the account
+    # of the test. It is set on the job, not on the workflow, so it also holds when it is called.
+    concurrency:
+      group: load-tests-${{ inputs.entorno }}-${{ inputs.laboratorio }}
+      cancel-in-progress: false
+    steps:
+      - name: Exigir que producción pida aprobación
+        if: inputs.entorno == 'prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ENVIRONMENT_NAME: MOD-${{ inputs.laboratorio }}-PROD
+        run: |
+          reviewers="$(gh api "repos/$REPO/environments/$ENVIRONMENT_NAME" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length')"
+          if [ "$reviewers" = 0 ]; then
+            echo "::error::Agregue revisores obligatorios al ambiente $ENVIRONMENT_NAME: no se prueba producción sin aprobación."
+            exit 1
+          fi
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probar el script de preparación
+        run: python3 -m unittest discover -s .github/scripts/tests -p "test_load_tests.py"
+      - name: Comprobar que el entorno está listo
+        id: check
+        env:
+          LABORATORIO: ${{ inputs.laboratorio }}
+          ENTORNO: ${{ inputs.entorno }}
+          SCRIPT: ${{ inputs.guion }}
+          PROFILE: ${{ inputs.perfil }}
+          SCENARIOS: ${{ inputs.escenarios }}
+          RATE_FACTOR: ${{ inputs.factor_de_tasa }}
+          LOAD_BASE_URL: ${{ vars.LOAD_BASE_URL }}
+          LOAD_USERNAME: ${{ secrets.LOAD_USERNAME }}
+          LOAD_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
+        run: python3 .github/scripts/load-tests.py precheck
+      - name: Instalar k6
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          curl -sSL "https://github.com/grafana/k6/releases/download/v${K6_VERSION}/k6-v${K6_VERSION}-linux-amd64.tar.gz" \
+            -o "$RUNNER_TEMP/k6.tar.gz"
+          echo "${K6_SHA256}  $RUNNER_TEMP/k6.tar.gz" | sha256sum --check --strict
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/k6.tar.gz" -C "$HOME/.local/bin" --strip-components=1 "k6-v${K6_VERSION}-linux-amd64/k6"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/k6" version
+      - name: Ejecutar las pruebas de carga
+        id: k6
+        if: steps.check.outputs.ready == 'true'
+        env:
+          SCRIPT: ${{ steps.check.outputs.script }}
+          BASE_URL: ${{ steps.check.outputs.base_url }}
+          # config.js accepts only qa and prod, and only the smoke profile in prod.
+          TARGET_ENV: ${{ steps.check.outputs.target }}
+          PROFILE: ${{ steps.check.outputs.profile }}
+          SCENARIOS: ${{ steps.check.outputs.scenarios }}
+          RATE_FACTOR: ${{ steps.check.outputs.factor }}
+          LOAD_USERNAME: ${{ secrets.LOAD_USERNAME }}
+          LOAD_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
+        run: |
+          mkdir -p tests/load/results
+          # The summary and the report are written even when a threshold fails; the last step
+          # turns the exit code of k6 into the result of the job.
+          set +e
+          k6 run --summary-export tests/load/results/summary.json "$SCRIPT"
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+      - name: Resumir el resultado
+        if: always() && steps.check.outputs.ready == 'true'
+        env:
+          LABORATORIO: ${{ inputs.laboratorio }}
+          ENTORNO: ${{ steps.check.outputs.target }}
+          PROFILE: ${{ steps.check.outputs.profile }}
+        run: python3 .github/scripts/load-tests.py summary
+      - name: Guardar el resultado de k6
+        if: always() && steps.check.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-tests-${{ steps.check.outputs.target }}-${{ inputs.laboratorio }}
+          path: tests/load/results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Fallar si k6 cruzó un umbral
+        if: steps.check.outputs.ready == 'true' && steps.k6.outputs.exit_code != '0'
+        env:
+          EXIT_CODE: ${{ steps.k6.outputs.exit_code }}
+        run: |
+          echo "::error::k6 ended with exit code ${EXIT_CODE}: a threshold was crossed or the test could not start. See the summary and the artifact."
+          exit 1

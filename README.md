@@ -484,7 +484,12 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 4. Pruebas funcionales | `integrationTest` with Testcontainers | Off | Yes |
 | 5. Comprobar imagen | Builds the image and starts it until it is ready; nothing is published | Off; when on, only if its Dockerfile or the build files change | `qa`: also when the service or a library changes. `main`: no |
 | 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
+| 7. Terraform | Format, `init`, `validate` and `test` of the modules and compositions; only when `infra/terraform` changes | Yes | Yes |
+| 8. Contratos OpenAPI | Redocly lint of `libs/contracts/openapi`; only when the contracts change | Yes | Yes |
+| 9. Pruebas de carga | k6 against the QA of a laboratory (`tests/load`, `smoke` profile). Red while QA has no address and account of the test or does not answer | No | Yes. Also in a manual run with `pruebas_de_carga` |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
+
+The summary of **Resultado de CI** lists every job above and, below it, a table with the tests, passed, failed and skipped of each project, with unit and functional tests in separate rows (`.github/scripts/summarize-tests.py` reads the JUnit reports that the test jobs upload). Load tests (k6, `tests/load`) are the job 9 and are not counted in that table; there is no suite of end-to-end tests yet, and the summary says so.
 
 Tests and the image check are off in pull requests to `dev` to keep them short. To turn them on, set the repository variables `CI_UNITARIAS_EN_DEV`, `CI_FUNCIONALES_EN_DEV` or `CI_IMAGENES_EN_DEV` to `true` (**Settings > Secrets and variables > Actions > Variables**). While they are off, run `build` and `integrationTest` locally and, after changing how an image is built, `docker compose build <service>`; the pull request to `qa` checks the images again.
 

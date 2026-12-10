@@ -129,6 +129,7 @@ A breaking change adds `!` after the scope (`feat(grd)!: ...`) and `BREAKING CHA
   git fetch origin
   git log --reverse --no-merges --format="| %h | %s | %an | %(trailers:key=Refs,valueonly,separator=%x2C ) |" origin/dev..HEAD
   ```
+- **Test evidence:** every PR fills in "Test evidence": what you ran by hand and the result of each job of the pipeline, with the link to the run of the last commit. Fill in the table when the checks have finished and update it if you push more commits.
 - **Public repository:** do not push secrets, AWS account IDs or real student data.
 
 ## 5. Review and merge
@@ -162,6 +163,14 @@ These are recommendations, not a form: each author applies the ones that fit the
 3. In both PRs, fill in the table "PRs Included From Development or QA" with the PRs merged since the last promotion.
 
 The title of a promotion is **always the same**, without a version number: `chore(release)` does not publish by itself, and the version is calculated from the commits being promoted (see section 8). What changes in each promotion is the **body**: the Jira tasks that enter, the table of PRs merged since the last promotion, the summary of changes and, if there are any, the breaking changes. A breaking change is written in the body and in the commits with `!`, never in the title.
+
+### Promoting in slices
+
+When a promotion is too big to review at once (for example the first one, with hundreds of files), it can be split into slices, one PR each:
+
+- Each slice is a branch from the target branch (`qa` or `main`) with part of the files copied from the source branch. It must pass the pipeline by itself.
+- Slices use the type `chore`, so they do not create a tag, and a title that names the part, for example `chore(web): promote the web base to qa`. Only the last PR carries the official title: it is a branch from the target with `git merge origin/<source>`, so it shows only the files that were not promoted yet, and the history of both branches stays related.
+- In each slice, fill in "Provenance": the commit of the source branch the files were copied from and the differences from it, if any.
 
 ## 7. If something goes wrong
 
