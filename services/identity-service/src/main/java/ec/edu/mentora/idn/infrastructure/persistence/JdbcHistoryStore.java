@@ -6,6 +6,14 @@ import ec.edu.mentora.idn.domain.history.HistorySubject;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import ec.edu.mentora.idn.domain.history.FieldChange;
+import ec.edu.mentora.idn.domain.history.HistoryAction;
+import ec.edu.mentora.idn.domain.history.HistoryAuthor;
+import ec.edu.mentora.idn.domain.history.HistoryContent;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The history in PostgreSQL. */
 @Component
@@ -61,5 +69,23 @@ final class JdbcHistoryStore implements HistoryStorePort {
                     subject.id(),
                     authorId,
                     note));
+  }
+
+  private static final class HistoryRow {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private HistoryRow() {}
+
+    static HistoryEntry read(ResultSet row) throws SQLException {
+      String action = row.getString("action");
+      return new HistoryEntry(
+          row.getObject("entry_id", UUID.class),
+          row.getObject("occurred_at", OffsetDateTime.class).toInstant(),
+          new HistoryAuthor(row.getObject("author_id", UUID.class), row.getString("username")),
+          new HistoryContent(
+              action == null ? null : HistoryAction.valueOf(action),
+              List.of(JSON.readValue(row.getString("changes"), FieldChange[].class)),
+              row.getString("note")));
+    }
   }
 }

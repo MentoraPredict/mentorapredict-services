@@ -8,6 +8,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import org.springframework.core.NestedRuntimeException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.dao.InvalidDataAccessResourceUsageException;
 
 /** Joins a JDBC transaction and establishes the same tenant for every statement in it. */
 public final class InstitutionJdbc {
@@ -72,5 +76,25 @@ public final class InstitutionJdbc {
     jdbc()
         .queryForObject(
             "select set_config('app.tenant_id', ?, true)", String.class, institutionId.toString());
+  }
+
+  /** Tells a database that cannot answer from a statement or a use of it that is wrong. */
+  private static final class DatabaseFailures {
+    private DatabaseFailures() {}
+
+    static <T> T reporting(Supplier<T> work) {
+      try {
+        return work.get();
+      } catch (InvalidDataAccessResourceUsageException | InvalidDataAccessApiUsageException bug) {
+        // A statement the database cannot run, or a wrong use of it, does not fix itself.
+        throw bug;
+      } catch (NestedRuntimeException failure) {
+        throw unavailable();
+      }
+    }
+
+    static ServiceUnavailableException unavailable() {
+      return new ServiceUnavailableException("Institution storage is unavailable");
+    }
   }
 }

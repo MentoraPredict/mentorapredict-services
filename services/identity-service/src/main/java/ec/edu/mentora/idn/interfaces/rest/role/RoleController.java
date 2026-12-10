@@ -39,8 +39,7 @@ public class RoleController implements RolesApi, PermissionsApi {
     CreateResult result =
         roles.create(TenantContext.require(), request.getName(), request.getPermissions());
     return switch (result.status()) {
-      case CREATED ->
-          ResponseEntity.status(201).body(role(Objects.requireNonNull(result.role())));
+      case CREATED -> ResponseEntity.status(201).body(role(Objects.requireNonNull(result.role())));
       case INVALID -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
       case UNKNOWN_PERMISSIONS -> throw unknownPermissions(result.unknownPermissions());
       case NAME_TAKEN ->

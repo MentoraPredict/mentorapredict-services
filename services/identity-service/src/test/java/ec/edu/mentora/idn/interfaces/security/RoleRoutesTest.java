@@ -75,8 +75,7 @@ class RoleRoutesTest {
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
     when(roles.create(any(), any(), any()))
-        .thenReturn(
-            CreateResult.of(Status.INVALID), CreateResult.of(Status.NAME_TAKEN))
+        .thenReturn(CreateResult.of(Status.INVALID), CreateResult.of(Status.NAME_TAKEN))
         .thenThrow(new ServiceUnavailableException("down"));
     String token = TestAuthority.token(claims);
 

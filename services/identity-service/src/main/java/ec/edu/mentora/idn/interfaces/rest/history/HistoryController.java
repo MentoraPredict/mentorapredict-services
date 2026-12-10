@@ -9,6 +9,12 @@ import ec.edu.mentora.idn.interfaces.rest.model.HistoryResponse;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import ec.edu.mentora.idn.domain.history.HistoryEntry;
+import ec.edu.mentora.idn.interfaces.rest.model.HistoryItem;
+import java.time.ZoneOffset;
+import java.util.List;
+import ec.edu.mentora.idn.domain.history.FieldChange;
+import ec.edu.mentora.idn.interfaces.rest.model.HistoryChange;
 
 /** REST adapter of the history of each record that has one. */
 @RestController
@@ -48,5 +54,48 @@ public class HistoryController implements HistoryApi {
   private ResponseEntity<Void> write(HistorySubject subject, HistoryNoteRequest request) {
     history.note(user.institutionId(), subject, user.id(), request.getNote());
     return ResponseEntity.noContent().build();
+  }
+
+  private static final class HistoryMapper {
+    private HistoryMapper() {}
+
+    static HistoryResponse response(List<HistoryEntry> entries) {
+      return new HistoryResponse(entries.stream().map(HistoryMapper::item).toList());
+    }
+
+    private static HistoryItem item(HistoryEntry entry) {
+      var content = entry.content();
+      HistoryItem item =
+          new HistoryItem(
+              entry.id(),
+              entry.at().atOffset(ZoneOffset.UTC),
+              entry.author().userId(),
+              content.changes().stream().map(HistoryChanges::of).toList());
+      if (entry.author().username() != null) {
+        item.setAuthorName(entry.author().username());
+      }
+      if (content.action() != null) {
+        item.setAction(HistoryItem.ActionEnum.valueOf(content.action().name()));
+      }
+      if (content.note() != null) {
+        item.setNote(content.note());
+      }
+      return item;
+    }
+
+    private static final class HistoryChanges {
+      private HistoryChanges() {}
+
+      static HistoryChange of(FieldChange change) {
+        HistoryChange answer = new HistoryChange(change.field());
+        if (change.before() != null) {
+          answer.setBefore(change.before());
+        }
+        if (change.after() != null) {
+          answer.setAfter(change.after());
+        }
+        return answer;
+      }
+    }
   }
 }

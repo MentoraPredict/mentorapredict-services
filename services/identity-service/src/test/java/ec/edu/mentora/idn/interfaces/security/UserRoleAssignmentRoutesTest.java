@@ -47,8 +47,7 @@ class UserRoleAssignmentRoutesTest {
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
     when(userRoles.remove(any(), any(), any()))
-        .thenReturn(
-            RolesResult.of(Status.UNKNOWN_ROLE), RolesResult.of(Status.USER_NOT_FOUND))
+        .thenReturn(RolesResult.of(Status.UNKNOWN_ROLE), RolesResult.of(Status.USER_NOT_FOUND))
         .thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(send("DELETE", "DOC").status()).isEqualTo(422);
