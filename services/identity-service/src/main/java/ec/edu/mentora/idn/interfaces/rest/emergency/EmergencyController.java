@@ -4,7 +4,7 @@ import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUs
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.ActivationResult;
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.SignInResult;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
-import ec.edu.mentora.idn.domain.account.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
 import ec.edu.mentora.idn.interfaces.rest.api.EmergencyActivationApi;
 import ec.edu.mentora.idn.interfaces.rest.api.EmergencyConfirmationApi;
 import ec.edu.mentora.idn.interfaces.rest.api.EmergencySessionsApi;

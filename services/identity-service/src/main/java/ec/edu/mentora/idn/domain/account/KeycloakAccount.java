@@ -1,6 +1,8 @@
 package ec.edu.mentora.idn.domain.account;
 
 import org.jspecify.annotations.Nullable;
+import java.util.Objects;
+import java.util.UUID;
 
 /** An account that exists in Keycloak. It is shown to the administrator and never stored. */
 public record KeycloakAccount(
@@ -26,5 +28,29 @@ public record KeycloakAccount(
     SETTLED,
     /** The account is not there yet; it is worth trying again. */
     PENDING
+  }
+
+  /** A Keycloak account linked to an existing person in one institution. */
+  public record AccountLink(UUID institutionId, UUID personId, UUID keycloakUserId) {
+    public AccountLink {
+      Objects.requireNonNull(institutionId, "institutionId");
+      Objects.requireNonNull(personId, "personId");
+      Objects.requireNonNull(keycloakUserId, "keycloakUserId");
+    }
+  }
+
+  /**
+   * How one access provider knows a person: the provider and the identifier it never changes, such as
+   * the {@code sub} of its tokens. An email address is not one, because it can pass to someone else.
+   */
+  public record ExternalIdentity(UUID providerId, String subject) {
+    public static final int MAX_SUBJECT_LENGTH = 255;
+
+    public ExternalIdentity {
+      Objects.requireNonNull(providerId, "providerId");
+      if (subject.isBlank() || subject.length() > MAX_SUBJECT_LENGTH) {
+        throw new IllegalArgumentException("Invalid external subject");
+      }
+    }
   }
 }

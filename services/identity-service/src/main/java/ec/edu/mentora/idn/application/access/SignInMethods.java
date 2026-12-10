@@ -4,7 +4,7 @@ import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AccessProviderView;
 import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;
 import java.util.UUID;

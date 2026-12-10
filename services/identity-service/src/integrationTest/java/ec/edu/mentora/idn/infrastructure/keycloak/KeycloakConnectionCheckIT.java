@@ -4,7 +4,7 @@ import static ec.edu.mentora.idn.infrastructure.keycloak.KeycloakChecks.check;
 import static ec.edu.mentora.idn.infrastructure.keycloak.KeycloakProposed.credentials;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.domain.access.KeycloakProblem;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakProblem;
 import java.net.URI;
 import java.util.Set;
 import java.util.UUID;

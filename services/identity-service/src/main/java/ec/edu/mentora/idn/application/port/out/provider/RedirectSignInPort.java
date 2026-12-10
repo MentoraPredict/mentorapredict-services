@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.port.out.provider;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
 import java.util.Set;
 import java.util.Map;
 import java.util.Objects;

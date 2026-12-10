@@ -10,7 +10,7 @@ import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.ProviderSessionPort;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

@@ -15,9 +15,9 @@ import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.Pro
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
-import ec.edu.mentora.idn.domain.account.AccountLink;
-import ec.edu.mentora.idn.domain.account.PersonRegistration;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.AccountLink;
+import ec.edu.mentora.idn.domain.account.PersonName.PersonRegistration;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Locale;
 import java.util.Optional;

@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.application.port.in.session;
 
 import java.util.UUID;
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.SessionResult;
-import ec.edu.mentora.idn.domain.account.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import java.util.Arrays;
 import java.util.Objects;

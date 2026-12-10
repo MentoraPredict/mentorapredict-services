@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
-import ec.edu.mentora.idn.domain.access.KeycloakProblem;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakProblem;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;

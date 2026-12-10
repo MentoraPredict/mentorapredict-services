@@ -6,7 +6,7 @@ import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.Redir
 import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInOutcome;
 import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInRequest;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
 import org.springframework.stereotype.Component;
 
 /** Signs in on the page of Keycloak with the authorization code flow and PKCE. */

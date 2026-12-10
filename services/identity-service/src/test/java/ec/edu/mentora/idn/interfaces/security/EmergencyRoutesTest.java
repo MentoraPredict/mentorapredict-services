@@ -14,7 +14,7 @@ import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUs
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.ConfirmationStatus;
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.SignInResult;
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.SignInStatus;
-import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.SecondFactorEnrollment;
 import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;
 import java.time.Instant;
 import java.util.Map;

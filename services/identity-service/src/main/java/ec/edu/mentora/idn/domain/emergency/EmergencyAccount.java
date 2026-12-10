@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 
 /**
  * An emergency administrator of one institution. It signs in only once it is active, which happens
@@ -110,6 +111,48 @@ public record EmergencyAccount(
 
     public static boolean acceptable(char[] password) {
       return password.length >= MIN_LENGTH && password.length <= MAX_LENGTH;
+    }
+  }
+
+  /**
+   * A new second factor: how it is stored, and what its owner types or scans into an authenticator
+   * application. It is shown once.
+   */
+  public record SecondFactorEnrollment(String sealed, String secret, String provisioningUri) {
+    @Override
+    public String toString() {
+      return "SecondFactorEnrollment[redacted]";
+    }
+  }
+
+  /** One attempt to use an emergency account, kept for audit. It never holds a credential. */
+  public record EmergencyUse(
+      EmergencyUsername username, @Nullable UUID accountId, Action action, Outcome outcome) {
+
+    /** What was attempted. */
+    public enum Action {
+      ENROL,
+      ACTIVATE,
+      SIGN_IN
+    }
+
+    /** How it ended. */
+    public enum Outcome {
+      ACCEPTED,
+      REFUSED,
+      LOCKED
+    }
+
+    public EmergencyUse {
+      Objects.requireNonNull(username, "username");
+      Objects.requireNonNull(action, "action");
+      Objects.requireNonNull(outcome, "outcome");
+    }
+
+    /** An attempt to choose the password and second factor of an account. */
+    public static EmergencyUse enrolment(
+        EmergencyUsername username, @Nullable UUID accountId, Outcome outcome) {
+      return new EmergencyUse(username, accountId, Action.ENROL, outcome);
     }
   }
 }

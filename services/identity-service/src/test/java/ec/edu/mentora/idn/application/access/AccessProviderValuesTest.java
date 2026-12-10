@@ -7,7 +7,7 @@ import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.New
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.ProvisioningOutcome;
 import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.RedirectReturn;
 import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInOutcome;
-import ec.edu.mentora.idn.domain.account.PasswordCredentials;
+import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;

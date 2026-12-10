@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.provider;
 
-import ec.edu.mentora.idn.domain.access.ProviderRef;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
 import java.util.Objects;
 
 /** Tries the connection with a provider before it is offered to anybody. */

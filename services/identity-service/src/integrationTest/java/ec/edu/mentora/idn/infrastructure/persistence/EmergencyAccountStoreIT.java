@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyFactors;
-import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;

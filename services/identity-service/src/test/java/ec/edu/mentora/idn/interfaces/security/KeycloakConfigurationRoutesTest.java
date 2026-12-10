@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import ec.edu.mentora.idn.application.port.in.access.KeycloakConfigurationUseCase;
 import ec.edu.mentora.idn.application.port.in.access.KeycloakConfigurationUseCase.ChangeResult;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
-import ec.edu.mentora.idn.domain.access.KeycloakProblem;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakProblem;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;

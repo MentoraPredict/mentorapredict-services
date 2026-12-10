@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.Arrays;
 
 /** A local account with what is needed to check its password and to lock it. */
 public record LocalCredential(LocalAccount account, String passwordHash, FailedAttempts failures) {
@@ -85,6 +86,37 @@ public record LocalCredential(LocalAccount account, String passwordHash, FailedA
       return password.length >= MIN_LENGTH
           && password.length <= MAX_LENGTH
           && !new String(password).toLowerCase(Locale.ROOT).contains(username);
+    }
+  }
+
+  /** A username and password on their way to be checked. It never prints either of them. */
+  public static final class PasswordCredentials implements AutoCloseable {
+    private final String username;
+    private final char[] password;
+
+    public PasswordCredentials(String username, char[] password) {
+      this.username = Objects.requireNonNull(username, "username");
+      this.password = password.clone();
+    }
+
+    public String username() {
+      return username;
+    }
+
+    /** A copy of the password; whoever asks for it must erase it after use. */
+    public char[] password() {
+      return password.clone();
+    }
+
+    /** Erases the password kept here. */
+    @Override
+    public void close() {
+      Arrays.fill(password, '\0');
+    }
+
+    @Override
+    public String toString() {
+      return "PasswordCredentials[redacted]";
     }
   }
 }

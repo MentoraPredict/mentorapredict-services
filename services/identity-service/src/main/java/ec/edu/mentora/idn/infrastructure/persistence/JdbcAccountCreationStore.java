@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.account.AccountCreationStorePort;
-import ec.edu.mentora.idn.domain.account.AccountLink;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.AccountLink;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;

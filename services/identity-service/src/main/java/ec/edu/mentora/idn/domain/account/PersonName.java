@@ -5,6 +5,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * The names of a person, from which the user name of a local account is built: the initial of the
@@ -56,5 +58,15 @@ public record PersonName(String first, @Nullable String second, String surname) 
     String decomposed = Normalizer.normalize(name, Normalizer.Form.NFD);
     String unmarked = MARKS.matcher(decomposed).replaceAll("");
     return SEPARATORS.matcher(unmarked).replaceAll("").toLowerCase(Locale.ROOT);
+  }
+
+  /** Whether a person is registered in the institution, as of one revision of that fact. */
+  public record PersonRegistration(UUID personId, long revision, boolean registered) {
+    public PersonRegistration {
+      Objects.requireNonNull(personId, "personId");
+      if (revision <= 0) {
+        throw new IllegalArgumentException("A revision is a positive number");
+      }
+    }
   }
 }

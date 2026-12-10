@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
-import ec.edu.mentora.idn.domain.access.KeycloakProblem;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakProblem;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.MediaType;

@@ -4,7 +4,7 @@ import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.New
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.ProvisioningOutcome;
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
 import org.springframework.stereotype.Component;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.List;

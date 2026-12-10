@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
 import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessMode;
 
 class LocalAccountsModeTest {
   private final AccessProvider local = new AccessProvider(UUID.randomUUID(), LOCAL, "Local", true);

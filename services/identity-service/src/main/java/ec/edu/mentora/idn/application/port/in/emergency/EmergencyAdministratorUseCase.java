@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.port.in.emergency;
 
-import ec.edu.mentora.idn.domain.account.PasswordCredentials;
-import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
+import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.SecondFactorEnrollment;
 import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

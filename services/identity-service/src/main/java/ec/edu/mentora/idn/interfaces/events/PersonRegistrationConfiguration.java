@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import ec.edu.mentora.idn.domain.account.PersonRegistration;
+import ec.edu.mentora.idn.domain.account.PersonName.PersonRegistration;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Optional;
 import java.util.UUID;

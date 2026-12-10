@@ -2,8 +2,8 @@ package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase;
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
-import ec.edu.mentora.idn.domain.account.ExternalIdentity;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.idn.domain.session.SessionSource;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;

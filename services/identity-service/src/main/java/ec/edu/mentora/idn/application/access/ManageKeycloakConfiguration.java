@@ -8,7 +8,7 @@ import ec.edu.mentora.idn.application.port.out.provider.ProviderSecretProtection
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationStorePort.StoredKeycloakConfiguration;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
-import ec.edu.mentora.idn.domain.access.KeycloakProblem;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakProblem;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;

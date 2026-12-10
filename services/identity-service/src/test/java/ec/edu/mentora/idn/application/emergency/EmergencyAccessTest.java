@@ -7,8 +7,8 @@ import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUs
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.ConfirmationStatus;
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.SignInResult;
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.SignInStatus;
-import ec.edu.mentora.idn.domain.account.PasswordCredentials;
-import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
+import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.FailedAttempts;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
 import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;

@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
-import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 import java.util.Locale;
 import java.util.Optional;

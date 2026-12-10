@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
 import ec.edu.mentora.idn.application.port.out.account.PersonRegistrationStorePort;
-import ec.edu.mentora.idn.domain.account.PersonRegistration;
+import ec.edu.mentora.idn.domain.account.PersonName.PersonRegistration;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 

@@ -6,7 +6,7 @@ import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.application.port.out.account.KeycloakLinkStorePort;
 import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;
-import ec.edu.mentora.idn.domain.account.ExternalIdentity;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import ec.edu.mentora.platform.stereotype.UseCase;
