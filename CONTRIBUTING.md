@@ -159,11 +159,22 @@ These are recommendations, not a form: each author applies the ones that fit the
 
 ## 6. Promotion between environments
 
-1. PR from `dev` to `qa`, titled `chore(release): promote dev to qa`.
+1. PR to `qa` from a promotion branch, titled `chore(release): promote dev to qa`. Create the branch from `qa` and bring the changes of `dev` into it:
+
+   ```bash
+   git fetch origin
+   git switch -c chore/MPC-123-infra-promote-to-qa origin/qa
+   git merge origin/dev
+   git push -u origin HEAD
+   ```
+
+   While part of `dev` must stay out of `qa`, for example a module that is not ready, do not merge `dev`: bring only what goes, with `git cherry-pick -x <commit>` or by copying its files (see "Promoting in slices").
 2. PR from `qa` to `main`, titled `chore(release): promote qa to main`; the instructor approves it.
 3. In both PRs, fill in the table "PRs Included From Development or QA" with the PRs merged since the last promotion.
 
 The title of a promotion is **always the same**, without a version number: `chore(release)` does not publish by itself, and the version is calculated from the commits being promoted (see section 8). What changes in each promotion is the **body**: the Jira tasks that enter, the table of PRs merged since the last promotion, the changes and, if there are any, the breaking changes. A breaking change is written in the body and in the commits with `!`, never in the title.
+
+**Why a promotion branch and not a PR straight from `dev`:** `qa` requires the branch of a PR to be up to date with it, and `dev` is protected, so it cannot be updated from the PR. That rule is what lets the CD deploy without repeating the tests: what the CI checked is what gets merged. If another PR enters `qa` first, press **Update branch** in yours and wait for the CI again.
 
 ### Promoting in slices
 

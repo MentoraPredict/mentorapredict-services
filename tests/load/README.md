@@ -108,7 +108,7 @@ workflow, choosing `entorno`):
 | Where | When | Environment |
 | --- | --- | --- |
 | Job `9. Pruebas de carga` of the CI (`ci.yml`) | Pull request to `qa` or `main`, and a manual run of the CI with `pruebas_de_carga` | `MOD-<lab>-QA` |
-| Job `7. Pruebas de carga en producción` of the CD (`cd.yml`) | After the deployment of production, on every push to `main` | `MOD-<lab>-PROD` |
+| Job `6. Pruebas de carga en producción` of the CD (`cd.yml`) | After the deployment of production, on every push to `main` | `MOD-<lab>-PROD` |
 
 Neither is part of the pull requests to `dev`, and no other job of the CI waits for the first one.
 
