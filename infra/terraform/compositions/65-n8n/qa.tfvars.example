@@ -1,0 +1,26 @@
+region                 = "us-east-1"
+owner                  = "plataforma"
+cost_center            = "REPLACE"
+confidentiality        = "REPLACE"
+infrastructure_version = "REPLACE"
+
+vpc_id                    = "vpc-REPLACE"                              # 40-network: vpc_id
+application_subnet_ids    = ["subnet-REPLACE_A", "subnet-REPLACE_B"]   # 40-network: subnet_ids_by_tier.aplicacion
+data_subnet_ids           = ["subnet-REPLACE_A", "subnet-REPLACE_B"]   # 40-network: subnet_ids_by_tier.datos
+bastion_security_group_id = "sg-REPLACE"                               # 57-connectivity: security_group_id
+cluster_name              = "REPLACE"                                  # 60-platform: cluster_name
+execution_role_arn        = "arn:aws:iam::ACCOUNT:role/REPLACE"        # same role as 60-platform
+
+# Same version as compose.yml, pinned by digest.
+image = "n8nio/n8n:2.49.8@sha256:9a83f64039070a846723cdf7d95b85db9ad1e6fadb38cad1ca12eceb04e04f33"
+
+# ARNs only. Never write a secret value in this file.
+secret_arns = {
+  encryption_key = "arn:aws:secretsmanager:us-east-1:ACCOUNT:secret:REPLACE"
+  db_password    = "arn:aws:secretsmanager:us-east-1:ACCOUNT:secret:REPLACE"
+}
+
+db_ca_certificate_file = "REPLACE/us-east-1-bundle.pem"
+
+# 0 keeps n8n stopped; the database is created either way.
+desired_count = 1
