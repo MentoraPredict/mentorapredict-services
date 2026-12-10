@@ -486,7 +486,7 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
 | 7. Terraform | Format, `init`, `validate` and `test` of the modules and compositions; only when `infra/terraform` changes | Yes | Yes |
 | 8. Contratos OpenAPI | Redocly lint of `libs/contracts/openapi`; only when the contracts change | Yes | Yes |
-| 9. Pruebas de carga | k6 against the QA of a laboratory (`tests/load`, `smoke` profile). Red while QA has no address and account of the test or does not answer | No | Yes. Also in a manual run with `pruebas_de_carga` |
+| 9. Pruebas de carga | k6 against the QA of every laboratory that is on (`tests/load`, `smoke` profile). Red when no laboratory can be tested or one does not answer ([setup](.github/ENVIRONMENT-SETUP.md)) | No | Yes. Also in a manual run with `pruebas_de_carga` |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 
 The summary of **Resultado de CI** (`.github/scripts/summarize-tests.py`), on the page of the run, is the evidence to link in a pull request. It shows one row per type of test (unit, of which architecture, functional and integration, Terraform, the checks of k6 and end-to-end) with its state and counts, and why a type did not run. Below it come the counts of each project, the domain line coverage, the measures of k6, the failed tests with their message and the result of every job. There is no suite of end-to-end tests yet, and the summary says so.
