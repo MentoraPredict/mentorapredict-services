@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.account.CreateAdministratorUseCase;
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,12 +19,12 @@ class AdministrativeAccountRoutesTest {
   private static final String REQUEST = "{\"username\":\"adminexample\"}";
 
   @Autowired private TestApi api;
-  @MockitoBean private CreateAdministratorUseCase administrators;
+  @MockitoBean private LocalAccountUseCase administrators;
 
   @Test
   void anAdministratorCreatesAnotherOne() {
     UUID account = UUID.randomUUID();
-    when(administrators.execute(TestInstallation.INSTITUTION, "adminexample"))
+    when(administrators.createAdministrator(TestInstallation.INSTITUTION, "adminexample"))
         .thenReturn(
             new CreateLocalAccountResult(
                 CreateLocalAccountResult.Status.CREATED,

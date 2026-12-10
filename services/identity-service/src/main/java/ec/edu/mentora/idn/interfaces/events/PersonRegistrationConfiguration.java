@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.events;
 
-import ec.edu.mentora.idn.application.port.in.account.ApplyPersonRegistrationUseCase;
+import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
@@ -13,7 +13,7 @@ class PersonRegistrationConfiguration {
   @Bean
   @DependsOnDatabaseInitialization
   PersonRegistrationListener personRegistrationListener(
-      ApplyPersonRegistrationUseCase registrations, ReadInstallationUseCase installation) {
+      PersonAccountUseCase registrations, ReadInstallationUseCase installation) {
     return new PersonRegistrationListener(registrations, installation.institutionId());
   }
 }

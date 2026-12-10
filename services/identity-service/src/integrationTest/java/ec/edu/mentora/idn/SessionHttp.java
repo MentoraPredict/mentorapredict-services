@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn;
 
 import com.jayway.jsonpath.JsonPath;
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;

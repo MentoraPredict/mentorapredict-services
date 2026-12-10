@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn;
 
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviderChange;
@@ -22,7 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class LocalPeople {
   @Autowired private ReadInstallationUseCase installation;
   @Autowired private AccessProviderUseCase providers;
-  @Autowired private CreateLocalAccountUseCase accounts;
+  @Autowired private LocalAccountUseCase accounts;
   @Autowired private TenantDatabase database;
   @Autowired private JdbcTemplate jdbc;
 
@@ -63,7 +63,7 @@ class LocalPeople {
         () ->
             Objects.requireNonNull(
                 accounts
-                    .execute(institution(), person, new PersonName("María", "José", "Pérez"))
+                    .createForPerson(institution(), person, new PersonName("María", "José", "Pérez"))
                     .issued()));
   }
 

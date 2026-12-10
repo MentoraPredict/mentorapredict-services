@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.interfaces.events;
 
-import ec.edu.mentora.idn.application.port.in.account.ApplyPersonRegistrationUseCase;
+import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase;
 import ec.edu.mentora.idn.domain.account.PersonRegistration;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Optional;
@@ -13,11 +13,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Ingests versioned person registration snapshots from the institution's Kafka installation. */
 final class PersonRegistrationListener {
-  private final ApplyPersonRegistrationUseCase registrations;
+  private final PersonAccountUseCase registrations;
   private final PersonRegistrationEvents events;
   private final UUID institutionId;
 
-  PersonRegistrationListener(ApplyPersonRegistrationUseCase registrations, UUID institutionId) {
+  PersonRegistrationListener(PersonAccountUseCase registrations, UUID institutionId) {
     this.registrations = registrations;
     this.events = new PersonRegistrationEvents(institutionId);
     this.institutionId = institutionId;
@@ -39,7 +39,7 @@ final class PersonRegistrationListener {
   private void apply(PersonRegistration registration) {
     TenantContext.set(institutionId);
     try {
-      registrations.execute(institutionId, registration);
+      registrations.applyRegistration(institutionId, registration);
     } finally {
       TenantContext.clear();
     }

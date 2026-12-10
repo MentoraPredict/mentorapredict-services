@@ -3,7 +3,7 @@ package ec.edu.mentora.idn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
-import ec.edu.mentora.idn.application.port.in.account.CreateAccountUseCase;
+import ec.edu.mentora.idn.application.port.in.account.PersonAccountUseCase;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakTestRealm;
@@ -35,7 +35,7 @@ class KeycloakSignInIT {
 
   @Autowired private SessionHttp http;
   @Autowired private LocalPeople people;
-  @Autowired private CreateAccountUseCase accounts;
+  @Autowired private PersonAccountUseCase accounts;
   @Autowired private RevokeUserSessionsUseCase revocation;
   @Autowired private TenantDatabase database;
   @Autowired private JdbcTemplate jdbc;
@@ -121,7 +121,7 @@ class KeycloakSignInIT {
     UUID account =
         Objects.requireNonNull(
             people
-                .asInstitution(() -> accounts.execute(people.institution(), person, email))
+                .asInstitution(() -> accounts.createAccount(people.institution(), person, email))
                 .accountId());
     KeycloakTestRealm.shared().activate(account, people.institution(), email, PASSWORD);
     return account;

@@ -4,7 +4,7 @@ import static ec.edu.mentora.idn.SessionHttp.CHOSEN;
 import static ec.edu.mentora.idn.SessionHttp.credentials;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.application.port.in.account.CreateLocalAccountResult;
+import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.CreateLocalAccountResult;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import java.util.List;
 import java.util.UUID;
