@@ -158,6 +158,14 @@ class ExceptionsTest(unittest.TestCase):
         self.assertIn("ACTIVE vulnerabilities CVE-2027-1 until 2027-02-01", listed)
         self.assertIn("EXPIRED (not applied) vulnerabilities CVE-2027-2", listed)
 
+    def test_the_job_summary_only_shows_a_list_with_exceptions(self):
+        summary = self.file.parent / "summary.md"
+        with patch.dict(SCAN.os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}, clear=True):
+            SCAN.show_exceptions([], None)
+            self.assertFalse(summary.exists())
+            SCAN.show_exceptions(self.load(self.entry()), None)
+        self.assertIn("CVE-2027-1", summary.read_text(encoding="utf-8"))
+
     def test_active_entries_reach_trivy_with_an_unquoted_date(self):
         text = SCAN.ignore_file(self.load(self.entry(paths=["app.jar"])))
         self.assertIn('- id: "CVE-2027-1"', text)
