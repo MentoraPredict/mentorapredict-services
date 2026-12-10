@@ -1,7 +1,7 @@
 <!--
 Which kind of PR is this?
 - Work PR (feat/fix/chore/docs/ci -> dev): fill "Commits Included" and "Changes". Skip "PRs Included".
-- Promotion PR (dev -> qa, qa -> main): fill "PRs Included" and "Changes" (summary level). Skip "Commits Included".
+- Promotion PR (dev -> qa, qa -> main): fill "PRs Included" and "Changes". Skip "Commits Included".
 Delete, with their heading, the sections that do not apply or have nothing to say.
 Never leave a section with only "N/A" or "None".
 In the sections with options (Module, Type of change, Impact) keep ONLY the
@@ -11,7 +11,7 @@ Before opening the PR, see the self-review recommendations in CONTRIBUTING.md, s
 
 ## Summary
 
-<!-- One or two sentences: what this PR does and why. The PR title follows Conventional Commits in English: type(scope): description -->
+<!-- What this PR does, why, and what it leaves out, usually in one or two short paragraphs. Someone who reads only this section must understand what is being merged. The PR title follows Conventional Commits in English: type(scope): description -->
 
 ---
 
@@ -70,9 +70,20 @@ Closes: MPC-
 
 ---
 
+## Provenance (optional)
+
+<!-- Only in a promotion PR that copies part of the files of the source branch (a slice) instead of merging the whole branch. Say where the files come from, so the reviewer can check that nothing else is in the PR. Delete this section in work PRs and in promotions that merge the whole branch. -->
+
+- **Source:** commit `<short SHA>` of `dev` (or `qa`).
+- **Files:** N files, copied unchanged from that commit.
+- **Differences from the source:** none. If a file is different on purpose (for example a provisional file that a later PR replaces), list it here and say why.
+- **How to check:** `git diff <short SHA> HEAD -- <folder or files>` shows only the differences listed above.
+
+---
+
 ## Changes
 
-<!-- Required. Describe the changes that were applied, not only the title or the commit list. Use bullet lists, subheadings (for example one per service or subtask), paragraphs or a mix, whatever explains them best. -->
+<!-- Required. Describe the changes that were applied, not only the title or the commit list. Use bullet lists, subheadings (for example one per service or subtask), tables, paragraphs or a mix, whatever explains them best. Write them from the diff, with enough detail to understand them without opening it; in a promotion, say what each part does, not only which PRs enter. -->
 
 - 
 - 
@@ -103,11 +114,15 @@ Closes: MPC-
 
 ---
 
-## How it was tested
+## Test evidence
 
-<!-- Tests added or run, commands, and manual checks. Example: ./gradlew :services:grading-service:test -->
+<!-- Required. What you ran and what the pipeline said, so the reviewer does not have to take it on trust. Add the link when the checks have finished, and update it if you push more commits. It must end in /actions/runs/<number>: that page has the summary with every job and test, so their results are not copied here. A link with /job/ opens the logs instead. -->
+
+**Run by hand:** tests added or run, commands, and manual checks. Example: `./gradlew :services:grading-service:test`
 
 - 
+
+**CI run:** <link to the summary of the run of the last commit> (commit `<short SHA>`)
 
 ---
 

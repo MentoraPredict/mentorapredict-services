@@ -120,7 +120,8 @@ A breaking change adds `!` after the scope (`feat(grd)!: ...`) and `BREAKING CHA
 - **Title:** in English and with the same format as a commit: `type(scope): description`. The titles feed the automatic release notes.
 - **Target:** `dev`. Promotions go from `dev` to `qa` and from `qa` to `main`.
 - **Scope:** one PR to `dev` per Jira task, with all its subtasks. The key of the task goes in the branch name and in "Closes:", and "Changes" lists what each subtask changed. If only some subtasks are going to be merged, say which ones and do not close the task.
-- **Changes:** every PR explains the changes that were applied, in "Changes". Use bullet lists, subheadings, paragraphs or a mix; the title or the list of commits is not enough.
+- **Summary:** what the PR does, why, and what it leaves out, usually in one or two short paragraphs.
+- **Changes:** every PR explains the changes that were applied, in "Changes", with enough detail to understand them without opening the diff. Use bullet lists, subheadings, tables, paragraphs or a mix; the title or the list of commits is not enough.
 - **Template:** fill in every section that applies. Delete, with their heading, the sections that do not apply or have nothing to say: never leave a section with only "N/A" or "None". In the sections with options (Module, Type of change, Impact) keep only the selected option and delete the rest.
 - **Task:** write the key in "Closes: MPC-NN".
 - **Commits table:** in a work PR, fill in "Commits Included" with one row per commit: short ID, title, author and Jira subtask or task. The keys are those of the `Refs:` footer of the commit, all of them if there are several, or, without it, the key of the branch. This command, run in your branch, prints the rows; the last column stays empty for commits without `Refs:`, so write the key of the task there:
@@ -129,6 +130,7 @@ A breaking change adds `!` after the scope (`feat(grd)!: ...`) and `BREAKING CHA
   git fetch origin
   git log --reverse --no-merges --format="| %h | %s | %an | %(trailers:key=Refs,valueonly,separator=%x2C ) |" origin/dev..HEAD
   ```
+- **Test evidence:** every PR fills in "Test evidence": what you ran by hand and the link to the summary of the CI run of the last commit (`.../actions/runs/<number>`), which has the result of every job and test. Add it when the checks have finished and update it if you push more commits.
 - **Public repository:** do not push secrets, AWS account IDs or real student data.
 
 ## 5. Review and merge
@@ -161,7 +163,15 @@ These are recommendations, not a form: each author applies the ones that fit the
 2. PR from `qa` to `main`, titled `chore(release): promote qa to main`; the instructor approves it.
 3. In both PRs, fill in the table "PRs Included From Development or QA" with the PRs merged since the last promotion.
 
-The title of a promotion is **always the same**, without a version number: `chore(release)` does not publish by itself, and the version is calculated from the commits being promoted (see section 8). What changes in each promotion is the **body**: the Jira tasks that enter, the table of PRs merged since the last promotion, the summary of changes and, if there are any, the breaking changes. A breaking change is written in the body and in the commits with `!`, never in the title.
+The title of a promotion is **always the same**, without a version number: `chore(release)` does not publish by itself, and the version is calculated from the commits being promoted (see section 8). What changes in each promotion is the **body**: the Jira tasks that enter, the table of PRs merged since the last promotion, the changes and, if there are any, the breaking changes. A breaking change is written in the body and in the commits with `!`, never in the title.
+
+### Promoting in slices
+
+When a promotion is too big to review at once (for example the first one, with hundreds of files), it can be split into slices, one PR each:
+
+- Each slice is a branch from the target branch (`qa` or `main`) with part of the files copied from the source branch. It must pass the pipeline by itself.
+- Slices use the type `chore`, so they do not create a tag, and a title that names the part, for example `chore(web): promote the web base to qa`. Only the last PR carries the official title: it is a branch from the target with `git merge origin/<source>`, so it shows only the files that were not promoted yet, and the history of both branches stays related.
+- In each slice, fill in "Provenance": the commit of the source branch the files were copied from and the differences from it, if any.
 
 ## 7. If something goes wrong
 
