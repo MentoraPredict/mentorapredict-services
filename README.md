@@ -486,6 +486,7 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
 | 7. Terraform | Format, `init`, `validate` and `test` of the modules and compositions; only when `infra/terraform` changes | Yes | Yes |
 | 8. Contratos OpenAPI | Redocly lint of `libs/contracts/openapi`; only when the contracts change | Yes | Yes |
+| 9. Pruebas de carga | k6 against the QA of a laboratory (`tests/load`, `smoke` profile). Skipped, green, while QA has no address and account of the test or does not answer | No | `main`: yes. `qa`: no. Also in a manual run with `pruebas_de_carga` |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 
 The summary of **Resultado de CI** lists every job above and, below it, a table with the tests, passed, failed and skipped of each project, with unit and functional tests in separate rows (`.github/scripts/summarize-tests.py` reads the JUnit reports that the test jobs upload). Load tests (k6, `tests/load`) and end-to-end tests are not part of CI: the first are run by hand and there is no suite of the second yet; the summary says so.

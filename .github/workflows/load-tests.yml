@@ -2,8 +2,9 @@ name: Load tests
 
 # k6 load tests (tests/load; module A by default) against the QA of a laboratory, through its API Gateway.
 # - Manual: Actions > Load tests > Run workflow. Or called by another workflow once QA is up.
-# - It never runs in a pull request and never against production: the GitHub environment is always
-#   MOD-<lab>-QA, and tests/load/lib/config.js refuses any address that is not local or QA.
+# - ci.yml calls it as job 9 in a pull request to main and when a manual run of the CI asks for it.
+# - It never targets production: the GitHub environment is always MOD-<lab>-QA, and
+#   tests/load/lib/config.js refuses any address that is not local or QA.
 # - It can wait in the repository: while the environment has no address or account for the test, or
 #   while QA does not answer (a laboratory that is off), the run ends green with a notice that says
 #   what is missing. It fails only when k6 crosses a threshold or the inputs are wrong.
@@ -65,11 +66,6 @@ on:
 permissions:
   contents: read
 
-# One run per laboratory: two at once would double the load and lock the account of the test.
-concurrency:
-  group: load-tests-${{ inputs.laboratorio }}
-  cancel-in-progress: false
-
 env:
   # sha256 of k6-v1.8.3-linux-amd64.tar.gz, from k6-v1.8.3-checksums.txt of the release.
   K6_VERSION: "1.8.3"
@@ -81,6 +77,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: MOD-${{ inputs.laboratorio }}-QA
+    # One run per laboratory: two at once would double the load and lock the account of the test.
+    # It is set on the job, not on the workflow, so it also holds when ci.yml calls this workflow.
+    concurrency:
+      group: load-tests-${{ inputs.laboratorio }}
+      cancel-in-progress: false
     steps:
       - name: Descargar el código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

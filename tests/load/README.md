@@ -102,8 +102,10 @@ k6 run -e BASE_URL=$url -e TARGET_ENV=qa -e PROFILE=load --summary-export tests/
 ## In GitHub Actions
 
 The workflow `Load tests` (`.github/workflows/load-tests.yml`) runs `module-a.js` against the QA of a
-laboratory. It is manual (Actions > Load tests > Run workflow) and can be called by another workflow once QA
-is up. It never runs in a pull request, and it only ever tests QA: the job uses the environment
+laboratory. It runs as the job `9. Pruebas de carga` of the CI in a pull request to `main` (what is promoted
+is what QA already runs) and in a manual run of the CI with `pruebas_de_carga` (Actions > CI > Run workflow),
+and it can also be run alone (Actions > Load tests > Run workflow). It is not part of the pull requests to
+`dev` or `qa`, and no other job waits for it. It only ever tests QA: the job uses the environment
 `MOD-<lab>-QA` and sets `TARGET_ENV=qa`, and `lib/config.js` rejects any other address. **Production is not a
 target** (see the table of variables above).
 
