@@ -99,6 +99,34 @@ k6 run -e BASE_URL=$url -e TARGET_ENV=qa -e PROFILE=load --summary-export tests/
 
 `tests/load/results/` is ignored by git. To look at one scenario only: `-e SCENARIOS=public`.
 
+## In GitHub Actions
+
+The workflow `Load tests` (`.github/workflows/load-tests.yml`) runs `module-a.js` against the QA of a
+laboratory. It is manual (Actions > Load tests > Run workflow) and can be called by another workflow once QA
+is up. It never runs in a pull request, and it only ever tests QA: the job uses the environment
+`MOD-<lab>-QA` and sets `TARGET_ENV=qa`, and `lib/config.js` rejects any other address. **Production is not a
+target** (see the table of variables above).
+
+In the GitHub environment `MOD-A-QA` (or `MOD-B-QA`, `MOD-C-QA`):
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `LOAD_BASE_URL` | Variable | Address of the API Gateway of QA, `https://<id>.execute-api.<region>.amazonaws.com/qa`, with no trailing slash |
+| `LOAD_USERNAME` | Secret | Dedicated account of the installation, with the role `ADM` and a password that is not temporary (see [The account](#the-account)) |
+| `LOAD_PASSWORD` | Secret | Its password |
+
+The run starts only when they are set **and** QA answers `GET /v1/login-methods`. Otherwise it ends green,
+skipped, and its summary says what is missing: the repository can have the workflow before the laboratory
+is on, and a laboratory that is off does not turn the run red. It fails when k6 crosses a threshold, when its
+inputs are wrong (an unknown profile or scenario, a factor that is not a positive number) or when
+`LOAD_BASE_URL` is not an `https` address. With `escenarios` set to `public` the account is not needed.
+
+Inputs: `laboratorio` (A, B or C), `guion` (`tests/load/module-a.js` by default; another module adds its own
+script under `tests/load` and names it here, with no copy of the workflow), `perfil` (`smoke` by default), `escenarios` and `factor_de_tasa`
+(`RATE_FACTOR`). The result of k6 is in the summary of the run and, as `summary.json`, in the artifact
+`load-tests-qa-<lab>` for 14 days. One run per laboratory at a time. `smoke` takes about a minute; `stress`
+takes 16 and the job stops at 30.
+
 ## Read the results with care
 
 - A local run measures your machine and one container, not capacity. Do not use it to say how many users QA

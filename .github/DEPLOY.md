@@ -47,6 +47,7 @@ In the GitHub environment `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, besides what
 | `TF_STATE_BUCKET` | Variable, optional | Default `mentora-qa-state-<account>-<region>` |
 | `WEB_BUCKET` | Variable, optional | Default `mentora-qa-web-<account>-<region>` |
 | `COST_CENTER` | Variable, optional | Budget code of the tags. Default `academico` |
+| `LOAD_BASE_URL`, `LOAD_USERNAME`, `LOAD_PASSWORD` | Variable and secrets, optional | Only for the workflow `Load tests`: address of the API Gateway of QA and the account of the test. Without them the workflow is skipped. See [tests/load](../tests/load/README.md#in-github-actions) |
 
 `PERMITIR_DESPLIEGUE_AWS` must be `true`. Then, **before each merge**: start the laboratory and
 update the three credentials of its session in the environment. A laboratory that is off, or whose
