@@ -486,6 +486,8 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 
+The summary of **Resultado de CI** (`.github/scripts/summarize-tests.py`), on the page of the run, is the evidence to link in a pull request. It shows one row per type of test (unit, of which architecture, functional and integration, Terraform, the checks of k6 and end-to-end) with its state and counts, and why a type did not run. Below it come the counts of each project, the domain line coverage, the measures of k6, the failed tests with their message and the result of every job. There is no suite of end-to-end tests yet, and the summary says so.
+
 Tests and the image check are off in pull requests to `dev` to keep them short. To turn them on, set the repository variables `CI_UNITARIAS_EN_DEV`, `CI_FUNCIONALES_EN_DEV` or `CI_IMAGENES_EN_DEV` to `true` (**Settings > Secrets and variables > Actions > Variables**). While they are off, run `build` and `integrationTest` locally and, after changing how an image is built, `docker compose build <service>`; the pull request to `qa` checks the images again.
 
 A new push to a pull request cancels the runs it replaces (`concurrency`), both here and in the commit check.
