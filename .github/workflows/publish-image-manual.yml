@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
-          [[ "$SERVICE" =~ ^[a-z0-9][a-z0-9-]*$ && "$SERVICE" != sample-service ]]
+          [[ "$SERVICE" =~ ^[a-z0-9][a-z0-9-]*$ ]]
           workflow_id="$(gh api "repos/$REPO/actions/workflows/cd.yml" --jq .id)"
           run="$(gh api "repos/$REPO/actions/runs/$RUN_ID")"
           jq -e --argjson workflow_id "$workflow_id" \

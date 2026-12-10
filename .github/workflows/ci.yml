@@ -20,14 +20,14 @@ on:
   workflow_dispatch:
     inputs:
       servicio:
-        description: Nombre del servicio o ALL-SERVICES (excluye sample-service)
+        description: Nombre del servicio o ALL-SERVICES
         required: true
         type: string
         default: ALL-SERVICES
   workflow_call:
     inputs:
       servicio:
-        description: Nombre del servicio o ALL-SERVICES (excluye sample-service)
+        description: Nombre del servicio o ALL-SERVICES
         required: false
         type: string
         default: ALL-SERVICES
@@ -135,13 +135,7 @@ jobs:
         env:
           TAREAS: ${{ needs.cambios.outputs.completo }}
         run: |
-          # Gradle fails when it is told to exclude a task that does not exist, and qa and main
-          # do not have the example service.
-          EXCLUIR=()
-          if [ -f services/sample-service/build.gradle.kts ]; then
-            EXCLUIR=(-x :services:sample-service:check)
-          fi
-          ./gradlew $TAREAS -x test "${EXCLUIR[@]}" --continue
+          ./gradlew $TAREAS -x test --continue
       # The versioned Protobuf contract lives in the shared contracts module and is validated with
       # the official Buf CLI. Lint runs on every change; breaking compares the wire contract with
       # the pull request base so an incompatible change fails before merge. No parallel registry is
