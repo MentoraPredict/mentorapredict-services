@@ -1,6 +1,6 @@
 # Keycloak of a deployed environment, with the realm it starts with (ADR-0007). The local environment
 # uses the public image in development mode instead: see compose.yml. Build context: this directory.
-ARG KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+ARG KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
 
 FROM ${KEYCLOAK_IMAGE} AS build
 # Fixed when the image is built; everything else arrives when it starts.
