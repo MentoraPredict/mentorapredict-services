@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.domain.access;
 
-import ec.edu.mentora.idn.domain.history.FieldChange;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,5 +54,13 @@ public record KeycloakConnection(URI baseUrl, URI publicUrl, String realm, Strin
 
   private static URI withoutTrailingSlash(URI address) {
     return URI.create(address.toString().replaceAll("/+$", ""));
+  }
+
+  /** A connection together with the secret of its client, which is never printed. */
+  public record KeycloakCredentials(KeycloakConnection connection, String secret) {
+    @Override
+    public String toString() {
+      return "KeycloakCredentials[redacted]";
+    }
   }
 }

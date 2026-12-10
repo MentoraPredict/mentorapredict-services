@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.application.port.in.access;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
-import ec.edu.mentora.idn.domain.access.AccessProviderChange;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
 import java.util.List;
 import java.util.Objects;

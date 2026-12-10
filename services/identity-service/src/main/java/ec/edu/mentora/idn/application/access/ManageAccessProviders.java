@@ -4,7 +4,7 @@ import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
 import ec.edu.mentora.idn.application.port.out.access.AccessProviderStorePort;
 import ec.edu.mentora.idn.application.port.out.access.ProviderAvailabilityPort;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
-import ec.edu.mentora.idn.domain.access.AccessProviderChange;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.platform.stereotype.UseCase;

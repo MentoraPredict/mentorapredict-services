@@ -4,6 +4,12 @@ import ec.edu.mentora.idn.domain.account.KeycloakAccount;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import java.util.Objects;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAction;
+import java.time.Instant;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAuthor;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryContent;
 
 /** A change about to be written in the history, in the same transaction that makes it. */
 public record HistoryRecord(
@@ -49,4 +55,55 @@ public record HistoryRecord(
         HistoryAction.KEYCLOAK_ACCOUNT_UNLINKED,
         List.of(new FieldChange("keycloakAccount", previous, null)));
   }
+
+  /** One value that changed. Secrets are recorded without any value. */
+  public record FieldChange(String field, @Nullable String before, @Nullable String after) {
+
+    /** A field whose value must never be written down. */
+    public static FieldChange hidden(String field) {
+      return new FieldChange(field, null, null);
+    }
+
+    public boolean differs() {
+      return !Objects.equals(before, after);
+    }
+  }
+
+  /** What was done to a record. */
+  public enum HistoryAction {
+    KEYCLOAK_SAVED,
+    KEYCLOAK_RESTORED,
+    KEYCLOAK_ACCOUNT_LINKED,
+    KEYCLOAK_ACCOUNT_UNLINKED
+  }
+
+  /** Who did it. The name is the local user name, when the author has one. */
+  public record HistoryAuthor(UUID userId, @Nullable String username) {}
+
+  /** Either a change, with its action, or a note someone wrote. */
+  public record HistoryContent(
+      @Nullable HistoryAction action, List<FieldChange> changes, @Nullable String note) {
+    public HistoryContent {
+      changes = List.copyOf(changes);
+    }
+  }
+
+  /** The record a history belongs to. */
+  public record HistorySubject(Type type, UUID id) {
+    public enum Type {
+      KEYCLOAK_CONFIGURATION,
+      USER
+    }
+
+    /** An institution has one configuration, so its identifier names it. */
+    public static HistorySubject keycloakConfiguration(UUID institutionId) {
+      return new HistorySubject(Type.KEYCLOAK_CONFIGURATION, institutionId);
+    }
+
+    public static HistorySubject user(UUID userId) {
+      return new HistorySubject(Type.USER, userId);
+    }
+  }
+
+  public record HistoryEntry(UUID id, Instant at, HistoryAuthor author, HistoryContent content) {}
 }

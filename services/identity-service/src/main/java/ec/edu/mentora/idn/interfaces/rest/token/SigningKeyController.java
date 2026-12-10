@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.rest.token;
 
 import ec.edu.mentora.idn.application.port.in.token.ReadSigningKeysUseCase;
-import ec.edu.mentora.idn.domain.token.VerificationKey;
+import ec.edu.mentora.idn.domain.token.AccessGrant.VerificationKey;
 import ec.edu.mentora.idn.interfaces.rest.api.SigningKeysApi;
 import ec.edu.mentora.idn.interfaces.rest.model.JsonWebKey;
 import ec.edu.mentora.idn.interfaces.rest.model.JsonWebKeySet;

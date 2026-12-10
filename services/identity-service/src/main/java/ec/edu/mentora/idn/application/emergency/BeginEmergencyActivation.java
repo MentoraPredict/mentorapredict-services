@@ -5,8 +5,8 @@ import ec.edu.mentora.idn.application.port.in.emergency.EmergencyActivationResul
 import ec.edu.mentora.idn.application.port.out.emergency.BootstrapSecretPort;
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.domain.account.PasswordCredentials;
-import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
-import ec.edu.mentora.idn.domain.emergency.PasswordPolicy;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.PasswordPolicy;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.UUID;

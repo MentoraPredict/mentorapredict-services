@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.port.in.access;
 
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
-import ec.edu.mentora.idn.domain.access.KeycloakCredentials;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
 import ec.edu.mentora.idn.domain.access.KeycloakProblem;
 import java.util.Optional;
 import java.util.UUID;

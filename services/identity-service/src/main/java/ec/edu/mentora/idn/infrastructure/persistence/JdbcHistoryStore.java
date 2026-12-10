@@ -1,15 +1,15 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.history.HistoryStorePort;
-import ec.edu.mentora.idn.domain.history.HistoryEntry;
-import ec.edu.mentora.idn.domain.history.HistorySubject;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryEntry;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistorySubject;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
-import ec.edu.mentora.idn.domain.history.FieldChange;
-import ec.edu.mentora.idn.domain.history.HistoryAction;
-import ec.edu.mentora.idn.domain.history.HistoryAuthor;
-import ec.edu.mentora.idn.domain.history.HistoryContent;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAction;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryAuthor;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistoryContent;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;

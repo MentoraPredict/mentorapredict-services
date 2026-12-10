@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.edu.mentora.idn.domain.account.PersonRegistration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import ec.edu.mentora.idn.interfaces.events.PersonRegistrationListener.PersonRegistrationEvents;
+import ec.edu.mentora.idn.interfaces.events.PersonRegistrationConfiguration.PersonRegistrationListener.PersonRegistrationEvents;
 
 class PersonRegistrationEventsTest {
   private final UUID institution = UUID.randomUUID();

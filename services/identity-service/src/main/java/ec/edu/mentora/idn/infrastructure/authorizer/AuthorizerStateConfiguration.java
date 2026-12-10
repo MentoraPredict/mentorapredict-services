@@ -11,6 +11,25 @@ import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitializat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import ec.edu.mentora.idn.application.port.in.authorizer.PublishAuthorizerStateUseCase;
+import ec.edu.mentora.platform.tenant.TenantContext;
+import java.util.UUID;
+import org.springframework.scheduling.annotation.Scheduled;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.out.authorizer.AuthorizerStatePort;
+import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
+import ec.edu.mentora.idn.domain.session.SessionRevocation.UserRevocation;
+import io.lettuce.core.RedisException;
+import io.lettuce.core.ScriptOutputType;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import io.lettuce.core.ClientOptions;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisURI;
+import io.lettuce.core.SocketOptions;
+import io.lettuce.core.api.StatefulRedisConnection;
+import org.jspecify.annotations.Nullable;
 
 /** Wires the publication of the authorizer state, off unless it is enabled. */
 @Configuration(proxyBeanMethods = false)
@@ -34,5 +53,148 @@ class AuthorizerStateConfiguration {
         new PublishAuthorizerState(
             new JdbcRecentRevocations(db), new ValkeyAuthorizerState(valkey), clock);
     return new AuthorizerStatePublisher(publication, installation.institutionId());
+  }
+
+  /** Publishes the authorizer state over and over; a failure is retried on the next turn. */
+  private static final class AuthorizerStatePublisher {
+    private final PublishAuthorizerStateUseCase publication;
+    private final UUID institutionId;
+
+    AuthorizerStatePublisher(PublishAuthorizerStateUseCase publication, UUID institutionId) {
+      this.publication = publication;
+      this.institutionId = institutionId;
+    }
+
+    @Scheduled(fixedDelayString = "${mentora.authorizer.publish-delay-ms:1000}")
+    public void publish() {
+      TenantContext.set(institutionId);
+      try {
+        publication.execute(institutionId);
+      } finally {
+        TenantContext.clear();
+      }
+    }
+  }
+
+  /**
+   * Writes the keys of the authorizer contract with one script, which Valkey runs as a whole: the
+   * mark never appears without the state it vouches for.
+   */
+  static final class ValkeyAuthorizerState implements AuthorizerStatePort {
+    private static final String PREFIX = "mp:authz:v1:";
+
+    // KEYS: installation, mark, one per user, then one per session. ARGV: identifier, number of
+    // users, moment and expiry per user, then expiry per session.
+    private static final String PUBLISH =
+        """
+        redis.call('SET', KEYS[1], ARGV[1])
+        local users = tonumber(ARGV[2])
+        for key = 3, 2 + users do
+          local moment = ARGV[2 * key - 3]
+          local current = tonumber(redis.call('GET', KEYS[key]) or '')
+          if current == nil or current < tonumber(moment) then
+            redis.call('SET', KEYS[key], moment, 'EXAT', ARGV[2 * key - 2])
+          end
+        end
+        for key = 3 + users, #KEYS do
+          redis.call('SET', KEYS[key], '1', 'EXAT', ARGV[key + users])
+        end
+        redis.call('SET', KEYS[2], '1')
+        return 1
+        """;
+
+    private final ValkeyConnection valkey;
+
+    ValkeyAuthorizerState(ValkeyConnection valkey) {
+      this.valkey = valkey;
+    }
+
+    @Override
+    public void publish(
+        UUID institutionId,
+        List<UserRevocation> revocations,
+        List<EndedSession> sessions,
+        Duration kept) {
+      List<String> keys = new ArrayList<>();
+      List<String> values = new ArrayList<>();
+      keys.add(PREFIX + "installation");
+      keys.add(PREFIX + "revocations:ready");
+      values.add(institutionId.toString());
+      values.add(Integer.toString(revocations.size()));
+      for (UserRevocation user : revocations) {
+        var moment = user.revocation().revokedBefore();
+        keys.add(PREFIX + "revoked:user:" + institutionId + ":" + user.userId());
+        values.add(Long.toString(moment.getEpochSecond()));
+        values.add(Long.toString(moment.plus(kept).getEpochSecond()));
+      }
+      for (EndedSession session : sessions) {
+        keys.add(PREFIX + "revoked:session:" + institutionId + ":" + session.sessionId());
+        values.add(Long.toString(session.endedAt().plus(kept).getEpochSecond()));
+      }
+      try {
+        valkey
+            .get()
+            .sync()
+            .eval(
+                PUBLISH,
+                ScriptOutputType.INTEGER,
+                keys.toArray(String[]::new),
+                values.toArray(String[]::new));
+      } catch (RedisException unavailable) {
+        throw new ServiceUnavailableException(
+            "The authorizer state could not be written", unavailable);
+      }
+    }
+  }
+
+  /**
+   * One connection to Valkey, opened when first needed, so the service starts without it. While it is
+   * down commands fail at once instead of waiting in a queue.
+   */
+  static final class ValkeyConnection implements AutoCloseable {
+    private static final Duration PATIENCE = Duration.ofSeconds(2);
+
+    private final RedisClient client;
+    private @Nullable StatefulRedisConnection<String, String> open;
+
+    private ValkeyConnection(RedisURI address) {
+      address.setTimeout(PATIENCE);
+      client = RedisClient.create(address);
+      client.setOptions(
+          ClientOptions.builder()
+              .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
+              .socketOptions(SocketOptions.builder().connectTimeout(PATIENCE).build())
+              .build());
+    }
+
+    /**
+     * Prepares the connection to an address such as {@code rediss://:password@host:6379}.
+     *
+     * @throws IllegalStateException when the address is not valid; it does not repeat the address,
+     *     which may carry a password
+     */
+    static ValkeyConnection to(String url) {
+      RedisURI address;
+      try {
+        address = RedisURI.create(url);
+      } catch (IllegalArgumentException invalid) {
+        throw new IllegalStateException("IDN_VALKEY_URL is not a valid Valkey address");
+      }
+      return new ValkeyConnection(address);
+    }
+
+    synchronized StatefulRedisConnection<String, String> get() {
+      StatefulRedisConnection<String, String> connection = open;
+      if (connection == null) {
+        connection = client.connect();
+        open = connection;
+      }
+      return connection;
+    }
+
+    @Override
+    public void close() {
+      client.shutdown();
+    }
   }
 }

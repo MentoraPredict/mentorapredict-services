@@ -9,6 +9,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
 
 class LocalAccountsModeTest {
   private final AccessProvider local = new AccessProvider(UUID.randomUUID(), LOCAL, "Local", true);

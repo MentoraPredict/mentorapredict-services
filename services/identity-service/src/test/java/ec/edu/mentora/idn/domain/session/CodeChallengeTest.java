@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
 
 class CodeChallengeTest {
   /** The example of RFC 7636, appendix B. */

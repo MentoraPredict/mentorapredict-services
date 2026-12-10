@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.domain.session;
 
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.role.BaseRole;
-import ec.edu.mentora.idn.domain.role.SecondFactorRoles;
+import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
+import ec.edu.mentora.idn.domain.role.CustomRole.SecondFactorRoles;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;

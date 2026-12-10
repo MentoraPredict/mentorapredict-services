@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.Objects;
+import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
 
 /**
  * The access providers of one institution, in the order the login screen offers them. Providers
@@ -143,5 +145,23 @@ public record AccessProviders(List<AccessProvider> providers) {
 
   private static String comparable(String name) {
     return name.toLowerCase(Locale.ROOT);
+  }
+
+  /** Whether the login screen offers one provider. */
+  public record ProviderSetting(UUID providerId, boolean enabled) {
+    public ProviderSetting {
+      Objects.requireNonNull(providerId, "providerId");
+    }
+  }
+
+  /**
+   * What an administrator asks of the providers: their order, which ones are offered and whether the
+   * local accounts stay offered next to a provider that starts to be.
+   */
+  public record AccessProviderChange(List<ProviderSetting> settings, boolean keepLocalAccounts) {
+
+    public AccessProviderChange {
+      settings = List.copyOf(Objects.requireNonNull(settings, "settings"));
+    }
   }
 }

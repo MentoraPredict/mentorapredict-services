@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.application.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.domain.session.CodeChallenge;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import ec.edu.mentora.idn.domain.session.SessionSource;

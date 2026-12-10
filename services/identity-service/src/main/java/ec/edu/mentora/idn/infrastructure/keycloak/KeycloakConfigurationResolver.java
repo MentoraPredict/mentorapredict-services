@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.ProviderSecretProtectionPort;
-import ec.edu.mentora.idn.domain.access.KeycloakCredentials;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 

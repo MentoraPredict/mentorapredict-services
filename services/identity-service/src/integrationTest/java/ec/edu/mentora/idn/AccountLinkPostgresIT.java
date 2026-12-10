@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.domain.account.AccountLink;
-import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountLinkRepository;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountCreationStore.JdbcAccountLinkRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

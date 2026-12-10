@@ -16,7 +16,7 @@ import ec.edu.mentora.idn.application.port.out.account.LocalAccountStorePort;
 import ec.edu.mentora.idn.application.port.out.account.PersonLookupPort;
 import ec.edu.mentora.idn.application.port.out.account.TemporaryPasswordPort;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
-import ec.edu.mentora.idn.domain.account.LocalAccount;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
 import ec.edu.mentora.idn.domain.account.PersonName;
 import java.util.Objects;
 import java.util.Optional;

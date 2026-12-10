@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
-import ec.edu.mentora.idn.domain.access.KeycloakCredentials;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
 import java.net.URI;
 
 /** Test support: what an administrator would propose for those settings. */

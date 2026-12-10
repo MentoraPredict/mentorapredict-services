@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.domain.session;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import java.util.UUID;
 
 /** The end of every session a user had in an institution up to one moment. */
 public record SessionRevocation(Instant revokedBefore) {
@@ -16,5 +17,14 @@ public record SessionRevocation(Instant revokedBefore) {
    */
   public boolean covers(@Nullable Instant issuedAt) {
     return issuedAt == null || !issuedAt.isAfter(revokedBefore);
+  }
+
+  /** The revocation in force for one user. */
+  public record UserRevocation(UUID userId, SessionRevocation revocation) {
+
+    public UserRevocation {
+      Objects.requireNonNull(userId, "userId");
+      Objects.requireNonNull(revocation, "revocation");
+    }
   }
 }

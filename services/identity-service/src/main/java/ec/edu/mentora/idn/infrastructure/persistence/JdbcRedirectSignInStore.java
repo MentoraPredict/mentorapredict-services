@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.session.RedirectSignInStorePort;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
-import ec.edu.mentora.idn.domain.session.SignInGrant;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.SignInGrant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.springframework.jdbc.core.JdbcTemplate;
-import ec.edu.mentora.idn.domain.session.CodeChallenge;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import java.net.URI;
 import java.sql.ResultSet;

@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.port.out.emergency;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
-import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;

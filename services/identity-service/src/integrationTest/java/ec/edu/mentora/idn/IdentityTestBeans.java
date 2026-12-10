@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn;
 
 import ec.edu.mentora.idn.infrastructure.persistence.InstitutionJdbc;
-import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountLinkRepository;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountCreationStore.JdbcAccountLinkRepository;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;

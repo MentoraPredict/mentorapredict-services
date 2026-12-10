@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ec.edu.mentora.idn.domain.history.HistorySubject;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.HistorySubject;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;

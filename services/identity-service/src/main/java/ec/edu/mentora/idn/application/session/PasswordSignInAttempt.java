@@ -5,7 +5,7 @@ import ec.edu.mentora.idn.application.port.in.session.PasswordSignInRequest;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
 import ec.edu.mentora.idn.domain.account.LocalCredential;
-import ec.edu.mentora.idn.domain.account.LocalUsername;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalUsername;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Arrays;
 import java.util.Optional;

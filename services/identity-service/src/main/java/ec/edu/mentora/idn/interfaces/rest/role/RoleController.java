@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.interfaces.rest.role;
 import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase;
 import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult;
 import ec.edu.mentora.idn.domain.role.CustomRole;
-import ec.edu.mentora.idn.domain.role.PermissionCatalogue;
+import ec.edu.mentora.idn.domain.role.CustomRole.PermissionCatalogue;
 import ec.edu.mentora.idn.interfaces.rest.api.PermissionsApi;
 import ec.edu.mentora.idn.interfaces.rest.api.RolesApi;
 import ec.edu.mentora.idn.interfaces.rest.model.CreateRoleRequest;

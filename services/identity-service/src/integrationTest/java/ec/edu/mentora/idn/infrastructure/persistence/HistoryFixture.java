@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
-import ec.edu.mentora.idn.domain.history.FieldChange;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import java.util.List;
 import java.util.UUID;

@@ -1,8 +1,8 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.account.AdministratorStorePort;
-import ec.edu.mentora.idn.domain.account.LocalAccount;
-import ec.edu.mentora.idn.domain.role.BaseRole;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
+import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;

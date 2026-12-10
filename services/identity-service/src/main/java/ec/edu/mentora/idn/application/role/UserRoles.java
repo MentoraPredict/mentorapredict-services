@@ -5,7 +5,7 @@ import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsResult;
 import ec.edu.mentora.idn.application.port.in.session.RevokeUserSessionsUseCase;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
-import ec.edu.mentora.idn.domain.role.BaseRole;
+import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.HashSet;
 import java.util.Set;

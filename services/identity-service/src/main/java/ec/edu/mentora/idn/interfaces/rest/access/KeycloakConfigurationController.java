@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.interfaces.rest.access;
 
 import ec.edu.mentora.idn.application.port.in.access.KeycloakConfigurationUseCase;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
-import ec.edu.mentora.idn.domain.access.KeycloakCredentials;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
 import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.api.KeycloakConfigurationApi;
 import ec.edu.mentora.idn.interfaces.rest.model.KeycloakConfigurationChange;

@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.crypto;
 
 import com.nimbusds.jose.jwk.RSAKey;
 import ec.edu.mentora.idn.application.port.out.token.SigningKeyPort;
-import ec.edu.mentora.idn.domain.token.VerificationKey;
+import ec.edu.mentora.idn.domain.token.AccessGrant.VerificationKey;
 import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;

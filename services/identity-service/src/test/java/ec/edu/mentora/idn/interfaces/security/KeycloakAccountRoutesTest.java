@@ -6,7 +6,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase;
-import ec.edu.mentora.idn.domain.account.LinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

@@ -13,6 +13,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import ec.edu.mentora.idn.application.port.in.session.RedirectSignInStart;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
+import ec.edu.mentora.idn.domain.session.SessionClient;
 
 /** REST adapter of the way to a provider and back. Public: a browser walks it without a token. */
 @RestController
@@ -55,5 +58,23 @@ public class RedirectSignInController implements RedirectSignInApi {
                     .header("Referrer-Policy", "no-referrer")
                     .<Void>build())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
+  }
+
+  /** Reads the request that starts a sign-in with a provider. */
+  private static final class RedirectStarts {
+    private RedirectStarts() {}
+
+    static RedirectSignInStart read(
+        UUID methodId, ApplicationKind client, String returnUri, String codeChallenge) {
+      try {
+        return new RedirectSignInStart(
+            methodId,
+            SessionClient.valueOf(client.name()),
+            URI.create(returnUri),
+            new CodeChallenge(codeChallenge));
+      } catch (IllegalArgumentException malformed) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid request", malformed);
+      }
+    }
   }
 }

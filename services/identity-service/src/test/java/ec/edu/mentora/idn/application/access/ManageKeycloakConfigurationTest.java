@@ -15,7 +15,7 @@ import ec.edu.mentora.idn.application.port.out.provider.KeycloakConnectionCheckP
 import ec.edu.mentora.idn.application.port.out.provider.ProviderSecretProtectionPort;
 import ec.edu.mentora.idn.application.port.out.provider.StoredKeycloakConfiguration;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
-import ec.edu.mentora.idn.domain.access.KeycloakCredentials;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
 import ec.edu.mentora.idn.domain.access.KeycloakProblem;
 import java.net.URI;
 import java.util.Optional;

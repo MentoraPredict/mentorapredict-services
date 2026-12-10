@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import tools.jackson.databind.json.JsonMapper;
+import ec.edu.mentora.idn.infrastructure.messaging.AccountEventConfiguration.AccountOutboxRelay;
 
 /** Verifies invitation publication and retries with PostgreSQL and Kafka. */
 class AccountInvitationOutboxIT {

@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.session;
 
-import ec.edu.mentora.idn.domain.session.CodeChallenge;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.CodeChallenge;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import java.net.URI;

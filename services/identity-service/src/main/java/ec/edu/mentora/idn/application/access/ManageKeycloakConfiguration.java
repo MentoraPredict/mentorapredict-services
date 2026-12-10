@@ -7,7 +7,7 @@ import ec.edu.mentora.idn.application.port.out.provider.KeycloakConnectionCheckP
 import ec.edu.mentora.idn.application.port.out.provider.ProviderSecretProtectionPort;
 import ec.edu.mentora.idn.application.port.out.provider.StoredKeycloakConfiguration;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
-import ec.edu.mentora.idn.domain.access.KeycloakCredentials;
+import ec.edu.mentora.idn.domain.access.KeycloakConnection.KeycloakCredentials;
 import ec.edu.mentora.idn.domain.access.KeycloakProblem;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import ec.edu.mentora.platform.stereotype.UseCase;

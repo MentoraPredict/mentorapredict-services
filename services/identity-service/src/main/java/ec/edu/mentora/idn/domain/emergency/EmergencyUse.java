@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.domain.emergency;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 
 /** One attempt to use an emergency account, kept for audit. It never holds a credential. */
 public record EmergencyUse(

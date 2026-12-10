@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.account.LocalAccountStorePort;
-import ec.edu.mentora.idn.domain.account.LocalAccount;
+import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;

@@ -11,10 +11,10 @@ import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AddRe
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AddStatus;
 import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.ConfigureStatus;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
-import ec.edu.mentora.idn.domain.access.AccessProviderChange;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderSetting;
+import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;

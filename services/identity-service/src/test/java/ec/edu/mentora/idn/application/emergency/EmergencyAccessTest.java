@@ -7,9 +7,9 @@ import ec.edu.mentora.idn.application.port.in.emergency.EmergencyActivationResul
 import ec.edu.mentora.idn.application.port.in.emergency.EmergencySignInResult;
 import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
-import ec.edu.mentora.idn.domain.emergency.FailedAttempts;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.FailedAttempts;
 import ec.edu.mentora.idn.domain.token.AccessGrant;
-import ec.edu.mentora.idn.domain.token.IssuedAccessToken;
+import ec.edu.mentora.idn.domain.token.AccessGrant.IssuedAccessToken;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

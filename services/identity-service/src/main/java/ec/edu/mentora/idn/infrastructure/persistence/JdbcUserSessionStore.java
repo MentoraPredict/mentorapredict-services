@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
-import ec.edu.mentora.idn.domain.session.PresentedToken;
+import ec.edu.mentora.idn.domain.session.UserSession.PresentedToken;
 import ec.edu.mentora.idn.domain.session.UserSession;
 import java.time.Instant;
 import java.util.Optional;
@@ -202,4 +202,7 @@ final class JdbcUserSessionStore implements UserSessionStorePort {
       }
     }
   }
+
+  /** The sessions of one user of an institution, except the kept one, if any. */
+  private record UserScope(UUID institutionId, UUID userId, @Nullable UUID kept) {}
 }

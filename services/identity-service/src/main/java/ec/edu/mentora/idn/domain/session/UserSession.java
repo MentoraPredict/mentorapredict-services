@@ -46,4 +46,19 @@ public record UserSession(
     return new UserSession(
         id, userId, client, source, startedAt, idle.isBefore(expiry) ? idle : expiry, endedAt);
   }
+
+  /** The session a renewal token belongs to, and whether that token had been used already. */
+  public record PresentedToken(UserSession session, boolean used) {
+    public PresentedToken {
+      Objects.requireNonNull(session, "session");
+    }
+  }
+
+  /** A session that was ended, and when. */
+  public record EndedSession(UUID sessionId, Instant endedAt) {
+    public EndedSession {
+      Objects.requireNonNull(sessionId, "sessionId");
+      Objects.requireNonNull(endedAt, "endedAt");
+    }
+  }
 }

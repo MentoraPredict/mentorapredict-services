@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.role;
 import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole;
-import ec.edu.mentora.idn.domain.role.PermissionCatalogue;
+import ec.edu.mentora.idn.domain.role.CustomRole.PermissionCatalogue;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Collection;
 import java.util.List;

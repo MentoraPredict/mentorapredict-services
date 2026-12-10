@@ -4,7 +4,7 @@ import ec.edu.mentora.idn.application.port.in.session.CodeExchange;
 import ec.edu.mentora.idn.application.port.in.session.ExchangeSignInCodeUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionResult;
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
-import ec.edu.mentora.idn.domain.session.SignInGrant;
+import ec.edu.mentora.idn.domain.session.PendingSignIn.SignInGrant;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
 

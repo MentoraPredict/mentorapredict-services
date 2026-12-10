@@ -8,8 +8,9 @@ import ec.edu.mentora.idn.domain.emergency.SecondFactorEnrollment;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import ec.edu.mentora.idn.infrastructure.crypto.SecondFactors.TotpSecondFactor;
-import ec.edu.mentora.idn.infrastructure.crypto.SecondFactors.TotpSecondFactor.Totp;
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.SecondFactors.TotpSecondFactor;
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.SecondFactors.TotpSecondFactor.Totp;
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencyBootstrapConfiguration.InstallationBootstrapSecret;
 
 class TotpSecondFactorTest {
   private static final Instant NOW = Instant.ofEpochSecond(3_000);

@@ -17,7 +17,7 @@ import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakAccountDirectoryPort;
 import ec.edu.mentora.idn.domain.account.ExternalIdentity;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount;
-import ec.edu.mentora.idn.domain.account.LinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.emergency;
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
-import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

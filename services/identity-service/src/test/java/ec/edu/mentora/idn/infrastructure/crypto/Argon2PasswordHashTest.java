@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.infrastructure.crypto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import ec.edu.mentora.idn.infrastructure.crypto.EmergencySecretsConfiguration.Argon2PasswordHash;
 
 class Argon2PasswordHashTest {
   private final Argon2PasswordHash passwords = new Argon2PasswordHash();

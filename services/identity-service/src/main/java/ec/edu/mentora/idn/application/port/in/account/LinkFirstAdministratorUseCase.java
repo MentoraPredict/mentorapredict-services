@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.port.in.account;
 
-import ec.edu.mentora.idn.domain.account.FirstLinkOutcome;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.FirstLinkOutcome;
 import java.util.UUID;
 
 /**

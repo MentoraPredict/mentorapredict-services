@@ -5,9 +5,9 @@ import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase.Create
 import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
-import ec.edu.mentora.idn.domain.access.AccessProviderChange;
+import ec.edu.mentora.idn.domain.access.AccessProviders.AccessProviderChange;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderSetting;
+import ec.edu.mentora.idn.domain.access.AccessProviders.ProviderSetting;
 import ec.edu.mentora.idn.domain.account.PersonName;
 import java.util.List;
 import java.util.Objects;

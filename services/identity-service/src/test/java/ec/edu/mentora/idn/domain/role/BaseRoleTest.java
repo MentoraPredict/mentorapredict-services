@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 
 class BaseRoleTest {
   private static final Path CONTRACT = Path.of("../../libs/contracts/identity/roles-v1.md");
