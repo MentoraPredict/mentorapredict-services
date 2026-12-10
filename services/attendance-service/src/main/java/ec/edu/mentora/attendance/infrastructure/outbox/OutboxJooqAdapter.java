@@ -30,6 +30,13 @@ class OutboxJooqAdapter implements EventoOutboxPort {
       TenantSql.enTenant(sql, tenantId)
           .execute(
               """
+          insert into outbox_tenant (tenant_id) values (?)
+          on conflict (tenant_id) do nothing
+          """,
+              tenantId);
+      TenantSql.enTenant(sql, tenantId)
+          .execute(
+              """
           insert into outbox
             (tenant_id, id, aggregate_type, aggregate_id, event_type, payload, occurred_at)
           values (?, ?, ?, ?, ?, cast(? as jsonb), cast(? as timestamptz))

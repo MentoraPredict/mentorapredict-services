@@ -58,6 +58,21 @@ public class AutorizacionAsistencia {
     throw new SecurityException("The actor has no relationship with this classroom");
   }
 
+  /** A student's attendance is visible to the student, a linked representative or an inspector. */
+  public void exigirLecturaDeEstudiante(Actor actor, UUID estudianteId) {
+    if (tieneLecturaInstitucional(actor)) {
+      return;
+    }
+    if (actor.hasRole(Role.STUDENT) && actor.actorId().equals(estudianteId)) {
+      return;
+    }
+    if (actor.hasRole(Role.REPRESENTATIVE)
+        && relaciones.representanteVinculado(actor.actorId(), estudianteId)) {
+      return;
+    }
+    throw new SecurityException("The actor cannot read this student's attendance");
+  }
+
   /**
    * A justification is visible to its teacher, its student, a linked representative or an
    * inspector.
