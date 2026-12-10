@@ -54,7 +54,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Probar los scripts del pipeline
-        run: python3 -m unittest discover -s .github/scripts/tests -v
+        run: python3 -m unittest discover -s .github/scripts/tests -v -b
       - name: Seleccionar imágenes afectadas
         id: select
         env:

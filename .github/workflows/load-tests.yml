@@ -120,7 +120,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Probar el script de preparación
-        run: python3 -m unittest discover -s .github/scripts/tests -p "test_load_tests.py"
+        run: python3 -m unittest discover -b -s .github/scripts/tests -p "test_load_tests.py"
       - name: Comprobar que el entorno está listo
         id: check
         env:
