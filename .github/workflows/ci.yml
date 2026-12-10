@@ -34,11 +34,11 @@ on:
         type: boolean
         default: false
       laboratorio:
-        description: Laboratorio cuyo QA se prueba (solo con pruebas de carga)
+        description: Laboratorio cuyo QA se prueba (solo con pruebas de carga; TODOS, los encendidos)
         required: true
         type: choice
-        options: [A, B, C]
-        default: A
+        options: [TODOS, A, B, C]
+        default: TODOS
   workflow_call:
     inputs:
       servicio:
@@ -57,10 +57,10 @@ on:
         type: boolean
         default: false
       laboratorio:
-        description: Laboratorio cuyo QA se prueba (solo con pruebas de carga)
+        description: Laboratorio cuyo QA se prueba (solo con pruebas de carga; TODOS, los encendidos)
         required: false
         type: string
-        default: A
+        default: TODOS
 
 permissions:
   contents: read
@@ -474,9 +474,9 @@ jobs:
       - name: Revisar los contratos (Redocly)
         run: npx --yes "@redocly/cli@${REDOCLY_VERSION}" lint --config .github/redocly.yaml libs/contracts/openapi/*.yaml
 
-  # k6 against the QA of a laboratory (workflow load-tests.yml), in a pull request to qa or main and
-  # when a run asks for it. It tests what QA runs now. Without the settings of the environment, or
-  # with the laboratory off, it fails. The other jobs do not wait for it.
+  # k6 against the QA of every laboratory that is on (workflow load-tests.yml), in a pull request to
+  # qa or main and when a run asks for it. It tests what QA runs now. It fails when no laboratory can
+  # be tested or one does not answer. The other jobs do not wait for it.
   carga:
     name: 9. Pruebas de carga
     if: >-
@@ -489,7 +489,9 @@ jobs:
     uses: ./.github/workflows/load-tests.yml
     with:
       entorno: qa
-      laboratorio: ${{ inputs.laboratorio || 'A' }}
+      laboratorio: ${{ inputs.laboratorio || 'TODOS' }}
+    # Without this the secrets of the environment reach the called workflow empty.
+    secrets: inherit
 
   resultado:
     name: Resultado de CI

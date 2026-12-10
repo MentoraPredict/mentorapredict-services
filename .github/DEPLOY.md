@@ -38,6 +38,8 @@ another state bucket.
 
 ## Configure QA
 
+The checklist of what to set, once and each time, is [environment setup](ENVIRONMENT-SETUP.md).
+
 In the GitHub environment `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, besides what
 [image builds](BUILD-IMAGES.md#qa-publication-configuration) lists:
 
@@ -47,7 +49,7 @@ In the GitHub environment `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, besides what
 | `TF_STATE_BUCKET` | Variable, optional | Default `mentora-qa-state-<account>-<region>` |
 | `WEB_BUCKET` | Variable, optional | Default `mentora-qa-web-<account>-<region>` |
 | `COST_CENTER` | Variable, optional | Budget code of the tags. Default `academico` |
-| `LOAD_BASE_URL`, `LOAD_USERNAME`, `LOAD_PASSWORD` | Variable and secrets | Only for the workflow `Load tests` (job 9 of the CI): address of the API Gateway of QA and the account of the test. Without them, or with QA off, the job fails. The same three names in `MOD-<lab>-PROD` serve the load tests of production after its deployment; `LOAD_TESTS_PROD` set to `false` turns them off. See [tests/load](../tests/load/README.md#in-github-actions) |
+| `LOAD_PASSWORD` | Secret, optional | Password of `pruebascarga`, the account of the load tests, which `identity-service` creates. 12 to 128 characters. See [tests/load](../tests/load/README.md#in-github-actions) |
 
 `PERMITIR_DESPLIEGUE_AWS` must be `true`. Then, **before each merge**: start the laboratory and
 update the three credentials of its session in the environment. A laboratory that is off, or whose
@@ -65,7 +67,7 @@ workflow refuses to deploy without them. Set the repository variable `PRODUCTION
 when it is not `A`.
 
 It takes the names of QA (`AWS_*`, `AWS_REGION`, `PERMITIR_DESPLIEGUE_AWS`, a new
-`FIRST_ADMINISTRATOR_PASSWORD`, and the optional ones), plus the registry of QA, where the images
+`FIRST_ADMINISTRATOR_PASSWORD`, another `LOAD_PASSWORD`, and the optional ones), plus the registry of QA, where the images
 come from:
 
 | Name | Kind | Value |

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 
 ADMINISTRATOR = "adminmentorapredict"
+# The account the load tests sign in with; load-tests.py names the same one.
+LOAD_TEST_ACCOUNT = "pruebascarga"
 REALM = "mentora"
 # The database of identity-service in AWS: RDS reserves the word "identity".
 IDENTITY_DATABASE = "idn"
@@ -166,7 +168,7 @@ def keycloak_data(settings: Settings, net: dict, bastion: dict, backup: str = ""
 
 
 def identity_service(settings: Settings, image: str, identity: dict, secrets: dict) -> dict:
-    return {
+    service = {
         "image": image,
         "port": 8080,
         "cpu": 512,
@@ -196,6 +198,12 @@ def identity_service(settings: Settings, image: str, identity: dict, secrets: di
             "IDN_KEYCLOAK_CLIENT_SECRET")}
         | {"IDN_VALKEY_URL": f"{identity['valkey_secret_arn']}:url::"},
     }
+    # Also in production while it is a laboratory with fictitious data and keeps load tests: an
+    # administrator whose password is not temporary has to go before real data.
+    if "IDN_LOAD_TEST_PASSWORD" in secrets:
+        service["environment"]["IDN_LOAD_TEST_USERNAME"] = LOAD_TEST_ACCOUNT
+        service["secrets"]["IDN_LOAD_TEST_PASSWORD"] = secrets["IDN_LOAD_TEST_PASSWORD"]
+    return service
 
 
 def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: dict,

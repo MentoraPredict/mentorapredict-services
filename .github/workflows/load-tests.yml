@@ -5,11 +5,13 @@ name: Load tests
 # - ci.yml calls it as job 9 (environment qa) in a pull request to qa or main and when a manual run of
 #   the CI asks for it. cd.yml calls it after the deployment of production (environment prod).
 #   It can also be run alone: Actions > Load tests > Run workflow.
-# - The GitHub environment is MOD-<lab>-QA or MOD-<lab>-PROD, with its own address and account of the
-#   test. Production takes only the smoke profile; tests/load/lib/config.js enforces it too, and the
-#   environment of production waits for its reviewers.
-# - It is red when it cannot test: the environment is not configured, or the laboratory is off or does
-#   not answer. A green run that tested nothing would hide a laboratory that is down.
+# - The GitHub environment is MOD-<lab>-QA or MOD-<lab>-PROD. It needs only the secret
+#   LOAD_PASSWORD: the user name is the account the deployment creates, and the address is asked to
+#   the account of the laboratory (LOAD_BASE_URL overrides it). Production takes only the smoke
+#   profile; tests/load/lib/config.js enforces it too, and its environment waits for its reviewers.
+# - QA is tested in every laboratory that is on (TODOS); one that is off or not configured is skipped.
+# - It is red when an environment does not answer or crosses a threshold, and when no laboratory could
+#   be tested. A green run that tested nothing would hide a laboratory that is down.
 # - The repository variable LOAD_TESTS_PROD set to "false" turns off the runs against production (here,
 #   for a direct run, and in cd.yml). There is no switch for QA: it is part of the CI.
 # The settings are listed in tests/load/README.md, section "In GitHub Actions".
@@ -24,11 +26,11 @@ on:
         options: [qa, prod]
         default: qa
       laboratorio:
-        description: Laboratorio cuyo entorno se prueba
+        description: Laboratorio cuyo entorno se prueba (TODOS, solo en qa, prueba los encendidos)
         required: true
         type: choice
-        options: [A, B, C]
-        default: A
+        options: [TODOS, A, B, C]
+        default: TODOS
       guion:
         description: Guion de k6 dentro de tests/load
         required: true
@@ -59,7 +61,7 @@ on:
       laboratorio:
         required: false
         type: string
-        default: A
+        default: TODOS
       guion:
         required: false
         type: string
@@ -86,20 +88,51 @@ env:
   K6_SHA256: "c4f9525c6fbd544a27e9bd72edbb318627ecdb16a4b9cd0ffd8b6ea1006bd8a3"
 
 jobs:
-  carga:
-    name: 1. Pruebas de carga (${{ inputs.entorno }} ${{ inputs.laboratorio }})
+  seleccion:
+    name: 1. Elegir laboratorios
     # Production can be switched off with the repository variable LOAD_TESTS_PROD set to "false".
     if: ${{ inputs.entorno != 'prod' || vars.LOAD_TESTS_PROD != 'false' }}
+    runs-on: ubuntu-latest
+    outputs:
+      labs: ${{ steps.labs.outputs.labs }}
+    steps:
+      - name: Elegir laboratorios
+        id: labs
+        env:
+          LAB: ${{ inputs.laboratorio }}
+          ENTORNO: ${{ inputs.entorno }}
+        run: |
+          case "$LAB" in
+            A | B | C) labs="[\"$LAB\"]" ;;
+            TODOS)
+              if [ "$ENTORNO" = prod ]; then
+                echo "::error::Producción se prueba en un laboratorio concreto: elija A, B o C."
+                exit 1
+              fi
+              labs='["A","B","C"]' ;;
+            *)
+              echo "::error::Laboratorio desconocido: use TODOS, A, B o C."
+              exit 1 ;;
+          esac
+          echo "labs=$labs" >> "$GITHUB_OUTPUT"
+
+  carga:
+    name: 2. Pruebas de carga (${{ inputs.entorno }} ${{ matrix.lab }})
+    needs: seleccion
+    strategy:
+      fail-fast: false
+      matrix:
+        lab: ${{ fromJSON(needs.seleccion.outputs.labs) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read
-    environment: MOD-${{ inputs.laboratorio }}-${{ inputs.entorno == 'prod' && 'PROD' || 'QA' }}
+    environment: MOD-${{ matrix.lab }}-${{ inputs.entorno == 'prod' && 'PROD' || 'QA' }}
     # One run per laboratory and environment: two at once would double the load and lock the account
     # of the test. It is set on the job, not on the workflow, so it also holds when it is called.
     concurrency:
-      group: load-tests-${{ inputs.entorno }}-${{ inputs.laboratorio }}
+      group: load-tests-${{ inputs.entorno }}-${{ matrix.lab }}
       cancel-in-progress: false
     steps:
       - name: Exigir que producción pida aprobación
@@ -107,7 +140,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ENVIRONMENT_NAME: MOD-${{ inputs.laboratorio }}-PROD
+          ENVIRONMENT_NAME: MOD-${{ matrix.lab }}-PROD
         run: |
           reviewers="$(gh api "repos/$REPO/environments/$ENVIRONMENT_NAME" \
             --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length')"
@@ -124,7 +157,7 @@ jobs:
       - name: Comprobar que el entorno está listo
         id: check
         env:
-          LABORATORIO: ${{ inputs.laboratorio }}
+          LABORATORIO: ${{ matrix.lab }}
           ENTORNO: ${{ inputs.entorno }}
           SCRIPT: ${{ inputs.guion }}
           PROFILE: ${{ inputs.perfil }}
@@ -133,6 +166,12 @@ jobs:
           LOAD_BASE_URL: ${{ vars.LOAD_BASE_URL }}
           LOAD_USERNAME: ${{ secrets.LOAD_USERNAME }}
           LOAD_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
+          # Only to ask the laboratory for the address of its API when there is no LOAD_BASE_URL.
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
         run: python3 .github/scripts/load-tests.py precheck
       - name: Instalar k6
         if: steps.check.outputs.ready == 'true'
@@ -155,7 +194,7 @@ jobs:
           PROFILE: ${{ steps.check.outputs.profile }}
           SCENARIOS: ${{ steps.check.outputs.scenarios }}
           RATE_FACTOR: ${{ steps.check.outputs.factor }}
-          LOAD_USERNAME: ${{ secrets.LOAD_USERNAME }}
+          LOAD_USERNAME: ${{ secrets.LOAD_USERNAME || steps.check.outputs.default_username }}
           LOAD_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
         run: |
           mkdir -p tests/load/results
@@ -167,7 +206,7 @@ jobs:
       - name: Resumir el resultado
         if: always() && steps.check.outputs.ready == 'true'
         env:
-          LABORATORIO: ${{ inputs.laboratorio }}
+          LABORATORIO: ${{ matrix.lab }}
           ENTORNO: ${{ steps.check.outputs.target }}
           PROFILE: ${{ steps.check.outputs.profile }}
         run: python3 .github/scripts/load-tests.py summary
@@ -175,7 +214,9 @@ jobs:
         if: always() && steps.check.outputs.ready == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: load-tests-${{ steps.check.outputs.target }}-${{ inputs.laboratorio }}
+          name: load-tests-${{ steps.check.outputs.target }}-${{ matrix.lab }}
+          # "Re-run failed jobs" tests the laboratory again under the same name.
+          overwrite: true
           path: tests/load/results/
           if-no-files-found: warn
           retention-days: 14
@@ -186,3 +227,26 @@ jobs:
         run: |
           echo "::error::k6 ended with exit code ${EXIT_CODE}: a threshold was crossed or the test could not start. See the summary and the artifact."
           exit 1
+
+  # A laboratory that is off is skipped, so this job is what keeps an empty run from passing.
+  resultado:
+    name: 3. Resultado de las pruebas de carga
+    needs: [seleccion, carga]
+    if: always() && needs.seleccion.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Descargar las mediciones
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: load-tests-${{ inputs.entorno }}-*
+          path: results
+      - name: Exigir que se haya probado algún laboratorio
+        env:
+          CARGA: ${{ needs.carga.result }}
+        run: |
+          python3 .github/scripts/load-tests.py result
+          test "$CARGA" = success
