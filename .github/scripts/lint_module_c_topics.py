@@ -199,7 +199,6 @@ def validate_service_catalog(
             if (
                 topic in service["consumes"]
                 and code not in readers
-                and topic not in lake_ingestion.get(code, [])
             ):
                 raise ValueError(
                     f"services.{code} cannot directly consume restricted topic {topic!r}"
@@ -209,9 +208,9 @@ def validate_service_catalog(
         if code not in services or not isinstance(topics, list):
             raise ValueError(f"lakeIngestion.{code} must reference a known service and topic list")
         for topic in topics:
-            if topic not in services[code]["consumes"] or topic not in restricted_reads:
+            if topic not in topic_owners or topic not in restricted_reads:
                 raise ValueError(
-                    f"lakeIngestion.{code} may only include topics declared as restricted consumes"
+                    f"lakeIngestion.{code} may only include Module C topics declared as restricted reads"
                 )
 
     missing_producers = set(topic_owners).difference(published_by)

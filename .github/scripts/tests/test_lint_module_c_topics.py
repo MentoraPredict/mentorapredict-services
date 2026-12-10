@@ -67,7 +67,7 @@ class ModuleCTopicContractTests(unittest.TestCase):
 
     def test_restricted_topic_is_not_granted_as_direct_access(self) -> None:
         service_catalog = copy.deepcopy(self.service_catalog)
-        service_catalog["lakeIngestion"]["anl"].remove("mp.aul.actividad.v1")
+        service_catalog["services"]["anl"]["consumes"].append("mp.aul.actividad.v1")
         with self.assertRaisesRegex(ValueError, "cannot directly consume restricted topic"):
             lint_module_c_topics.validate_service_catalog(
                 self.topic_catalog, service_catalog
