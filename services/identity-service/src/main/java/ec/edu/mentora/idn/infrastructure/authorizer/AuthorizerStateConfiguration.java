@@ -16,8 +16,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "mentora.authorizer.enabled", havingValue = "true")
 @EnableScheduling
-// The wiring of the publication names each of its adapters.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class AuthorizerStateConfiguration {
 
   @Bean

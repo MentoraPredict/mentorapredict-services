@@ -18,8 +18,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /** Acceptance of the renewal, the closure, the revocation and the change of password. */
 @LocalSignInTest
-// The scenarios cross the routes of the sessions and the revocation.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class LocalSessionIT {
   private static final String OTHER = "otra clave larga 2027";
 

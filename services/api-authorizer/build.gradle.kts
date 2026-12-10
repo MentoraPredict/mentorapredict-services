@@ -63,10 +63,3 @@ val lambdaZip =
     }
 
 tasks.named("assemble") { dependsOn(lambdaZip) }
-
-// Tests name more types than a production class. Production code keeps the default limit.
-listOf("checkstyleTest", "checkstyleIntegrationTest").forEach { name ->
-    tasks.named<Checkstyle>(name) {
-        configProperties = mapOf("max.parameters" to "4", "max.class.fan.out" to "15")
-    }
-}

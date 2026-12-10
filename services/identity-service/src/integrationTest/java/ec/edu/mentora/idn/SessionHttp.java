@@ -19,8 +19,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /** Test support: the requests of an application against the routes of the sessions. */
-// It translates the requests of a test into those of the web layer, with its own types.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @TestComponent
 class SessionHttp {
   static final String CHOSEN = "mi clave larga 2026";

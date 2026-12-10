@@ -21,8 +21,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Test support: the institution of the installation, its local method and its people. */
 @TestComponent
-// It prepares the data through the use cases an administrator reaches.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class LocalPeople {
   @Autowired private ReadInstallationUseCase installation;
   @Autowired private ReadAccessProvidersUseCase providers;

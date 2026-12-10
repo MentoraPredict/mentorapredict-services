@@ -12,8 +12,6 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 /** Stateless API protected with bearer access tokens. */
 @Configuration(proxyBeanMethods = false)
-// The filter chain names each of its filters and what they need.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class SecurityConfiguration {
 
   @Bean

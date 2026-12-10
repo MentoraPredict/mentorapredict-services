@@ -18,8 +18,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /** Acceptance of the sign-in with user name and password, from the account to its token. */
-// The acceptance scenarios cross the account, its roles, the routes and the logs.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @LocalSignInTest
 @ExtendWith(OutputCaptureExtension.class)
 class LocalSignInIT {

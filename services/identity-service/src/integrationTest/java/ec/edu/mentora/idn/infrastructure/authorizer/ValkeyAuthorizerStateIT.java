@@ -19,8 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 
 /** The keys of the authorizer contract in a real Valkey. */
-// A test against a container names more types than a production class.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class ValkeyAuthorizerStateIT {
   private static final GenericContainer<?> VALKEY =
       new GenericContainer<>("valkey/valkey:8-alpine").withExposedPorts(6379);

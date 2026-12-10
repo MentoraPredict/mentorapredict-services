@@ -15,8 +15,6 @@ import org.jspecify.annotations.Nullable;
  * The authorizer wired from the environment of the function. The entry point finds it through the
  * service loader, so it does not depend on the adapters.
  */
-// The composition root names every adapter.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 public final class EnvironmentAuthorizer implements AuthorizeRequestUseCase {
   private final AuthorizeRequestUseCase authorizer;
 

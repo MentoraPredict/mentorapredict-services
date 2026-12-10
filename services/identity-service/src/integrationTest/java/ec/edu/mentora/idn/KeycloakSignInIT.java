@@ -21,8 +21,6 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** Acceptance of the sign-in with Keycloak: from the account to a token of identity-service. */
-// The scenario crosses the account, Keycloak, the routes and the revocation.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @LocalSignInTest
 class KeycloakSignInIT {
   private static final String APPLICATION = "https://app.example.test/auth/callback";

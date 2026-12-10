@@ -34,13 +34,3 @@ openApiGenerate {
     configOptions.put("documentationProvider", "springdoc")
     configOptions.put("annotationLibrary", "swagger2")
 }
-
-// Route tests mock the use cases and drive the HTTP API, so each one names more types than a
-// production class. Production code keeps the default limit.
-tasks.named<Checkstyle>("checkstyleTest") {
-    configProperties =
-        mapOf(
-            "max.parameters" to "4",
-            "max.class.fan.out" to "15",
-        )
-}
