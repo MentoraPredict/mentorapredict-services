@@ -10,6 +10,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG_PATH = ROOT / "libs" / "contracts" / "events" / "module-c-topics.json"
+SERVICE_CATALOG_PATH = ROOT / "libs" / "contracts" / "events" / "module-c-service-topics.json"
 TOPIC_PATTERN = re.compile(
     r"^mp\.(?P<producer>aul|cnt|asg|cue|grd|att|atc|anl|rpt|rsk)"
     r"\.(?P<aggregate>[a-z][a-z0-9]*)\.v(?P<version>[1-9][0-9]*)$"
@@ -122,16 +123,89 @@ def validate_catalog(catalog: dict[str, Any]) -> int:
     return len(topics)
 
 
+def validate_service_catalog(
+    topic_catalog: dict[str, Any], service_catalog: dict[str, Any]
+) -> int:
+    """Validate exact producer/consumer permissions against the owned topic set."""
+    if not isinstance(service_catalog, dict):
+        raise ValueError("service catalogue root must be a JSON object")
+
+    services = service_catalog.get("services")
+    if not isinstance(services, dict) or not services:
+        raise ValueError("service catalogue must contain a non-empty services object")
+
+    topic_owners = {
+        entry["topic"]: entry["producer"] for entry in topic_catalog.get("topics", [])
+    }
+    allowed_prefixes = service_catalog.get("allowedExternalPrefixes", [])
+    if not isinstance(allowed_prefixes, list) or not all(
+        isinstance(prefix, str) and prefix.startswith("mp.") for prefix in allowed_prefixes
+    ):
+        raise ValueError("allowedExternalPrefixes must contain valid topic prefixes")
+
+    published_by: dict[str, str] = {}
+    for code, service in services.items():
+        if not isinstance(code, str) or not re.fullmatch(r"[a-z]{3}", code):
+            raise ValueError(f"invalid service code: {code!r}")
+        if not isinstance(service, dict) or not isinstance(service.get("name"), str):
+            raise ValueError(f"services.{code} must define a service name")
+
+        for field in ("produces", "consumes"):
+            topics = service.get(field)
+            if not isinstance(topics, list) or not all(
+                isinstance(topic, str) and topic and "*" not in topic for topic in topics
+            ):
+                raise ValueError(f"services.{code}.{field} must be an explicit topic list")
+            if len(topics) != len(set(topics)):
+                raise ValueError(f"services.{code}.{field} contains duplicate topics")
+
+        for topic in service["produces"]:
+            if topic not in topic_owners:
+                raise ValueError(
+                    f"services.{code} produces {topic!r}, which is not owned by Module C"
+                )
+            if topic_owners[topic] != code:
+                raise ValueError(
+                    f"services.{code} cannot produce {topic!r}; owner is {topic_owners[topic]!r}"
+                )
+            if topic in published_by:
+                raise ValueError(f"{topic!r} has more than one producer")
+            published_by[topic] = code
+
+        for topic in service["consumes"]:
+            if topic not in topic_owners and not any(
+                topic.startswith(prefix) for prefix in allowed_prefixes
+            ):
+                raise ValueError(
+                    f"services.{code} consumes {topic!r}, outside the owned and allowed external catalogues"
+                )
+
+    missing_producers = set(topic_owners).difference(published_by)
+    if missing_producers:
+        raise ValueError(
+            "topics without an explicit service producer: "
+            + ", ".join(sorted(missing_producers))
+        )
+
+    return len(services)
+
+
 def main() -> int:
     try:
         with CATALOG_PATH.open(encoding="utf-8") as catalog_file:
             catalog = json.load(catalog_file)
+        with SERVICE_CATALOG_PATH.open(encoding="utf-8") as service_catalog_file:
+            service_catalog = json.load(service_catalog_file)
         count = validate_catalog(catalog)
+        service_count = validate_service_catalog(catalog, service_catalog)
     except (OSError, json.JSONDecodeError, ValueError) as error:
         print(f"Module C topic validation failed: {error}", file=sys.stderr)
         return 1
 
-    print(f"Validated {count} Module C Kafka topic definitions.")
+    print(
+        f"Validated {count} Module C topics and explicit access for "
+        f"{service_count} services."
+    )
     return 0
 
 
