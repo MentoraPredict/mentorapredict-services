@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.application.session;
 import ec.edu.mentora.idn.application.access.SignInMethods;
 import ec.edu.mentora.idn.application.port.in.session.BeginRedirectSignInUseCase;
 import ec.edu.mentora.idn.application.port.in.session.RedirectSignInStart;
-import ec.edu.mentora.idn.application.port.out.provider.SignInRequest;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInRequest;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.net.URI;
 import java.util.Optional;

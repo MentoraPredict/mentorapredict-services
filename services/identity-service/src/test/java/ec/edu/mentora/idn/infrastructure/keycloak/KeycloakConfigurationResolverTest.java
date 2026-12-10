@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationStorePort;
 import ec.edu.mentora.idn.application.port.out.provider.ProviderSecretProtectionPort;
-import ec.edu.mentora.idn.application.port.out.provider.StoredKeycloakConfiguration;
+import ec.edu.mentora.idn.application.port.out.provider.KeycloakConfigurationStorePort.StoredKeycloakConfiguration;
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
 import java.net.URI;
 import java.util.Optional;

@@ -3,10 +3,10 @@ package ec.edu.mentora.idn.application.access;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ec.edu.mentora.idn.application.port.out.provider.NewUser;
-import ec.edu.mentora.idn.application.port.out.provider.ProvisioningOutcome;
-import ec.edu.mentora.idn.application.port.out.provider.RedirectReturn;
-import ec.edu.mentora.idn.application.port.out.provider.SignInOutcome;
+import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.NewUser;
+import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.ProvisioningOutcome;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.RedirectReturn;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInOutcome;
 import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import java.util.Map;
 import java.util.Set;

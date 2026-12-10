@@ -4,7 +4,7 @@ import ec.edu.mentora.idn.application.session.RedirectSignInSettings;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.out.provider.SignInOutcome;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInOutcome;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;

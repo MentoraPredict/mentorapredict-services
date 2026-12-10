@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.application.session;
 
-import ec.edu.mentora.idn.application.port.out.provider.SignInOutcome;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInOutcome;
 import ec.edu.mentora.idn.domain.access.ProviderRef;
 import ec.edu.mentora.idn.domain.session.PendingSignIn;
 import ec.edu.mentora.idn.domain.session.SessionSource;

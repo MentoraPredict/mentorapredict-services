@@ -2,7 +2,7 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.application.port.out.provider.NewUser;
+import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort.NewUser;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
 import ec.edu.mentora.idn.domain.access.ProviderRef;
 import java.util.UUID;

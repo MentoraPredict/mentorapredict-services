@@ -7,6 +7,7 @@ import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.session.SessionClient;
 import ec.edu.mentora.idn.interfaces.rest.model.SignInRequest;
 import org.springframework.stereotype.Component;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInRequest;
 
 /** Runs a sign-in for the institution of the installation, with the password erased at the end. */
 @Component

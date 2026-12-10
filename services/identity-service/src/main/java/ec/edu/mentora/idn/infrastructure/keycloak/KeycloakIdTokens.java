@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
-import ec.edu.mentora.idn.application.port.out.provider.SignInOutcome;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInOutcome;
 import java.util.List;
 import java.util.Set;
 import org.springframework.security.oauth2.jwt.BadJwtException;

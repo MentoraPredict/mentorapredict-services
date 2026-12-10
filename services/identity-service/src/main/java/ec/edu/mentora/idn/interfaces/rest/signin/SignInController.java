@@ -8,6 +8,7 @@ import ec.edu.mentora.idn.interfaces.rest.model.SignInRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInRequest;
 
 /** REST adapter of the sign-in with user name and password. Public: it is how to get a token. */
 @RestController

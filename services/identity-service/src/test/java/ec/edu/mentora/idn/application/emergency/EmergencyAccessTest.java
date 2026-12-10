@@ -2,9 +2,11 @@ package ec.edu.mentora.idn.application.emergency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ec.edu.mentora.idn.application.port.in.emergency.ConfirmEmergencyActivationUseCase.Status;
-import ec.edu.mentora.idn.application.port.in.emergency.EmergencyActivationResult;
-import ec.edu.mentora.idn.application.port.in.emergency.EmergencySignInResult;
+import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.ActivationResult;
+import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.ActivationStatus;
+import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.ConfirmationStatus;
+import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.SignInResult;
+import ec.edu.mentora.idn.application.port.in.emergency.EmergencyAdministratorUseCase.SignInStatus;
 import ec.edu.mentora.idn.domain.account.PasswordCredentials;
 import ec.edu.mentora.idn.domain.emergency.EmergencyUse;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.FailedAttempts;
@@ -31,15 +33,15 @@ class EmergencyAccessTest {
   @Test
   void theFirstAccountIsActivatedAndThenSignsIn() {
     assertThat(begin("rector", PASSWORD, SECRET).status())
-        .isEqualTo(EmergencyActivationResult.Status.ENROLLED);
+        .isEqualTo(ActivationStatus.ENROLLED);
     assertThat(signIn("rector", PASSWORD).status())
-        .isEqualTo(EmergencySignInResult.Status.REJECTED);
+        .isEqualTo(SignInStatus.REJECTED);
 
-    assertThat(confirm("rector", PASSWORD)).isEqualTo(Status.ACTIVATED);
+    assertThat(confirm("rector", PASSWORD)).isEqualTo(ConfirmationStatus.ACTIVATED);
     later();
 
     assertThat(signIn("Rector", PASSWORD).status())
-        .isEqualTo(EmergencySignInResult.Status.SIGNED_IN);
+        .isEqualTo(SignInStatus.SIGNED_IN);
     assertThat(grants)
         .singleElement()
         .satisfies(grant -> assertThat(grant.roles()).containsExactly("ADM"));
@@ -50,7 +52,7 @@ class EmergencyAccessTest {
     activate();
 
     assertThat(signIn("rector", PASSWORD).status())
-        .isEqualTo(EmergencySignInResult.Status.REJECTED);
+        .isEqualTo(SignInStatus.REJECTED);
   }
 
   @Test
@@ -62,12 +64,12 @@ class EmergencyAccessTest {
     }
 
     assertThat(signIn("rector", PASSWORD).status())
-        .isEqualTo(EmergencySignInResult.Status.REJECTED);
+        .isEqualTo(SignInStatus.REJECTED);
     assertThat(store.uses().getLast().outcome()).isEqualTo(EmergencyUse.Outcome.LOCKED);
 
     now = now.plus(FailedAttempts.LOCK);
     assertThat(signIn("rector", PASSWORD).status())
-        .isEqualTo(EmergencySignInResult.Status.SIGNED_IN);
+        .isEqualTo(SignInStatus.SIGNED_IN);
   }
 
   @Test
@@ -75,17 +77,17 @@ class EmergencyAccessTest {
     activate();
 
     assertThat(begin("intruder", PASSWORD, SECRET).status())
-        .isEqualTo(EmergencyActivationResult.Status.REJECTED);
+        .isEqualTo(ActivationStatus.REJECTED);
   }
 
   @Test
   void aWrongSecretOrAWeakPasswordStartsNothing() {
     assertThat(begin("rector", PASSWORD, "guess").status())
-        .isEqualTo(EmergencyActivationResult.Status.REJECTED);
+        .isEqualTo(ActivationStatus.REJECTED);
     assertThat(begin("rector", "short", SECRET).status())
-        .isEqualTo(EmergencyActivationResult.Status.INVALID);
+        .isEqualTo(ActivationStatus.INVALID);
     assertThat(signIn("nobody", PASSWORD).status())
-        .isEqualTo(EmergencySignInResult.Status.REJECTED);
+        .isEqualTo(SignInStatus.REJECTED);
     assertThat(store.uses()).allMatch(use -> use.outcome() == EmergencyUse.Outcome.REFUSED);
   }
 
@@ -98,26 +100,27 @@ class EmergencyAccessTest {
     now = now.plusSeconds(60);
   }
 
-  private EmergencyActivationResult begin(String username, String password, String secret) {
-    return new BeginEmergencyActivation(
-            store, SECRET::equals, new EmergencyEnrolment(store, fakes, fakes))
-        .execute(institution, credentials(username, password), secret);
+  private ActivationResult begin(String username, String password, String secret) {
+    return administrator().beginActivation(institution, credentials(username, password), secret);
   }
 
-  private Status confirm(String username, String password) {
-    return new ConfirmEmergencyActivation(store, attempts())
-        .execute(institution, credentials(username, password), code());
+  private ConfirmationStatus confirm(String username, String password) {
+    return administrator().confirmActivation(institution, credentials(username, password), code());
   }
 
-  private EmergencySignInResult signIn(String username, String password) {
-    return new SignInEmergencyAdministrator(
-            store,
-            attempts(),
-            grant -> {
-              grants.add(grant);
-              return new IssuedAccessToken("token", now.plusSeconds(300));
-            })
-        .execute(institution, credentials(username, password), code());
+  private SignInResult signIn(String username, String password) {
+    return administrator().signIn(institution, credentials(username, password), code());
+  }
+
+  private ManageEmergencyAdministrator administrator() {
+    return new ManageEmergencyAdministrator(
+        store,
+        new EmergencyEnrolment(store, fakes, fakes, SECRET::equals),
+        attempts(),
+        grant -> {
+          grants.add(grant);
+          return new IssuedAccessToken("token", now.plusSeconds(300));
+        });
   }
 
   private EmergencyAttempts attempts() {
