@@ -52,7 +52,7 @@ jobs:
           sha="$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' <<< "$run")"
           attempt="$(jq -er '.run_attempt | select(type == "number")' <<< "$run")"
           gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
-            | jq -e --arg name "3. Construir ($SERVICE)" --arg former "Construir ($SERVICE)" \
+            | jq -e --arg name "2. Construir ($SERVICE)" --arg former "Construir ($SERVICE)" \
               'any(.[].jobs[]; (.name == $name or .name == $former) and .conclusion == "success")' >/dev/null
           printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
       - name: Descargar la imagen verificada
