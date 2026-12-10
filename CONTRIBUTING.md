@@ -185,8 +185,8 @@ When a promotion is too big to review at once (for example the first one, with h
 
 ## 8. Tags and releases
 
-Tags and releases are created automatically when a PR is merged into `qa` or `main`; you do not create them by hand.
+Tags and releases are created automatically by the CD, after what was merged into `qa` or `main` is deployed; you do not create them by hand. A run that fails, or that skips every laboratory, creates none.
 
-- A merge into `qa` creates a release candidate tag `vX.Y.Z-rc.N` (pre-release).
-- A merge into `main` creates the stable tag `vX.Y.Z` and its GitHub Release with generated notes.
+- A deployment of `qa` creates a release candidate tag `vX.Y.Z-rc.N` (pre-release).
+- A deployment of `main` creates the stable tag `vX.Y.Z` and its GitHub Release with generated notes.
 - The version comes from your commits: `feat` raises the minor number; `fix`, `hotfix` and `perf` raise the patch number; a `!` after the type or a `BREAKING CHANGE:` footer is a breaking change. Commits of type `docs`, `style`, `refactor`, `test`, `build`, `ci` and `chore` do not create a release.

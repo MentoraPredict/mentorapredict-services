@@ -39,7 +39,8 @@ jobs:
 
 Use `ALL-SERVICES` to check every supported service.
 The image workflow can also be called as a reusable job with
-`uses: ./.github/workflows/cd.yml` and the same `servicio` input.
+`uses: ./.github/workflows/cd.yml` and the same `servicio` input. Its caller must grant
+`contents: write`, which the job that tags a version asks for.
 
 Each service owns `services/<service>/Dockerfile`. The build context is the
 repository root, so the Dockerfile and its `Dockerfile.dockerignore` should

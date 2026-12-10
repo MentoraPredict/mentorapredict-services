@@ -365,6 +365,39 @@ class AccountTest(unittest.TestCase):
         self.assertNotIn("hunter2", str(caught.exception))
 
 
+class DeploymentEvidenceTest(unittest.TestCase):
+    """Only a real deployment may lead to the tag of a version."""
+
+    def run_apply(self, **patches):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "output.txt"
+            output.write_text("", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}), \
+                    mock.patch.multiple(deploy, settings_from=lambda env: settings(),
+                                        ensure_state=mock.DEFAULT, **patches), \
+                    mock.patch("builtins.print"):
+                code = deploy.main(["apply"])
+            return code, output.read_text(encoding="utf-8")
+
+    def test_a_deployment_is_reported(self):
+        code, output = self.run_apply(check_account=lambda *a: None,
+                                      apply_environment=lambda *a: None)
+        self.assertEqual((0, "deployed=true\n"), (code, output))
+
+    def test_a_skipped_environment_reports_nothing(self):
+        def skip(*arguments):
+            raise deploy.Skipped("PERMITIR_DESPLIEGUE_AWS is not true.")
+
+        self.assertEqual((0, ""), self.run_apply(check_account=skip, apply_environment=skip))
+
+    def test_a_failed_deployment_reports_nothing(self):
+        def fail(*arguments):
+            raise deploy.DeployError("a layer failed")
+
+        self.assertEqual((1, ""), self.run_apply(check_account=lambda *a: None,
+                                                 apply_environment=fail))
+
+
 class SecretsTest(unittest.TestCase):
     class Fake(deploy.Cloud):
         def __init__(self, work, existing):
