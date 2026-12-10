@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.attendance.application.AsistenciaService;
-import ec.edu.mentora.attendance.application.ConflictoAsistenciaException;
 import ec.edu.mentora.attendance.application.RecursoNoEncontradoException;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider.Actor;
@@ -12,6 +11,7 @@ import ec.edu.mentora.attendance.application.port.out.ActorProvider.Role;
 import ec.edu.mentora.attendance.application.port.out.ProyeccionRelaciones;
 import ec.edu.mentora.attendance.application.port.out.RelacionAcademicaPort;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
+import ec.edu.mentora.attendance.domain.RegistroAsistencia;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -70,7 +70,8 @@ class AsistenciaConcurrenciaIT {
   }
 
   @Test
-  void onlyOneConcurrentAttendanceRecordCanBeCreatedAndCloseEventIsUnique() throws Exception {
+  @SuppressWarnings("checkstyle:MethodLength")
+  void concurrentDuplicateRegistrationsKeepOneRecordAndOneEvent() throws Exception {
     UUID classroomId = UUID.randomUUID();
     UUID studentId = UUID.randomUUID();
     givenClassroom(classroomId, studentId);
@@ -80,13 +81,15 @@ class AsistenciaConcurrenciaIT {
 
     CountDownLatch ready = new CountDownLatch(2);
     CountDownLatch start = new CountDownLatch(1);
+    RegistroAsistencia first;
+    RegistroAsistencia second;
     try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-      Future<Boolean> first =
+      Future<RegistroAsistencia> firstCall =
           executor.submit(
               () ->
                   registrarUnaVez(
                       new ConcurrentAttempt(TENANT, session.id(), studentId, ready, start)));
-      Future<Boolean> second =
+      Future<RegistroAsistencia> secondCall =
           executor.submit(
               () ->
                   registrarUnaVez(
@@ -94,9 +97,12 @@ class AsistenciaConcurrenciaIT {
 
       ready.await();
       start.countDown();
-      int created = (first.get() ? 1 : 0) + (second.get() ? 1 : 0);
-      assertThat(created).isEqualTo(1);
+      first = firstCall.get();
+      second = secondCall.get();
     }
+
+    // A replay with the same state is idempotent: both callers receive the same record.
+    assertThat(second.id()).isEqualTo(first.id());
 
     service.cerrarSesion(TENANT, session.id());
     service.cerrarSesion(TENANT, session.id());
@@ -104,12 +110,19 @@ class AsistenciaConcurrenciaIT {
     Long attendanceCount =
         queryInTenant(
             TENANT, "select count(*) from registro_asistencia where sesion_id = ?", session.id());
+    Long recordEvents =
+        queryInTenant(
+            TENANT,
+            "select count(*) from outbox"
+                + " where aggregate_id = ? and event_type = 'AsistenciaRegistrada'",
+            session.id());
     Long closeEvents =
         queryInTenant(
             TENANT,
             "select count(*) from outbox where aggregate_id = ? and event_type = 'SesionCerrada'",
             session.id());
     assertThat(attendanceCount).isEqualTo(1L);
+    assertThat(recordEvents).isEqualTo(1L);
     assertThat(closeEvents).isEqualTo(1L);
   }
 
@@ -306,16 +319,13 @@ class AsistenciaConcurrenciaIT {
         "Expected the migrated table to exist");
   }
 
-  private boolean registrarUnaVez(ConcurrentAttempt attempt) {
+  private RegistroAsistencia registrarUnaVez(ConcurrentAttempt attempt) {
     StubActorConfiguration.ACTOR.set(teacher);
     attempt.ready().countDown();
     try {
       attempt.start().await();
-      service.registrar(
+      return service.registrar(
           attempt.tenantId(), attempt.sessionId(), attempt.studentId(), EstadoAsistencia.PRESENTE);
-      return true;
-    } catch (ConflictoAsistenciaException exception) {
-      return false;
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("Concurrent attendance test was interrupted", exception);
