@@ -14,9 +14,9 @@ name: CI
 # on when set to "true". The image check then runs only if the way an image is built changes.
 # Pull request to qa or main, manual and reusable runs: full static analysis and both kinds of tests.
 # Pull request to qa: also an image check of the services that will be built after the merge.
-# Job 9 runs k6 against the QA of a laboratory, in a pull request to main (what is promoted is what
-# QA already runs) and in a manual or reusable run with pruebas_de_carga. It is skipped, green, while
-# QA is not configured or does not answer; see tests/load/README.md.
+# Job 9 runs k6 against the QA of a laboratory, in a pull request to qa or main and in a manual or
+# reusable run with pruebas_de_carga. It is red while QA is not configured or does not answer: a green
+# run that tested nothing would hide a laboratory that is down; see tests/load/README.md.
 
 on:
   pull_request:
@@ -443,15 +443,21 @@ jobs:
       - name: Revisar los contratos (Redocly)
         run: npx --yes "@redocly/cli@${REDOCLY_VERSION}" lint --config .github/redocly.yaml libs/contracts/openapi/*.yaml
 
-  # k6 against the QA of a laboratory (workflow load-tests.yml). It tests what QA runs now, so it
-  # is asked for where that is what matters: in a pull request to main, which promotes it, and when a
-  # run asks for it. Without the settings of the environment, or with QA off, it ends green, skipped.
-  # The other jobs do not wait for it: a laboratory that is off must not hold back a pull request.
+  # k6 against the QA of a laboratory (workflow load-tests.yml), in a pull request to qa or main and
+  # when a run asks for it. It tests what QA runs now. Without the settings of the environment, or
+  # with the laboratory off, it fails. The other jobs do not wait for it.
   carga:
     name: 9. Pruebas de carga
-    if: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main') || inputs.pruebas_de_carga }}
+    if: >-
+      ${{ (github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main'))
+      || inputs.pruebas_de_carga }}
+    # The called job checks the reviewers of production, which needs actions: read.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/load-tests.yml
     with:
+      entorno: qa
       laboratorio: ${{ inputs.laboratorio || 'A' }}
 
   resultado:
@@ -474,7 +480,7 @@ jobs:
       TERRAFORM: ${{ needs.terraform.result }}
       OPENAPI: ${{ needs.openapi.result }}
       CARGA: ${{ needs.carga.result }}
-      HAY_CARGA: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main') || inputs.pruebas_de_carga == true }}
+      HAY_CARGA: ${{ (github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main')) || inputs.pruebas_de_carga == true }}
       RAPIDO: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
       UNITARIAS_EN_DEV: ${{ vars.CI_UNITARIAS_EN_DEV == 'true' }}
       FUNCIONALES_EN_DEV: ${{ vars.CI_FUNCIONALES_EN_DEV == 'true' }}
@@ -507,12 +513,9 @@ jobs:
             printf '| 4. Pruebas funcionales | %s |\n' "$FUNCIONALES"
             printf '| 5. Comprobar imagen | %s |\n' "$IMAGEN"
             printf '| 6. Escaneo de secretos | %s |\n' "$SECRETOS"
-            printf '| 7. Terraform | %s |
-' "$TERRAFORM"
-            printf '| 8. Contratos OpenAPI | %s |
-' "$OPENAPI"
-            printf '| 9. Pruebas de carga | %s |
-' "$CARGA"
+            printf '| 7. Terraform | %s |\n' "$TERRAFORM"
+            printf '| 8. Contratos OpenAPI | %s |\n' "$OPENAPI"
+            printf '| 9. Pruebas de carga | %s |\n' "$CARGA"
             echo '| Pruebas E2E | Todavía no hay una suite |'
             if [ "$RAPIDO" = true ] && { [ "$UNITARIAS_EN_DEV" != true ] || [ "$FUNCIONALES_EN_DEV" != true ]; }; then
               printf '\nEn PR hacia dev hay pruebas desactivadas; ejecútalas en local.\n'

@@ -75,6 +75,20 @@ class InputsTest(unittest.TestCase):
             with self.subTest(script=script), self.assertRaises(load_script.InputError):
                 load_script.read_inputs({"SCRIPT": script})
 
+    def test_the_target_defaults_to_qa(self):
+        self.assertEqual("qa", load_script.read_inputs({})["target"])
+
+    def test_an_unknown_target_is_an_error(self):
+        with self.assertRaises(load_script.InputError):
+            load_script.read_inputs({"ENTORNO": "staging"})
+
+    def test_production_takes_only_the_smoke_profile(self):
+        self.assertEqual("prod", load_script.read_inputs({"ENTORNO": "prod"})["target"])
+        for profile in ("load", "stress"):
+            with self.subTest(profile=profile), self.assertRaises(load_script.InputError):
+                load_script.read_inputs({"ENTORNO": "prod", "PROFILE": profile})
+        self.assertEqual("stress", load_script.read_inputs({"ENTORNO": "qa", "PROFILE": "stress"})["profile"])
+
     def test_a_decimal_factor_is_accepted(self):
         self.assertEqual("0.5", load_script.read_inputs({"RATE_FACTOR": "0.5"})["factor"])
 
@@ -122,7 +136,7 @@ class PrecheckTest(unittest.TestCase):
         self.assertTrue(decision["ready"])
         self.assertEqual(URL, decision["base_url"])
 
-    def test_without_settings_it_is_skipped_and_says_what_is_missing(self):
+    def test_without_settings_it_is_not_ready_and_says_what_is_missing(self):
         decision = load_script.precheck({}, probe=self.up)
         self.assertFalse(decision["ready"])
         text = " ".join(decision["reasons"])
@@ -137,10 +151,15 @@ class PrecheckTest(unittest.TestCase):
         decision = load_script.precheck({"LOAD_BASE_URL": URL, "SCENARIOS": "public"}, probe=self.up)
         self.assertTrue(decision["ready"])
 
-    def test_a_laboratory_that_does_not_answer_is_skipped_not_failed(self):
+    def test_a_laboratory_that_does_not_answer_is_not_ready(self):
         decision = load_script.precheck(CONFIGURED, probe=self.down)
         self.assertFalse(decision["ready"])
         self.assertIn("HTTP 503", decision["reasons"][0])
+
+    def test_the_reasons_name_the_environment_that_is_tested(self):
+        self.assertIn("production", load_script.precheck({"ENTORNO": "prod"}, probe=self.up)["reasons"][0])
+        self.assertIn("production", load_script.precheck({**CONFIGURED, "ENTORNO": "prod"}, probe=self.down)["reasons"][0])
+        self.assertIn("QA", load_script.precheck({}, probe=self.up)["reasons"][0])
 
     def test_a_bad_address_is_an_error(self):
         with self.assertRaises(load_script.InputError):
@@ -152,14 +171,15 @@ class PrecheckTest(unittest.TestCase):
 
 
 class OutputsTest(unittest.TestCase):
-    def test_the_outputs_and_the_notice_of_a_skipped_run(self):
+    def test_the_outputs_and_the_summary_of_a_run_that_did_not_start(self):
         with tempfile.TemporaryDirectory() as folder:
             output, summary = Path(folder, "output"), Path(folder, "summary")
             decision = load_script.precheck({}, probe=lambda url: None)
             load_script.write_outputs(decision, str(output), str(summary), "A")
             self.assertIn("ready=false", output.read_text(encoding="utf-8"))
             text = summary.read_text(encoding="utf-8")
-            self.assertIn("skipped", text)
+            self.assertIn("not run", text)
+            self.assertIn("fails on purpose", text)
             self.assertIn("LOAD_BASE_URL", text)
 
     def test_a_ready_run_writes_no_summary(self):
@@ -170,6 +190,22 @@ class OutputsTest(unittest.TestCase):
             self.assertIn("ready=true", output.read_text(encoding="utf-8"))
             self.assertIn(f"base_url={URL}", output.read_text(encoding="utf-8"))
             self.assertFalse(summary.exists())
+
+
+class ExitCodeTest(unittest.TestCase):
+    """The step of the workflow is red when the tests cannot run: a pass that tested nothing is a lie."""
+
+    def run_precheck(self, env):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder, "output")
+            env = {**env, "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(Path(folder, "summary"))}
+            return load_script.main(["load-tests.py", "precheck"], env)
+
+    def test_it_fails_when_the_environment_is_not_configured(self):
+        self.assertEqual(1, self.run_precheck({}))
+
+    def test_it_fails_when_the_inputs_are_wrong(self):
+        self.assertEqual(1, self.run_precheck({"PROFILE": "soak"}))
 
 
 class SummaryTest(unittest.TestCase):
@@ -195,6 +231,10 @@ class SummaryTest(unittest.TestCase):
     def test_it_reads_the_values_under_values(self):
         path = self.write({"metrics": {"http_req_duration": {"values": {"p(95)": 100, "p(99)": 200}}}})
         self.assertIn("| Duration p99 | 200 ms |", load_script.summarize(path, "A", "smoke"))
+
+    def test_the_title_names_production(self):
+        path = self.write({"metrics": {}})
+        self.assertTrue(load_script.summarize(path, "A", "smoke", "production").startswith("## Load tests of production A"))
 
     def test_a_missing_metric_is_not_available(self):
         self.assertIn("| Requests | n/a |", load_script.summarize(self.write({"metrics": {}}), "A", "smoke"))
