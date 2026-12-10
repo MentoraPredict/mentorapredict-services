@@ -5,7 +5,7 @@ This composition adds only Module C-owned data and configuration on top of the e
 ## What it creates
 
 - One shared RDS PostgreSQL 16 instance for QA with a separate database per Module C service. Production uses one instance per service; QA keeps one instance to control cost.
-- One ElastiCache Valkey replication group for the services that use the cache (AUL and CNT).
+- One ElastiCache Valkey replication group for AUL and CNT. Its security group accepts traffic only from those two Fargate task security groups; other C services have no network ingress to Valkey.
 - One KMS key for the shared data resources and one KMS key per service.
 - One Secrets Manager secret for the runtime database role and one for the migration role of each service, plus one secret for the Valkey auth token.
 - One ECS task role and least-privilege IAM policy per service. The role trust is restricted to ECS tasks in the account and region. With `create_service_roles = false`, each service reuses `existing_service_role_arn`; this is only a Learner Lab fallback and does not provide per-service IAM isolation.
@@ -22,7 +22,8 @@ The composition consumes outputs from Module A. Fill `qa.tfvars` with:
 | --- | --- |
 | `vpc_id` | Network composition output `vpc_id` |
 | `data_subnet_ids` | Network composition output `subnet_ids_by_tier["datos"]` |
-| `client_security_group_ids` | The existing Fargate task security groups from `60-platform` output `task_security_group_ids` |
+| `postgres_client_security_group_ids` | All ten existing Fargate task security groups from `60-platform` output `task_security_group_ids` |
+| `valkey_client_security_group_ids` | Only the AUL and CNT task security groups from the same `60-platform` output |
 | `kafka_bootstrap_brokers` | `62-brokers` output `kafka_bootstrap_servers` (plaintext NLB on port 9092) |
 | `create_service_roles` | `false` in the Learner Lab, which only provides `LabRole` |
 | `existing_service_role_arn` | `LabRole` ARN when `create_service_roles` is `false` |

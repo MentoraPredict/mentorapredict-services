@@ -14,8 +14,14 @@ variable "data_subnet_ids" {
     error_message = "Provide at least two data subnets in different availability zones."
   }
 }
-variable "client_security_group_ids" {
-  description = "Existing Module A ECS/Fargate task security groups allowed to reach Module C PostgreSQL and Valkey."
+variable "postgres_client_security_group_ids" {
+  description = "Existing Module A ECS/Fargate task security groups allowed to reach the Module C PostgreSQL instance."
+  type        = list(string)
+  default     = []
+}
+
+variable "valkey_client_security_group_ids" {
+  description = "Only the existing AUL and CNT ECS/Fargate task security groups allowed to reach Valkey."
   type        = list(string)
   default     = []
 }

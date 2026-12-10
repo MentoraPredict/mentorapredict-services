@@ -36,7 +36,22 @@ variables {
   name_prefix               = "mp-stg-use1"
   vpc_id                    = "vpc-0123456789abcdef0"
   data_subnet_ids           = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
-  client_security_group_ids = ["sg-0123456789abcdef0"]
+  postgres_client_security_group_ids = [
+    "sg-0123456789abcdef0",
+    "sg-0123456789abcdef1",
+    "sg-0123456789abcdef2",
+    "sg-0123456789abcdef3",
+    "sg-0123456789abcdef4",
+    "sg-0123456789abcdef5",
+    "sg-0123456789abcdef6",
+    "sg-0123456789abcdef7",
+    "sg-0123456789abcdef8",
+    "sg-0123456789abcdef9"
+  ]
+  valkey_client_security_group_ids = [
+    "sg-0123456789abcdef0",
+    "sg-0123456789abcdef1"
+  ]
   tags = {
     proyecto = "mentorapredict"
     entorno  = "staging"
@@ -55,5 +70,15 @@ run "creates_shared_data" {
   assert {
     condition     = output.valkey_endpoint == "valkey.modulo-c.internal"
     error_message = "The Valkey cache must expose its primary endpoint."
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.postgres) == 10
+    error_message = "All ten Module C task security groups may reach the isolated PostgreSQL instance."
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.valkey) == 2
+    error_message = "Only AUL and CNT task security groups may reach Valkey."
   }
 }

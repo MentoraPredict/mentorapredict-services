@@ -57,7 +57,8 @@ module "data" {
   name_prefix                     = module.tags.name_prefix
   vpc_id                          = var.vpc_id
   data_subnet_ids                 = var.data_subnet_ids
-  client_security_group_ids       = var.client_security_group_ids
+  postgres_client_security_group_ids = var.postgres_client_security_group_ids
+  valkey_client_security_group_ids   = var.valkey_client_security_group_ids
   kms_deletion_window_in_days     = var.kms_deletion_window_in_days
   rds_instance_class              = var.rds_instance_class
   rds_allocated_storage           = var.rds_allocated_storage

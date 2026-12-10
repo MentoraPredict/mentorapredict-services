@@ -58,8 +58,13 @@ variable "data_subnet_ids" {
     error_message = "QA requires at least two data subnets; production requires at least three."
   }
 }
-variable "client_security_group_ids" {
-  description = "Existing Module A ECS/Fargate task security groups allowed to reach Module C PostgreSQL and Valkey."
+variable "postgres_client_security_group_ids" {
+  description = "Existing Module A Fargate task security groups for the ten Module C services, allowed to reach PostgreSQL."
+  type        = list(string)
+  default     = []
+}
+variable "valkey_client_security_group_ids" {
+  description = "Only AUL and CNT task security groups, allowed to reach the Valkey cache."
   type        = list(string)
   default     = []
 }
