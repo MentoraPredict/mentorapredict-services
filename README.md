@@ -126,7 +126,7 @@ ec.edu.mentora.<svc>/
 
 A request goes `interfaces` (controller) → `application.port.in` (use case) → `domain`, and the use case reaches the outside through `application.port.out`, implemented in `infrastructure`. The domain and the use cases carry no Spring annotations; they are wired in the composition root.
 
-Every package has a `package-info.java` with `@NullMarked`, so NullAway checks it. Nothing else may live under the root package: `util` or `common` packages are rejected.
+NullAway checks a package when it has a `package-info.java` with `@NullMarked` or when the module lists it in `mentora.nullaway.annotatedPackages` (identity-service does, so it has no `package-info.java` files). Nothing else may live under the root package: `util` or `common` packages are rejected.
 
 The rules of DOC-CAL-08 section 3 are ArchUnit tests that live in `libs/arch-rules` and run with `./gradlew build`. A violation fails the build.
 
@@ -450,7 +450,7 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 | --- | --- |
 | Java 21 toolchain | Compiles with JDK 21 whatever JDK runs Gradle |
 | `javac` with `-Xlint:all -Werror` | Every compiler warning is an error |
-| Error Prone and NullAway | Common bugs; null safety in packages marked `@NullMarked` (JSpecify) |
+| Error Prone and NullAway | Common bugs; null safety in packages marked `@NullMarked` (JSpecify) or listed by the module |
 | Spotless (google-java-format) | Code format. Fix it with `./gradlew spotlessApply` |
 | Checkstyle | Style rules in `config/checkstyle/checkstyle.xml`, with zero warnings allowed |
 | SpotBugs | Bug patterns in the compiled code |

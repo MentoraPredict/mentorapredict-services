@@ -82,6 +82,29 @@ spotless {
     }
 }
 
+// A module can skip the package-info.java of each package and list the packages NullAway checks:
+//   extra["mentora.nullaway.annotatedPackages"] = "ec.edu.mentora.xxx"
+//   extra["mentora.nullaway.unannotatedPackages"] = "ec.edu.mentora.xxx.generated" (optional)
+// Only production code is checked, as with @NullMarked: tests are not null-marked, so they are not.
+afterEvaluate {
+    val annotatedPackages = findProperty("mentora.nullaway.annotatedPackages") as String?
+    val unannotatedPackages = findProperty("mentora.nullaway.unannotatedPackages") as String?
+    if (annotatedPackages != null) {
+        tasks.withType<JavaCompile>().configureEach {
+            options.errorprone {
+                option("NullAway:OnlyNullMarked", "false")
+                option("NullAway:AnnotatedPackages", annotatedPackages)
+                if (unannotatedPackages != null) {
+                    option("NullAway:UnannotatedSubPackages", unannotatedPackages)
+                }
+                if (name != "compileJava") {
+                    disable("NullAway")
+                }
+            }
+        }
+    }
+}
+
 // Rule H4: a service or library never depends on code of a service.
 // Only libs/* and generated contracts are allowed. The check runs after the
 // project is evaluated, so the build fails at configuration time.

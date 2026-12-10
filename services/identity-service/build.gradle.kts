@@ -3,6 +3,12 @@ plugins {
     id("mentora.openapi")
 }
 
+// NullAway checks the whole service, so no package needs a package-info.java. The classes that the
+// OpenAPI generator writes are not ours to annotate.
+extra["mentora.nullaway.annotatedPackages"] = "ec.edu.mentora.idn"
+extra["mentora.nullaway.unannotatedPackages"] =
+    "ec.edu.mentora.idn.interfaces.rest.api,ec.edu.mentora.idn.interfaces.rest.model"
+
 dependencies {
     implementation(project(":libs:platform"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")

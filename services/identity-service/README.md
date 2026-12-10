@@ -7,6 +7,29 @@ emergency administrators, and identity-service signs their tokens. It still
 accepts the tokens Keycloak issues to the applications that have not moved yet. The service validates access tokens and
 denies routes without a rule (see [Access control](#access-control)).
 
+## Packages
+
+The service has no `package-info.java`: NullAway checks everything under `ec.edu.mentora.idn`
+(see `build.gradle.kts`). Each layer is split by what it manages: `access`, `account`,
+`authorizer`, `emergency`, `history`, `installation`, `role`, `session` and `token`.
+
+| Package (under `ec.edu.mentora.idn`) | What it holds |
+| --- | --- |
+| `domain` | The model and its rules, without frameworks |
+| `application.port.in` | Input ports: the use cases the service offers, with their commands and results |
+| `application.port.out` | Output ports: what the service needs from outside (database, identity provider, modules). `provider` holds what a kind of access method can do; its adapters implement it |
+| `application.<capability>` | The use cases of each capability |
+| `infrastructure.persistence` | PostgreSQL adapters |
+| `infrastructure.keycloak` | Adapters that talk to Keycloak |
+| `infrastructure.crypto` | Signing keys, tokens, password hashing and second factors |
+| `infrastructure.messaging` | Kafka adapters |
+| `infrastructure.authorizer` | The state the API Gateway authorizer reads from Valkey |
+| `infrastructure.config` | Wiring of the use cases |
+| `interfaces.rest.<capability>` | The HTTP API; the generated interfaces and models are in `interfaces.rest.api` and `interfaces.rest.model` |
+| `interfaces.security` | Authentication and authorization of the requests |
+| `interfaces.events` | What the service does when another service says something happened |
+| `interfaces.startup` | Input adapters that act once, when the service starts |
+
 ## Run locally
 
 Requirements: JDK 21 and a running Docker Desktop. From the repository root:
