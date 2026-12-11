@@ -28,7 +28,7 @@ variable "service" {
 }
 
 variable "service_name" {
-  description = "Kubernetes and Kafka name of the service."
+  description = "ECS service name associated with this task role."
   type        = string
 }
 
@@ -47,8 +47,26 @@ variable "database_name" {
 }
 
 variable "topics" {
-  description = "Kafka topics produced or consumed by the service."
+  description = "Combined topic list retained for existing consumers of the parameter."
   type        = list(string)
+}
+
+variable "produced_topics" {
+  description = "Exact Module C topics this service is allowed to produce."
+  type        = list(string)
+  default     = []
+}
+
+variable "consumed_topics" {
+  description = "Exact Module C and approved external topics this service is allowed to consume directly."
+  type        = list(string)
+  default     = []
+}
+
+variable "lake_ingestion_topics" {
+  description = "Restricted topics this service may receive only through the approved analytics lake-ingestion path."
+  type        = list(string)
+  default     = []
 }
 
 variable "valkey_enabled" {
@@ -56,31 +74,10 @@ variable "valkey_enabled" {
   type        = bool
 }
 
-variable "namespace" {
-  description = "Kubernetes namespace of the Module C services."
-  type        = string
-  default     = "modulo-c"
-}
-
-variable "service_account_name" {
-  description = "Kubernetes service account bound to the IRSA role."
-  type        = string
-}
-
 variable "role_name_prefix" {
-  description = "Prefix of the IRSA role and database secret names."
+  description = "Prefix of the ECS task role and database secret names."
   type        = string
   default     = "mentora-qa"
-}
-
-variable "oidc_provider_arn" {
-  description = "ARN of the Module A EKS OIDC provider."
-  type        = string
-}
-
-variable "oidc_issuer" {
-  description = "Issuer URL of the Module A EKS OIDC provider without the https:// prefix."
-  type        = string
 }
 
 variable "db_host" {
@@ -123,14 +120,39 @@ variable "kafka_bootstrap_brokers" {
   default     = ""
 }
 
+variable "kafka_cluster_arn" {
+  description = "Approved MSK cluster ARN. Empty in QA, where the shared broker is plaintext and does not use IAM authentication."
+  type        = string
+  default     = ""
+}
+
+variable "kafka_consumer_group_prefix" {
+  description = "Exact consumer-group prefix owned by the service. Empty disables the consumer-group statement."
+  type        = string
+  default     = ""
+}
+
+variable "additional_kafka_read_topics" {
+  description = "Upstream Module A/B topics consumed by this service beyond the canonical Module C contract."
+  type        = list(string)
+  default     = []
+}
+
+variable "additional_policy_json" {
+  description = "Optional documented exception merged into the least-privilege policy, for example a temporary S3 grant."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
 variable "create_iam_role" {
-  description = "Create one IRSA role and policy for the service. Set false to reuse an existing role, as the Learner Lab requires."
+  description = "Create one ECS task role and policy for the service. Set false to reuse an existing role, as the Learner Lab requires."
   type        = bool
   default     = true
 }
 
 variable "existing_role_arn" {
-  description = "Existing IAM role reused by the service when create_iam_role is false, for example LabRole."
+  description = "Existing IAM role reused by the Fargate task when create_iam_role is false, for example LabRole."
   type        = string
   default     = null
   nullable    = true

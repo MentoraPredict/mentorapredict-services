@@ -1,10 +1,23 @@
 locals {
-  oidc_issuer      = replace(var.oidc_issuer, "https://", "")
   service_lower    = lower(var.service)
-  service_account  = var.service_account_name != "" ? var.service_account_name : format("%s-%s", var.role_name_prefix, local.service_lower)
   replicas_min     = var.level == 1 ? 3 : 2
   tags             = merge(var.tags, { servicio = var.service })
   service_role_arn = var.create_iam_role ? one(aws_iam_role.service[*].arn) : var.existing_role_arn
+
+  kafka_enabled = var.kafka_cluster_arn != ""
+  kafka_topic_arn = local.kafka_enabled ? replace(
+    var.kafka_cluster_arn, ":cluster/", ":topic/"
+  ) : ""
+  kafka_group_arn = local.kafka_enabled && var.kafka_consumer_group_prefix != "" ? format(
+    "%s/%s*", replace(var.kafka_cluster_arn, ":cluster/", ":group/"), var.kafka_consumer_group_prefix
+  ) : ""
+  produced_kafka_topic_arns = local.kafka_enabled ? [
+    for topic in var.produced_topics : format("%s/%s", local.kafka_topic_arn, topic)
+  ] : []
+  read_kafka_topic_arns = local.kafka_enabled ? [
+    for topic in distinct(concat(var.consumed_topics, var.lake_ingestion_topics, var.additional_kafka_read_topics)) :
+    format("%s/%s", local.kafka_topic_arn, topic)
+  ] : []
 }
 check "service_role_source" {
   assert {
@@ -84,23 +97,27 @@ resource "aws_secretsmanager_secret_rotation" "db_owner" {
 }
 data "aws_iam_policy_document" "assume_role" {
   count = var.create_iam_role ? 1 : 0
+
   statement {
-    sid     = "AllowModuleCServiceAccount"
+    sid     = "AllowEcsTasks"
     effect  = "Allow"
-    actions = ["sts:AssumeRoleWithWebIdentity"]
+    actions = ["sts:AssumeRole"]
+
     principals {
-      type        = "Federated"
-      identifiers = [var.oidc_provider_arn]
+      type        = "Service"
+      identifiers = ["ecs-tasks.amazonaws.com"]
     }
+
     condition {
       test     = "StringEquals"
-      variable = format("%s:sub", local.oidc_issuer)
-      values   = [format("system:serviceaccount:%s:%s", var.namespace, local.service_account)]
+      variable = "aws:SourceAccount"
+      values   = [var.account_id]
     }
+
     condition {
-      test     = "StringEquals"
-      variable = format("%s:aud", local.oidc_issuer)
-      values   = ["sts.amazonaws.com"]
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:ecs:${var.region}:${var.account_id}:*"]
     }
   }
 }
@@ -175,6 +192,44 @@ data "aws_iam_policy_document" "service" {
       resources = var.s3_kms_key_arns
     }
   }
+  dynamic "statement" {
+    for_each = local.kafka_enabled ? [1] : []
+    content {
+      sid       = "ConnectToKafkaCluster"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
+      resources = [var.kafka_cluster_arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = length(local.produced_kafka_topic_arns) > 0 ? [1] : []
+    content {
+      sid       = "WriteProducedKafkaTopics"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:DescribeTopic", "kafka-cluster:WriteData"]
+      resources = local.produced_kafka_topic_arns
+    }
+  }
+  dynamic "statement" {
+    for_each = length(local.read_kafka_topic_arns) > 0 ? [1] : []
+    content {
+      sid       = "ReadSubscribedKafkaTopics"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:DescribeTopic", "kafka-cluster:ReadData"]
+      resources = local.read_kafka_topic_arns
+    }
+  }
+  dynamic "statement" {
+    for_each = local.kafka_group_arn == "" ? [] : [1]
+    content {
+      sid       = "AccessOwnKafkaConsumerGroups"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
+      resources = [local.kafka_group_arn]
+    }
+  }
+
+  source_policy_documents = var.additional_policy_json == null ? [] : [var.additional_policy_json]
 }
 resource "aws_iam_role" "service" {
   count              = var.create_iam_role ? 1 : 0
@@ -225,6 +280,28 @@ resource "aws_ssm_parameter" "topics" {
   value = join(",", var.topics)
   tags  = local.tags
 }
+
+resource "aws_ssm_parameter" "produced_topics" {
+  name  = format("%s/services/%s/produced_topics", var.ssm_prefix, local.service_lower)
+  type  = "StringList"
+  value = join(",", var.produced_topics)
+  tags  = local.tags
+}
+
+resource "aws_ssm_parameter" "consumed_topics" {
+  name  = format("%s/services/%s/consumed_topics", var.ssm_prefix, local.service_lower)
+  type  = "StringList"
+  value = join(",", var.consumed_topics)
+  tags  = local.tags
+}
+
+resource "aws_ssm_parameter" "lake_ingestion_topics" {
+  count = length(var.lake_ingestion_topics) > 0 ? 1 : 0
+  name  = format("%s/services/%s/lake_ingestion_topics", var.ssm_prefix, local.service_lower)
+  type  = "StringList"
+  value = join(",", var.lake_ingestion_topics)
+  tags  = local.tags
+}
 resource "aws_ssm_parameter" "level" {
   name  = format("%s/services/%s/level", var.ssm_prefix, local.service_lower)
   type  = "String"
@@ -235,13 +312,6 @@ resource "aws_ssm_parameter" "replicas_min" {
   name  = format("%s/services/%s/replicas_min", var.ssm_prefix, local.service_lower)
   type  = "String"
   value = tostring(local.replicas_min)
-  tags  = local.tags
-}
-resource "aws_ssm_parameter" "service_account" {
-  count = var.environment == "production" ? 0 : 1
-  name  = format("%s/services/%s/service_account", var.ssm_prefix, local.service_lower)
-  type  = "String"
-  value = local.service_account
   tags  = local.tags
 }
 resource "aws_ssm_parameter" "valkey_endpoint" {

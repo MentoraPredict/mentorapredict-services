@@ -58,27 +58,48 @@ variable "data_subnet_ids" {
     error_message = "QA requires at least two data subnets; production requires at least three."
   }
 }
-variable "client_security_group_ids" {
-  description = "Legacy QA workload security groups. ECS ingress is attached by composition 83."
+variable "postgres_client_security_group_ids" {
+  description = "Existing Module A Fargate task security groups for the ten Module C services, allowed to reach PostgreSQL."
   type        = list(string)
   default     = []
 }
-variable "oidc_provider_arn" {
-  description = "Legacy QA EKS OIDC provider ARN. Production ECS roles are created by composition 83."
-  type        = string
-  default     = ""
-}
-variable "oidc_issuer" {
-  description = "Legacy QA EKS OIDC issuer without https://."
-  type        = string
-  default     = ""
+variable "valkey_client_security_group_ids" {
+  description = "Only AUL and CNT task security groups, allowed to reach the Valkey cache."
+  type        = list(string)
+  default     = []
 }
 variable "kafka_bootstrap_brokers" {
   type    = string
   default = ""
 }
+variable "kafka_cluster_arn" {
+  description = "Approved MSK cluster ARN used to scope Kafka IAM grants. Empty in QA, where the shared broker is plaintext."
+  type        = string
+  default     = ""
+}
+variable "additional_kafka_read_topics" {
+  description = "Upstream Module A/B topics consumed by C beyond the canonical contract, keyed by service code."
+  type        = map(list(string))
+  default     = {}
+}
+variable "service_overrides" {
+  description = "Documented per-service exceptions: exact consumer-group prefix, extra S3 buckets/keys and additional policy JSON."
+  type = map(object({
+    kafka_consumer_group_prefix = optional(string, "")
+    s3_bucket_arns              = optional(list(string), [])
+    s3_kms_key_arns             = optional(list(string), [])
+    additional_policy_json      = optional(string)
+  }))
+  default = {}
+  validation {
+    condition = length(setsubtract(toset(keys(var.service_overrides)), toset([
+      "AUL", "CNT", "ASG", "CUE", "GRD", "ATT", "ATC", "ANL", "RPT", "RSK"
+    ]))) == 0
+    error_message = "service_overrides contains an unknown Module C service code."
+  }
+}
 variable "create_service_roles" {
-  description = "Create legacy QA IRSA roles. Set false for production; composition 83 creates ECS task roles."
+  description = "Create one ECS task role and least-privilege policy per service. Set false only when the lab forces reuse of an existing role."
   type        = bool
   default     = true
 }
@@ -103,11 +124,6 @@ variable "rotation_lambda_arn" {
 variable "role_name_prefix" {
   type    = string
   default = "mentora-qa"
-}
-variable "namespace" {
-  description = "Legacy Kubernetes namespace retained for QA IRSA."
-  type        = string
-  default     = "modulo-c"
 }
 variable "ssm_prefix" {
   type    = string

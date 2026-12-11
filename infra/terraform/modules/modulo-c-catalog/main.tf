@@ -3,7 +3,13 @@ terraform {
 }
 
 locals {
-  services = {
+  topic_contract         = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-topics.json"))
+  service_topic_catalog  = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-service-topics.json"))
+  service_topic_contract = local.service_topic_catalog.services
+  restricted_reads       = local.service_topic_catalog.restrictedReads
+  lake_ingestion         = local.service_topic_catalog.lakeIngestion
+
+  service_definitions = {
     AUL = {
       name           = "classroom-service"
       level          = 1
@@ -11,16 +17,6 @@ locals {
       valkey_enabled = true
       s3_enabled     = false
       extensions     = ["pgcrypto"]
-      topics = [
-        "mp.aul.aula.v1",
-        "mp.aul.contenido.v1",
-        "mp.aul.tarea.v1",
-        "mp.aul.entrega.v1",
-        "mp.aul.cuestionario.v1",
-        "mp.aul.intento.v1",
-        "mp.aul.anuncio.v1",
-        "mp.aul.actividad.v1"
-      ]
     }
     CNT = {
       name           = "content-service"
@@ -29,7 +25,6 @@ locals {
       valkey_enabled = true
       s3_enabled     = true
       extensions     = ["pgcrypto"]
-      topics         = ["mp.aul.contenido.v1"]
     }
     ASG = {
       name           = "assignment-service"
@@ -38,10 +33,6 @@ locals {
       valkey_enabled = false
       s3_enabled     = true
       extensions     = ["pgcrypto"]
-      topics = [
-        "mp.aul.tarea.v1",
-        "mp.aul.entrega.v1"
-      ]
     }
     CUE = {
       name           = "quiz-service"
@@ -50,10 +41,6 @@ locals {
       valkey_enabled = false
       s3_enabled     = false
       extensions     = ["pgcrypto"]
-      topics = [
-        "mp.aul.cuestionario.v1",
-        "mp.aul.intento.v1"
-      ]
     }
     GRD = {
       name           = "grading-service"
@@ -62,20 +49,14 @@ locals {
       valkey_enabled = false
       s3_enabled     = false
       extensions     = ["pgcrypto"]
-      topics = [
-        "mp.grd.libreta-datos.v1",
-        "mp.aul.entrega.v1",
-        "mp.aul.intento.v1"
-      ]
     }
     ATT = {
       name           = "attendance-service"
       level          = 1
       database_name  = "asistencia_db"
       valkey_enabled = false
-      s3_enabled     = true
+      s3_enabled     = false
       extensions     = ["pgcrypto"]
-      topics         = []
     }
     ATC = {
       name           = "attendance-compliance-service"
@@ -84,7 +65,6 @@ locals {
       valkey_enabled = false
       s3_enabled     = false
       extensions     = ["pgcrypto"]
-      topics         = []
     }
     ANL = {
       name           = "analytics-service"
@@ -93,19 +73,6 @@ locals {
       valkey_enabled = false
       s3_enabled     = true
       extensions     = ["pgcrypto"]
-      topics = [
-        "mp.aul.aula.v1",
-        "mp.aul.contenido.v1",
-        "mp.aul.tarea.v1",
-        "mp.aul.entrega.v1",
-        "mp.aul.cuestionario.v1",
-        "mp.aul.intento.v1",
-        "mp.aul.anuncio.v1",
-        "mp.aul.actividad.v1",
-        "mp.grd.libreta-datos.v1",
-        "mp.rsk.riesgo-conductual.v1",
-        "mp.rsk.alerta-conductual.v1"
-      ]
     }
     RPT = {
       name           = "reporting-service"
@@ -114,7 +81,6 @@ locals {
       valkey_enabled = false
       s3_enabled     = true
       extensions     = ["pgcrypto"]
-      topics         = ["mp.grd.libreta-datos.v1"]
     }
     RSK = {
       name           = "risk-service"
@@ -123,90 +89,64 @@ locals {
       valkey_enabled = false
       s3_enabled     = false
       extensions     = ["pgcrypto"]
-      topics = [
-        "mp.aul.actividad.v1",
-        "mp.aul.entrega.v1",
-        "mp.rsk.riesgo-conductual.v1",
-        "mp.rsk.alerta-conductual.v1"
-      ]
     }
   }
 
+  services = {
+    for code, service in local.service_definitions :
+    code => merge(service, {
+      produced_topics = local.service_topic_contract[lower(code)].produces
+      consumed_topics = [
+        for topic in local.service_topic_contract[lower(code)].consumes :
+        topic
+        if !contains(keys(local.restricted_reads), topic) ||
+        contains(lookup(local.restricted_reads, topic, []), lower(code))
+      ]
+      lake_ingestion_topics = lookup(local.lake_ingestion, lower(code), [])
+      topics = distinct(concat(
+        local.service_topic_contract[lower(code)].produces,
+        [
+          for topic in local.service_topic_contract[lower(code)].consumes :
+          topic
+          if !contains(keys(local.restricted_reads), topic) ||
+          contains(lookup(local.restricted_reads, topic, []), lower(code))
+        ],
+        lookup(local.lake_ingestion, lower(code), [])
+      ))
+    })
+  }
+
   topics = {
-    "mp.aul.aula.v1" = {
-      partitions         = 6
+    for topic in local.topic_contract.topics :
+    topic.topic => {
+      partitions         = topic.partitions
       replication_factor = 3
-      retention_ms       = 7776000000
+      retention_ms       = topic.retentionDays * 86400000
       cleanup_policy     = "delete"
-    }
-    "mp.aul.contenido.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 2592000000
-      cleanup_policy     = "delete"
-    }
-    "mp.aul.tarea.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 2592000000
-      cleanup_policy     = "delete"
-    }
-    "mp.aul.entrega.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 31536000000
-      cleanup_policy     = "delete"
-    }
-    "mp.aul.cuestionario.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 2592000000
-      cleanup_policy     = "delete"
-    }
-    "mp.aul.intento.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 2592000000
-      cleanup_policy     = "delete"
-    }
-    "mp.aul.anuncio.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 2592000000
-      cleanup_policy     = "delete"
-    }
-    "mp.aul.actividad.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 604800000
-      cleanup_policy     = "delete"
-    }
-    "mp.grd.libreta-datos.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 31536000000
-      cleanup_policy     = "delete"
-    }
-    "mp.rsk.riesgo-conductual.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 7776000000
-      cleanup_policy     = "delete"
-    }
-    "mp.rsk.alerta-conductual.v1" = {
-      partitions         = 6
-      replication_factor = 3
-      retention_ms       = 7776000000
-      cleanup_policy     = "delete"
+      producer           = topic.producer
+      aggregate          = topic.aggregate
+      partition_key      = topic.partitionKey
+      schema             = topic.schema
+      schema_status      = topic.schemaStatus
+      restricted_readers = lookup(local.restricted_reads, topic.topic, [])
+      consumers = [
+        for code, service in local.services :
+        upper(code) if contains(service.consumed_topics, topic.topic)
+      ]
+      lake_ingestion_consumers = [
+        for code, service in local.services :
+        upper(code) if contains(service.lake_ingestion_topics, topic.topic)
+      ]
     }
   }
 }
 
 output "services" {
-  description = "Module C service catalogue."
+  description = "Module C service catalogue with explicit producer, direct-consumer and lake-ingestion topic permissions."
   value       = local.services
 }
+
 output "topics" {
-  description = "Module C Kafka topic catalogue."
+  description = "Only the 17 Module C-owned topics from the canonical contract, including ownership, restricted readers and schema metadata."
   value       = local.topics
 }

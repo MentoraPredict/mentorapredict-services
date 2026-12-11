@@ -42,8 +42,12 @@ output "ssm_prefix" {
   description = "SSM Parameter Store prefix for Module C endpoints."
   value       = var.ssm_prefix
 }
+output "service_role_names" {
+  description = "Created ECS task role names keyed by Module C service code; null when an existing role is reused."
+  value       = { for code, service in module.service : code => service.role_name }
+}
 output "service_role_arns" {
-  description = "Legacy QA IRSA role ARNs keyed by service code; production ECS task roles are output by composition 83."
+  description = "ECS task role ARNs keyed by service code for tasks running on the shared Module A Fargate cluster."
   value       = { for code, service in module.service : code => service.role_arn }
 }
 output "service_secret_arns" {
@@ -58,9 +62,17 @@ output "service_kms_key_arns" {
   description = "Service KMS key ARNs keyed by service code."
   value       = { for code, service in module.service : code => service.kms_key_arn }
 }
-output "service_accounts" {
-  description = "Legacy QA Kubernetes service accounts keyed by service code."
-  value       = { for code, service in module.service : code => service.service_account_name }
+output "service_produced_topics" {
+  description = "Exact produced topic lists keyed by Module C service code."
+  value       = { for code, service in module.service : code => service.produced_topics }
+}
+output "service_consumed_topics" {
+  description = "Exact direct-consumer topic lists keyed by Module C service code."
+  value       = { for code, service in module.service : code => service.consumed_topics }
+}
+output "service_lake_ingestion_topics" {
+  description = "Restricted topic lists for approved lake-ingestion paths, keyed by service code."
+  value       = { for code, service in module.service : code => service.lake_ingestion_topics }
 }
 output "replicas_min" {
   description = "Minimum replicas derived from the service catalogue criticality level."
@@ -69,6 +81,16 @@ output "replicas_min" {
 output "topics" {
   description = "Kafka topic settings keyed by topic name."
   value       = module.catalog.topics
+}
+output "topic_access" {
+  description = "Per-service producer, direct-consumer and lake-ingestion topic contract."
+  value = {
+    for code, service in module.catalog.services : code => {
+      produced       = service.produced_topics
+      consumed       = service.consumed_topics
+      lake_ingestion = service.lake_ingestion_topics
+    }
+  }
 }
 output "topic_names" {
   description = "Kafka topic names owned by Module C."

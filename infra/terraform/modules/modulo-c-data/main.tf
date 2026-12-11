@@ -34,7 +34,7 @@ resource "aws_security_group" "postgres" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "postgres" {
-  for_each = toset(var.client_security_group_ids)
+  for_each = toset(var.postgres_client_security_group_ids)
 
   security_group_id            = aws_security_group.postgres.id
   referenced_security_group_id = each.value
@@ -131,7 +131,7 @@ resource "aws_security_group" "valkey" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "valkey" {
-  for_each = toset(var.client_security_group_ids)
+  for_each = toset(var.valkey_client_security_group_ids)
 
   security_group_id            = aws_security_group.valkey.id
   referenced_security_group_id = each.value

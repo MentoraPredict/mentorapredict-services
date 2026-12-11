@@ -7,8 +7,8 @@ output "task_definition_arns" {
   value       = { for name, task in aws_ecs_task_definition.service : name => task.arn }
 }
 output "task_role_arns" {
-  description = "C-owned ECS task role ARNs keyed by service name."
-  value       = { for name, role in aws_iam_role.task : name => role.arn }
+  description = "ECS task role ARNs received from 80-modulo-c, keyed by service name."
+  value       = var.task_role_arns
 }
 output "task_security_group_ids" {
   description = "Private task security group IDs keyed by service name."

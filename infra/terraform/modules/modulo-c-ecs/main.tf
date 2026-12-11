@@ -6,26 +6,6 @@ locals {
     "2048" = [4096, 5120, 6144, 7168, 8192, 9216, 10240, 11264, 12288, 13312, 14336, 15360, 16384]
     "4096" = [8192, 9216, 10240, 11264, 12288, 13312, 14336, 15360, 16384, 17408, 18432, 19456, 20480, 21504, 22528, 23552, 24576, 25600, 26624, 27648, 28672, 29696, 30720]
   }
-  kafka_topic_arns = {
-    for name, service in var.services : name =>
-    service.kafka_cluster_arn == "" ? [] : [
-      for topic in service.kafka_topics :
-      format("%s/%s", replace(service.kafka_cluster_arn, ":cluster/", ":topic/"), topic)
-    ]
-  }
-  kafka_additional_read_topic_arns = {
-    for name, service in var.services : name =>
-    service.kafka_cluster_arn == "" ? [] : [
-      for topic in service.kafka_additional_read_topics :
-      format("%s/%s", replace(service.kafka_cluster_arn, ":cluster/", ":topic/"), topic)
-    ]
-  }
-  kafka_group_arns = {
-    for name, service in var.services : name =>
-    service.kafka_cluster_arn == "" || service.kafka_consumer_group_prefix == "" ? [] : [
-      format("%s/%s*", replace(service.kafka_cluster_arn, ":cluster/", ":group/"), service.kafka_consumer_group_prefix)
-    ]
-  }
   service_mesh_pairs = {
     for pair in flatten([
       for source, destinations in var.service_dependencies : [
@@ -72,11 +52,8 @@ check "kafka_contract" {
 }
 check "s3_contract" {
   assert {
-    condition = alltrue([
-      for service in values(var.services) :
-      !service.s3_enabled || (var.s3_prefix_list_id != null && length(service.s3_bucket_arns) > 0)
-    ])
-    error_message = "Every S3-enabled service requires its bucket ARN and the shared S3 gateway endpoint prefix list."
+    condition     = !anytrue([for service in values(var.services) : service.s3_enabled]) || var.s3_prefix_list_id != null
+    error_message = "Every S3-enabled service requires the shared S3 gateway endpoint prefix list."
   }
 }
 check "alb_contract" {
@@ -216,154 +193,6 @@ resource "aws_vpc_security_group_ingress_rule" "service_mesh" {
   description                  = format("Allow %s to reach %s.", each.value.source, each.value.destination)
 }
 
-resource "aws_iam_role" "task" {
-  for_each = var.services
-  name     = format("%s-%s-task", var.role_name_prefix, lower(each.value.service_code))
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Sid       = "EcsTasksAssumeRole"
-      Effect    = "Allow"
-      Principal = { Service = "ecs-tasks.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-      Condition = {
-        StringEquals = { "aws:SourceAccount" = var.account_id }
-        ArnLike      = { "aws:SourceArn" = format("arn:aws:ecs:%s:%s:*", var.region, var.account_id) }
-      }
-    }]
-  })
-  tags = merge(var.tags, { servicio = each.value.service_code, workload = "ecs-task" })
-}
-
-data "aws_iam_policy_document" "task" {
-  for_each = var.services
-  statement {
-    sid       = "ReadOwnRuntimeDatabaseSecret"
-    effect    = "Allow"
-    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-    resources = [each.value.db_secret_arn]
-  }
-  statement {
-    sid       = "ReadOwnMigrationDatabaseSecret"
-    effect    = "Allow"
-    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-    resources = [each.value.db_owner_secret_arn]
-  }
-  dynamic "statement" {
-    for_each = each.value.valkey_enabled ? [1] : []
-    content {
-      sid       = "ReadValkeySecret"
-      effect    = "Allow"
-      actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-      resources = [each.value.valkey_secret_arn]
-    }
-  }
-  statement {
-    sid     = "DecryptOwnSecrets"
-    effect  = "Allow"
-    actions = ["kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKey"]
-    resources = concat(
-      [each.value.db_kms_key_arn],
-      each.value.valkey_enabled ? [each.value.data_kms_key_arn] : []
-    )
-    condition {
-      test     = "StringEquals"
-      variable = "kms:ViaService"
-      values   = [format("secretsmanager.%s.amazonaws.com", var.region)]
-    }
-  }
-  statement {
-    sid     = "ReadOwnAndSharedParameters"
-    effect  = "Allow"
-    actions = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
-    resources = concat(
-      [
-        format("arn:aws:ssm:%s:%s:parameter%s/services/%s", var.region, var.account_id, var.ssm_prefix, lower(each.value.service_code)),
-        format("arn:aws:ssm:%s:%s:parameter%s/services/%s/*", var.region, var.account_id, var.ssm_prefix, lower(each.value.service_code)),
-        format("arn:aws:ssm:%s:%s:parameter%s/rds", var.region, var.account_id, var.ssm_prefix),
-        format("arn:aws:ssm:%s:%s:parameter%s/rds/*", var.region, var.account_id, var.ssm_prefix),
-        format("arn:aws:ssm:%s:%s:parameter%s/kafka", var.region, var.account_id, var.ssm_prefix),
-        format("arn:aws:ssm:%s:%s:parameter%s/kafka/*", var.region, var.account_id, var.ssm_prefix)
-      ],
-      each.value.valkey_enabled ? [
-        format("arn:aws:ssm:%s:%s:parameter%s/valkey", var.region, var.account_id, var.ssm_prefix),
-        format("arn:aws:ssm:%s:%s:parameter%s/valkey/*", var.region, var.account_id, var.ssm_prefix)
-      ] : []
-    )
-  }
-  dynamic "statement" {
-    for_each = each.value.kafka_enabled && each.value.kafka_cluster_arn != "" ? [1] : []
-    content {
-      sid       = "ConnectToKafkaCluster"
-      effect    = "Allow"
-      actions   = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
-      resources = [each.value.kafka_cluster_arn]
-    }
-  }
-  dynamic "statement" {
-    for_each = each.value.kafka_enabled && length(local.kafka_topic_arns[each.key]) > 0 ? [1] : []
-    content {
-      sid       = "AccessOwnedKafkaTopics"
-      effect    = "Allow"
-      actions   = ["kafka-cluster:DescribeTopic", "kafka-cluster:ReadData", "kafka-cluster:WriteData"]
-      resources = local.kafka_topic_arns[each.key]
-    }
-  }
-  dynamic "statement" {
-    for_each = each.value.kafka_enabled && length(local.kafka_additional_read_topic_arns[each.key]) > 0 ? [1] : []
-    content {
-      sid       = "ReadUpstreamKafkaTopics"
-      effect    = "Allow"
-      actions   = ["kafka-cluster:DescribeTopic", "kafka-cluster:ReadData"]
-      resources = local.kafka_additional_read_topic_arns[each.key]
-    }
-  }
-  dynamic "statement" {
-    for_each = each.value.kafka_enabled && length(local.kafka_group_arns[each.key]) > 0 ? [1] : []
-    content {
-      sid       = "AccessOwnKafkaConsumerGroups"
-      effect    = "Allow"
-      actions   = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
-      resources = local.kafka_group_arns[each.key]
-    }
-  }
-  dynamic "statement" {
-    for_each = each.value.s3_enabled && length(each.value.s3_bucket_arns) > 0 ? [1] : []
-    content {
-      sid       = "ListOwnContentBuckets"
-      effect    = "Allow"
-      actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
-      resources = each.value.s3_bucket_arns
-    }
-  }
-  dynamic "statement" {
-    for_each = each.value.s3_enabled && length(each.value.s3_bucket_arns) > 0 ? [1] : []
-    content {
-      sid       = "ReadWriteOwnContentObjects"
-      effect    = "Allow"
-      actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"]
-      resources = [for arn in each.value.s3_bucket_arns : format("%s/*", arn)]
-    }
-  }
-  dynamic "statement" {
-    for_each = each.value.s3_enabled && length(each.value.s3_kms_key_arns) > 0 ? [1] : []
-    content {
-      sid       = "UseOwnContentKeys"
-      effect    = "Allow"
-      actions   = ["kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
-      resources = each.value.s3_kms_key_arns
-    }
-  }
-  source_policy_documents = each.value.additional_policy_json == null ? [] : [each.value.additional_policy_json]
-}
-
-resource "aws_iam_role_policy" "task" {
-  for_each = var.services
-  name     = format("%s-%s-task", var.role_name_prefix, lower(each.value.service_code))
-  role     = aws_iam_role.task[each.key].id
-  policy   = data.aws_iam_policy_document.task[each.key].json
-}
-
 resource "aws_cloudwatch_log_group" "service" {
   for_each          = var.services
   name              = format("/%s/mentorapredict/modulo-c/%s", var.environment, each.key)
@@ -380,7 +209,7 @@ resource "aws_ecs_task_definition" "service" {
   cpu                      = tostring(each.value.cpu)
   memory                   = tostring(each.value.memory)
   execution_role_arn       = var.execution_role_arn
-  task_role_arn            = aws_iam_role.task[each.key].arn
+  task_role_arn            = var.task_role_arns[each.key]
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -465,7 +294,7 @@ resource "aws_ecs_service" "service" {
   }
   health_check_grace_period_seconds = lookup(var.target_group_arns, each.key, null) == null ? null : each.value.health_check_grace_period_seconds
   tags                              = merge(var.tags, { servicio = each.value.service_code })
-  depends_on                        = [aws_iam_role_policy.task, aws_vpc_security_group_ingress_rule.database]
+  depends_on                        = [aws_vpc_security_group_ingress_rule.database]
   lifecycle { ignore_changes = [desired_count] }
 }
 

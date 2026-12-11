@@ -1,10 +1,10 @@
 output "role_arn" {
-  description = "ARN of the role assumed by the service: the created IRSA role or the reused role."
+  description = "ARN of the ECS task role assumed by the Fargate service, or the reused task role."
   value       = local.service_role_arn
 }
 
 output "role_name" {
-  description = "Name of the created IRSA role, or null when an existing role is reused."
+  description = "Name of the created ECS task role, or null when an existing role is reused."
   value       = try(aws_iam_role.service[0].name, null)
 }
 
@@ -28,9 +28,19 @@ output "kms_key_arn" {
   value       = aws_kms_key.service.arn
 }
 
-output "service_account_name" {
-  description = "Kubernetes service account bound to the IRSA role."
-  value       = local.service_account
+output "produced_topics" {
+  description = "Explicit topics this service produces."
+  value       = var.produced_topics
+}
+
+output "consumed_topics" {
+  description = "Explicit topics this service consumes directly."
+  value       = var.consumed_topics
+}
+
+output "lake_ingestion_topics" {
+  description = "Restricted topics available only through the approved lake-ingestion path."
+  value       = var.lake_ingestion_topics
 }
 
 output "replicas_min" {

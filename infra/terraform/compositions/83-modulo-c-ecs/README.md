@@ -14,11 +14,11 @@ The assistant cannot apply AWS resources without the account credentials and app
 
 ## Ownership
 
-C creates task definitions/services, ECS task roles and scoped policies, task security groups, a C-owned Service Connect namespace, log groups, CPU/memory scaling policies and minimum-running-task alarms.
+C creates task definitions/services, task security groups, a C-owned Service Connect namespace, log groups, CPU/memory scaling policies and minimum-running-task alarms. It does **not** create ECS task roles or IAM policies: `80-modulo-c` is the single source of the per-service role and its policy, and this composition reads `service_role_arns` from the layer 80 remote state. In QA that ARN may be the shared `LabRole`; in production it is the dedicated role from layer 80.
 
 A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners/target groups, ECR repositories, Kafka broker, private endpoints and shared observability. Existing target groups are attached only when explicitly supplied. No second VPC, cluster, ALB, broker or ECR is created.
 
-Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and explicitly declared service-to-service calls. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so this composition temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
+Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and explicitly declared service-to-service calls. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so the layer 80 task policy temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
 
 ## Images
 
@@ -30,7 +30,7 @@ The QA example enables all ten catalogue services because each one now has a ver
 
 ## Production
 
-The production example configures all ten catalogue services, three private AZ subnets, three minimum tasks per service, larger CPU/memory profiles, bounded DB pools, CPU/memory autoscaling and TLS/IAM Kafka. It requires the approved AUL target group, exact consumer-group prefixes, ECR images, S3 buckets and endpoint outputs. The Fargate and RDS values are initial load-test hypotheses, not approved capacity guarantees. DOC-INF-03 and DOC-INF-04 do not define per-service capacity for an individual institution. Replace CPU/memory, task counts, pool limits and database sizing using institution-specific measurements. The global load design figures are not per-institution sizing.
+The production example configures all ten catalogue services, three private AZ subnets, three minimum tasks per service, larger CPU/memory profiles, bounded DB pools, CPU/memory autoscaling and TLS/IAM Kafka. It requires the approved AUL target group, ECR images and endpoint outputs. Exact consumer-group prefixes, S3 buckets and KMS keys are production inputs of `80-modulo-c`, which owns the task role. The Fargate and RDS values are initial load-test hypotheses, not approved capacity guarantees. DOC-INF-03 and DOC-INF-04 do not define per-service capacity for an individual institution. Replace CPU/memory, task counts, pool limits and database sizing using institution-specific measurements. The global load design figures are not per-institution sizing.
 
 The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey replicas and a monthly RDS backup copy retained for 12 months. This composition does not create a second region or claim region-loss RTO/RPO compliance. The previous multi-region design is not automatically in MVP scope.
 
@@ -43,7 +43,7 @@ The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey repli
 - Existing ALB security group and approved target-group ARN for AUL, with target type `ip` and health check path `/actuator/health/readiness`.
 - Data state bucket/key and actual ECR image URIs for every enabled service.
 - Execution-role permission to retrieve each C runtime and migration secret and decrypt its KMS key.
-- Actual JWT issuer/JWKS endpoints, attendance evidence bucket, S3/KMS resources, Kafka consumer-group prefixes and any upstream topic permissions.
+- Actual JWT issuer/JWKS endpoints and the attendance evidence bucket name used by the container environment. Bucket ARNs, KMS keys, Kafka consumer-group prefixes and upstream topic grants are inputs of `80-modulo-c`.
 
 ## Validation
 

@@ -51,18 +51,40 @@ mock_provider "aws" {
 
 
 variables {
-  region                    = "us-east-1"
-  account_id                = "123456789012"
-  environment               = "staging"
-  owner                     = "plataforma"
-  cost_center               = "mpc-395"
-  infrastructure_version    = "mpc-395-test"
-  vpc_id                    = "vpc-0123456789abcdef0"
-  data_subnet_ids           = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
-  client_security_group_ids = ["sg-0123456789abcdef0"]
-  oidc_provider_arn         = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE123"
-  oidc_issuer               = "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE123"
-  kafka_bootstrap_brokers   = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
+  region                 = "us-east-1"
+  account_id             = "123456789012"
+  environment            = "staging"
+  owner                  = "plataforma"
+  cost_center            = "mpc-395"
+  infrastructure_version = "mpc-395-test"
+  vpc_id                 = "vpc-0123456789abcdef0"
+  data_subnet_ids        = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+  postgres_client_security_group_ids = [
+    "sg-0123456789abcdef0",
+    "sg-0123456789abcdef1",
+    "sg-0123456789abcdef2",
+    "sg-0123456789abcdef3",
+    "sg-0123456789abcdef4",
+    "sg-0123456789abcdef5",
+    "sg-0123456789abcdef6",
+    "sg-0123456789abcdef7",
+    "sg-0123456789abcdef8",
+    "sg-0123456789abcdef9"
+  ]
+  valkey_client_security_group_ids = [
+    "sg-0123456789abcdef0",
+    "sg-0123456789abcdef1"
+  ]
+  kafka_bootstrap_brokers = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
+  kafka_cluster_arn       = ""
+  content_bucket_arns     = ["arn:aws:s3:::test-module-c-content"]
+  content_kms_key_arns    = []
+  service_overrides = {
+    ATT = {
+      s3_bucket_arns  = ["arn:aws:s3:::test-attendance-evidence"]
+      s3_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/test-attendance"]
+    }
+  }
 }
 
 run "plans_module_c_data" {
@@ -98,12 +120,12 @@ run "creates_one_role_per_service" {
 
   assert {
     condition     = length(output.service_role_arns) == 10
-    error_message = "Module C must create ten IRSA roles."
+    error_message = "Module C must create ten ECS task roles."
   }
 
   assert {
-    condition     = output.service_accounts["CNT"] == "mentora-qa-cnt"
-    error_message = "Each service must use its own service account."
+    condition     = output.service_role_names["CNT"] == "mentora-qa-cnt"
+    error_message = "Each service must receive its own ECS task role."
   }
 }
 
@@ -111,8 +133,8 @@ run "publishes_topics" {
   command = plan
 
   assert {
-    condition     = length(output.topic_names) == 11
-    error_message = "Module C owns eleven Kafka topics."
+    condition     = length(output.topic_names) == 17
+    error_message = "Module C owns the 17 topics in the canonical event contract."
   }
 }
 
