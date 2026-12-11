@@ -51,6 +51,8 @@ tfplan
 *.tfplan.json
 override.tf
 override.tf.json
+backend_override.tf
+.terraform.tfstate.lock.info
 .terraformrc
 terraform.rc
 
