@@ -15,8 +15,9 @@ name: CI
 # Pull request to qa or main, manual and reusable runs: full static analysis and both kinds of tests.
 # Pull request to qa: also an image check of the services that will be built after the merge.
 # Job 9 runs k6 against the QA of a laboratory, in a pull request to qa or main and in a manual or
-# reusable run with pruebas_de_carga. It is red while QA is not configured or does not answer: a green
-# run that tested nothing would hide a laboratory that is down; see tests/load/README.md.
+# reusable run with pruebas_de_carga, with the load profile (5 minutes). It is red while QA is not
+# configured or does not answer: a green run that tested nothing would hide a laboratory that is down;
+# see tests/load/README.md.
 
 on:
   pull_request:
@@ -470,6 +471,7 @@ jobs:
   # k6 against the QA of every laboratory that is on (workflow load-tests.yml), in a pull request to
   # qa or main and when a run asks for it. It tests what QA runs now. It fails when no laboratory can
   # be tested or one does not answer. The other jobs do not wait for it.
+  # DOC-CAL-03 asks for a load test before each major release: the pull request to main runs it.
   carga:
     name: 9. Pruebas de carga
     if: >-
@@ -483,6 +485,7 @@ jobs:
     with:
       entorno: qa
       laboratorio: ${{ inputs.laboratorio || 'TODOS' }}
+      perfil: load
     # Without this the secrets of the environment reach the called workflow empty.
     secrets: inherit
 

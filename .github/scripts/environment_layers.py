@@ -301,7 +301,9 @@ def edge(settings: Settings, net: dict, alb: dict, identity: dict, secrets: dict
         "authorizer_secret_arn": secrets["authorizer"],
         "valkey_security_group_id": identity["valkey_security_group_id"],
         "identity_issuer": settings.issuer,
-        "usage_plans": {"installation": {"rate_limit": 20, "burst_limit": 40}},
+        # 500 per second leaves room for the load test (104 now, up to 4x with RATE_FACTOR). It is the
+        # limit of the whole installation: raise it together with the profile of tests/load.
+        "usage_plans": {"installation": {"rate_limit": 500, "burst_limit": 1000}},
         "api_key_plan_bindings": {
             "installation": {"api_key_id": api_key_id, "plan": "installation"}},
     }

@@ -84,11 +84,12 @@ class InputsTest(unittest.TestCase):
         with self.assertRaises(load_script.InputError):
             load_script.read_inputs({"ENTORNO": "staging"})
 
-    def test_production_takes_only_the_smoke_profile(self):
-        self.assertEqual("prod", load_script.read_inputs({"ENTORNO": "prod"})["target"])
-        for profile in ("load", "stress"):
-            with self.subTest(profile=profile), self.assertRaises(load_script.InputError):
-                load_script.read_inputs({"ENTORNO": "prod", "PROFILE": profile})
+    def test_production_refuses_only_the_stress_profile(self):
+        for profile in ("smoke", "load"):
+            with self.subTest(profile=profile):
+                self.assertEqual("prod", load_script.read_inputs({"ENTORNO": "prod", "PROFILE": profile})["target"])
+        with self.assertRaises(load_script.InputError):
+            load_script.read_inputs({"ENTORNO": "prod", "PROFILE": "stress"})
         self.assertEqual("stress", load_script.read_inputs({"ENTORNO": "qa", "PROFILE": "stress"})["profile"])
 
     def test_a_decimal_factor_is_accepted(self):

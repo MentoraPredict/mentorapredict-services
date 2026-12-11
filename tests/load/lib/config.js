@@ -15,9 +15,8 @@ export function env(name, fallback) {
 export const BASE_URL = env('BASE_URL', 'http://localhost:8081').replace(/\/+$/, '');
 
 // A load test fills the database with sessions and can lock accounts. The valid targets are the local
-// stack, QA and, with the smoke profile only, production. A remote target has to be named, because its
-// address does not tell QA and production apart. The heavier profiles look for the limit of the service,
-// so they are refused in production.
+// stack, QA and production. A remote target has to be named, because its address does not tell QA and
+// production apart. The stress profile looks for the limit of the service, so production refuses it.
 function assertSafeTarget() {
   const host = BASE_URL.replace(/^https?:\/\//, '').split(/[/:]/)[0];
   if (host === 'localhost' || host === '127.0.0.1') {
@@ -29,8 +28,8 @@ function assertSafeTarget() {
       `BASE_URL ${BASE_URL} is not local. Set TARGET_ENV to qa or prod to confirm which environment it is.`,
     );
   }
-  if (target === 'prod' && env('PROFILE', 'smoke') !== 'smoke') {
-    throw new Error('Production takes only PROFILE=smoke. Run the load and stress profiles against QA.');
+  if (target === 'prod' && env('PROFILE', 'smoke') === 'stress') {
+    throw new Error('Production does not take PROFILE=stress. Run it against QA.');
   }
 }
 assertSafeTarget();
@@ -53,8 +52,9 @@ export function selectedScenarios() {
 // so it gets a much lower rate than the routes that only read.
 const BASE_RATES = {
   smoke: { public: 5, 'sign-in': 1, authorized: 3 },
-  load: { public: 40, 'sign-in': 4, authorized: 20 },
-  stress: { public: 40, 'sign-in': 4, authorized: 20 },
+  // 104 requests per second: the 5.2 % of identity-service in the 2,000 of RNF-EFI-021 (PF-A-01).
+  load: { public: 65, 'sign-in': 7, authorized: 32 },
+  stress: { public: 65, 'sign-in': 7, authorized: 32 },
 };
 
 const PROFILES = {

@@ -5,9 +5,9 @@ name: CD
 #   laboratory (A, B and C) that allows it, with Terraform.
 # - Push to main: after the approval of the environment MOD-<lab>-PROD, creates or updates
 #   production with the images that QA published. Only the Lambda authorizer is built again.
-# - After the production deployment, the job "6. Pruebas de carga en producción" runs the smoke profile
-#   of k6 against it, with the same scenarios and account as QA (provisional). The repository
-#   variable LOAD_TESTS_PROD set to "false" turns it off.
+# - After a deployment, the job "6. Pruebas de carga" runs the load profile of k6 (5 minutes) against
+#   what was deployed: QA after a push to qa, production after a push to main. The repository
+#   variable LOAD_TESTS_PROD set to "false" turns off the one of production (provisional).
 # - The tag of the version (release-tags.yml) is created only when something was really deployed
 #   and the run is green: a laboratory that is skipped ends green and does not count.
 # publish-image-manual.yml looks for the job "2. Construir (<service>)": keep both names in step.
@@ -443,24 +443,6 @@ jobs:
           LOAD_TEST_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
         run: python3 .github/scripts/deploy-environment.py apply
 
-  # A minute of light traffic (smoke profile) that proves production answers after the deployment. It
-  # waits for the reviewers of MOD-<lab>-PROD and fails, red, if the environment has no address and
-  # account of the test or production does not answer. Turn it off with the repository variable
-  # LOAD_TESTS_PROD set to "false". It is not part of "6. Resultado de QA", which is for qa.
-  production-load:
-    name: 6. Pruebas de carga en producción
-    needs: production
-    if: github.ref == 'refs/heads/main' && vars.PERMITIR_DESPLIEGUE_AWS == 'true' && vars.LOAD_TESTS_PROD != 'false'
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/load-tests.yml
-    with:
-      entorno: prod
-      laboratorio: ${{ vars.PRODUCTION_LAB || 'A' }}
-      perfil: smoke
-    secrets: inherit
-
   result:
     name: 6. Resultado de QA
     if: always() && github.ref != 'refs/heads/main'
@@ -542,18 +524,42 @@ jobs:
             test "$PUBLISH" = skipped
           fi
 
-  # The candidate of qa, or the version of main (release-tags.yml). Nothing is tagged when the run
-  # failed, when no environment was deployed or when production did not pass its load test.
-  version:
-    name: 7. Etiquetar la versión
-    needs: [production, production-load, result]
+  # The load test of what was just deployed, the same one in QA and in production. It is red when the
+  # environment cannot be tested, does not answer or crosses a threshold. Production waits for the
+  # reviewers of MOD-<lab>-PROD and can be turned off with LOAD_TESTS_PROD set to "false". It asks
+  # whether something was deployed: PERMITIR_DESPLIEGUE_AWS is a variable of the environment, and the
+  # condition of a job that does not enter it reads it empty.
+  load:
+    name: 6. Pruebas de carga
+    needs: [production, result]
     if: >-
       !cancelled() && (
+      (github.ref == 'refs/heads/qa' && needs.result.outputs.deployed == 'true') ||
+      (github.ref == 'refs/heads/main' && needs.production.outputs.deployed == 'true' &&
+      vars.LOAD_TESTS_PROD != 'false'))
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/load-tests.yml
+    with:
+      entorno: ${{ github.ref == 'refs/heads/main' && 'prod' || 'qa' }}
+      laboratorio: >-
+        ${{ github.ref == 'refs/heads/main' && (vars.PRODUCTION_LAB || 'A')
+        || inputs.laboratorio || 'TODOS' }}
+      perfil: load
+    secrets: inherit
+
+  # The candidate of qa, or the version of main (release-tags.yml). Nothing is tagged when the run
+  # failed, when no environment was deployed or when the load test did not pass.
+  version:
+    name: 7. Etiquetar la versión
+    needs: [production, load, result]
+    if: >-
+      !cancelled() && (needs.load.result == 'success' || needs.load.result == 'skipped') && (
       (github.ref == 'refs/heads/qa' && needs.result.result == 'success' &&
       needs.result.outputs.deployed == 'true') ||
       (github.ref == 'refs/heads/main' && needs.production.result == 'success' &&
-      needs.production.outputs.deployed == 'true' &&
-      (needs.production-load.result == 'success' || needs.production-load.result == 'skipped')))
+      needs.production.outputs.deployed == 'true'))
     permissions:
       contents: write
     uses: ./.github/workflows/release-tags.yml
