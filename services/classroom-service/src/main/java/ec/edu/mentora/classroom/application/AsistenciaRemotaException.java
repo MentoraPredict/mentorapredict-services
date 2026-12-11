@@ -20,6 +20,7 @@ public final class AsistenciaRemotaException extends RuntimeException {
   public enum Codigo {
     NO_ENCONTRADO,
     CONFLICTO,
+    PRECONDICION,
     PROHIBIDO,
     INVALIDO,
     NO_DISPONIBLE,

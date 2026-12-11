@@ -3,6 +3,7 @@ package ec.edu.mentora.attendance.infrastructure.grpc;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.edu.mentora.attendance.application.ConflictoAsistenciaException;
+import ec.edu.mentora.attendance.application.ConflictoVersionException;
 import ec.edu.mentora.attendance.application.RecursoNoEncontradoException;
 import io.grpc.Status;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,12 @@ class CodigosGrpcTest {
   @Test
   void aStaleVersionBecomesAborted() {
     assertThat(estado(new ConflictoAsistenciaException("stale"))).isEqualTo(Status.Code.ABORTED);
+  }
+
+  @Test
+  void aConflictingIfMatchVersionBecomesFailedPrecondition() {
+    assertThat(estado(new ConflictoVersionException("stale version")))
+        .isEqualTo(Status.Code.FAILED_PRECONDITION);
   }
 
   @Test

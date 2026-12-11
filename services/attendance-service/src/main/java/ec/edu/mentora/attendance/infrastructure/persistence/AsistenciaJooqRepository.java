@@ -1,6 +1,9 @@
 package ec.edu.mentora.attendance.infrastructure.persistence;
 
 import ec.edu.mentora.attendance.application.ConflictoAsistenciaException;
+import ec.edu.mentora.attendance.application.ConflictoVersionException;
+import ec.edu.mentora.attendance.application.ConsultaJustificaciones;
+import ec.edu.mentora.attendance.application.JustificacionListada;
 import ec.edu.mentora.attendance.application.RecursoNoEncontradoException;
 import ec.edu.mentora.attendance.application.port.out.AsistenciaRepositoryPort;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
@@ -36,6 +39,10 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
   private static final String ATTENDANCE_COLUMNS =
       "id, tenant_id, sesion_id, estudiante_id, estado, registrada_en, version,"
           + " dispositivo_registrado_en, dispositivo_offset_minutos";
+  private static final String JUSTIFICATION_COLUMNS =
+      "j.tenant_id, j.id, j.attendance_record_id, j.representative_id, j.reason,"
+          + " j.evidence_object_key, j.status, j.requested_at, j.reviewer_id, j.reviewed_at,"
+          + " j.rejection_reason, j.evidence_file_id, j.idempotency_key";
 
   private final DSLContext sql;
 
@@ -278,7 +285,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
     if (current == null) {
       throw new RecursoNoEncontradoException("Attendance record not found");
     }
-    throw new ConflictoAsistenciaException("The attendance record was changed by another request");
+    throw new ConflictoVersionException("The attendance record was changed by another request");
   }
 
   @Override
@@ -308,10 +315,11 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
               """
               insert into attendance_justification
                 (tenant_id, id, attendance_record_id, representative_id, reason,
-                 evidence_object_key, status, requested_at)
-              values (?, ?, ?, ?, ?, ?, 'REQUESTED', cast(? as timestamptz))
+                 evidence_object_key, evidence_file_id, idempotency_key, status, requested_at)
+              values (?, ?, ?, ?, ?, ?, ?, ?, 'REQUESTED', cast(? as timestamptz))
               returning tenant_id, id, attendance_record_id, representative_id, reason,
-                evidence_object_key, status, requested_at, reviewer_id, reviewed_at, rejection_reason
+                evidence_object_key, status, requested_at, reviewer_id, reviewed_at,
+                rejection_reason, evidence_file_id, idempotency_key
               """,
               item.tenantId(),
               item.id(),
@@ -319,6 +327,8 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
               item.representativeId(),
               item.reason(),
               item.evidenceObjectKey(),
+              item.evidenceFileId(),
+              item.idempotencyKey(),
               item.requestedAt());
       if (row == null) {
         throw new IllegalStateException("The justification insert returned no row");
@@ -326,11 +336,21 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
       return mapJustification(row);
     } catch (DataAccessException exception) {
       if (isUniqueViolation(exception)) {
-        throw new ConflictoAsistenciaException(
-            "An attendance record already has a justification request");
+        return repetida(item);
       }
       throw exception;
     }
+  }
+
+  private Justification repetida(Justification item) {
+    if (item.idempotencyKey() != null && !item.idempotencyKey().isBlank()) {
+      Optional<Justification> previa = findJustificationByIdempotencyKey(item.idempotencyKey());
+      if (previa.isPresent()) {
+        return previa.get();
+      }
+    }
+    throw new ConflictoAsistenciaException(
+        "An attendance record already has a justification request");
   }
 
   @Override
@@ -342,7 +362,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
                 """
                 select tenant_id, id, attendance_record_id, representative_id, reason,
                   evidence_object_key, status, requested_at, reviewer_id, reviewed_at,
-                  rejection_reason
+                  rejection_reason, evidence_file_id, idempotency_key
                 from attendance_justification where tenant_id = ? and id = ?
                 """,
                 tenantId,
@@ -351,6 +371,81 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
       throw new RecursoNoEncontradoException("Attendance justification not found");
     }
     return mapJustification(row);
+  }
+
+  @Override
+  public Optional<Justification> findJustificationByIdempotencyKey(String clave) {
+    UUID tenantId = tenant();
+    Record row =
+        TenantSql.enTenant(sql, tenantId)
+            .fetchOne(
+                """
+                select tenant_id, id, attendance_record_id, representative_id, reason,
+                  evidence_object_key, status, requested_at, reviewer_id, reviewed_at,
+                  rejection_reason, evidence_file_id, idempotency_key
+                from attendance_justification
+                where tenant_id = ? and idempotency_key = ?
+                """,
+                tenantId,
+                clave);
+    return row == null ? Optional.empty() : Optional.of(mapJustification(row));
+  }
+
+  @Override
+  public List<JustificacionListada> listarJustificaciones(ConsultaJustificaciones consulta) {
+    UUID tenantId = tenant();
+    StringBuilder query =
+        new StringBuilder("select ")
+            .append(JUSTIFICATION_COLUMNS)
+            .append(", r.estudiante_id, s.aula_id")
+            .append(" from attendance_justification j")
+            .append(" join registro_asistencia r")
+            .append(" on r.tenant_id = j.tenant_id and r.id = j.attendance_record_id")
+            .append(" join sesion_asistencia s")
+            .append(" on s.tenant_id = r.tenant_id and s.id = r.sesion_id")
+            .append(" where j.tenant_id = ?");
+    java.util.List<Object> args = new java.util.ArrayList<>();
+    args.add(tenantId);
+    if (consulta.estado() != null) {
+      query.append(" and j.status = ?");
+      args.add(consulta.estado().name());
+    }
+    if (consulta.estudianteId() != null) {
+      query.append(" and r.estudiante_id = ?");
+      args.add(consulta.estudianteId());
+    }
+    appendRelacion(query, args, consulta);
+    if (consulta.cursor() != null) {
+      query.append(" and (j.requested_at, j.id) > (cast(? as timestamptz), ?)");
+      args.add(consulta.cursor().solicitadaEn());
+      args.add(consulta.cursor().id());
+    }
+    query.append(" order by j.requested_at, j.id limit ?");
+    args.add(consulta.limite());
+    return TenantSql.enTenant(sql, tenantId)
+        .fetch(query.toString(), args.toArray())
+        .map(
+            row ->
+                new JustificacionListada(
+                    mapJustification(row),
+                    row.get("estudiante_id", UUID.class),
+                    row.get("aula_id", UUID.class)));
+  }
+
+  private static void appendRelacion(
+      StringBuilder query, java.util.List<Object> args, ConsultaJustificaciones consulta) {
+    if (consulta.docenteId() != null) {
+      query.append(
+          " and exists (select 1 from aula_docente d where d.tenant_id = j.tenant_id"
+              + " and d.aula_id = s.aula_id and d.docente_id = ? and d.vigente)");
+      args.add(consulta.docenteId());
+    }
+    if (consulta.representanteId() != null) {
+      query.append(
+          " and exists (select 1 from representante_estudiante v where v.tenant_id = j.tenant_id"
+              + " and v.estudiante_id = r.estudiante_id and v.representante_id = ? and v.vigente)");
+      args.add(consulta.representanteId());
+    }
   }
 
   @Override
@@ -597,7 +692,9 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
         row.get("requested_at", Instant.class),
         reviewer,
         reviewed,
-        rejection);
+        rejection,
+        row.get("evidence_file_id", String.class),
+        row.get("idempotency_key", String.class));
   }
 
   private static boolean isUniqueViolation(Throwable exception) {

@@ -34,11 +34,12 @@
     <module name="FileLength">
         <property name="max" value="400"/>
     </module>
-    <!-- Two cohesive attendance classes exceed the file limit because most of their length is
-         explicit SQL and Protobuf mapping. They are exempt from FileLength only; every other rule
-         still applies to them and to the rest of the code base. -->
+    <!-- Cohesive attendance classes exceed the file limit because most of their length is
+         explicit SQL, Protobuf mapping and orchestration. They are exempt from FileLength only;
+         every other rule still applies to them and to the rest of the code base. -->
     <module name="SuppressionSingleFilter">
-        <property name="files" value="AsistenciaService\.java|AsistenciaJooqRepository\.java"/>
+        <property name="files"
+                  value="AsistenciaService\.java|AsistenciaJooqRepository\.java|AsistenciaGrpcClient\.java|AttendanceGrpcService\.java|JustificationService\.java"/>
         <property name="checks" value="FileLength"/>
     </module>
 </module>
