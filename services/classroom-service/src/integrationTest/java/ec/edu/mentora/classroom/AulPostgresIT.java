@@ -62,6 +62,7 @@ class AulPostgresIT {
           "anuncio",
           "actividad_calendario",
           "actividad_aula",
+          "actividad_hora",
           "enlace_videollamada",
           "outbox",
           "inbox",
@@ -73,7 +74,8 @@ class AulPostgresIT {
           "representante_estudiante",
           "horario_local",
           "idempotencia",
-          "outbox_tenant");
+          "outbox_tenant",
+          "actividad_tenant");
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private Flyway flyway;
@@ -88,7 +90,7 @@ class AulPostgresIT {
   @Order(1)
   void migratesACleanDatabase() {
     // Flyway records the schema creation with a null version; only versioned migrations count.
-    assertThat(appliedVersions()).containsExactly("1", "2", "3");
+    assertThat(appliedVersions()).containsExactly("1", "2", "3", "4");
     assertThat(flyway.info().pending()).isEmpty();
     assertThat(jdbc.queryForObject("select to_regnamespace('aul') is not null", Boolean.class))
         .isTrue();
@@ -99,7 +101,7 @@ class AulPostgresIT {
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from pg_policies where schemaname = 'aul'", Integer.class))
-        .isEqualTo(17);
+        .isEqualTo(18);
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from pg_indexes"

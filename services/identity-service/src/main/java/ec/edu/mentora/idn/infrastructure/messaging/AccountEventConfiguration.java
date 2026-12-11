@@ -1,15 +1,24 @@
 package ec.edu.mentora.idn.infrastructure.messaging;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
+import ec.edu.mentora.idn.infrastructure.persistence.InstitutionJdbc;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
-import javax.sql.DataSource;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEvent;
+import ec.edu.mentora.platform.tenant.TenantContext;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.scheduling.annotation.Scheduled;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "mentora.events.enabled", havingValue = "true")
@@ -18,11 +27,98 @@ class AccountEventConfiguration {
   @Bean
   @DependsOnDatabaseInitialization
   AccountOutboxRelay accountOutboxRelay(
-      DataSource dataSource,
-      PlatformTransactionManager transactions,
+      InstitutionJdbc db,
       KafkaTemplate<String, String> kafka,
       ReadInstallationUseCase installation) {
-    return new AccountOutboxRelay(
-        new JdbcAccountOutbox(dataSource, transactions), kafka, installation.institutionId());
+    return new AccountOutboxRelay(new JdbcAccountOutbox(db), kafka, installation.institutionId());
+  }
+
+  /** Publishes committed account events. The event ID stays the same on a retry. */
+  static final class AccountOutboxRelay {
+    static final String TOPIC = "mp.a.usuario.v1";
+    private final JdbcAccountOutbox outbox;
+    private final ConfirmedPublication publication;
+    private final UUID institutionId;
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    AccountOutboxRelay(
+        JdbcAccountOutbox outbox, KafkaTemplate<String, String> kafka, UUID institutionId) {
+      this.outbox = outbox;
+      this.publication = new ConfirmedPublication(kafka);
+      this.institutionId = institutionId;
+    }
+
+    @Scheduled(fixedDelayString = "${mentora.events.outbox-delay-ms:1000}")
+    public void publishPending() {
+      TenantContext.set(institutionId);
+      try {
+        // Revocations first: a failure with the other events must not delay them.
+        outbox.deliverRevocation(
+            institutionId, event -> send(event, "EVT-IDN-SesionesRevocadas", revocation(event)));
+        outbox.deliverAccount(
+            institutionId, event -> send(event, "EVT-IDN-UsuarioCreado", account(event)));
+        outbox.deliverInvitation(
+            institutionId, event -> send(event, "EVT-IDN-InvitacionSolicitada", account(event)));
+      } finally {
+        TenantContext.clear();
+      }
+    }
+
+    private static Map<String, Object> account(OutboxEvent event) {
+      return Map.of("personId", event.personId(), "accountId", event.accountId());
+    }
+
+    /** The data of a revocation, which happened at the moment up to which tokens are rejected. */
+    private static Map<String, Object> revocation(OutboxEvent event) {
+      return Map.of(
+          "personId",
+          event.personId(),
+          "accountId",
+          event.accountId(),
+          "revokedBefore",
+          event.occurredAt());
+    }
+
+    private void send(OutboxEvent event, String eventType, Map<String, Object> data) {
+      String payload =
+          json.writeValueAsString(
+              Map.of(
+                  "specversion",
+                  "1.0",
+                  "id",
+                  event.eventId(),
+                  "type",
+                  eventType,
+                  "source",
+                  "urn:mentora:identity-service",
+                  "tenantid",
+                  institutionId,
+                  "time",
+                  event.occurredAt(),
+                  "data",
+                  data));
+      publication.send(TOPIC, institutionId + ":" + event.personId(), payload);
+    }
+
+    /** Sends a message and returns only when the broker has acknowledged it. */
+    private static final class ConfirmedPublication {
+      private final KafkaTemplate<String, String> kafka;
+
+      ConfirmedPublication(KafkaTemplate<String, String> kafka) {
+        this.kafka = kafka;
+      }
+
+      void send(String topic, String key, String payload) {
+        try {
+          kafka.send(topic, key, payload).get(5, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+          throw new ServiceUnavailableException(
+              "Account event publication interrupted", interrupted);
+        } catch (ExecutionException | TimeoutException failed) {
+          throw new ServiceUnavailableException("Account event could not be published", failed);
+        }
+      }
+    }
   }
 }

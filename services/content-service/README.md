@@ -24,7 +24,7 @@ It does not do: Publishing assignments, grading or moving file bytes.
 | Topic | Purpose |
 | --- | --- |
 | `mp.aul.unidad.v1` | Associates content with the unit that owns it. |
-| `mp.b.archivo.v1` | Publishes content only after the antivirus verdict is clean. |
+| `mp.fil.archivo.v1` | Publishes content only after the antivirus verdict is clean. |
 
 ## Structure
 

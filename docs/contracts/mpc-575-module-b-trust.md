@@ -1,5 +1,17 @@
 # MPC-575: Module B trust and tenant context
 
+> Integration review against `origin/dev` `2330a3a79ca403d80a9bd9a48f0cf7f71464c1a1`:
+> the historical baseline and tests below predate the merge. Identity now writes
+> session revocations for sessions it manages, per `authorizer-contract.md` and
+> `AuthorizerStateConfiguration`; that is not a deployed-path verification. The
+> institution-state writer remains pending. Identity's sign-in, issuer and
+> Keycloak client configuration changed; PEO still configures one JWT issuer,
+> and its required-claims list does not explicitly include `exp`. Review both
+> issuers and security ownership before relying on the integrated path. ADR-0038
+> remains proposed, not approved. Identity refactored token issuance under
+> `TokenIssuingConfiguration`; the class paths below describe the earlier tree.
+> See MPC-578 for integrated validation.
+
 Inspected baseline: `ff35b2a42566bf7cf59a7e0e16aee832edf5df98`. Local evidence
 is not approval by external contract owners. The coordinator states ADR-0037 is
 accepted and ADR-0038 is proposed. The authorizer contract v1 records identity

@@ -28,7 +28,11 @@ public final class PublishAuthorizerState implements PublishAuthorizerStateUseCa
 
   @Override
   public void execute(UUID institutionId) {
-    var recent = revocations.revokedAfter(institutionId, clock.instant().minus(KEPT));
-    state.publish(institutionId, recent, KEPT);
+    var since = clock.instant().minus(KEPT);
+    state.publish(
+        institutionId,
+        revocations.revokedAfter(institutionId, since),
+        revocations.sessionsEndedAfter(institutionId, since),
+        KEPT);
   }
 }

@@ -180,12 +180,16 @@
     },
     {
       "clientId": "identity-service",
-      "name": "identity-service account management",
+      "name": "identity-service accounts and sign-in",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
-      "standardFlowEnabled": false,
+      "standardFlowEnabled": true,
+      "redirectUris": ["http://localhost:8081/v1/redirect-sign-ins/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,

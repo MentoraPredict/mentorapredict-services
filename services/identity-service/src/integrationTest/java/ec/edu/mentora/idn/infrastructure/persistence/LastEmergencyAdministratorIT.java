@@ -3,9 +3,10 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.domain.emergency.EmergencyAccount;
-import ec.edu.mentora.idn.domain.emergency.EmergencyFactors;
-import ec.edu.mentora.idn.domain.emergency.EmergencyUsername;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyFactors;
+import ec.edu.mentora.idn.domain.emergency.EmergencyAccount.EmergencyUsername;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -27,9 +28,9 @@ class LastEmergencyAdministratorIT {
         store.save(institution, second);
 
         assertThatThrownBy(() -> store.save(institution, disabled(first)))
-            .isInstanceOf(IllegalStateException.class);
+            .isInstanceOf(ServiceUnavailableException.class);
         assertThatThrownBy(() -> deleteAsOwner(database, institution, first))
-            .isInstanceOf(IllegalStateException.class);
+            .isInstanceOf(ServiceUnavailableException.class);
         assertThat(store.find(institution, first.username())).contains(first);
 
         // With another active administrator the first one can go, and then the other cannot.
@@ -38,9 +39,9 @@ class LastEmergencyAdministratorIT {
         store.save(institution, disabled(first));
         assertThat(deleteAsOwner(database, institution, first)).isEqualTo(1);
         assertThatThrownBy(() -> store.save(institution, disabled(other)))
-            .isInstanceOf(IllegalStateException.class);
+            .isInstanceOf(ServiceUnavailableException.class);
         assertThatThrownBy(() -> deleteAsOwner(database, institution, other))
-            .isInstanceOf(IllegalStateException.class);
+            .isInstanceOf(ServiceUnavailableException.class);
         assertThat(store.find(institution, other.username())).contains(other);
       } finally {
         TenantContext.clear();

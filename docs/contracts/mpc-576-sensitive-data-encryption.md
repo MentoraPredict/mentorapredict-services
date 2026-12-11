@@ -1,5 +1,16 @@
 # MPC-576: sensitive data encryption assessment
 
+> Integration review: this assessment and PoC refer to the historical baseline
+> below. `origin/dev` `2330a3a79ca403d80a9bd9a48f0cf7f71464c1a1` does not
+> change PEO production code; Identity and infrastructure have evolved, but no
+> approved PEO encryption boundary, key lifecycle or KMS integration has been
+> established by this merge. Identity now nests `SecretSeal` in
+> `ProviderSecretProtection.java`: it protects provider credentials with a
+> separate configured key and tenant-bound owner AAD; `EmergencySecretsConfiguration`
+> also uses it for second factors. `Argon2PasswordHash` is now nested there.
+> These remain Identity internals, not an approved PEO data-encryption API. The
+> historical standalone class paths below refer to the prior baseline.
+
 Baseline: `66f42a9330764539fc0a8787573c04a40fa5851a`. **Status: proposal and
 local feasibility evidence, not an approved cryptographic contract or production
 implementation.** No key, plaintext or cloud resource is provisioned here.

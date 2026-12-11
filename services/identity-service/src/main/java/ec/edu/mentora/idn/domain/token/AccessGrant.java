@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.domain.token;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -26,4 +27,42 @@ public record AccessGrant(UUID institutionId, UUID userId, Set<String> roles, Si
       throw new IllegalArgumentException("An institution token carries no platform roles");
     }
   }
+
+  /** A signed access token and the moment it stops being valid. */
+  public record IssuedAccessToken(String value, Instant expiresAt) {
+    public IssuedAccessToken {
+      Objects.requireNonNull(value, "value");
+      Objects.requireNonNull(expiresAt, "expiresAt");
+    }
+
+    /** The token is a credential, so it is never printed. */
+    @Override
+    public String toString() {
+      return "IssuedAccessToken[value=redacted, expiresAt=" + expiresAt + "]";
+    }
+  }
+
+  /**
+   * How a person got a session: its identifier, the connector that authenticated them, the methods
+   * used and the client that asked.
+   */
+  public record SignIn(
+      UUID sessionId, String identityProvider, List<String> methods, String client) {
+    public SignIn {
+      Objects.requireNonNull(sessionId, "sessionId");
+      if (identityProvider.isBlank() || client.isBlank()) {
+        throw new IllegalArgumentException("A sign-in names its provider and its client");
+      }
+      methods = List.copyOf(methods);
+      if (methods.isEmpty()) {
+        throw new IllegalArgumentException("A sign-in used at least one method");
+      }
+    }
+  }
+
+  /**
+   * The public part of a key that signs access tokens. The modulus and the exponent are in the
+   * base64url form of RFC 7518.
+   */
+  public record VerificationKey(String keyId, String modulus, String exponent) {}
 }

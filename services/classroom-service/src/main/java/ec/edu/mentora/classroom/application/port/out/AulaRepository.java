@@ -36,4 +36,10 @@ public interface AulaRepository {
 
   /** Classrooms of an optional school year, optionally restricted to one titular teacher. */
   List<Aula> listar(@Nullable Integer anioLectivo, @Nullable UUID docenteId);
+
+  /**
+   * Identifiers of the classrooms the actor can see: every classroom for an administrator, the ones
+   * it teaches, and the ones where it is an active member or the representative of one.
+   */
+  List<UUID> listarIdsVisibles(UUID actorId, boolean administrador);
 }

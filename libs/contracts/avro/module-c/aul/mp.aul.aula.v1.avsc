@@ -1,0 +1,194 @@
+[
+  {
+    "type": "record",
+    "name": "AulaCreada",
+    "namespace": "ec.mentora.modulec.aul.v1",
+    "doc": "A classroom was created. This payload contains identifiers and academic structure only.",
+    "fields": [
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier and partition key."
+      },
+      {
+        "name": "periodoId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Academic period identifier."
+      },
+      {
+        "name": "asignaturaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Subject identifier."
+      },
+      {
+        "name": "grado",
+        "type": "string",
+        "doc": "Grade or year code."
+      },
+      {
+        "name": "paralelo",
+        "type": "string",
+        "doc": "Section code."
+      },
+      {
+        "name": "nombre",
+        "type": "string",
+        "doc": "Classroom display name."
+      },
+      {
+        "name": "docenteId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Teacher identifier."
+      },
+      {
+        "name": "cupo",
+        "type": "int",
+        "doc": "Maximum classroom capacity."
+      },
+      {
+        "name": "estado",
+        "type": {
+          "type": "enum",
+          "name": "EstadoAula",
+          "symbols": [
+            "ACTIVA",
+            "CERRADA"
+          ]
+        },
+        "doc": "Classroom lifecycle state."
+      },
+      {
+        "name": "creadaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Creation timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "EstudianteMatriculado",
+    "namespace": "ec.mentora.modulec.aul.v1",
+    "doc": "A student was enrolled in a classroom. No direct personal information is included.",
+    "fields": [
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier and partition key."
+      },
+      {
+        "name": "estudianteId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Opaque student identifier."
+      },
+      {
+        "name": "matriculaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Enrollment identifier."
+      },
+      {
+        "name": "matriculadoEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Enrollment timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "EstudianteRetirado",
+    "namespace": "ec.mentora.modulec.aul.v1",
+    "doc": "A student was removed from a classroom. No free-text reason is included.",
+    "fields": [
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier and partition key."
+      },
+      {
+        "name": "estudianteId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Opaque student identifier."
+      },
+      {
+        "name": "matriculaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Enrollment identifier."
+      },
+      {
+        "name": "retiradoEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Removal timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "AulaCerrada",
+    "namespace": "ec.mentora.modulec.aul.v1",
+    "doc": "A classroom was closed.",
+    "fields": [
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier and partition key."
+      },
+      {
+        "name": "cerradaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Closure timestamp in UTC."
+      },
+      {
+        "name": "cerradaPor",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Actor identifier."
+      }
+    ]
+  }
+]

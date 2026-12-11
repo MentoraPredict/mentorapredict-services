@@ -1,58 +1,64 @@
 package ec.edu.mentora.idn.application.authorizer;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.out.authorizer.AuthorizerStatePort;
 import ec.edu.mentora.idn.application.port.out.authorizer.RecentRevocationsPort;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
-import ec.edu.mentora.idn.domain.session.UserRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class PublishAuthorizerStateTest {
   private static final Instant NOW = Instant.parse("2026-12-03T12:00:00Z");
-  private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+  private static final Duration KEPT = Duration.ofMinutes(10);
 
   private final UUID institution = UUID.randomUUID();
-  private final List<Object> published = new ArrayList<>();
+  private final RecentRevocationsPort revocations = mock(RecentRevocationsPort.class);
+  private final AuthorizerStatePort state = mock(AuthorizerStatePort.class);
+  private final PublishAuthorizerState publication =
+      new PublishAuthorizerState(revocations, state, Clock.fixed(NOW, ZoneOffset.UTC));
 
   @Test
-  void publishesTheRevocationsThatCanStillAffectAToken() {
+  void publishesTheRevocationsAndEndedSessionsThatCanStillAffectAToken() {
     var revocation = new UserRevocation(UUID.randomUUID(), new SessionRevocation(NOW));
-    List<Instant> asked = new ArrayList<>();
+    var ended = new EndedSession(UUID.randomUUID(), NOW);
+    when(revocations.revokedAfter(institution, NOW.minus(KEPT))).thenReturn(List.of(revocation));
+    when(revocations.sessionsEndedAfter(institution, NOW.minus(KEPT))).thenReturn(List.of(ended));
 
-    publishing(
-            (id, moment) -> {
-              asked.add(moment);
-              return List.of(revocation);
-            })
-        .execute(institution);
+    publication.execute(institution);
 
-    assertThat(asked).containsExactly(NOW.minusSeconds(600));
-    assertThat(published).containsExactly(institution, List.of(revocation), Duration.ofMinutes(10));
+    verify(state).publish(institution, List.of(revocation), List.of(ended), KEPT);
   }
 
   @Test
   void writesNothingWhenTheRevocationsCannotBeRead() {
-    var publication =
-        publishing(
-            (id, moment) -> {
-              throw new IllegalStateException("down");
-            });
+    when(revocations.revokedAfter(institution, NOW.minus(KEPT)))
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThatThrownBy(() -> publication.execute(institution))
-        .isInstanceOf(IllegalStateException.class);
-    assertThat(published).isEmpty();
+        .isInstanceOf(ServiceUnavailableException.class);
+    verifyNoInteractions(state);
   }
 
-  private PublishAuthorizerState publishing(RecentRevocationsPort revocations) {
-    return new PublishAuthorizerState(
-        revocations, (id, recent, kept) -> published.addAll(List.of(id, recent, kept)), CLOCK);
+  @Test
+  void writesNothingWhenTheEndedSessionsCannotBeRead() {
+    when(revocations.sessionsEndedAfter(institution, NOW.minus(KEPT)))
+        .thenThrow(new ServiceUnavailableException("down"));
+
+    assertThatThrownBy(() -> publication.execute(institution))
+        .isInstanceOf(ServiceUnavailableException.class);
+    verifyNoInteractions(state);
   }
 }

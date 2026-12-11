@@ -103,3 +103,16 @@ run "explicit_service_connections" {
   }
 }
 
+
+run "tasks_of_a_service_form_a_cluster" {
+  command = plan
+  variables {
+    services = {
+      keycloak = { image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/keycloak:v1", port = 8080, cluster_ports = [7800, 57800] }
+    }
+  }
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.cluster) == 2 && length(aws_vpc_security_group_egress_rule.cluster) == 2
+    error_message = "The tasks must reach each other on their cluster ports."
+  }
+}

@@ -125,3 +125,9 @@ variable "log_retention_days" {
   type    = number
   default = 30
 }
+
+variable "db_snapshot_identifier" {
+  description = "Backup to create the database from, in a recovery; null creates it empty."
+  type        = string
+  default     = null
+}

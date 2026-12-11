@@ -39,13 +39,14 @@ All keys start with `mp:authz:v1:`. A change of format uses a new version prefix
 | `revocations:ready` | `1` | `identity-service` | None | Reject every request |
 | `installation` | Identifier of the institution of the installation, lower case UUID | `identity-service` | None | Reject every request |
 | `revoked:user:<tid>:<sub>` | Whole epoch seconds of `revokedBefore` | `identity-service` | 600 s after `revokedBefore` | The user has no revocation |
-| `revoked:session:<tid>:<sid>` | `1` | `identity-service` (no writer yet) | 600 s after the sign-out | The session is open |
+| `revoked:session:<tid>:<sid>` | `1` | `identity-service` | 600 s after the session ends | The session is open |
 | `institution:<tid>` | `ACTIVE` or `SUSPENDED` | `tenant-service` (no writer yet) | None | Reject |
 
 Rules:
 
 - A token is accepted only if its `tid` is the value of `installation`. A value that is not a lower case UUID counts as missing.
-- `identity-service` writes `installation`, the revocations of the last 600 seconds and `revocations:ready` together, in one script, every second and from its start. A value of `installation` is replaced; a later `revoked:user` is kept.
+- `identity-service` writes `installation`, the revoked users and ended sessions of the last 600 seconds and `revocations:ready` together, in one script, every second and from its start. A value of `installation` is replaced; a later `revoked:user` is kept.
+- A session ends when its user closes it, changes their password, sends a renewal token twice, or has all their sessions revoked. Only sessions identity-service keeps are written: those of a sign-in with user name and password.
 - A token is revoked when `iat <= revoked:user`. This is the rule `identity-service` already applies.
 - A writer never replaces `revoked:user` with an earlier moment.
 - The expiry of 600 seconds covers the 300 seconds of token lifetime and the clock difference. A longer token lifetime requires a longer expiry first.
@@ -85,10 +86,9 @@ Logs carry the reason of a rejection, `tid`, `kid` and `jti`. They never carry t
 
 - If `identity-service` cannot write a revocation while Valkey keeps answering, the gateway accepts the revoked token until the write succeeds or the token expires (at most 300 seconds).
 - The authorizer does not check scopes or require a recent sign-in for sensitive routes, although DOC-ARQ-07 section 7.1 asks the gateway layer for both. The token contract does not define scopes yet.
-- Routes that are called without a token cannot pass through this authorizer. The gateway publishes `GET /v1/login-methods`, `GET /oauth2/jwks` and `POST /v1/emergency-sessions` without it. The two emergency activation routes are not published: the first account is created from inside the network. The sign-in and token renewal routes of MPC-657 have to be added when they exist.
+- Routes that are called without a token cannot pass through this authorizer. The gateway publishes `GET /v1/login-methods`, `GET /oauth2/jwks`, `POST /v1/emergency-sessions`, `POST /v1/sessions`, `POST /v1/sessions/renewal`, `POST /v1/sessions/closure`, `GET /v1/redirect-sign-ins`, `GET /v1/redirect-sign-ins/callback` and `POST /v1/redirect-sign-ins/sessions` without it. The two emergency activation routes are not published: the first account is created from inside the network. The gateway sets no limit of its own on the sign-in routes: identity-service limits refused attempts, and nothing limits their volume yet.
 
 ## Pending outside this contract
 
 - Ratification of ADR-0038 and the matching change to ADR-0037.
 - A producer of the institution state (HU-TEN-006, MPC-173).
-- A writer of `revoked:session`.

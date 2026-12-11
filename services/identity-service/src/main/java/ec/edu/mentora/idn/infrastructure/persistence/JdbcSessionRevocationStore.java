@@ -1,15 +1,17 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** Session revocations in PostgreSQL, with the event written in the same transaction. */
+@Component
 final class JdbcSessionRevocationStore implements SessionRevocationStorePort {
   private final InstitutionJdbc db;
 
@@ -43,12 +45,29 @@ final class JdbcSessionRevocationStore implements SessionRevocationStorePort {
                 .findFirst());
   }
 
+  @Override
+  public boolean isSessionEnded(UUID institutionId, UUID sessionId) {
+    return db.run(
+        institutionId,
+        () ->
+            exists(
+                "select 1 from idn.user_sessions"
+                    + " where tenant_id = ? and session_id = ? and ended_at is not null",
+                institutionId,
+                sessionId));
+  }
+
+  private boolean exists(String query, UUID institutionId, UUID id) {
+    return !db.jdbc().queryForList(query, Integer.class, institutionId, id).isEmpty();
+  }
+
   private Optional<SessionRevocation> write(UUID institutionId, UUID userId, Instant moment) {
     Optional<UUID> person = findPerson(institutionId, userId);
     if (person.isEmpty()) {
       return Optional.empty();
     }
     OffsetDateTime stored = keepLatest(institutionId, userId, moment);
+    endOpenSessions(institutionId, userId, moment);
     announce(institutionId, person.get(), userId, stored);
     return Optional.of(new SessionRevocation(stored.toInstant()));
   }
@@ -81,6 +100,16 @@ final class JdbcSessionRevocationStore implements SessionRevocationStorePort {
                 institutionId,
                 userId,
                 OffsetDateTime.ofInstant(moment, ZoneOffset.UTC)));
+  }
+
+  private void endOpenSessions(UUID institutionId, UUID userId, Instant moment) {
+    db.jdbc()
+        .update(
+            "update idn.user_sessions set ended_at = ?"
+                + " where tenant_id = ? and user_id = ? and ended_at is null",
+            OffsetDateTime.ofInstant(moment, ZoneOffset.UTC),
+            institutionId,
+            userId);
   }
 
   private void announce(UUID institutionId, UUID personId, UUID userId, OffsetDateTime moment) {

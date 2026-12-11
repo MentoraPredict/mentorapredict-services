@@ -65,14 +65,12 @@ class QualityGatesTest(unittest.TestCase):
                       suite("ec.edu.mentora.ArquitecturaHexagonalTest")},
                      jacoco((90, 10)))
 
-    def test_all_services_skips_the_example_and_passes(self):
+    def test_all_services_pass(self):
         self.good("risk-service")
         self.good("identity-service")
-        self.service("sample-service")
         code, output, _ = self.run_main("ALL-SERVICES")
         self.assertEqual(code, 0)
         self.assertIn("risk-service", output)
-        self.assertNotIn("sample-service", output)
         self.assertIn("passed for 2 service(s)", output)
 
     def test_single_service_ignores_the_others(self):
@@ -158,10 +156,9 @@ class QualityGatesTest(unittest.TestCase):
         self.assertIn("quiz-service", errors)
         self.assertNotIn("identity-service", errors)
 
-    def test_rejects_unknown_excluded_and_malformed_names(self):
+    def test_rejects_unknown_and_malformed_names(self):
         self.service("risk-service")
-        self.service("sample-service")
-        for selection in ("missing-service", "sample-service", "../risk-service", "Risk", "",
+        for selection in ("missing-service", "../risk-service", "Risk", "",
                           "risk-service missing-service"):
             with self.subTest(selection=selection):
                 code, _, errors = self.run_main(selection)

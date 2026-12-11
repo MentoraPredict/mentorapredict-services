@@ -1,5 +1,12 @@
 # MPC-578: Module B security evidence and handoff
 
+> Integration in progress with `origin/dev`
+> `2330a3a79ca403d80a9bd9a48f0cf7f71464c1a1`; the SHA and test counts below
+> describe the prior branch, not an already committed merged tree. Identity now
+> publishes session revocations for Identity-managed password sessions, while
+> the institution-state writer remains pending. Shared Outbox still obtains
+> direct connections. See the integrated validation section for current results.
+
 Status: **partial delivery** for owner review, not security acceptance or a QA
 readiness assessment. Tested branch `fd11c4ab441373782dfedb460b6bd94d7b230596`
 is based on `ff35b2a42566bf7cf59a7e0e16aee832edf5df98`. Its three commits are
@@ -83,6 +90,37 @@ document accurately reflects its earlier baseline and must not be read as a
 current-dev inventory. Institution-state writer remains documented as missing.
 Issuer and sign-in changes need a fresh joint review and merged-head validation;
 remote source changes do not prove deployed behavior or approve ADR-0038.
+
+## Integrated-tree validation
+
+The no-commit merge with `2330a3a79ca403d80a9bd9a48f0cf7f71464c1a1` had no
+textual conflicts. A copy of the indexed tree was validated with JDK 21 because
+the original workspace's Gradle/Kotlin generated outputs were locked and
+contained Java 25 class files. In that isolated copy, `:libs:contracts:check`,
+`:services:people-service:build` and `:services:people-service:integrationTest`
+passed: 44 unit/architecture and 16 integration tests, no failures or skips.
+The PEO architecture gate passed with 93.44% domain line coverage (57/61).
+Outbox integration tests ran in that suite; no shared Outbox fix was merged.
+The contracts task also passed its topic and Avro/schema linter tests. Buf
+1.76.0 `lint` and `breaking` passed for the attendance protobuf module against
+`origin/dev`. The official tracked-file Trivy secret gate passed, and official
+commitlint 21.2.4 passed for the four MPC-557 commits. Neither is proof of
+deployment. ACA production sources and the shared Outbox did not change from the
+previous branch baseline; its earlier RLS evidence is historical, and no new
+ACA end-to-end authentication claim follows from this review.
+
+With the integrated Compose and realm, the isolated Keycloak-to-PEO script
+passed: authorization-code/PKCE tokens were issued for three synthetic users;
+PEO returned 200 to the authorized user, 403 for insufficient role, 404 for
+another tenant and 401 for an altered signature and an expired Keycloak token.
+The test used a short-lived token only in its isolated realm and left its
+stopped containers, volumes and network in place. It did not exercise the
+Identity sign-in or deployed gateway/Valkey route.
+
+Selected integrated Identity tests for `PublishAuthorizerStateTest`,
+`RevokedSessionTest` and `ValkeyAuthorizerStateIT` also passed: 11 unit tests
+and 6 Valkey integration tests, without failures or skips. They validate those
+components in isolation, not the complete deployed authorization path.
 
 ## Recommendation
 

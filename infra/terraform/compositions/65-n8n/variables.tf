@@ -37,3 +37,19 @@ variable "desired_count" {
   type    = number
   default = 1
 }
+
+variable "environment" {
+  description = "Environment of the resources, which also names them."
+  type        = string
+  default     = "staging"
+  validation {
+    condition     = contains(["staging", "produccion"], var.environment)
+    error_message = "Use staging or produccion."
+  }
+}
+
+variable "db_snapshot_identifier" {
+  description = "Backup to create the database from, in a recovery."
+  type        = string
+  default     = null
+}

@@ -54,6 +54,22 @@ services:
       IDN_SIGNING_KEY_FILE: /keys/identity-signing.pem
       IDN_EMERGENCY_KEY_FILE: /keys/identity-emergency.key
       IDN_EMERGENCY_BOOTSTRAP_SECRET: ${IDN_EMERGENCY_BOOTSTRAP_SECRET:-}
+      # The development server of the web forwards /api to this service, so the browser only sends
+      # the cookie of the session if its path carries that prefix.
+      IDN_SESSION_COOKIE_PATH: ${IDN_SESSION_COOKIE_PATH:-/api/v1/sessions}
+      # Sign-in with Keycloak: this service calls it by service name and browsers by the published
+      # port. The secret is the one Keycloak generated for the client identity-service.
+      IDN_KEYCLOAK_BASE_URL: http://keycloak:8080
+      IDN_KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8180}
+      IDN_KEYCLOAK_CLIENT_SECRET: ${IDN_KEYCLOAK_CLIENT_SECRET:-}
+      IDN_PROVIDER_SECRETS_KEY_FILE: /keys/provider-secrets.key
+      IDN_KEYCLOAK_ALLOWED_BASE_URLS: ${IDN_KEYCLOAK_ALLOWED_BASE_URLS:-http://keycloak:8080}
+      # Local machine only: the administrator signs in with a password alone (MPC-84).
+      IDN_ADMIN_PASSWORD_SIGN_IN: ${IDN_ADMIN_PASSWORD_SIGN_IN:-true}
+      IDN_FIRST_ADMINISTRATOR_USERNAME: ${IDN_FIRST_ADMINISTRATOR_USERNAME:-adminmentorapredict}
+      IDN_FIRST_ADMINISTRATOR_PASSWORD: ${IDN_FIRST_ADMINISTRATOR_PASSWORD:-}
+      IDN_SIGN_IN_CALLBACK_URL: http://localhost:${IDENTITY_PORT:-8081}/v1/redirect-sign-ins/callback
+      IDN_SIGN_IN_RETURN_URLS: ${IDN_SIGN_IN_RETURN_URLS:-http://localhost:5173/callback,mentorapredict://callback}
     volumes:
       - identity-keys:/keys:ro
     ports:
@@ -84,8 +100,12 @@ services:
           openssl rand -base64 -out emergency.tmp 32
           mv emergency.tmp identity-emergency.key
         fi
-        chown 10001:10001 identity-signing.pem identity-emergency.key
-        chmod 400 identity-signing.pem identity-emergency.key
+        if [ ! -s provider-secrets.key ]; then
+          openssl rand -base64 -out provider-secrets.tmp 32
+          mv provider-secrets.tmp provider-secrets.key
+        fi
+        chown 10001:10001 identity-signing.pem identity-emergency.key provider-secrets.key
+        chmod 400 identity-signing.pem identity-emergency.key provider-secrets.key
     volumes:
       - identity-keys:/keys
 
@@ -311,6 +331,139 @@ services:
     volumes:
       - n8n-data:/home/node/.n8n
       - ./gitops/n8n-flujos:/workflows:ro
+
+
+  # Module C service images are declared here because the shared image smoke test resolves
+  # services and their dependencies from this Compose file. This profile remains local-only.
+  classroom-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/classroom-service/Dockerfile
+    image: mentorapredict/classroom-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/mentora
+      DB_USER: svc_app
+      DB_PASSWORD: svc_app
+      DB_MIGRATION_USER: svc_migrator
+      DB_MIGRATION_PASSWORD: svc_migrator
+      AUL_KAFKA_LISTENERS_ENABLED: "false"
+      AUL_EVENTS_ENABLED: "false"
+    ports:
+      - "${CLASSROOM_PORT:-8090}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  attendance-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/attendance-service/Dockerfile
+    image: mentorapredict/attendance-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/mentora
+      DB_USER: svc_app
+      DB_PASSWORD: svc_app
+      DB_MIGRATION_USER: svc_migrator
+      DB_MIGRATION_PASSWORD: svc_migrator
+    ports:
+      - "${ATTENDANCE_PORT:-8095}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The remaining Module C services only expose actuator at this stage, so they need no database,
+  # broker or object storage to answer the readiness probe.
+  content-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
+    image: mentorapredict/content-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${CONTENT_PORT:-8091}:8080"
+
+  assignment-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/assignment-service/Dockerfile
+    image: mentorapredict/assignment-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ASSIGNMENT_PORT:-8092}:8080"
+
+  quiz-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/quiz-service/Dockerfile
+    image: mentorapredict/quiz-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${QUIZ_PORT:-8093}:8080"
+
+  grading-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/grading-service/Dockerfile
+    image: mentorapredict/grading-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${GRADING_PORT:-8094}:8080"
+
+  attendance-compliance-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/attendance-compliance-service/Dockerfile
+    image: mentorapredict/attendance-compliance-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ATTENDANCE_COMPLIANCE_PORT:-8096}:8080"
+
+  analytics-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    image: mentorapredict/analytics-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${ANALYTICS_PORT:-8097}:8080"
+
+  reporting-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/reporting-service/Dockerfile
+    image: mentorapredict/reporting-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${REPORTING_PORT:-8098}:8080"
+
+  risk-service:
+    profiles: [modulo-c]
+    build:
+      context: .
+      dockerfile: services/risk-service/Dockerfile
+    image: mentorapredict/risk-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${RISK_PORT:-8099}:8080"
 
 volumes:
   people-postgres-data:

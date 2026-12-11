@@ -13,7 +13,7 @@ The "State" line of each step records what has actually been run. Update it when
 | Docker Desktop running | `docker version` must show a server version. |
 | JDK 21 | Only for step 7. |
 | Python 3.12 or later | Only for step 3. |
-| A `.env` file | If you have none: `Copy-Item .env.example .env`, then set `KEYCLOAK_DB_PASSWORD` and `KEYCLOAK_ADMIN_PASSWORD`. Both apply only when the Keycloak database is new. Never commit it. |
+| A `.env` file | If you have none: `Copy-Item .env.example .env`, then set `KEYCLOAK_DB_PASSWORD` and `KEYCLOAK_ADMIN_PASSWORD`. Both apply only when the Keycloak database is new. Set also `IDN_FIRST_ADMINISTRATOR_PASSWORD`: 8 characters or more, without the user name in it. Never commit the file. |
 | Memory | On a machine with about 8 GB, follow the order and stop what the next step does not need. |
 
 The first start of an image downloads it, and building `identity-service` or `eureka-server`
@@ -68,13 +68,10 @@ if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
 cd ..\Mentorapredict-services
 ```
 
-Create a fictitious user in the local Keycloak, which has none. It needs Keycloak and
-`identity-service` running, and prints the password once:
-
-```powershell
-$tid = docker compose exec -T identity-postgres psql -U identity_local_admin -d identity -tAc "select institution_id from idn.installation"
-node ..\Mentorapredict-clients\web\scripts\dev-user.mjs --roles ADM,DOC --tid $tid
-```
+Sign in to the web with user `adminmentorapredict` and the password you put in
+`IDN_FIRST_ADMINISTRATOR_PASSWORD`. The first sign-in asks for a new one. `identity-service` creates
+that administrator when it starts, if no account has that name; if you added the variable later, run
+the `up` command again.
 
 Then start what you need, each in its own terminal, from `mentorapredict-clients`:
 
@@ -86,13 +83,58 @@ Then start what you need, each in its own terminal, from `mentorapredict-clients
 
 What does not work yet:
 
-- Creating an account from the web: `compose.yml` does not pass `identity-service` the Keycloak and
-  event settings it needs.
-- Roles assigned to a user do not change the token that Keycloak issues.
+- Creating an account with an invitation from the web has not been verified locally: events are off
+  in `compose.yml`.
 - Direct permissions, support access and change of email are previews without a server contract.
 - The mobile application does not talk to any server: it offers a test sign-in with invented data.
 
 State: not verified.
+
+## Sign in with Keycloak
+
+Optional. It needs the stack of [Start everything](#start-everything-without-checks), or at least
+`identity-postgres`, `keycloak` and `identity-service`, and the web running.
+
+### 1. Copy the secret of the client
+
+1. Open <http://localhost:8180> and sign in with `KEYCLOAK_ADMIN_USERNAME` and
+   `KEYCLOAK_ADMIN_PASSWORD` of your `.env`.
+2. Change the realm from `master` to `mentora` (**Manage realms**).
+3. Go to **Clients**, **identity-service**, **Credentials** and copy the **Client Secret**. Never
+   commit it or paste it in a chat or a task.
+
+### 2. Give it to `identity-service`
+
+From the web, signed in as an administrator, in **Métodos de acceso**, **Conexión con Keycloak**:
+
+| Field | Value |
+| --- | --- |
+| Dirección interna | `http://keycloak:8080` |
+| Dirección pública | `http://localhost:8180` |
+| Realm | `mentora` |
+| Identificador del cliente | `identity-service` |
+| Secreto del cliente | The one you copied |
+
+Select **Probar conexión** and then **Guardar configuración**. The internal address is not
+`localhost`: inside Compose, Keycloak is reached by its service name.
+
+Instead of the web you can set `IDN_KEYCLOAK_CLIENT_SECRET` in `.env` and run
+`docker compose --profile keycloak up -d identity-service`. What is saved from the web takes
+precedence.
+
+### 3. Link an account
+
+The secret only connects both services. To sign in, somebody needs a linked account:
+
+1. In Keycloak, realm `mentora`, **Users**, **Add user**: user name, email, first and last name.
+2. In that user, **Credentials**, **Set password**, with **Temporary** off.
+3. In the web, **Enlazar con Keycloak** (section of users): choose the user, for example
+   `adminmentorapredict`, search the account you created and link it.
+4. Sign out and sign in with **Continuar con Keycloak**. The form with user name and password is
+   the one of the local accounts that `identity-service` keeps.
+
+State: the connection was saved from the web on 2026-12-08. Linking and signing in have not been
+verified.
 
 ## Steps
 

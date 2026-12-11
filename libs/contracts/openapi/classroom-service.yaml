@@ -186,6 +186,601 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/unidades:
+    get:
+      tags: [unidades]
+      operationId: listarUnidades
+      summary: List the published units of a classroom; only its members can read them
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Units ordered by their position
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UnidadResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [unidades]
+      operationId: publicarUnidad
+      summary: Publish a unit as the titular teacher or an institution administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicarUnidadRequest'
+      responses:
+        '201':
+          description: Unit published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnidadResponse'
+        '200':
+          description: The same idempotency key already produced this unit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnidadResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/anuncios:
+    get:
+      tags: [anuncios]
+      operationId: listarAnuncios
+      summary: List the announcements of a classroom; only its members can read them
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      responses:
+        '200':
+          description: Pinned announcements first, then by publication time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnuncioResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [anuncios]
+      operationId: publicarAnuncio
+      summary: Publish an announcement as the titular teacher or an institution administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicarAnuncioRequest'
+      responses:
+        '201':
+          description: Announcement published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnuncioResponse'
+        '200':
+          description: The same idempotency key already produced this announcement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnuncioResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/calendario-del-aula:
+    get:
+      tags: [calendario]
+      operationId: listarCalendarioDelAula
+      summary: List the calendar entries of every classroom visible to the actor
+      parameters:
+        - name: desde
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: hasta
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Calendar entries ordered by start time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActividadCalendarioResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/calendario-del-aula:
+    get:
+      tags: [calendario]
+      operationId: listarCalendarioDeAula
+      summary: List the calendar entries of one classroom
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - name: desde
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: hasta
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Calendar entries ordered by start time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActividadCalendarioResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [calendario]
+      operationId: crearActividadCalendario
+      summary: Add an entry to the classroom calendar as its titular teacher or an administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearActividadCalendarioRequest'
+      responses:
+        '201':
+          description: Calendar entry created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActividadCalendarioResponse'
+        '200':
+          description: The same idempotency key already produced this entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActividadCalendarioResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/aulas/{aulaId}/actividad-del-aula:
+    get:
+      tags: [actividad]
+      operationId: listarActividadDelAula
+      summary: Read the hourly aggregate of a classroom as its titular teacher or an administrator
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - name: desde
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: hasta
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Hourly counters without any student identifier
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActividadHoraResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [actividad]
+      operationId: registrarActividad
+      summary: Register activity counters; the hourly batch publishes one event per classroom and hour
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrarActividadRequest'
+      responses:
+        '200':
+          description: Updated hourly aggregate of the current hour
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActividadHoraResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/pases-de-lista:
+    post:
+      tags: [pases-de-lista]
+      operationId: abrirPaseDeLista
+      summary: Open the roll call of a classroom and date, or return the existing one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AbrirPaseDeListaRequest'
+      responses:
+        '201':
+          description: Roll call opened or already existing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaseDeListaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/pases-de-lista/{sesionId}:
+    get:
+      tags: [pases-de-lista]
+      operationId: obtenerPaseDeLista
+      summary: Read one roll call session
+      parameters:
+        - name: sesionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Roll call session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaseDeListaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/pases-de-lista/{sesionId}/cierre:
+    post:
+      tags: [pases-de-lista]
+      operationId: cerrarPaseDeLista
+      summary: Close a roll call; the operation is idempotent and emits no second event
+      parameters:
+        - name: sesionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Closed roll call session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaseDeListaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/pases-de-lista/{sesionId}/registros:
+    post:
+      tags: [asistencias]
+      operationId: registrarAsistencia
+      summary: Record one student state in an open roll call
+      parameters:
+        - name: sesionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional key that makes an online record safe to retry
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrarAsistenciaRequest'
+      responses:
+        '201':
+          description: Attendance recorded or already recorded with the same state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistroAsistenciaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+    get:
+      tags: [asistencias]
+      operationId: listarAsistenciasDePase
+      summary: List the explicit records of a roll call with cursor pagination
+      parameters:
+        - name: sesionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: estado
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/EstadoAsistencia'
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: pageToken
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of explicit records; a missing row is not an absence
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaAsistenciasResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/pases-de-lista/{sesionId}/sincronizacion:
+    post:
+      tags: [asistencias]
+      operationId: sincronizarPaseDeLista
+      summary: Apply a roll call captured offline; the whole batch is idempotent
+      parameters:
+        - name: sesionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SincronizacionRequest'
+      responses:
+        '200':
+          description: One result per synchronized record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SincronizacionResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/asistencias/{registroId}:
+    get:
+      tags: [asistencias]
+      operationId: obtenerAsistencia
+      summary: Read one explicit attendance record
+      parameters:
+        - name: registroId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Attendance record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistroAsistenciaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    patch:
+      tags: [asistencias]
+      operationId: corregirAsistencia
+      summary: Correct a record using the version read by the client
+      parameters:
+        - name: registroId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorregirAsistenciaRequest'
+      responses:
+        '200':
+          description: Corrected attendance record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistroAsistenciaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/estudiantes/{estudianteId}/asistencias:
+    get:
+      tags: [asistencias]
+      operationId: listarAsistenciasDeEstudiante
+      summary: List a student's attendance in a date range
+      parameters:
+        - name: estudianteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: pageToken
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of the student's records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaAsistenciasResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /v1/paralelos/{aulaId}/asistencias:
+    get:
+      tags: [asistencias]
+      operationId: listarAsistenciasDeParalelo
+      summary: List the attendance of a classroom in a date range
+      parameters:
+        - name: aulaId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: pageToken
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of the classroom records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaAsistenciasResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     bearerAuth:
@@ -308,6 +903,210 @@ components:
         retiradoEn:
           type: [string, 'null']
           format: date-time
+    PublicarUnidadRequest:
+      type: object
+      additionalProperties: false
+      required: [titulo]
+      properties:
+        titulo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        descripcion:
+          type: [string, 'null']
+          maxLength: 4000
+        orden:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000
+          description: Position inside the classroom; the next free position when omitted
+        iniciaEn:
+          type: [string, 'null']
+          format: date
+        terminaEn:
+          type: [string, 'null']
+          format: date
+    UnidadResponse:
+      type: object
+      additionalProperties: false
+      required: [id, aulaId, titulo, orden, creadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        descripcion:
+          type: [string, 'null']
+        orden:
+          type: integer
+        iniciaEn:
+          type: [string, 'null']
+          format: date
+        terminaEn:
+          type: [string, 'null']
+          format: date
+        creadaEn:
+          type: string
+          format: date-time
+    PublicarAnuncioRequest:
+      type: object
+      additionalProperties: false
+      required: [titulo, contenido]
+      properties:
+        titulo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        contenido:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        fijado:
+          type: boolean
+          default: false
+    AnuncioResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [id, aulaId, autorId, titulo, contenido, fijado, publicadoEn, actualizadoEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        autorId:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        contenido:
+          type: string
+        fijado:
+          type: boolean
+        publicadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
+    CrearActividadCalendarioRequest:
+      type: object
+      additionalProperties: false
+      required: [titulo, tipo, inicioEn, finEn]
+      properties:
+        titulo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        descripcion:
+          type: [string, 'null']
+          maxLength: 4000
+        tipo:
+          type: string
+          enum: [CLASE, EVALUACION, ENTREGA, EVENTO]
+        inicioEn:
+          type: string
+          format: date-time
+        finEn:
+          type: string
+          format: date-time
+        todoElDia:
+          type: boolean
+          default: false
+    ActividadCalendarioResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [id, aulaId, titulo, tipo, inicioEn, finEn, todoElDia, creadaPor, creadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        descripcion:
+          type: [string, 'null']
+        tipo:
+          type: string
+          enum: [CLASE, EVALUACION, ENTREGA, EVENTO]
+        inicioEn:
+          type: string
+          format: date-time
+        finEn:
+          type: string
+          format: date-time
+        todoElDia:
+          type: boolean
+        creadaPor:
+          type: string
+          format: uuid
+        creadaEn:
+          type: string
+          format: date-time
+    RegistrarActividadRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        accesos:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        entregasATiempo:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        entregasTardias:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        participaciones:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        minutosActividad:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          default: 0
+    ActividadHoraResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [aulaId, hora, accesos, entregasATiempo, entregasTardias, participaciones,
+         minutosActividad, actualizadaEn]
+      properties:
+        aulaId:
+          type: string
+          format: uuid
+        hora:
+          type: string
+          format: date-time
+        accesos:
+          type: integer
+        entregasATiempo:
+          type: integer
+        entregasTardias:
+          type: integer
+        participaciones:
+          type: integer
+        minutosActividad:
+          type: integer
+        actualizadaEn:
+          type: string
+          format: date-time
     Problem:
       type: object
       properties:
@@ -317,6 +1116,169 @@ components:
         detail: { type: string }
         instance: { type: string }
         code: { type: string }
+    EstadoAsistencia:
+      type: string
+      enum: [PRESENTE, ATRASO, FALTA_JUSTIFICADA, FALTA_INJUSTIFICADA, PERMISO]
+    AbrirPaseDeListaRequest:
+      type: object
+      additionalProperties: false
+      required: [aulaId, fecha]
+      properties:
+        aulaId:
+          type: string
+          format: uuid
+        fecha:
+          type: string
+          format: date
+    PaseDeListaResponse:
+      type: object
+      additionalProperties: false
+      required: [id, aulaId, fecha, estado, abiertaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        fecha:
+          type: string
+          format: date
+        estado:
+          type: string
+          enum: [ABIERTA, CERRADA]
+        abiertaEn:
+          type: string
+          format: date-time
+        cerradaEn:
+          type: [string, 'null']
+          format: date-time
+    RegistrarAsistenciaRequest:
+      type: object
+      additionalProperties: false
+      required: [estudianteId, estado]
+      properties:
+        estudianteId:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoAsistencia'
+        dispositivoRegistradoEn:
+          type: [string, 'null']
+          format: date-time
+        dispositivoOffsetMinutos:
+          type: [integer, 'null']
+          minimum: -1080
+          maximum: 1080
+    CorregirAsistenciaRequest:
+      type: object
+      additionalProperties: false
+      required: [estado, versionEsperada]
+      properties:
+        estado:
+          $ref: '#/components/schemas/EstadoAsistencia'
+        versionEsperada:
+          type: integer
+          minimum: 0
+        dispositivoRegistradoEn:
+          type: [string, 'null']
+          format: date-time
+        dispositivoOffsetMinutos:
+          type: [integer, 'null']
+          minimum: -1080
+          maximum: 1080
+    RegistroAsistenciaResponse:
+      type: object
+      additionalProperties: false
+      required: [id, sesionId, estudianteId, estado, registradaEn, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sesionId:
+          type: string
+          format: uuid
+        estudianteId:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoAsistencia'
+        registradaEn:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+        dispositivoRegistradoEn:
+          type: [string, 'null']
+          format: date-time
+        dispositivoOffsetMinutos:
+          type: [integer, 'null']
+    PaginaAsistenciasResponse:
+      type: object
+      additionalProperties: false
+      required: [registros, siguientePagina]
+      properties:
+        registros:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistroAsistenciaResponse'
+        siguientePagina:
+          type: string
+    ItemSincronizacionRequest:
+      type: object
+      additionalProperties: false
+      required: [registroClienteId, estudianteId, estado]
+      properties:
+        registroClienteId:
+          type: string
+          format: uuid
+        estudianteId:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoAsistencia'
+        dispositivoRegistradoEn:
+          type: [string, 'null']
+          format: date-time
+        dispositivoOffsetMinutos:
+          type: [integer, 'null']
+    SincronizacionRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ItemSincronizacionRequest'
+    ResultadoSincronizacion:
+      type: object
+      additionalProperties: false
+      required: [estudianteId, estado]
+      properties:
+        estudianteId:
+          type: string
+          format: uuid
+        registroId:
+          type: [string, 'null']
+          format: uuid
+        estado:
+          type: string
+          enum: [CREATED, ALREADY_RECORDED, CONFLICT]
+    SincronizacionResponse:
+      type: object
+      additionalProperties: false
+      required: [replayed, resultados]
+      properties:
+        replayed:
+          type: boolean
+        resultados:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultadoSincronizacion'
   responses:
     Problem:
       description: Error response using RFC 9457 Problem Details

@@ -26,8 +26,9 @@ variable "client_security_group_ids" {
 }
 
 variable "kafka" {
-  description = "Overrides of the Kafka node; see modules/brokers."
+  description = "Overrides of Kafka; see modules/brokers."
   type = object({
+    nodes            = optional(number)
     image            = optional(string)
     instance_type    = optional(string)
     memory           = optional(number)
@@ -37,8 +38,10 @@ variable "kafka" {
 }
 
 variable "rabbitmq" {
-  description = "Overrides of the RabbitMQ node; see modules/brokers. Secrets are ARNs, never values."
+  description = "Overrides of RabbitMQ; see modules/brokers. Secrets are ARNs, never values."
   type = object({
+    nodes               = optional(number)
+    cookie_secret_arn   = optional(string)
     image               = optional(string)
     instance_type       = optional(string)
     memory              = optional(number)
@@ -57,4 +60,14 @@ variable "eureka" {
     memory = optional(number)
   })
   default = null
+}
+
+variable "environment" {
+  description = "Environment of the resources, which also names them."
+  type        = string
+  default     = "staging"
+  validation {
+    condition     = contains(["staging", "produccion"], var.environment)
+    error_message = "Use staging or produccion."
+  }
 }

@@ -41,6 +41,34 @@ public final class KeycloakTestRealm {
     return new Tokens(response.get("access_token").asString(), response.get("id_token").asString());
   }
 
+  /** The address of this Keycloak, which both browsers and the service reach. */
+  public String address() {
+    return keycloak.url().toString();
+  }
+
+  /** The secret Keycloak generated for the client of identity-service. */
+  public String serviceSecret() {
+    return admin.clientSecret(SERVICE_CLIENT);
+  }
+
+  /**
+   * Does for an account identity-service created what its owner would do from the invitation:
+   * verify the email and choose a password.
+   */
+  public void activate(UUID account, UUID institution, String email, String password) {
+    admin.activate(account, tenant(institution), email, password);
+  }
+
+  /** An account of the realm that identity-service knows nothing about, and its username. */
+  public String strangerOf(UUID institution) {
+    return admin.createSignInAccount(tenant(institution), "DOC");
+  }
+
+  /** How many sessions the account keeps open in Keycloak. */
+  public int openSessions(UUID account) {
+    return admin.openSessions(account);
+  }
+
   /** Connection of the service account, with the secret generated on import. */
   KeycloakSettings serviceAccount() {
     return settings(admin.clientSecret(SERVICE_CLIENT));
@@ -48,6 +76,13 @@ public final class KeycloakTestRealm {
 
   KeycloakSettings serviceAccountWithWrongSecret() {
     return settings("not-the-secret");
+  }
+
+  /** A service client of the realm that cannot manage users, with the given secret. */
+  KeycloakSettings clientWithoutPermissions(String secret) {
+    String clientId = "no-roles-" + UUID.randomUUID();
+    admin.createServiceClient(clientId, secret);
+    return new KeycloakSettings(keycloak.url(), "mentora", clientId, secret);
   }
 
   UUID createAccountOf(UUID institution) {

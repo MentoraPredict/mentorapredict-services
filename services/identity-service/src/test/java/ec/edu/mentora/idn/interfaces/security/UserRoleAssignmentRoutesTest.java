@@ -6,10 +6,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.role.AssignUserRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.role.RemoveUserRoleUseCase;
-import ec.edu.mentora.idn.application.port.in.role.UserRolesResult;
-import ec.edu.mentora.idn.application.port.in.role.UserRolesResult.Status;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase;
+import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase.RolesResult;
+import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase.RolesResult.Status;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,31 +27,28 @@ class UserRoleAssignmentRoutesTest {
   private static final String ROUTE = "/v1/users/" + USER + "/roles/";
 
   @Autowired private TestApi api;
-  @MockitoBean private AssignUserRoleUseCase assign;
-  @MockitoBean private RemoveUserRoleUseCase remove;
+  @MockitoBean private UserRoleUseCase userRoles;
 
   private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
 
   @Test
   void givesAndTakesACustomRoleNamedInThePath() {
-    when(assign.execute(any(), any(), any())).thenReturn(UserRolesResult.done(List.of(CUSTOM)));
-    when(remove.execute(any(), any(), any())).thenReturn(UserRolesResult.done(List.of()));
+    when(userRoles.assign(any(), any(), any())).thenReturn(RolesResult.done(List.of(CUSTOM)));
+    when(userRoles.remove(any(), any(), any())).thenReturn(RolesResult.done(List.of()));
 
     assertThat(send("PUT", CUSTOM).body()).contains(CUSTOM);
     assertThat(send("DELETE", CUSTOM).body()).contains("\"roles\":[]");
 
-    verify(assign).execute(institution, USER, CUSTOM);
-    verify(remove).execute(institution, USER, CUSTOM);
+    verify(userRoles).assign(institution, USER, CUSTOM);
+    verify(userRoles).remove(institution, USER, CUSTOM);
   }
 
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
-    when(remove.execute(any(), any(), any()))
-        .thenReturn(
-            UserRolesResult.of(Status.UNKNOWN_ROLE),
-            UserRolesResult.of(Status.USER_NOT_FOUND),
-            UserRolesResult.of(Status.UNAVAILABLE));
+    when(userRoles.remove(any(), any(), any()))
+        .thenReturn(RolesResult.of(Status.UNKNOWN_ROLE), RolesResult.of(Status.USER_NOT_FOUND))
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(send("DELETE", "DOC").status()).isEqualTo(422);
     assertThat(send("DELETE", "DOC").status()).isEqualTo(404);
@@ -64,7 +61,7 @@ class UserRoleAssignmentRoutesTest {
     claims.put("roles", List.of("DOC", "PLT_ADMIN"));
 
     assertThat(send(method, "ADM").status()).isEqualTo(403);
-    verifyNoInteractions(assign, remove);
+    verifyNoInteractions(userRoles);
   }
 
   private TestApi.Reply send(String method, String role) {

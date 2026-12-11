@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.port.out.provider.AccessProviderPort;
-import ec.edu.mentora.idn.application.port.out.provider.PasswordCredentials;
 import ec.edu.mentora.idn.application.port.out.provider.PasswordSignInPort;
-import ec.edu.mentora.idn.application.port.out.provider.SignInOutcome;
+import ec.edu.mentora.idn.application.port.out.provider.RedirectSignInPort.SignInOutcome;
 import ec.edu.mentora.idn.application.port.out.provider.UserProvisioningPort;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
-import ec.edu.mentora.idn.domain.access.ProviderRef;
+import ec.edu.mentora.idn.domain.access.ProviderKind.ProviderRef;
+import ec.edu.mentora.idn.domain.account.LocalCredential.PasswordCredentials;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;

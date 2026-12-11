@@ -24,4 +24,5 @@ module "red" {
   nombre                     = module.tags.name_prefix
   region                     = var.region
   enable_interface_endpoints = var.enable_interface_endpoints
+  nat_per_zone               = var.entorno == "produccion"
 }

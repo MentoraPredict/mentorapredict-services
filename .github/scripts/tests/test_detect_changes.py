@@ -6,8 +6,10 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 
@@ -34,7 +36,6 @@ class CiSelectionTest(unittest.TestCase):
     def test_selects_the_changed_service(self):
         self.assertEqual(self.select("services/identity-service/src/A.java"),
                          ["identity-service"])
-        self.assertEqual(self.select("services/sample-service/src/A.java"), [])
 
     def test_shared_change_selects_all_services(self):
         for path in ("build-logic/build.gradle.kts", "config/checkstyle/checkstyle.xml",
@@ -52,21 +53,34 @@ class CiSelectionTest(unittest.TestCase):
                                      "services/other-service/src/A.java"), ["other-service"])
 
     def test_check_tasks_of_the_selected_services(self):
-        self.assertEqual(DETECT.check_tasks(["identity-service"], "compilacion"), [
+        self.assertEqual(DETECT.check_tasks(["identity-service"], "compilacion", self.root), [
             ":services:identity-service:testClasses",
             ":services:identity-service:integrationTestClasses",
         ])
-        self.assertEqual(DETECT.check_tasks(["identity-service", "other-service"], "formato"), [
+        both = ["identity-service", "other-service"]
+        self.assertEqual(DETECT.check_tasks(both, "formato", self.root), [
             ":services:identity-service:spotlessCheck",
             ":services:other-service:spotlessCheck",
         ])
 
     def test_check_tasks_of_all_services(self):
-        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "lint"),
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "lint", self.root),
                          ["checkstyleMain", "checkstyleTest", "checkstyleIntegrationTest"])
 
+    def test_all_services_in_a_repository_without_services_has_no_integration_tasks(self):
+        # qa has only libraries while it is promoted, and Gradle fails when no project has the task.
+        shutil.rmtree(self.root / "services")
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "compilacion", self.root),
+                         ["testClasses"])
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "lint", self.root),
+                         ["checkstyleMain", "checkstyleTest"])
+        self.assertEqual(DETECT.check_tasks(["ALL-SERVICES"], "completo", self.root),
+                         ["check", "testClasses"])
+        self.assertEqual(DETECT.plan_tests(["ALL-SERVICES"], self.root), {"ALL-SERVICES": {
+            "unitarias": "test", "funcionales": "", "servicios": ""}})
+
     def test_full_analysis_runs_check_and_compiles_the_integration_tests(self):
-        self.assertEqual(DETECT.check_tasks(["identity-service"], "completo"), [
+        self.assertEqual(DETECT.check_tasks(["identity-service"], "completo", self.root), [
             ":services:identity-service:check",
             ":services:identity-service:testClasses",
             ":services:identity-service:integrationTestClasses",
@@ -75,7 +89,7 @@ class CiSelectionTest(unittest.TestCase):
     def test_nothing_selected_has_no_check_tasks(self):
         for check in DETECT.CHECKS:
             with self.subTest(check=check):
-                self.assertEqual(DETECT.check_tasks([], check), [])
+                self.assertEqual(DETECT.check_tasks([], check, self.root), [])
 
     def images(self, *paths):
         (self.root / "services" / "identity-service" / "Dockerfile").touch()
@@ -153,7 +167,6 @@ class AffectedSelectionTest(unittest.TestCase):
         self.write("services/api-authorizer/build.gradle.kts",
                    f"    implementation(libs.nimbus.jose.jwt)\n"
                    f"    implementation(platform(libs.aws.sdk.bom))\n    {arch}")
-        self.write("services/sample-service/build.gradle.kts", f"    {platform}\n    {arch}")
         self.write("build-logic/src/main/kotlin/mentora.calidad.gradle.kts",
                    'errorprone(libs.findLibrary("errorprone-core").get())\n'
                    'libs.findVersion("java")')
@@ -176,7 +189,7 @@ class AffectedSelectionTest(unittest.TestCase):
     def test_openapi_contract_selects_its_service_and_the_contracts(self):
         self.assertEqual(self.select("libs/contracts/openapi/identity-service.yaml"),
                          ["identity-service", "libs:contracts"])
-        self.assertEqual(self.select("libs/contracts/openapi/sample-service.yaml"),
+        self.assertEqual(self.select("libs/contracts/openapi/unknown-service.yaml"),
                          ["libs:contracts"])
 
     def test_identity_contracts_select_identity_service(self):
@@ -253,11 +266,11 @@ class AffectedSelectionTest(unittest.TestCase):
         self.assertEqual(self.select("infra/local/compose.yml"), [])
 
     def test_library_tasks_leave_out_integration_tests(self):
-        self.assertEqual(DETECT.check_tasks(["libs:platform"], "compilacion"),
+        self.assertEqual(DETECT.check_tasks(["libs:platform"], "compilacion", self.root),
                          [":libs:platform:testClasses"])
 
     def test_changed_services_are_tested_in_a_job_each(self):
-        plan = DETECT.plan_tests(["identity-service", "risk-service"])
+        plan = DETECT.plan_tests(["identity-service", "risk-service"], self.root)
         self.assertEqual(list(plan), ["identity-service", "risk-service"])
         self.assertEqual(plan["risk-service"], {
             "unitarias": ":services:risk-service:test",
@@ -266,18 +279,19 @@ class AffectedSelectionTest(unittest.TestCase):
         })
 
     def test_change_that_reaches_a_library_is_tested_in_one_job(self):
-        self.assertEqual(DETECT.plan_tests(["identity-service", "libs:contracts"]), {"AFECTADOS": {
+        self.assertEqual(DETECT.plan_tests(["identity-service", "libs:contracts"], self.root), {"AFECTADOS": {
             "unitarias": ":services:identity-service:test :libs:contracts:test",
             "funcionales": ":services:identity-service:integrationTest",
             "servicios": "identity-service",
         }})
-        only_library = DETECT.plan_tests(["libs:contracts"])["AFECTADOS"]
+        only_library = DETECT.plan_tests(["libs:contracts"], self.root)["AFECTADOS"]
         self.assertEqual((only_library["funcionales"], only_library["servicios"]), ("", ""))
 
     def test_full_and_empty_test_plans(self):
-        self.assertEqual(DETECT.plan_tests([]), {})
-        self.assertEqual(DETECT.plan_tests(["ALL-SERVICES"])["ALL-SERVICES"]["unitarias"],
-                         "test -x :services:sample-service:test")
+        self.assertEqual(DETECT.plan_tests([], self.root), {})
+        everything = DETECT.plan_tests(["ALL-SERVICES"], self.root)["ALL-SERVICES"]
+        self.assertEqual(everything["unitarias"], "test")
+        self.assertEqual(everything["funcionales"], "integrationTest")
 
     def test_pull_request_compares_the_catalog_with_the_base(self):
         previous = CATALOG.replace('"a:nimbus"', '"a:nimbus-old"')
@@ -295,27 +309,176 @@ class AffectedSelectionTest(unittest.TestCase):
         self.assertIn("api-authorizer", json.loads(fields["pruebas"]))
         self.assertEqual(fields["formato"], ":services:api-authorizer:spotlessCheck")
 
+    def test_explains_the_file_that_makes_ci_check_everything(self):
+        rows = DETECT.explain(
+            ["services/risk-service/src/A.java", "config/checkstyle/checkstyle.xml"], self.root)
+        self.assertEqual(rows[0][0], "config/checkstyle/checkstyle.xml")
+        self.assertTrue(rows[0][1].startswith("revisa todo"))
+        self.assertIn("reglas", rows[0][1])
+        self.assertEqual(rows[1], ("services/risk-service/src/A.java", "revisa risk-service"))
+
+    def test_explains_what_selects_nothing(self):
+        effects = dict(DETECT.explain(
+            ["services/risk-service/README.md", "infra/local/compose.yml"], self.root))
+        self.assertTrue(effects["services/risk-service/README.md"].startswith("se ignora"))
+        self.assertTrue(effects["infra/local/compose.yml"].startswith("no revisa nada"))
+
+    def test_explains_the_checks_that_are_not_about_gradle(self):
+        effects = dict(DETECT.explain(
+            ["infra/terraform/modules/alb/main.tf", ".github/scripts/check-terraform.sh",
+             ".github/redocly.yaml"], self.root))
+        self.assertEqual(effects["infra/terraform/modules/alb/main.tf"], "revisa Terraform")
+        self.assertEqual(effects[".github/scripts/check-terraform.sh"], "revisa Terraform")
+        self.assertEqual(effects[".github/redocly.yaml"], "revisa los contratos OpenAPI")
+
+    def test_terraform_and_openapi_run_only_when_their_files_change(self):
+        none = {"terraform": False, "openapi": False}
+        self.assertEqual(DETECT.other_checks(["services/risk-service/src/A.java"]), none)
+        self.assertEqual(DETECT.other_checks([]), none)
+        self.assertEqual(DETECT.other_checks(["infra/terraform/modules/alb/main.tf"]),
+                         {"terraform": True, "openapi": False})
+        self.assertEqual(DETECT.other_checks(["libs/contracts/openapi/identity-service.yaml"]),
+                         {"terraform": False, "openapi": True})
+        self.assertEqual(DETECT.other_checks([".github/workflows/ci.yml"]),
+                         {"terraform": True, "openapi": True})
+
+    def test_without_something_to_compare_every_check_runs(self):
+        self.assertEqual(DETECT.other_checks(None), {"terraform": True, "openapi": True})
+
+    def test_explains_a_library_with_its_dependents(self):
+        effects = dict(DETECT.explain(["libs/testing/src/main/java/A.java"], self.root))
+        self.assertEqual(effects["libs/testing/src/main/java/A.java"],
+                         "revisa libs:testing, risk-service")
+
+    def test_explains_why_a_library_change_makes_ci_check_everything(self):
+        effects = dict(DETECT.explain(["libs/notes.txt"], self.root))
+        self.assertIn("fuera de una librería", effects["libs/notes.txt"])
+        self.write("services/risk-service/build.gradle.kts", 'val shared = ":libs:platform"')
+        effects = dict(DETECT.explain(["libs/platform/src/main/java/A.java"], self.root))
+        self.assertIn("dependencia de librería", effects["libs/platform/src/main/java/A.java"])
+
+    def test_explains_a_catalog_that_cannot_be_followed(self):
+        effects = dict(DETECT.explain(["gradle/libs.versions.toml"], self.root))
+        self.assertIn("catálogo de versiones", effects["gradle/libs.versions.toml"])
+
+    def test_files_of_one_local_folder_share_a_read_of_the_services(self):
+        paths = ["infra/local/keycloak/a.json", "infra/local/keycloak/b.json"]
+        with patch.object(DETECT, "local_readers", return_value={"identity-service"}) as readers:
+            rows = DETECT.explain(paths, self.root)
+        readers.assert_called_once()
+        self.assertEqual([effect for _, effect in rows], ["revisa identity-service"] * 2)
+
+    def test_summary_names_the_only_file_that_makes_ci_check_everything(self):
+        rows = DETECT.explain(
+            ["services/risk-service/src/A.java", "config/checkstyle/checkstyle.xml"], self.root)
+        text = DETECT.summary(["ALL-SERVICES"], rows, self.root, ["identity-service"])
+        self.assertIn("Lo forzó un solo archivo: `config/checkstyle/checkstyle.xml`.", text)
+        self.assertIn("Proyectos revisados (7):", text)
+        self.assertIn("`libs:platform`", text)
+        self.assertIn("Imágenes a comprobar: `identity-service`.", text)
+        table = text.split("| --- | --- |\n")[1]
+        self.assertTrue(table.startswith("| `config/checkstyle/checkstyle.xml` |"))
+
+    def test_summary_counts_several_files_that_make_ci_check_everything(self):
+        rows = DETECT.explain(["config/a.xml", "gradle.properties"], self.root)
+        text = DETECT.summary(["ALL-SERVICES"], rows, self.root, [])
+        self.assertIn("Lo forzaron 2 archivos, entre ellos `config/a.xml`, `gradle.properties`.", text)
+        self.assertIn("Imágenes a comprobar: ninguna.", text)
+
+    def test_summary_of_one_service_shows_the_files_that_selected_it(self):
+        rows = DETECT.explain(
+            ["services/risk-service/src/A.java", "services/risk-service/src/B.java"], self.root)
+        text = DETECT.summary(["risk-service"], rows, self.root, [])
+        self.assertIn("Se revisa solo lo que el cambio puede afectar.", text)
+        self.assertIn("Proyectos revisados (1): `risk-service`.", text)
+        self.assertIn("| `services/risk-service/src/B.java` | revisa risk-service |", text)
+
+    def test_summary_of_a_readme_says_there_is_nothing_to_check(self):
+        rows = DETECT.explain(["services/risk-service/README.md"], self.root)
+        text = DETECT.summary([], rows, self.root, [])
+        self.assertIn("Nada que revisar", text)
+        self.assertNotIn("Proyectos revisados", text)
+        self.assertIn("se ignora", text)
+
+    def test_summary_cuts_a_long_table_and_counts_the_rest(self):
+        paths = [f"services/risk-service/src/A{number:02d}.java" for number in range(25)]
+        text = DETECT.summary(["risk-service"], DETECT.explain(paths, self.root), self.root, [])
+        self.assertEqual(text.count("| revisa risk-service |"), DETECT.SUMMARY_ROWS)
+        self.assertIn("Y 5 archivos más.", text)
+
+    def test_summary_of_a_manual_run_gives_the_reason(self):
+        text = DETECT.summary(["ALL-SERVICES"], [], self.root, [], "**Se revisa todo.** Manual.")
+        self.assertIn("**Se revisa todo.** Manual.", text)
+        self.assertNotIn("Lo forzó", text)
+        self.assertNotIn("| Archivo | Efecto |", text)
+
+    def test_pull_request_writes_the_summary_and_keeps_the_outputs(self):
+        answers = {"diff": b"config/checkstyle/checkstyle.xml\0", "show": b""}
+        file = self.root / "summary.md"
+        env = {"EVENTO": "pull_request", "BASE": "abc123", "RAMA": "dev",
+               "GITHUB_STEP_SUMMARY": str(file)}
+        output = io.StringIO()
+        with patch.dict(os.environ, env, clear=True):
+            with patch.object(DETECT.subprocess, "check_output",
+                              side_effect=lambda command: answers[command[1]]):
+                with contextlib.redirect_stdout(output):
+                    DETECT.ci(self.root)
+        keys = [line.split("=", 1)[0] for line in output.getvalue().splitlines()]
+        self.assertEqual(keys, ["proyectos", "seleccion", "pruebas", "formato", "compilacion",
+                                "lint", "completo", "imagenes", "terraform", "openapi"])
+        values = dict(line.split("=", 1) for line in output.getvalue().splitlines())
+        self.assertEqual((values["terraform"], values["openapi"]), ("false", "false"))
+        written = file.read_text(encoding="utf-8")
+        self.assertIn("Lo forzó un solo archivo: `config/checkstyle/checkstyle.xml`.", written)
+        self.assertIn("Otras comprobaciones: ninguna.", written)
+
+    def test_a_change_in_terraform_selects_no_project_but_runs_its_check(self):
+        answers = {"diff": b"infra/terraform/modules/alb/main.tf\0", "show": b""}
+        env = {"EVENTO": "pull_request", "BASE": "abc123", "RAMA": "dev"}
+        output = io.StringIO()
+        with patch.dict(os.environ, env, clear=True):
+            with patch.object(DETECT.subprocess, "check_output",
+                              side_effect=lambda command: answers[command[1]]):
+                with contextlib.redirect_stdout(output):
+                    DETECT.ci(self.root)
+        values = dict(line.split("=", 1) for line in output.getvalue().splitlines())
+        self.assertEqual(values["proyectos"], "[]")
+        self.assertEqual((values["terraform"], values["openapi"]), ("true", "false"))
+
+    def test_a_manual_run_of_one_service_runs_no_other_check(self):
+        output = io.StringIO()
+        with patch.dict(os.environ, {"SERVICIO": "identity-service"}, clear=True):
+            with contextlib.redirect_stdout(output):
+                DETECT.ci(self.root)
+        values = dict(line.split("=", 1) for line in output.getvalue().splitlines())
+        self.assertEqual((values["terraform"], values["openapi"]), ("false", "false"))
+
+    def test_a_summary_that_cannot_be_written_does_not_stop_the_ci(self):
+        errors = io.StringIO()
+        with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(self.root)}, clear=True):
+            with contextlib.redirect_stderr(errors):
+                DETECT.write_summary("text")
+        self.assertIn("Cannot write the summary of the step", errors.getvalue())
+
 
 class ImageSelectionTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for name, dockerfile in (("identity-service", True), ("other-service", False),
-                                 ("sample-service", True)):
+        for name, dockerfile in (("identity-service", True), ("other-service", False)):
             directory = self.root / "services" / name
             directory.mkdir(parents=True)
             (directory / "build.gradle.kts").touch()
             if dockerfile:
                 (directory / "Dockerfile").touch()
 
-    def test_selects_changed_services_and_excludes_example(self):
+    def test_selects_changed_services(self):
         self.assertEqual(DETECT.select_published(["services/identity-service/src/A.java"], self.root),
                          ["identity-service"])
-        self.assertEqual(DETECT.select_published(["services/sample-service/Dockerfile"], self.root), [])
         self.assertEqual(DETECT.select_published(["README.md"], self.root), [])
 
-    def test_shared_change_selects_all_non_example_services(self):
+    def test_shared_change_selects_all_services(self):
         for path in ("libs/platform/a", "gradle/libs.versions.toml", ".dockerignore"):
             with self.subTest(path=path):
                 self.assertEqual(DETECT.select_published([path], self.root), ["identity-service", "other-service"])
@@ -338,8 +501,8 @@ class ImageSelectionTest(unittest.TestCase):
                 expected = ["ALL-SERVICES"] if selection == "ALL-SERVICES" else [selection]
                 self.assertEqual(json.loads(fields["pruebas"]), expected)
 
-    def test_explicit_sample_or_unknown_service_is_rejected(self):
-        for selection in ("sample-service", "../identity-service", "unknown-service"):
+    def test_explicit_unknown_service_is_rejected(self):
+        for selection in ("../identity-service", "unknown-service"):
             with self.subTest(selection=selection):
                 with patch.dict(os.environ, {"SERVICIO": selection}, clear=True):
                     with self.assertRaises(ValueError):
@@ -368,7 +531,7 @@ class ImageSelectionTest(unittest.TestCase):
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
         self.assertEqual(json.loads(fields["pruebas"]), ["ALL-SERVICES"])
 
-    def test_push_unrelated_change_has_no_targets(self):
+    def test_push_unrelated_change_tests_nothing_but_builds_what_is_deployed(self):
         output = io.StringIO()
         env = {"EVENTO": "push", "BASE": "abc123", "SERVICIO": ""}
         with patch.dict(os.environ, env, clear=True):
@@ -377,7 +540,7 @@ class ImageSelectionTest(unittest.TestCase):
                     DETECT.images(self.root)
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
         self.assertEqual(json.loads(fields["pruebas"]), [])
-        self.assertEqual(json.loads(fields["servicios"]), [])
+        self.assertEqual(json.loads(fields["servicios"]), ["identity-service"])
 
     def test_invalid_project_directory_fails_selection(self):
         directory = self.root / "services" / "Bad service"
@@ -389,6 +552,32 @@ class ImageSelectionTest(unittest.TestCase):
     def test_changing_a_test_publishes_no_image(self):
         self.assertEqual(DETECT.select_published(
             [".github/scripts/tests/test_detect_changes.py"], self.root), [])
+
+
+class ImagesOfADeploymentTest(unittest.TestCase):
+    def selection(self, env, changed=()):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ("identity-service", "other-service"):
+                (root / "services" / name).mkdir(parents=True)
+                (root / "services" / name / "build.gradle.kts").touch()
+            (root / "services" / "identity-service" / "Dockerfile").touch()
+            (root / "infra" / "keycloak").mkdir(parents=True)
+            (root / "infra" / "keycloak" / "Dockerfile").touch()
+            printed = io.StringIO()
+            with mock.patch.dict(os.environ, env, clear=True),                     mock.patch.object(DETECT, "changed_paths", return_value=list(changed)),                     contextlib.redirect_stdout(printed):
+                DETECT.images(root)
+        return {key: json.loads(value) for key, _, value in
+                (line.partition("=") for line in printed.getvalue().splitlines())}
+
+    def test_a_push_builds_every_image_and_tests_what_changed(self):
+        found = self.selection({"EVENTO": "push", "BASE": "abc"}, ["infra/terraform/main.tf"])
+        self.assertEqual(["identity-service", "keycloak"], found["servicios"])
+        self.assertEqual([], found["pruebas"])
+
+    def test_keycloak_can_be_asked_alone(self):
+        found = self.selection({"SERVICIO": "keycloak"})
+        self.assertEqual((["keycloak"], []), (found["servicios"], found["pruebas"]))
 
 
 if __name__ == "__main__":

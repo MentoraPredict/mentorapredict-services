@@ -1,5 +1,11 @@
 # MPC-577: transactional outbox evidence
 
+> Integration review: the PostgreSQL results below are historical baseline
+> evidence. In `origin/dev` `2330a3a79ca403d80a9bd9a48f0cf7f71464c1a1`,
+> `OutboxJdbc` still obtains connections directly and PEO/ACA production paths
+> are unchanged relative to the tested baseline. The shared defect is not
+> resolved by the merge; the proxy remains a proposed integration choice.
+
 Baseline `287ac388eed909e86af03046177a94cfec3b16f8`. Results are scoped to
 the concrete tests and data sources below, not a guarantee for every operation.
 

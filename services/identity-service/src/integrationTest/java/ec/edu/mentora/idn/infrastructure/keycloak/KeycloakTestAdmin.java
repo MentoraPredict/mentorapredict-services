@@ -55,6 +55,27 @@ final class KeycloakTestAdmin {
     return UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
   }
 
+  /** A client with a service account that was given no permission over the realm. */
+  void createServiceClient(String clientId, String secret) {
+    String bearer = token();
+    http.post()
+        .uri("/admin/realms/mentora/clients")
+        .headers(headers -> headers.setBearerAuth(bearer))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            Map.of(
+                "clientId",
+                clientId,
+                "secret",
+                secret,
+                "publicClient",
+                false,
+                "serviceAccountsEnabled",
+                true))
+        .retrieve()
+        .toBodilessEntity();
+  }
+
   /** Lets a client of the throwaway realm sign in with username and password. */
   void allowPasswordSignIn(String clientId) {
     String bearer = token();
@@ -103,6 +124,33 @@ final class KeycloakTestAdmin {
         .retrieve()
         .toBodilessEntity();
     return username;
+  }
+
+  /** Completes the pending actions of an account and gives it a password. */
+  void activate(UUID id, Map<String, List<String>> attributes, String email, String password) {
+    String bearer = token();
+    String user = "/admin/realms/mentora/users/" + id;
+    put(user + "/reset-password", bearer, Map.of("type", "password", "value", password));
+    put(
+        user,
+        bearer,
+        Map.of(
+            "email",
+            email,
+            "emailVerified",
+            true,
+            "requiredActions",
+            List.of(),
+            "firstName",
+            "Fictitious",
+            "lastName",
+            "Account",
+            "attributes",
+            attributes));
+  }
+
+  int openSessions(UUID id) {
+    return get("/admin/realms/mentora/users/" + id + "/sessions", token()).size();
   }
 
   /** The token response of a password sign-in to an account of {@link #createSignInAccount}. */

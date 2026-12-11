@@ -9,8 +9,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** Custom roles in PostgreSQL, isolated by row-level security. */
+@Component
 final class JdbcCustomRoleStore implements CustomRoleStorePort {
   private final InstitutionJdbc db;
 

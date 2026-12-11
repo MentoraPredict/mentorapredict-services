@@ -1,12 +1,13 @@
 package ec.edu.mentora.idn.application.port.out.role;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * The roles each user holds in an institution. Every method may fail with {@link
- * IllegalStateException} when the storage cannot answer.
+ * ServiceUnavailableException} when the storage cannot answer.
  */
 public interface UserRoleStorePort {
   /** The roles of the user, or empty when the institution has no such user. */

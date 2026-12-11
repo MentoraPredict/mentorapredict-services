@@ -3,7 +3,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.edu.mentora.idn.domain.access.AccessProviders;
-import ec.edu.mentora.idn.domain.account.ExternalIdentity;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.time.Instant;
 import java.util.UUID;

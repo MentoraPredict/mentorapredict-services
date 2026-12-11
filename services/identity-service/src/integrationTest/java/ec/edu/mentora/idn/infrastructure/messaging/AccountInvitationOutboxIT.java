@@ -8,6 +8,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.infrastructure.messaging.AccountEventConfiguration.AccountOutboxRelay;
 import ec.edu.mentora.idn.infrastructure.persistence.InvitationDatabase;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
 import java.time.Instant;
@@ -50,7 +52,7 @@ class AccountInvitationOutboxIT {
     when(kafka.send(anyString(), anyString(), anyString())).thenReturn(failed, delivered);
     var relay = new AccountOutboxRelay(new JdbcAccountOutbox(db), kafka, tenant);
 
-    assertThatThrownBy(relay::publishPending).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(relay::publishPending).isInstanceOf(ServiceUnavailableException.class);
     assertThat(DATABASE.published(db, tenant, person)).isFalse();
     relay.publishPending();
     assertThat(DATABASE.published(db, tenant, person)).isTrue();

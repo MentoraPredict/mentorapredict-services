@@ -5,8 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.time.Instant;
 import java.util.Map;
@@ -68,7 +69,7 @@ class RevokedSessionTest {
 
   @Test
   void whenTheRevocationsCannotBeReadNothingIsServed() {
-    when(store.find(any(), any())).thenThrow(new IllegalStateException());
+    when(store.find(any(), any())).thenThrow(new ServiceUnavailableException("down"));
 
     TestApi.Reply reply = call();
 
@@ -83,6 +84,23 @@ class RevokedSessionTest {
 
     assertThat(api.call("GET", ROUTE, TestAuthority.token(claims)).status()).isEqualTo(401);
     verifyNoInteractions(store);
+  }
+
+  @Test
+  void aTokenOfAnEndedSessionIsRejected() {
+    UUID session = UUID.randomUUID();
+    claims.put("sid", session.toString());
+    when(store.isSessionEnded(institution, session)).thenReturn(true);
+
+    assertThat(call().status()).isEqualTo(401);
+  }
+
+  @Test
+  void aTokenOfAnotherSessionOfTheSameUserIsAccepted() {
+    claims.put("sid", UUID.randomUUID().toString());
+    when(store.isSessionEnded(institution, UUID.randomUUID())).thenReturn(true);
+
+    assertThat(call().status()).isEqualTo(200);
   }
 
   private void revokedBefore(Instant moment) {

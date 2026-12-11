@@ -3,8 +3,12 @@ package ec.edu.mentora.idn.infrastructure.authorizer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
-import ec.edu.mentora.idn.domain.session.UserRevocation;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;
+import ec.edu.mentora.idn.infrastructure.authorizer.AuthorizerStateConfiguration.ValkeyAuthorizerState;
+import ec.edu.mentora.idn.infrastructure.authorizer.AuthorizerStateConfiguration.ValkeyConnection;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,8 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 
 /** The keys of the authorizer contract in a real Valkey. */
-// A test against a container names more types than a production class.
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
 class ValkeyAuthorizerStateIT {
   private static final GenericContainer<?> VALKEY =
       new GenericContainer<>("valkey/valkey:8-alpine").withExposedPorts(6379);
@@ -57,6 +59,25 @@ class ValkeyAuthorizerStateIT {
   }
 
   @Test
+  void writesEachEndedSessionUntilItsTokensHaveExpired() throws IOException, InterruptedException {
+    UUID session = UUID.randomUUID();
+    String ended = "mp:authz:v1:revoked:session:" + institution + ":" + session;
+
+    try (var valkey = ValkeyConnection.to(url())) {
+      new ValkeyAuthorizerState(valkey)
+          .publish(
+              institution,
+              List.of(revocationAt(now)),
+              List.of(new EndedSession(session, now)),
+              KEPT);
+    }
+
+    assertThat(cli("get", ended)).isEqualTo("1");
+    assertThat(Long.parseLong(cli("ttl", ended))).isBetween(1L, KEPT.toSeconds());
+    assertThat(cli("get", revoked)).isEqualTo(Long.toString(now.getEpochSecond()));
+  }
+
+  @Test
   void neverReplacesARevocationWithAnEarlierMoment() throws IOException, InterruptedException {
     publish(revocationAt(now));
 
@@ -81,8 +102,8 @@ class ValkeyAuthorizerStateIT {
     try (var nowhere = ValkeyConnection.to("redis://localhost:1")) {
       var state = new ValkeyAuthorizerState(nowhere);
 
-      assertThatThrownBy(() -> state.publish(institution, List.of(), KEPT))
-          .isInstanceOf(IllegalStateException.class);
+      assertThatThrownBy(() -> state.publish(institution, List.of(), List.of(), KEPT))
+          .isInstanceOf(ServiceUnavailableException.class);
     }
   }
 
@@ -99,7 +120,7 @@ class ValkeyAuthorizerStateIT {
 
   private void publish(UserRevocation revocation) {
     try (var valkey = ValkeyConnection.to(url())) {
-      new ValkeyAuthorizerState(valkey).publish(institution, List.of(revocation), KEPT);
+      new ValkeyAuthorizerState(valkey).publish(institution, List.of(revocation), List.of(), KEPT);
     }
   }
 

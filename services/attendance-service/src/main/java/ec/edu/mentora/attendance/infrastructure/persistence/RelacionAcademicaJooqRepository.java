@@ -28,7 +28,7 @@ class RelacionAcademicaJooqRepository implements RelacionAcademicaPort {
     return exists(
         """
         select 1 from aula_docente
-        where tenant_id = ? and aula_id = ? and docente_id = ?
+        where tenant_id = ? and aula_id = ? and docente_id = ? and vigente
         """,
         aulaId,
         docenteId);
@@ -39,7 +39,7 @@ class RelacionAcademicaJooqRepository implements RelacionAcademicaPort {
     return exists(
         """
         select 1 from aula_estudiante
-        where tenant_id = ? and aula_id = ? and estudiante_id = ?
+        where tenant_id = ? and aula_id = ? and estudiante_id = ? and vigente
         """,
         aulaId,
         estudianteId);
@@ -50,7 +50,7 @@ class RelacionAcademicaJooqRepository implements RelacionAcademicaPort {
     return exists(
         """
         select 1 from representante_estudiante
-        where tenant_id = ? and representante_id = ? and estudiante_id = ?
+        where tenant_id = ? and representante_id = ? and estudiante_id = ? and vigente
         """,
         representanteId,
         estudianteId);
@@ -65,6 +65,7 @@ class RelacionAcademicaJooqRepository implements RelacionAcademicaPort {
         join aula_estudiante e
           on e.tenant_id = r.tenant_id and e.estudiante_id = r.estudiante_id
         where r.tenant_id = ? and r.representante_id = ? and e.aula_id = ?
+          and r.vigente and e.vigente
         """,
         representanteId,
         aulaId);
@@ -78,7 +79,7 @@ class RelacionAcademicaJooqRepository implements RelacionAcademicaPort {
             .fetch(
                 """
                 select estudiante_id from representante_estudiante
-                where tenant_id = ? and representante_id = ?
+                where tenant_id = ? and representante_id = ? and vigente
                 """,
                 tenantId,
                 representanteId)

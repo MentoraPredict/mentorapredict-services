@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.domain.access.AccessProviders;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,7 +32,7 @@ class ExternalIdentityTest {
   void theOwnAccountsProviderIsTheOneAnInstitutionStartsWith() {
     UUID institution = UUID.randomUUID();
 
-    assertThat(AccessProviders.initial(institution).providers().getFirst().id())
+    assertThat(AccessProviders.keycloakAccounts(institution).id())
         .isEqualTo(AccessProviders.ownAccountsId(institution));
   }
 }

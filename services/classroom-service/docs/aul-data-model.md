@@ -1,4 +1,4 @@
-# AUL data model (MPC-419, T-S1-01 / MPC-420, T-S1-02 / MPC-421, T-S1-03)
+# AUL data model (MPC-419, T-S1-01 / MPC-420, T-S1-02 / MPC-421, T-S1-03 / MPC-422, T-S1-04)
 
 The classroom service owns the `aul` schema of the Module C PostgreSQL database. This document is
 the reference for the schema, its isolation rules, its indexes and the way it is migrated and
@@ -9,13 +9,15 @@ regenerated.
 Included:
 
 - Tables `aula`, `miembro_aula`, `unidad`, `anuncio`, `actividad_calendario`, `actividad_aula`,
-  `enlace_videollamada`, `outbox`, `inbox`, `idempotencia` and `outbox_tenant`.
+  `actividad_hora`, `enlace_videollamada`, `outbox`, `inbox`, `idempotencia`, `outbox_tenant` and
+  `actividad_tenant`.
 - Local projections fed by Module A/B events: `persona_local`, `estudiante_paralelo_local`,
   `docente_aula`, `periodo_local`, `paralelo_local`, `representante_estudiante` and
   `horario_local`.
 - Keys, foreign keys, check constraints, unique constraints, indexes and row-level security.
-- Flyway migrations (`V1__aul.sql`, `V2__aul_proyecciones.sql`, `V3__aul_api.sql`), explicit
-  rollback scripts, jOOQ classes, local demo seeds, tests and this entity-relationship diagram.
+- Flyway migrations (`V1__aul.sql`, `V2__aul_proyecciones.sql`, `V3__aul_api.sql`,
+  `V4__aul_contenido.sql`), explicit rollback scripts, jOOQ classes, local demo seeds, tests and
+  this entity-relationship diagram.
 
 Not included (later stories): content, assignments, grades or attendance.
 
@@ -28,6 +30,7 @@ erDiagram
     AULA ||--o{ ANUNCIO : "publishes"
     AULA ||--o{ ACTIVIDAD_CALENDARIO : "schedules"
     AULA ||--o{ ACTIVIDAD_AULA : "proposes"
+    AULA ||--o{ ACTIVIDAD_HORA : "aggregates per hour"
     AULA ||--o{ ENLACE_VIDEOLLAMADA : "provides"
     UNIDAD ||--o{ ACTIVIDAD_AULA : "groups"
 
@@ -99,6 +102,18 @@ erDiagram
         numeric puntaje_maximo
         text estado
     }
+    ACTIVIDAD_HORA {
+        uuid tenant_id PK
+        uuid aula_id PK, FK
+        timestamptz hora PK
+        integer accesos
+        integer entregas_a_tiempo
+        integer entregas_tardias
+        integer participaciones
+        integer minutos_actividad
+        timestamptz actualizada_en
+        timestamptz publicado_en
+    }
     ENLACE_VIDEOLLAMADA {
         uuid tenant_id PK
         uuid id PK
@@ -115,6 +130,8 @@ erDiagram
         text agregado_tipo
         uuid agregado_id
         text evento_tipo
+        text topico
+        text correlation_id
         jsonb payload
         timestamptz ocurrido_en
         timestamptz publicado_en
@@ -149,6 +166,31 @@ The reservation is written in the same transaction as the classroom. A failed re
 back and can be retried with the same key; a committed request returns the stored classroom with
 `200` instead of creating a duplicate. The natural key
 `(tenant_id, anio_lectivo, paralelo_id, asignatura_id)` remains the second guard.
+
+## Content API support (MPC-422)
+
+`V4__aul_contenido.sql` completes the schema for units, announcements, calendar and hourly
+activity:
+
+| Object | Purpose |
+| --- | --- |
+| `outbox.topico` | Topic the relay sends the row to. Each aggregate keeps its own topic: `mp.aul.aula.v1`, `mp.aul.unidad.v1`, `mp.aul.anuncio.v1` or `mp.aul.actividad.v1`. Existing rows default to the classroom topic. |
+| `actividad_hora (tenant_id, aula_id, hora)` | Aggregate counters of one classroom in one UTC hour. The batch publishes only closed hours; a broker failure leaves `publicado_en` empty for the next run. |
+| `actividad_tenant (tenant_id)` | Institutions with at least one activity bucket. The hourly batch reads it without RLS to know which `app.tenant_id` values it must visit. |
+
+`actividad_hora` stores counters only. It has no text, IP address, device or student identifier,
+so an `ActividadRegistrada` event can never be used to follow a minor. The counters are incremented
+with an upsert and each event is one classroom/hour pair, not one row per click.
+`actividad_tenant` carries identifiers only and deliberately has no RLS, exactly like
+`outbox_tenant`.
+
+The writes of a unit, an announcement and a calendar entry reserve their `Idempotency-Key` in
+`idempotencia` and, in the same transaction, write the aggregate and its outbox row. They also
+invalidate the cached views of the classroom.
+
+The events carry identifiers, counters and short summaries only. They never carry an ACL or a
+recipient list: a consumer resolves the classroom permissions through the AUL API, so a change in
+the audience rule does not require a new event schema.
 
 ## Local projections (MPC-420)
 
@@ -187,14 +229,16 @@ never duplicates state.
 | `fk_actividad_aula_unidad (tenant_id, aula_id, unidad_id)` | An activity can only point to a unit of its own classroom. |
 | `ck_actividad_calendario_fechas` | A calendar entry never ends before it starts. |
 | `ck_miembro_aula_retiro` | A removed membership always has its removal time. |
+| `pk_actividad_hora (tenant_id, aula_id, hora)` | One aggregate per classroom and hour, with the hour truncated to its start. |
+| `ck_actividad_hora_*` | Every activity counter is non-negative. |
 
 The foreign keys are composite `(tenant_id, …)`, so a row can never reference an aggregate of a
 different institution even if the application makes a mistake.
 
 ## Row-level security
 
-Seventeen tables enable and **force** row-level security (`outbox_tenant` is the only exception,
-as explained above):
+Eighteen tables enable and **force** row-level security (`outbox_tenant` and `actividad_tenant`
+are the exceptions, as explained above):
 
 ```sql
 ALTER TABLE aul.aula ENABLE ROW LEVEL SECURITY;
@@ -222,6 +266,9 @@ always filters by tenant:
 | `ix_miembro_aula_aula (tenant_id, aula_id, rol)` | `miembro_aula` |
 | `ix_actividad_calendario_aula (tenant_id, aula_id, inicio_en)` | `actividad_calendario` |
 | `ix_actividad_aula_aula (tenant_id, aula_id, fecha_entrega)` | `actividad_aula` |
+| `ix_actividad_hora_aula (tenant_id, aula_id, hora DESC)` | `actividad_hora` |
+| `ix_actividad_hora_pendientes (tenant_id, hora) WHERE publicado_en IS NULL` | `actividad_hora`, hourly batch |
+| `ix_outbox_topico (tenant_id, topico) WHERE publicado_en IS NULL` | `outbox`, relay routing |
 | `ix_enlace_videollamada_aula (tenant_id, aula_id)` | `enlace_videollamada` |
 | `ix_docente_aula_docente (tenant_id, docente_id)` | `docente_aula` |
 | `ix_periodo_local_anio (tenant_id, anio_id)` | `periodo_local` |
@@ -235,17 +282,19 @@ always filters by tenant:
 | Step | Command |
 | --- | --- |
 | Apply | `./gradlew :services:classroom-service:bootRun` (Flyway runs on startup) or `flyway migrate` with `DB_MIGRATION_*`. |
+| Rollback V4 | `psql "$DB_MIGRATION_URL" -U svc_migrator -f services/classroom-service/src/main/resources/db/rollback/U4__aul_contenido.sql` |
 | Rollback V3 | `psql "$DB_MIGRATION_URL" -U svc_migrator -f services/classroom-service/src/main/resources/db/rollback/U3__aul_api.sql` |
 | Rollback V2 | `psql "$DB_MIGRATION_URL" -U svc_migrator -f services/classroom-service/src/main/resources/db/rollback/U2__aul_proyecciones.sql` |
 | Rollback V1 | `psql "$DB_MIGRATION_URL" -U svc_migrator -f services/classroom-service/src/main/resources/db/rollback/U1__aul.sql` |
 | Re-apply | Run the service again; Flyway recreates the schema because its history table lived in `aul`. |
 
-`V1__aul.sql`, `V2__aul_proyecciones.sql` and `V3__aul_api.sql` are applied by `svc_migrator`; they
-create the schema, enable RLS and grant table privileges to `svc_app`. `U1__aul.sql`,
-`U2__aul_proyecciones.sql` and `U3__aul_api.sql` are not in a Flyway location: a startup must never
-run them. `U3` removes only the API additions; the classroom, membership, outbox and inbox data of
-V1 and V2 stay in place, so roll it back only together with a compatible service build. Flyway Community has no undo
-migrations, so the rollback is explicit and manual.
+`V1__aul.sql`, `V2__aul_proyecciones.sql`, `V3__aul_api.sql` and `V4__aul_contenido.sql` are
+applied by `svc_migrator`; they create the schema, enable RLS and grant table privileges to
+`svc_app`. `U1__aul.sql`, `U2__aul_proyecciones.sql`, `U3__aul_api.sql` and `U4__aul_contenido.sql`
+are not in a Flyway location: a startup must never run them. `U4` removes only the content
+additions; the classroom, membership, outbox and inbox data of V1–V3 stay in place, so roll it back
+only together with a compatible service build. Flyway Community has no undo migrations, so the
+rollback is explicit and manual.
 
 The local Module C database creates `svc_migrator`/`svc_app` in
 `infra/local/sample-postgres/01-roles.sql`; `infra/local/modulo-c/db-init.sql` grants
@@ -265,9 +314,9 @@ The task starts PostgreSQL 16 with Testcontainers, applies the Flyway migrations
 and runs jOOQ 3.21 into
 `ec.edu.mentora.classroom.infrastructure.persistence.jooq`. Run it only after changing a
 migration, and commit the result. Generated sources are excluded from Spotless, Checkstyle,
-SpotBugs and Error Prone. The MPC-420 projection adapters use plain jOOQ SQL, so they compile
-before the generated classes include the new tables; rerun `generateJooq` when the schema
-stabilises.
+SpotBugs and Error Prone. The MPC-420 projection adapters and the MPC-422 hourly activity adapter
+use plain jOOQ SQL, so they compile before the generated classes include the new tables; rerun
+`generateJooq` when the schema stabilises.
 
 ## Demo seeds
 
@@ -289,7 +338,7 @@ locations. It contains no real people.
 
 | Test | Criterion |
 | --- | --- |
-| `migratesACleanDatabase` | `flyway migrate` works on an empty PostgreSQL 16, creates the schema, the eighteen tables and the seventeen policies. |
+| `migratesACleanDatabase` | `flyway migrate` works on an empty PostgreSQL 16, creates the schema, the twenty tables and the eighteen policies. |
 | `uniquenessBlocksADuplicateClassroom` | `(tenant_id, anio_lectivo, paralelo_id, asignatura_id)` rejects duplicates. |
 | `rowLevelSecurityHidesAnotherTenant` | Another tenant reads zero rows and cannot insert foreign rows. |
 | `queriesByAulaIdUseAnIndexWithoutSequentialScan` | The `aula_id` plan uses an index and has no sequential scan. |
@@ -320,6 +369,14 @@ chain. Requests carry a Module A style JWT (`sub`, `tid`, `roles`):
 | `onlyTheTitularTeacherOrAnAdministratorCanWrite` | Another teacher gets `403`; an administrator succeeds; a student gets `403`. |
 | `anotherInstitutionCannotSeeTheClassroom` | The classroom is `404` and the list is empty for another institution. |
 | `theRelayPublishesEveryPendingEventAndDrainsTheOutbox` | The relay publishes `AulaCreada`, `EstudianteMatriculado` and `AulaCerrada` and leaves zero pending rows. |
+
+`AulContenidoIT` covers the MPC-422 acceptance criteria:
+
+| Test | Criterion |
+| --- | --- |
+| `publishingAUnitIsIdempotentInvalidatesTheCacheAndRoutesToTheUnitTopic` | The same key returns one unit (`201` then `200`), the cache is invalidated and the outbox row goes to `mp.aul.unidad.v1`. |
+| `announcementsAreReadableOnlyByClassroomMembersAndRouteToTheirTopic` | A member reads the announcement, an unrelated person gets `403`, and the event goes to `mp.aul.anuncio.v1`. |
+| `activityIsAggregatedAndTheBatchPublishesOneEventPerClassroomAndHour` | Two registrations add up in one bucket, the batch publishes exactly one `ActividadRegistrada` for the closed hour, and the payload carries no student identifier. |
 
 `AulReplayIT` replays one hundred events twice through `aul-replay` and asserts the same state
 with zero duplicates.

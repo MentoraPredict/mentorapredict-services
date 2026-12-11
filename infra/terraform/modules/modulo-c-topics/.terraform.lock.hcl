@@ -6,6 +6,7 @@ provider "registry.terraform.io/mongey/kafka" {
   constraints = "~> 0.7"
   hashes = [
     "h1:cxF55CsK49pdYYjHOvXMCelZ4l+ClF3oPk3Ku0mPhOo=",
+    "h1:rAofVc5/77XfDC1k73S7NdvYCiuKQmiWAfAfzulra7w=",
     "zh:2c2888a86b2adcc17f676c605b30ee7067f033a14a88612e70b4a12b59878c61",
     "zh:2cb9f3872c47e4ebb7d50051722084108a3e73ec0c9cbc2d2c39c96b6eb659e1",
     "zh:2f4fe5ffea4d91ea27676f652ae4f4dc379deacceec5c6d2fe06c356ef551e26",

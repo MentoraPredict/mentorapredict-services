@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.interfaces.security;
 
 import ec.edu.mentora.idn.application.port.out.session.SessionRevocationStorePort;
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,6 +29,11 @@ class NoSessionRevocations {
       @Override
       public Optional<SessionRevocation> find(UUID institutionId, UUID userId) {
         return Optional.empty();
+      }
+
+      @Override
+      public boolean isSessionEnded(UUID institutionId, UUID sessionId) {
+        return false;
       }
     };
   }

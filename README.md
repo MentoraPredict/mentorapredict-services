@@ -46,7 +46,7 @@ The server side has a global baseline of **29 microservices** (Java 21 and Sprin
 - **Contracts:** OpenAPI, Avro and gRPC definitions live in `libs/contracts`. The clients generate their types from the same files.
 - **Data:** PostgreSQL with multi-tenancy by institution (row level security). Each database cluster serves services of a single module.
 - **Identity:** Keycloak (OIDC and OAuth 2) with optional federation to each institution's identity system or Active Directory.
-- **Delivery:** Terraform for infrastructure, Kubernetes (EKS) for runtime and Argo CD for GitOps. Observability uses OpenTelemetry, with the module as a label on every metric, log and trace.
+- **Delivery:** Terraform for infrastructure and ECS/Fargate for the initial runtime, with the shared internal ALB and ECS task roles; EKS/Helm/IRSA is a later phase. Observability uses OpenTelemetry, with the module as a label on every metric, log and trace.
 - **Machine learning:** the risk inference service and the data analysis code are written in Python and live in `ml/`.
 
 ## Core Platform Capabilities
@@ -106,9 +106,9 @@ Rules:
 
 ### Service layout and architecture tests
 
-The [services index](services/README.md) describes every service. To create one from the template, follow [Creating a new service](services/CREATING-A-SERVICE.md).
+The [services index](services/README.md) describes every service. To create one, follow [Creating a new service](services/CREATING-A-SERVICE.md).
 
-The template uses this hexagonal layout under `ec.edu.mentora.<svc>`. `services/sample-service` is a working example of it: you can copy it to start a service, but you do not have to. You can also create the folders by hand or in your IDE, as long as the layout below is respected:
+Every service uses this hexagonal layout under `ec.edu.mentora.<svc>`; `services/identity-service` follows it. Create the folders by hand or in your IDE, as long as the layout below is respected:
 
 ```text
 ec.edu.mentora.<svc>/
@@ -126,7 +126,7 @@ ec.edu.mentora.<svc>/
 
 A request goes `interfaces` (controller) → `application.port.in` (use case) → `domain`, and the use case reaches the outside through `application.port.out`, implemented in `infrastructure`. The domain and the use cases carry no Spring annotations; they are wired in the composition root.
 
-Every package has a `package-info.java` with `@NullMarked`, so NullAway checks it. Nothing else may live under the root package: `util` or `common` packages are rejected.
+NullAway checks a package when it has a `package-info.java` with `@NullMarked` or when the module lists it in `mentora.nullaway.annotatedPackages` (identity-service does, so it has no `package-info.java` files). Nothing else may live under the root package: `util` or `common` packages are rejected.
 
 The rules of DOC-CAL-08 section 3 are ArchUnit tests that live in `libs/arch-rules` and run with `./gradlew build`. A violation fails the build.
 
@@ -146,7 +146,7 @@ The rules of DOC-CAL-08 section 3 are ArchUnit tests that live in `libs/arch-rul
 
 All ten rules run as ArchUnit tests, so any violation fails the build. The allowed exception is an output adapter: it may use SQL, `TenantContext` and the outbox because it lives in `infrastructure`.
 
-The rules only check a service that includes the test below: a service that does not add it is not verified. Add it to every new service, whether you started from `sample-service` or not:
+The rules only check a service that includes the test below: a service that does not add it is not verified. Add it to every new service:
 
 ```kotlin
 // services/<svc>-service/build.gradle.kts
@@ -213,11 +213,11 @@ Check the setup with `./gradlew build`. Work branches start from `dev`. Before o
 
 ```bash
 docker compose up -d                          # PostgreSQL on localhost:5432 and Kafka on localhost:9092
-./gradlew :services:sample-service:bootRun --args="--spring.profiles.active=dev"
+./gradlew :services:<svc>-service:bootRun --args="--spring.profiles.active=dev"
 docker compose down                           # stop them (add -v to delete the data too)
 ```
 
-`sample-service` needs the database to start, so run it with the `dev` profile (see below). The values in `compose.yml` are for local development only and are not secrets (administrator, password and database are all `mentora`; the roles of the service are in [Database migrations](#database-migrations)). To change a port or a value, copy `.env.example` to `.env`; `.env` is ignored by git. Never commit real passwords: **this repository is public**.
+A service that uses the database needs it to start, so run it with the `dev` profile (see below). The values in `compose.yml` are for local development only and are not secrets (administrator, password and database are all `mentora`; the roles of the service are in [Database migrations](#database-migrations)). To change a port or a value, copy `.env.example` to `.env`; `.env` is ignored by git. Never commit real passwords: **this repository is public**.
 
 ### Kafka
 
@@ -282,7 +282,7 @@ On start, Keycloak creates the realm from [`infra/local/keycloak/mentora-realm.j
 | Roles | The 13 base codes of the catalogue, as realm roles. `CUSTOM:<uuid>` roles are not configured |
 | `mentora-web` | Public client with PKCE. Local redirect `http://localhost:5173/*` is a placeholder until the web application defines its own |
 | `mentora-mobile` | Public client with PKCE for the mobile application, with the same claims as `mentora-web`. Redirects: `mentorapredict://*` (installed application) and `exp://127.0.0.1:8082/*` (Expo Go on port 8082) |
-| `identity-service` | Confidential client, client credentials only, with `manage-users` of `realm-management`. Keycloak generates its secret on import: read it in the admin console and never commit it |
+| `identity-service` | Confidential client, with `manage-users` of `realm-management` for its service account and the authorization code flow with PKCE for the [sign-in with Keycloak](services/identity-service/README.md#sign-in-with-keycloak). Keycloak generates its secret on import: read it in the admin console and never commit it |
 | `aud` | `mentora-api` |
 | `roles` | Only catalogue roles; the token has no `realm_access`, name or email |
 | `tid` | Taken from the user attribute `tid`, which only administrators can see or edit. One value per user: choosing between institutions is not designed yet |
@@ -290,7 +290,7 @@ On start, Keycloak creates the realm from [`infra/local/keycloak/mentora-realm.j
 
 Two limits to keep in mind:
 
-- `manage-users` lets `identity-service` assign **any** realm role, including `PLT_ADMIN`. The realm does not restrict this. Agreed, and **not implemented yet**: when role assignment is built, `identity-service` must reject the platform roles (`PLT_*`), and before Keycloak is deployed to QA the same restriction must be investigated and tested in Keycloak, because a check in the code does not help if the client secret leaks.
+- `manage-users` lets `identity-service` assign **any** realm role, including `PLT_ADMIN`. The realm does not restrict this. Agreed, and **not implemented yet**: when role assignment is built, `identity-service` must reject the platform roles (`PLT_*`). The realm of QA and production (`infra/keycloak`) has no `PLT_*` roles and this client cannot create one, so there is nothing to assign even if its secret leaks (checked locally).
 - Clients that call the Keycloak Admin API need the `kc-admin-api` client scope (Keycloak 26.8.2 or later). The file already assigns it to `identity-service`.
 
 The realm file has no users, passwords or client secrets, apart from the entry that gives the `identity-service` service account its role. Keep it that way.
@@ -332,7 +332,7 @@ Unit and component tests run with `./gradlew build` and do not need Docker. Test
 ./gradlew integrationTest
 ```
 
-[Testcontainers](https://testcontainers.com) starts a throwaway PostgreSQL and Kafka from the test itself, on random ports, and removes them when it finishes. There is nothing to configure and they do not clash with the containers of `compose.yml`: Kafka uses `@ServiceConnection`, and PostgreSQL gets the same roles as `compose.yml`, so the tests run with the restricted role of the service. The `mentora.servicio` plugin sets up the `integrationTest` source set and the Testcontainers dependencies; `services/sample-service` shows how to use them (`PruebaDeIntegracion`, `PostgresPorRoles`, `ContenedoresConfig` and the `*IT` classes). They are not part of `./gradlew build` on purpose, so a clone with only JDK 21 still builds. The CI pipeline will need to run `integrationTest` too (the G1 gate is a separate task).
+[Testcontainers](https://testcontainers.com) starts a throwaway PostgreSQL and Kafka from the test itself, on random ports, and removes them when it finishes. There is nothing to configure and they do not clash with the containers of `compose.yml`: Kafka uses `@ServiceConnection`, and PostgreSQL gets the same roles as `compose.yml`, so the tests run with the restricted role of the service. The `mentora.servicio` plugin sets up the `integrationTest` source set and the Testcontainers dependencies; `services/identity-service` shows how to use them (`IdentityIntegrationTest`, `IdentityPostgresInitializer` and the `*IT` classes). They are not part of `./gradlew build` on purpose, so a clone with only JDK 21 still builds. The CI pipeline will need to run `integrationTest` too (the G1 gate is a separate task).
 
 ### Module C local environment
 
@@ -371,10 +371,10 @@ The ten services are still skeletons. The profile gives them a place to run and 
 
 ## Configuration and health checks
 
-`services/sample-service` shows how every service is configured. `src/main/resources/application.yml` holds what is common to all environments (including Java 21 virtual threads), and `application-dev.yml`, `application-qa.yml` and `application-prod.yml` add or replace values for each one. Choose the environment with the Spring profile, either with the `SPRING_PROFILES_ACTIVE` variable or like this:
+`services/identity-service` shows how a service is configured. `src/main/resources/application.yml` holds what is common to all environments (including Java 21 virtual threads), and `application-dev.yml`, `application-qa.yml` and `application-prod.yml` add or replace values for each one. Choose the environment with the Spring profile, either with the `SPRING_PROFILES_ACTIVE` variable or like this:
 
 ```bash
-./gradlew :services:sample-service:bootRun --args="--spring.profiles.active=dev"
+./gradlew :services:<svc>-service:bootRun --args="--spring.profiles.active=dev"
 ```
 
 No profile is active by default. **This repository is public**: never write passwords, tokens or AWS account IDs in these files; sensitive values come from environment variables, such as `${DB_PASSWORD}`.
@@ -450,7 +450,7 @@ All versions come from `gradle/libs.versions.toml`; do not write a version in a 
 | --- | --- |
 | Java 21 toolchain | Compiles with JDK 21 whatever JDK runs Gradle |
 | `javac` with `-Xlint:all -Werror` | Every compiler warning is an error |
-| Error Prone and NullAway | Common bugs; null safety in packages marked `@NullMarked` (JSpecify) |
+| Error Prone and NullAway | Common bugs; null safety in packages marked `@NullMarked` (JSpecify) or listed by the module |
 | Spotless (google-java-format) | Code format. Fix it with `./gradlew spotlessApply` |
 | Checkstyle | Style rules in `config/checkstyle/checkstyle.xml`, with zero warnings allowed |
 | SpotBugs | Bug patterns in the compiled code |
@@ -472,7 +472,7 @@ One workflow, `.github/workflows/ci.yml`, verifies the services of every module 
 | Anything whose effect cannot be determined, such as a removed service or a catalog entry that nobody or `build-logic` uses | Everything |
 | A `README.md` | Nothing |
 
-Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images that `build-images.yml` publishes follow their own rule: any change in `libs/`, `build-logic/`, `gradle/` or `config/` builds all of them.
+Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images are another matter: `cd.yml` builds all of them on every push to `qa`.
 
 The jobs run in this order. Unit and functional tests run in parallel after the static analysis, and the image check goes last: it does not start when an earlier job fails.
 
@@ -496,7 +496,7 @@ To repeat the static analysis of a pull request to `dev` for one service:
 ./gradlew :services:<service>:spotlessCheck :services:<service>:testClasses :services:<service>:integrationTestClasses :services:<service>:checkstyleMain :services:<service>:checkstyleTest :services:<service>:checkstyleIntegrationTest
 ```
 
-In pull requests that target `qa` or `main`, with Java 21, for the selected projects (all of them except `sample-service` when everything is checked). Changed services are tested in a job each; when the change reaches a library, everything affected is tested in a single job named `AFECTADOS`.
+In pull requests that target `qa` or `main`, with Java 21, for the selected projects (all of them when everything is checked). Changed services are tested in a job each; when the change reaches a library, everything affected is tested in a single job named `AFECTADOS`.
 
 1. **Análisis estático** runs `check` without the unit tests.
 2. **Pruebas unitarias** runs `test`, including the service's ArchUnit H1-H10 suite, and **Pruebas funcionales** runs `integrationTest` with Testcontainers.

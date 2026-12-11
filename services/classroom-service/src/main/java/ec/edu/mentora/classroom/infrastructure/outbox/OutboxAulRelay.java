@@ -1,5 +1,6 @@
 package ec.edu.mentora.classroom.infrastructure.outbox;
 
+import ec.edu.mentora.classroom.application.TopicosAul;
 import ec.edu.mentora.classroom.infrastructure.persistence.aul.AulSql;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -29,14 +30,14 @@ import tools.jackson.databind.ObjectMapper;
 @SuppressWarnings("checkstyle:ClassFanOutComplexity")
 public final class OutboxAulRelay {
 
-  public static final String TOPIC = "mp.aul.aula.v1";
+  public static final String TOPIC = TopicosAul.AULA;
 
   private static final int MAX_EVENTOS_POR_TENANT = 1_000;
   private static final int MAX_LONGITUD_ERROR = 500;
   private static final Duration ESPERA_ENVIO = Duration.ofSeconds(5);
 
   private static final String RECLAMAR =
-      "select id, agregado_tipo, agregado_id, evento_tipo, correlation_id,"
+      "select id, agregado_tipo, agregado_id, evento_tipo, topico, correlation_id,"
           + "       payload::text as payload, ocurrido_en"
           + " from aul.outbox"
           + " where tenant_id = ? and publicado_en is null"
@@ -112,7 +113,7 @@ public final class OutboxAulRelay {
     Pendiente evento = pendiente.get();
     try {
       kafka
-          .send(TOPIC, evento.agregadoId().toString(), sobre(evento, tenantId))
+          .send(evento.topico(), evento.agregadoId().toString(), sobre(evento, tenantId))
           .get(ESPERA_ENVIO.toSeconds(), TimeUnit.SECONDS);
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
@@ -158,6 +159,7 @@ public final class OutboxAulRelay {
         record.get("agregado_tipo", String.class),
         record.get("agregado_id", UUID.class),
         record.get("evento_tipo", String.class),
+        record.get("topico", String.class),
         record.get("correlation_id", String.class),
         record.get("payload", String.class),
         record.get("ocurrido_en", OffsetDateTime.class).toInstant());
@@ -168,6 +170,7 @@ public final class OutboxAulRelay {
       String agregadoTipo,
       UUID agregadoId,
       String eventoTipo,
+      String topico,
       String correlationId,
       String payload,
       java.time.Instant ocurridoEn) {}

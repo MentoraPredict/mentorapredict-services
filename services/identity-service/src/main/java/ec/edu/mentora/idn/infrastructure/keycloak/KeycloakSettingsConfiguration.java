@@ -15,4 +15,10 @@ class KeycloakSettingsConfiguration {
       @Value("${mentora.keycloak.client-secret}") String clientSecret) {
     return new KeycloakSettings(url, realm, clientId, clientSecret);
   }
+
+  @Bean
+  KeycloakPublicAddress keycloakPublicAddress(
+      KeycloakSettings settings, @Value("${mentora.keycloak.public-url:}") String url) {
+    return new KeycloakPublicAddress(url.isBlank() ? settings.baseUrl() : URI.create(url));
+  }
 }

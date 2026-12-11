@@ -3,6 +3,12 @@ plugins {
     id("mentora.openapi")
 }
 
+// NullAway checks the whole service, so no package needs a package-info.java. The classes that the
+// OpenAPI generator writes are not ours to annotate.
+extra["mentora.nullaway.annotatedPackages"] = "ec.edu.mentora.idn"
+extra["mentora.nullaway.unannotatedPackages"] =
+    "ec.edu.mentora.idn.interfaces.rest.api,ec.edu.mentora.idn.interfaces.rest.model"
+
 dependencies {
     implementation(project(":libs:platform"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
@@ -33,14 +39,4 @@ openApiGenerate {
     configOptions.put("useResponseEntity", "true")
     configOptions.put("documentationProvider", "springdoc")
     configOptions.put("annotationLibrary", "swagger2")
-}
-
-// Route tests mock the use cases and drive the HTTP API, so each one names more types than a
-// production class. Production code keeps the default limit.
-tasks.named<Checkstyle>("checkstyleTest") {
-    configProperties =
-        mapOf(
-            "max.parameters" to "4",
-            "max.class.fan.out" to "15",
-        )
 }

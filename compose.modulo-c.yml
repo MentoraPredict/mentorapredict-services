@@ -29,6 +29,8 @@ x-modulo-c-environment: &modulo-c-environment
   # Local dependencies added by this profile.
   VALKEY_HOST: valkey
   VALKEY_PORT: "6379"
+  # classroom-service caches its classroom views in Valkey; without it the no-op adapter is used.
+  CACHE_ENABLED: "true"
   S3_ENDPOINT: http://localstack:4566
   S3_BUCKET: ${S3_BUCKET:-mentora-local-content}
   AWS_ACCESS_KEY_ID: test
@@ -64,12 +66,18 @@ services:
       args:
         SERVICE: classroom-service
     image: mentorapredict/classroom-service:local
-    environment: *modulo-c-environment
+    environment:
+      <<: *modulo-c-environment
+      # The facade reaches the internal attendance listener over the compose network.
+      ATT_GRPC_HOST: attendance-service
+      ATT_GRPC_PORT: "9095"
     ports:
       - "${CLASSROOM_PORT:-8090}:8080"
     depends_on:
       <<: *modulo-c-depends
       valkey:
+        condition: service_healthy
+      attendance-service:
         condition: service_healthy
     healthcheck: *modulo-c-healthcheck
 
@@ -150,7 +158,13 @@ services:
       args:
         SERVICE: attendance-service
     image: mentorapredict/attendance-service:local
-    environment: *modulo-c-environment
+    environment:
+      <<: *modulo-c-environment
+      # ATT has no public REST API; it exposes the internal gRPC listener and the actuator probes.
+      ATT_GRPC_ENABLED: "true"
+      ATT_GRPC_PORT: "9095"
+    expose:
+      - "9095"
     ports:
       - "${ATTENDANCE_PORT:-8095}:8080"
     depends_on:

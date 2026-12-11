@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.Record;
@@ -23,8 +24,18 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Repository;
 
 @SuppressWarnings("checkstyle:ClassFanOutComplexity")
+@SuppressFBWarnings(
+    value = "VA_FORMAT_STRING_USES_NEWLINE",
+    justification =
+        "The format strings are SQL text blocks; their newlines are spacing, not output.")
 @Repository
 public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
+
+  private static final String SESSION_COLUMNS =
+      "id, tenant_id, aula_id, fecha, estado, abierta_en, cerrada_en";
+  private static final String ATTENDANCE_COLUMNS =
+      "id, tenant_id, sesion_id, estudiante_id, estado, registrada_en, version,"
+          + " dispositivo_registrado_en, dispositivo_offset_minutos";
 
   private final DSLContext sql;
 
@@ -46,19 +57,40 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
             insert into sesion_asistencia
               (tenant_id, id, aula_id, fecha, estado, abierta_en)
             values (?, ?, ?, ?, 'ABIERTA', cast(? as timestamptz))
-            on conflict do nothing
-            returning id, tenant_id, aula_id, fecha, estado, abierta_en, cerrada_en
-            """,
+            on conflict (tenant_id, aula_id, fecha) do nothing
+            returning %s
+            """
+                .formatted(SESSION_COLUMNS),
             sesion.tenantId(),
             sesion.id(),
             sesion.aulaId(),
             sesion.fecha(),
             sesion.abiertaEn());
-    if (row == null) {
-      throw new ConflictoAsistenciaException(
-          "An attendance session already exists for this classroom and date");
+    if (row != null) {
+      return mapSession(row);
     }
-    return mapSession(row);
+    return buscarSesionPorAulaYFecha(sesion.aulaId(), sesion.fecha())
+        .orElseThrow(
+            () ->
+                new ConflictoAsistenciaException(
+                    "The attendance session could not be opened or found"));
+  }
+
+  @Override
+  public Optional<SesionAsistencia> buscarSesionPorAulaYFecha(UUID aulaId, LocalDate fecha) {
+    UUID tenantId = tenant();
+    Record row =
+        TenantSql.enTenant(sql, tenantId)
+            .fetchOne(
+                """
+                select %s from sesion_asistencia
+                where tenant_id = ? and aula_id = ? and fecha = ?
+                """
+                    .formatted(SESSION_COLUMNS),
+                tenantId,
+                aulaId,
+                fecha);
+    return Optional.ofNullable(row).map(AsistenciaJooqRepository::mapSession);
   }
 
   @Override
@@ -68,9 +100,9 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
         TenantSql.enTenant(sql, tenantId)
             .fetchOne(
                 """
-                select id, tenant_id, aula_id, fecha, estado, abierta_en, cerrada_en
-                from sesion_asistencia where tenant_id = ? and id = ?
-                """,
+                select %s from sesion_asistencia where tenant_id = ? and id = ?
+                """
+                    .formatted(SESSION_COLUMNS),
                 tenantId,
                 sesionId);
     if (row == null) {
@@ -109,6 +141,15 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
 
   @Override
   public RegistroAsistencia registrar(RegistroAsistencia registro) {
+    return insertarSiEsNuevo(registro, registro.id());
+  }
+
+  @Override
+  public RegistroAsistencia registrarSincronizado(RegistroAsistencia registro) {
+    return insertarSiEsNuevo(registro, registro.id());
+  }
+
+  private RegistroAsistencia insertarSiEsNuevo(RegistroAsistencia registro, UUID recordId) {
     UUID tenantId = tenant();
     requireTenant(registro.tenantId(), tenantId);
     DSLContext tx = TenantSql.enTenant(sql, tenantId);
@@ -117,47 +158,127 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
           tx.fetchOne(
               """
               insert into registro_asistencia
-                (tenant_id, id, sesion_id, estudiante_id, estado, registrada_en)
-              values (?, ?, ?, ?, ?, cast(? as timestamptz))
+                (tenant_id, id, sesion_id, estudiante_id, estado, registrada_en, version,
+                 dispositivo_registrado_en, dispositivo_offset_minutos)
+              values (?, ?, ?, ?, ?, cast(? as timestamptz), 0,
+                      cast(? as timestamptz), ?)
               on conflict do nothing
-              returning id, tenant_id, sesion_id, estudiante_id, estado, registrada_en
-              """,
+              returning %s
+              """
+                  .formatted(ATTENDANCE_COLUMNS),
               registro.tenantId(),
-              registro.id(),
+              recordId,
               registro.sesionId(),
               registro.estudianteId(),
               registro.estado().name(),
-              registro.registradaEn());
-      if (row == null) {
-        throw new ConflictoAsistenciaException(
-            "This student already has an attendance record in the session");
+              registro.registradaEn(),
+              registro.dispositivoRegistradoEn(),
+              registro.dispositivoOffsetMinutos());
+      if (row != null) {
+        return mapAttendance(row);
       }
-      return mapAttendance(row);
     } catch (DataAccessException exception) {
-      if (isUniqueViolation(exception)) {
-        throw new ConflictoAsistenciaException(
-            "This student already has an attendance record in the session");
+      if (!isUniqueViolation(exception)) {
+        throw exception;
       }
-      throw exception;
     }
+    return resolverConflictoDeRegistro(registro, recordId);
+  }
+
+  private RegistroAsistencia resolverConflictoDeRegistro(
+      RegistroAsistencia registro, UUID recordId) {
+    Optional<RegistroAsistencia> porId = buscarRegistroPorId(recordId);
+    if (porId.isPresent()) {
+      return sameStateOrConflict(porId.get(), registro);
+    }
+    Optional<RegistroAsistencia> porEstudiante =
+        buscarRegistroDeEstudiante(registro.sesionId(), registro.estudianteId());
+    if (porEstudiante.isPresent()) {
+      return sameStateOrConflict(porEstudiante.get(), registro);
+    }
+    throw new ConflictoAsistenciaException(
+        "This student already has an attendance record in the session");
+  }
+
+  private static RegistroAsistencia sameStateOrConflict(
+      RegistroAsistencia stored, RegistroAsistencia requested) {
+    if (stored.estado() == requested.estado()) {
+      return stored;
+    }
+    throw new ConflictoAsistenciaException(
+        "The student already has a different attendance state in this session");
   }
 
   @Override
-  public RegistroAsistencia obtenerRegistro(UUID registroId) {
+  public Optional<RegistroAsistencia> buscarRegistroPorId(UUID registroId) {
+    UUID tenantId = tenant();
+    Record row =
+        TenantSql.enTenant(sql, tenantId)
+            .fetchOne(
+                "select %s from registro_asistencia where tenant_id = ? and id = ?"
+                    .formatted(ATTENDANCE_COLUMNS),
+                tenantId,
+                registroId);
+    return Optional.ofNullable(row).map(AsistenciaJooqRepository::mapAttendance);
+  }
+
+  @Override
+  public Optional<RegistroAsistencia> buscarRegistroDeEstudiante(UUID sesionId, UUID estudianteId) {
     UUID tenantId = tenant();
     Record row =
         TenantSql.enTenant(sql, tenantId)
             .fetchOne(
                 """
-                select id, tenant_id, sesion_id, estudiante_id, estado, registrada_en
-                from registro_asistencia where tenant_id = ? and id = ?
-                """,
+                select %s from registro_asistencia
+                where tenant_id = ? and sesion_id = ? and estudiante_id = ?
+                """
+                    .formatted(ATTENDANCE_COLUMNS),
                 tenantId,
-                registroId);
-    if (row == null) {
+                sesionId,
+                estudianteId);
+    return Optional.ofNullable(row).map(AsistenciaJooqRepository::mapAttendance);
+  }
+
+  @Override
+  public RegistroAsistencia obtenerRegistro(UUID registroId) {
+    return buscarRegistroPorId(registroId)
+        .orElseThrow(() -> new RecursoNoEncontradoException("Attendance record not found"));
+  }
+
+  @Override
+  public RegistroAsistencia corregir(CorreccionAsistencia correccion) {
+    UUID tenantId = tenant();
+    DSLContext tx = TenantSql.enTenant(sql, tenantId);
+    Record updated =
+        tx.fetchOne(
+            """
+            update registro_asistencia
+            set estado = ?, version = version + 1,
+                dispositivo_registrado_en = coalesce(
+                    cast(? as timestamptz), dispositivo_registrado_en),
+                dispositivo_offset_minutos = coalesce(?, dispositivo_offset_minutos)
+            where tenant_id = ? and id = ? and version = ?
+            returning %s
+            """
+                .formatted(ATTENDANCE_COLUMNS),
+            correccion.nuevoEstado().name(),
+            correccion.dispositivoRegistradoEn(),
+            correccion.dispositivoOffsetMinutos(),
+            tenantId,
+            correccion.registroId(),
+            correccion.versionEsperada());
+    if (updated != null) {
+      return mapAttendance(updated);
+    }
+    Record current =
+        tx.fetchOne(
+            "select id from registro_asistencia where tenant_id = ? and id = ?",
+            tenantId,
+            correccion.registroId());
+    if (current == null) {
       throw new RecursoNoEncontradoException("Attendance record not found");
     }
-    return mapAttendance(row);
+    throw new ConflictoAsistenciaException("The attendance record was changed by another request");
   }
 
   @Override
@@ -167,7 +288,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
         TenantSql.enTenant(sql, tenantId)
             .fetchOne(
                 """
-                update registro_asistencia set estado = 'FALTA_JUSTIFICADA'
+                update registro_asistencia set estado = 'FALTA_JUSTIFICADA', version = version + 1
                 where tenant_id = ? and id = ? and estado = 'FALTA_INJUSTIFICADA'
                 returning id
                 """,
@@ -284,18 +405,146 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
 
   @Override
   public List<RegistroAsistencia> listarPorSesion(UUID sesionId) {
+    return listarPorSesion(sesionId, null, Integer.MAX_VALUE, null);
+  }
+
+  @Override
+  public List<RegistroAsistencia> listarPorSesion(
+      UUID sesionId,
+      @Nullable EstadoAsistencia estado,
+      int limite,
+      @Nullable CursorAsistencia cursor) {
     UUID tenantId = tenant();
+    StringBuilder query =
+        new StringBuilder("select ")
+            .append(ATTENDANCE_COLUMNS)
+            .append(" from registro_asistencia")
+            .append(" where tenant_id = ? and sesion_id = ?");
+    if (estado != null) {
+      query.append(" and estado = ?");
+    }
+    if (cursor != null) {
+      query.append(" and (registrada_en, id) > (cast(? as timestamptz), ?)");
+    }
+    query.append(" order by registrada_en, id limit ?");
+    Object[] args = buildSessionArgs(tenantId, sesionId, estado, cursor, limite);
     return TenantSql.enTenant(sql, tenantId)
-        .fetch(
-            """
-            select id, tenant_id, sesion_id, estudiante_id, estado, registrada_en
-            from registro_asistencia
-            where tenant_id = ? and sesion_id = ?
-            order by registrada_en, estudiante_id
-            """,
-            tenantId,
-            sesionId)
+        .fetch(query.toString(), args)
         .map(AsistenciaJooqRepository::mapAttendance);
+  }
+
+  @SuppressWarnings("checkstyle:ParameterNumber")
+  private static Object[] buildSessionArgs(
+      UUID tenantId,
+      UUID sesionId,
+      @Nullable EstadoAsistencia estado,
+      @Nullable CursorAsistencia cursor,
+      int limite) {
+    java.util.List<Object> args = new java.util.ArrayList<>();
+    args.add(tenantId);
+    args.add(sesionId);
+    if (estado != null) {
+      args.add(estado.name());
+    }
+    if (cursor != null) {
+      args.add(cursor.registradaEn());
+      args.add(cursor.id());
+    }
+    args.add(limite);
+    return args.toArray();
+  }
+
+  @Override
+  public List<RegistroAsistencia> listarPorEstudiante(ConsultaAsistencia consulta) {
+    return listarEnRangoDeFechas(
+        """
+        select r.id, r.tenant_id, r.sesion_id, r.estudiante_id, r.estado, r.registrada_en,
+          r.version, r.dispositivo_registrado_en, r.dispositivo_offset_minutos
+        from registro_asistencia r
+        join sesion_asistencia s on s.tenant_id = r.tenant_id and s.id = r.sesion_id
+        where r.tenant_id = ? and r.estudiante_id = ?
+          and s.fecha between ? and ?
+        %s
+        order by r.registrada_en, r.id limit ?
+        """
+            .formatted(cursorPredicateForJoin(consulta.cursor())),
+        consulta);
+  }
+
+  @Override
+  public List<RegistroAsistencia> listarPorAula(ConsultaAsistencia consulta) {
+    return listarEnRangoDeFechas(
+        """
+        select r.id, r.tenant_id, r.sesion_id, r.estudiante_id, r.estado, r.registrada_en,
+          r.version, r.dispositivo_registrado_en, r.dispositivo_offset_minutos
+        from registro_asistencia r
+        join sesion_asistencia s on s.tenant_id = r.tenant_id and s.id = r.sesion_id
+        where r.tenant_id = ? and s.aula_id = ?
+          and s.fecha between ? and ?
+        %s
+        order by r.registrada_en, r.id limit ?
+        """
+            .formatted(cursorPredicateForJoin(consulta.cursor())),
+        consulta);
+  }
+
+  private List<RegistroAsistencia> listarEnRangoDeFechas(
+      String query, ConsultaAsistencia consulta) {
+    UUID tenantId = tenant();
+    java.util.List<Object> args = new java.util.ArrayList<>();
+    args.add(tenantId);
+    args.add(consulta.entidadId());
+    args.add(consulta.desde());
+    args.add(consulta.hasta());
+    if (consulta.cursor() != null) {
+      args.add(consulta.cursor().registradaEn());
+      args.add(consulta.cursor().id());
+    }
+    args.add(consulta.limite());
+    return TenantSql.enTenant(sql, tenantId)
+        .fetch(query, args.toArray())
+        .map(AsistenciaJooqRepository::mapAttendance);
+  }
+
+  private static String cursorPredicateForJoin(@Nullable CursorAsistencia cursor) {
+    return cursor == null ? "" : "and (r.registrada_en, r.id) > (cast(? as timestamptz), ?)";
+  }
+
+  @Override
+  public boolean registrarIdempotencia(
+      String clave, String operacion, UUID sesionId, @Nullable UUID registroId) {
+    UUID tenantId = tenant();
+    int inserted =
+        TenantSql.enTenant(sql, tenantId)
+            .execute(
+                """
+                insert into attendance_idempotency
+                  (tenant_id, clave, operacion, sesion_id, registro_id)
+                values (?, ?, ?, ?, ?)
+                on conflict (tenant_id, clave, operacion) do nothing
+                """,
+                tenantId,
+                clave,
+                operacion,
+                sesionId,
+                registroId);
+    return inserted == 1;
+  }
+
+  @Override
+  public Optional<UUID> buscarIdempotencia(String clave, String operacion) {
+    UUID tenantId = tenant();
+    Record row =
+        TenantSql.enTenant(sql, tenantId)
+            .fetchOne(
+                """
+                select registro_id from attendance_idempotency
+                where tenant_id = ? and clave = ? and operacion = ?
+                """,
+                tenantId,
+                clave,
+                operacion);
+    return row == null ? Optional.empty() : Optional.ofNullable(row.get("registro_id", UUID.class));
   }
 
   private static UUID tenant() {
@@ -327,7 +576,10 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
         row.get("sesion_id", UUID.class),
         row.get("estudiante_id", UUID.class),
         EstadoAsistencia.valueOf(row.get("estado", String.class)),
-        row.get("registrada_en", Instant.class));
+        row.get("registrada_en", Instant.class),
+        row.get("version", Long.class),
+        row.get("dispositivo_registrado_en", Instant.class),
+        row.get("dispositivo_offset_minutos", Integer.class));
   }
 
   private static Justification mapJustification(Record row) {

@@ -60,6 +60,8 @@ When upgrading from the original shared task security group, the plan replaces i
 
 The example uses HTTP only for a private lab test. For HTTPS, supply an ACM `certificate_arn` and the desired listener port. The target group currently uses HTTP to the ECS container; end-to-end encryption and the final TLS configuration require separate validation. Enabling or changing load balancing updates the ECS service and triggers a deployment. Review the plan and validate target health and actual traffic before declaring MPC-539 complete. The deployed ALB incurs AWS charges.
 
+`alb_callers` lets a service call the ALB itself, as `identity-service` does to reach Keycloak, and `bastion_security_group_id` lets the bastion reach it, which is the only way to the Keycloak console. `health_check_grace_seconds` of a service gives its tasks time to start before the health checks count.
+
 ## Manual QA deployment (MPC-541)
 
 Run these steps on your own machine; this procedure does not trigger GitHub Actions. Select one lab account and use its temporary AWS credentials, existing `60-platform` backend and complete Terraform variables. The account must already contain the platform, ECS service, ALB route and an ECR image identified by digest. Use the same account and region for all commands. Do not commit credentials, backend files, variable files, state or plans.

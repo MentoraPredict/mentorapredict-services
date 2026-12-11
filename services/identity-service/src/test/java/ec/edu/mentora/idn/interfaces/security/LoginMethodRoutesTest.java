@@ -5,7 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.access.ListLoginMethodsUseCase;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.List;
@@ -23,14 +24,14 @@ class LoginMethodRoutesTest {
   private static final String ROUTE = "/v1/login-methods";
 
   @Autowired private TestApi api;
-  @MockitoBean private ListLoginMethodsUseCase loginMethods;
+  @MockitoBean private AccessProviderUseCase loginMethods;
 
   private final UUID institution = TestInstallation.INSTITUTION;
 
   @Test
   void theLoginScreenReadsTheMethodsWithoutATokenOrAnInstitution() {
     UUID provider = UUID.randomUUID();
-    when(loginMethods.execute(institution))
+    when(loginMethods.loginMethods(institution))
         .thenReturn(List.of(new AccessProvider(provider, OIDC, "Google", true)));
 
     TestApi.Reply reply = api.call("GET", ROUTE + "?tid=" + UUID.randomUUID(), "");
@@ -39,24 +40,24 @@ class LoginMethodRoutesTest {
     assertThat(reply.body())
         .isEqualTo(
             "{\"methods\":[{\"id\":\"" + provider + "\",\"kind\":\"OIDC\",\"name\":\"Google\"}]}");
-    verify(loginMethods).execute(institution);
+    verify(loginMethods).loginMethods(institution);
     assertThat(TenantContext.current()).isEmpty();
   }
 
   @Test
   void aTokenOfAnotherInstitutionDoesNotChangeWhatIsRead() {
     Map<String, Object> claims = TestAuthority.claims(UUID.randomUUID());
-    when(loginMethods.execute(institution)).thenReturn(List.of());
+    when(loginMethods.loginMethods(institution)).thenReturn(List.of());
 
     TestApi.Reply reply = api.call("GET", ROUTE, TestAuthority.token(claims));
 
     assertThat(reply.status()).isEqualTo(200);
-    verify(loginMethods).execute(institution);
+    verify(loginMethods).loginMethods(institution);
   }
 
   @Test
   void theLoginScreenAnswers503WhenTheStorageIsDown() {
-    when(loginMethods.execute(institution)).thenThrow(new IllegalStateException());
+    when(loginMethods.loginMethods(institution)).thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(api.call("GET", ROUTE, "").status()).isEqualTo(503);
     assertThat(TenantContext.current()).isEmpty();

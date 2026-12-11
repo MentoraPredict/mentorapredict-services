@@ -3,6 +3,9 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakInstitutionAccounts.KeycloakUserClient;
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakUser;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -53,7 +56,7 @@ class KeycloakUserClientTest {
   void failsWhenTheServiceAccountCannotGetAToken(int status) {
     keycloak.answerToken(status, "{}");
 
-    assertThatThrownBy(this::find).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(this::find).isInstanceOf(ServiceUnavailableException.class);
     assertThat(keycloak.requests()).hasSize(1);
   }
 
@@ -62,7 +65,7 @@ class KeycloakUserClientTest {
   void failsWhenKeycloakCannotAnswerAboutTheAccount(int status) {
     keycloak.answerUser(status, "{}");
 
-    assertThatThrownBy(this::find).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(this::find).isInstanceOf(ServiceUnavailableException.class);
   }
 
   @ParameterizedTest
@@ -70,7 +73,7 @@ class KeycloakUserClientTest {
   void failsWhenTheAnswerIsNotTheRequestedAccount(String body) {
     keycloak.answerUser(200, body);
 
-    assertThatThrownBy(this::find).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(this::find).isInstanceOf(ServiceUnavailableException.class);
   }
 
   @Test
@@ -78,7 +81,7 @@ class KeycloakUserClientTest {
     KeycloakUserClient users = new KeycloakUserClient(keycloak.settings());
     keycloak.close();
 
-    assertThatThrownBy(() -> users.find(account)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> users.find(account)).isInstanceOf(ServiceUnavailableException.class);
   }
 
   @Test

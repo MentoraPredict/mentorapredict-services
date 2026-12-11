@@ -7,10 +7,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ec.edu.mentora.idn.application.port.in.access.AccessProviderView;
-import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult;
-import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderResult.Status;
-import ec.edu.mentora.idn.application.port.in.access.AddAccessProviderUseCase;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AccessProviderView;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AddResult;
+import ec.edu.mentora.idn.application.port.in.access.AccessProviderUseCase.AddStatus;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import java.util.Map;
 import java.util.UUID;
@@ -27,7 +28,7 @@ class AccessProviderCreationRoutesTest {
   private static final String BODY = "{\"kind\":\"OIDC\",\"name\":\"Google\"}";
 
   @Autowired private TestApi api;
-  @MockitoBean private AddAccessProviderUseCase add;
+  @MockitoBean private AccessProviderUseCase add;
 
   private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
@@ -36,25 +37,25 @@ class AccessProviderCreationRoutesTest {
   void addsAProviderThatIsNotOfferedYet() {
     UUID id = UUID.randomUUID();
     AccessProvider google = new AccessProvider(id, OIDC, "Google", false);
-    when(add.execute(any(), any(), any()))
-        .thenReturn(AddAccessProviderResult.added(new AccessProviderView(google, false)));
+    when(add.register(any(), any(), any()))
+        .thenReturn(AddResult.added(new AccessProviderView(google, false)));
 
     TestApi.Reply reply = post(BODY);
 
     assertThat(reply.status()).isEqualTo(201);
     assertThat(reply.body())
         .contains("\"id\":\"" + id + "\"", "\"enabled\":false", "\"available\":false");
-    verify(add).execute(institution, OIDC, "Google");
+    verify(add).register(institution, OIDC, "Google");
   }
 
   @Test
   void mapsTheOtherOutcomesToTheDocumentedStatus() {
-    when(add.execute(any(), any(), any()))
+    when(add.register(any(), any(), any()))
         .thenReturn(
-            AddAccessProviderResult.of(Status.INVALID),
-            AddAccessProviderResult.of(Status.NAME_TAKEN),
-            AddAccessProviderResult.of(Status.LIMIT_REACHED),
-            AddAccessProviderResult.of(Status.UNAVAILABLE));
+            AddResult.of(AddStatus.INVALID),
+            AddResult.of(AddStatus.NAME_TAKEN),
+            AddResult.of(AddStatus.LIMIT_REACHED))
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(post(BODY).status()).isEqualTo(400);
     assertThat(post(BODY).body()).contains("with that name");

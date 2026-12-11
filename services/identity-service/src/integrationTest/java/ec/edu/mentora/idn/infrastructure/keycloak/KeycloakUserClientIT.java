@@ -3,6 +3,8 @@ package ec.edu.mentora.idn.infrastructure.keycloak;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.infrastructure.keycloak.KeycloakAccountProvisioning.KeycloakInstitutionAccounts.KeycloakUserClient;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,7 @@ class KeycloakUserClientIT {
     UUID account = realm.createAccountOf(institution);
     var rejected = new KeycloakUserClient(realm.serviceAccountWithWrongSecret());
 
-    assertThatThrownBy(() -> rejected.find(account)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> rejected.find(account))
+        .isInstanceOf(ServiceUnavailableException.class);
   }
 }

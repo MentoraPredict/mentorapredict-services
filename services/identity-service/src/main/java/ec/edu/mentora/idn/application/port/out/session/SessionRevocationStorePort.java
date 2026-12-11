@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.application.port.out.session;
 
-import ec.edu.mentora.idn.domain.session.SessionRevocation;
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,18 +10,25 @@ import java.util.UUID;
 public interface SessionRevocationStorePort {
 
   /**
-   * Records a revocation and its pending event in one transaction. A later moment already stored is
-   * kept.
+   * Records a revocation, ends the sessions identity-service opened for the user and keeps the
+   * pending event, in one transaction. A later moment already stored is kept.
    *
    * @return the revocation in force, or empty when the institution has no such user
-   * @throws IllegalStateException when it cannot be stored
+   * @throws ServiceUnavailableException when it cannot be stored
    */
   Optional<SessionRevocation> revoke(UUID institutionId, UUID userId, Instant revokedBefore);
 
   /**
    * The revocation in force for the user, if any.
    *
-   * @throws IllegalStateException when it cannot be read
+   * @throws ServiceUnavailableException when it cannot be read
    */
   Optional<SessionRevocation> find(UUID institutionId, UUID userId);
+
+  /**
+   * Whether identity-service opened that session and ended it.
+   *
+   * @throws ServiceUnavailableException when it cannot be read
+   */
+  boolean isSessionEnded(UUID institutionId, UUID sessionId);
 }

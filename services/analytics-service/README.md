@@ -26,7 +26,7 @@ It does not do: Being the source of truth or writing to the databases of other s
 | `mp.aul.aula.v1` | Classroom events. |
 | `mp.aul.unidad.v1` | Unit events. |
 | `mp.aul.anuncio.v1` | Announcement events. |
-| `mp.aul.actividad.v1` | Aggregated classroom activity. |
+| `mp.aul.actividad.v1` | Aggregated classroom activity, ingested through the lake instead of a direct subscription. |
 | `mp.cnt.contenido.v1` | Content events. |
 | `mp.asg.tarea.v1` | Assignment events. |
 | `mp.asg.entrega.v1` | Submission events. |

@@ -3,8 +3,6 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-import javax.sql.DataSource;
-import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Account outboxes of one institution. Each delivery locks the oldest pending event and marks it
@@ -15,10 +13,6 @@ public final class JdbcAccountOutbox {
 
   public JdbcAccountOutbox(InstitutionJdbc db) {
     this.db = db;
-  }
-
-  public JdbcAccountOutbox(DataSource dataSource, PlatformTransactionManager transactions) {
-    this(new InstitutionJdbc(dataSource, transactions));
   }
 
   public boolean deliverRevocation(UUID institutionId, Consumer<OutboxEvent> delivery) {
@@ -134,4 +128,7 @@ public final class JdbcAccountOutbox {
   private void mark(String update, UUID institutionId, UUID key) {
     db.jdbc().update(update, institutionId, key);
   }
+
+  /** An account event waiting in an outbox. The event ID stays the same on a retry. */
+  public record OutboxEvent(UUID eventId, UUID personId, UUID accountId, String occurredAt) {}
 }
