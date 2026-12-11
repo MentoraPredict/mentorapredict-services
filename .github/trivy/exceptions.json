@@ -1,4 +1,13 @@
 {
-  "vulnerabilities": [],
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-102554",
+      "statement": "Guava inside Keycloak 26.8.2, the latest release. Denial of service that needs crafted Java data to be deserialized. Accepted until Keycloak brings Guava 33.7.2 or later: its libraries are not replaced by hand.",
+      "expired_at": "2027-02-08",
+      "paths": [
+        "opt/keycloak/lib/lib/main/com.google.guava.guava-33.6.0-jre.jar"
+      ]
+    }
+  ],
   "secrets": []
 }

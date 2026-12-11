@@ -14,7 +14,7 @@ The realm differs from the local one on purpose:
 - Only the client of `identity-service`, through which the web and the mobile applications sign in.
 - No platform roles (`PLT_*`). With the secret of its client `identity-service` can manage users, but
   it cannot create a role, so nobody can be given one that does not exist.
-- The first administrator, who must choose a password and set up an authenticator application.
+- The first administrator, who must choose a password at the first sign-in. The second factor comes back with MPC-84.
 - The secret, the return address and the administrator come from `MENTORA_*` variables.
 
 Keycloak imports the realm only when it does not exist. Later changes are made in its console, which

@@ -18,6 +18,12 @@ COPY . .
 RUN chmod +x gradlew && ./gradlew :services:eureka-server:bootJar --no-daemon
 
 FROM eclipse-temurin:21-jre@sha256:d77e090ae1f6970c047b443c6f0a6c1358b0426d44432bb5a7753408cd43de0d
+# Security update of Ubuntu that the base image does not carry yet (CVE-2026-136270). Remove this
+# step when the base image brings libc6 2.43-2ubuntu2.8 or later.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends --only-upgrade \
+        libc6 libc-bin libc-gconv-modules-extra locales \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /workspace/services/eureka-server/build/libs/*.jar /app/eureka-server.jar
 USER 10001:10001

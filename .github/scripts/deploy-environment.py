@@ -916,6 +916,14 @@ def settings_from(env):
         version=tag.stdout.strip() if tag.returncode == 0 else "cd")
 
 
+def report_deployed(env) -> None:
+    """Tells the workflow that something was deployed: a skipped environment ends green too."""
+    path = env.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as output:
+            output.write("deployed=true\n")
+
+
 def main(arguments: list[str]) -> int:
     if arguments not in (["registry"], ["apply"]):
         print("Usage: deploy-environment.py registry|apply", file=sys.stderr)
@@ -931,6 +939,7 @@ def main(arguments: list[str]) -> int:
                 ensure_repositories(cloud)
             if arguments == ["apply"]:
                 apply_environment(cloud, os.environ)
+                report_deployed(os.environ)
     except Skipped as reason:
         print(f"::warning::Nothing was changed. {reason}")
         say(f"Nothing was changed. {reason}")

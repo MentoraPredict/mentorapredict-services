@@ -2,10 +2,11 @@
 
 `cd.yml`, the workflow `CD`, builds on every push to `qa` each service that has a
 Dockerfile, and Keycloak from `infra/keycloak`: a merge deploys the whole
-environment (see [continuous delivery](DEPLOY.md)). The tests follow what changed:
-a change to shared Gradle configuration, libraries, or the workflow tests all
-Gradle services. Manual and reusable invocations accept
-a service directory such as `identity-service` or `ALL-SERVICES`.
+environment (see [continuous delivery](DEPLOY.md)). It does not repeat the tests:
+the CI of the pull request runs them, and the rule of `qa` requires the branch to
+be up to date, so the merged code is the tested code. Manual and reusable
+invocations accept a service directory such as `identity-service` or
+`ALL-SERVICES`.
 
 Pull requests targeting `dev` run static analysis and the repository secret scan;
 tests are off unless enabled by repository variables (see the README). Pull
@@ -39,7 +40,8 @@ jobs:
 
 Use `ALL-SERVICES` to check every supported service.
 The image workflow can also be called as a reusable job with
-`uses: ./.github/workflows/cd.yml` and the same `servicio` input.
+`uses: ./.github/workflows/cd.yml` and the same `servicio` input. Its caller must grant
+`contents: write`, which the job that tags a version asks for.
 
 Each service owns `services/<service>/Dockerfile`. The build context is the
 repository root, so the Dockerfile and its `Dockerfile.dockerignore` should
@@ -57,13 +59,9 @@ digest, so their updates must be made explicitly.
 
 The workflow reports selected services without a Dockerfile in the summary
 and as a warning, but their absence does not fail the workflow. Services that
-do have a Dockerfile are built only after the reusable CI workflow succeeds
-for all selected services on the same commit. Tests and image builds can run
-in parallel across services, but publication waits for the entire build and
-scan job to succeed. Shared changes run the full CI
-including shared libraries; other changes test only selected services. If no
-services are selected, both tests and builds are skipped. Images are built
-for `linux/amd64` (ECS `X86_64`); each image that passes the security scan is
+do have a Dockerfile are built in parallel, and publication waits for the
+entire build and scan job to succeed. Images are built for `linux/amd64`
+(ECS `X86_64`); each image that passes the security scan is
 uploaded as an OCI archive named `image-<service>-<commit SHA>`, retained for
 seven days. On an authorized push or manual run on `qa`, separate jobs download
 this archive and its scan identity, check both, and publish to the existing
@@ -250,8 +248,8 @@ for non-Gradle services need their own selection contract before being added.
 Each service owner must also verify that its Dockerfile meets the documented
 security and `linux/amd64` requirements.
 
-`ci.yml` runs the script tests in every run, except when `cd.yml` calls
-it: that workflow has already run them once in its first job. Run them locally:
+`ci.yml` runs the script tests in every run, and `cd.yml` in its first job. Run
+them locally:
 
 ```sh
 python -m unittest discover -s .github/scripts/tests -v
