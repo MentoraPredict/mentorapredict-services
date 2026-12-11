@@ -94,9 +94,26 @@ public class AutorizacionAsistencia {
     throw new SecurityException("The actor cannot read this justification");
   }
 
-  /** Decisions belong to the teacher or tutor of the classroom, never to a read-only role. */
+  /** Decisions belong to the teacher of the classroom, an inspector or a tutor. */
   public void exigirDecision(Actor actor, UUID aulaId) {
+    if (actor.hasAnyRole(Role.INSPECTOR, Role.COUNSELOR)) {
+      return;
+    }
     exigirDocenteDeAula(actor, aulaId);
+  }
+
+  /** Only administrators and inspectors read the absence rules. */
+  public void exigirLecturaDeReglas(Actor actor) {
+    if (!actor.hasAnyRole(Role.ADMINISTRATOR, Role.INSPECTOR)) {
+      throw new SecurityException("The actor cannot read the absence rules");
+    }
+  }
+
+  /** Only an administrator changes the absence rules. */
+  public void exigirActualizacionDeReglas(Actor actor) {
+    if (!actor.hasRole(Role.ADMINISTRATOR)) {
+      throw new SecurityException("Only an administrator can change the absence rules");
+    }
   }
 
   public void exigirRepresentanteDe(Actor actor, UUID estudianteId) {
@@ -122,7 +139,7 @@ public class AutorizacionAsistencia {
   }
 
   public boolean tieneLecturaInstitucional(Actor actor) {
-    return actor.hasAnyRole(Role.ADMINISTRATOR, Role.AUTHORITY, Role.INSPECTOR);
+    return actor.hasAnyRole(Role.ADMINISTRATOR, Role.AUTHORITY, Role.INSPECTOR, Role.COUNSELOR);
   }
 
   private static List<RegistroAsistencia> filtrar(

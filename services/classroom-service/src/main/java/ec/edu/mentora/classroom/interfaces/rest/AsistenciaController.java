@@ -1,29 +1,47 @@
 package ec.edu.mentora.classroom.interfaces.rest;
 
-import ec.edu.mentora.classroom.application.asistencia.AbrirPaseDeListaRemoto;
+import ec.edu.mentora.classroom.application.AsistenciaRemotaException;
+import ec.edu.mentora.classroom.application.AsistenciaRemotaException.Codigo;
+import ec.edu.mentora.classroom.application.asistencia.ActualizarReglasInasistenciaRemota;
 import ec.edu.mentora.classroom.application.asistencia.ConsultarAsistenciaRemota;
 import ec.edu.mentora.classroom.application.asistencia.ConsultarAsistenciaRemota.TipoConsulta;
+import ec.edu.mentora.classroom.application.asistencia.ConsultarJustificacionesRemota;
+import ec.edu.mentora.classroom.application.asistencia.ConsultarResumenRemota;
+import ec.edu.mentora.classroom.application.asistencia.ConsultarResumenesRemota;
 import ec.edu.mentora.classroom.application.asistencia.CorregirAsistenciaRemota;
+import ec.edu.mentora.classroom.application.asistencia.CrearJustificacionRemota;
+import ec.edu.mentora.classroom.application.asistencia.DecidirJustificacionRemota;
 import ec.edu.mentora.classroom.application.asistencia.ItemSincronizacionRemota;
-import ec.edu.mentora.classroom.application.asistencia.PaginaAsistenciaRemota;
-import ec.edu.mentora.classroom.application.asistencia.PaseDeListaRemoto;
-import ec.edu.mentora.classroom.application.asistencia.RegistrarAsistenciaRemota;
+import ec.edu.mentora.classroom.application.asistencia.RegistrarPaseDeListaRemota;
 import ec.edu.mentora.classroom.application.asistencia.RegistroAsistenciaRemoto;
+import ec.edu.mentora.classroom.application.asistencia.ReglasInasistenciaRemota;
 import ec.edu.mentora.classroom.application.asistencia.ResultadoSincronizacionRemota;
+import ec.edu.mentora.classroom.application.asistencia.ResumenAsistenciaRemota;
 import ec.edu.mentora.classroom.application.asistencia.SincronizarAsistenciaRemota;
 import ec.edu.mentora.classroom.application.port.out.AsistenciaRemota;
 import ec.edu.mentora.classroom.application.port.out.BearerTokenProvider;
 import ec.edu.mentora.classroom.interfaces.rest.api.AsistenciasApi;
+import ec.edu.mentora.classroom.interfaces.rest.api.JustificacionesApi;
 import ec.edu.mentora.classroom.interfaces.rest.api.PasesDeListaApi;
-import ec.edu.mentora.classroom.interfaces.rest.model.AbrirPaseDeListaRequest;
+import ec.edu.mentora.classroom.interfaces.rest.api.ReglasDeInasistenciaApi;
+import ec.edu.mentora.classroom.interfaces.rest.api.ResumenesDeAsistenciaApi;
+import ec.edu.mentora.classroom.interfaces.rest.model.ActualizarReglasInasistenciaRequest;
 import ec.edu.mentora.classroom.interfaces.rest.model.CorregirAsistenciaRequest;
-import ec.edu.mentora.classroom.interfaces.rest.model.EstadoAsistencia;
+import ec.edu.mentora.classroom.interfaces.rest.model.CrearJustificacionRequest;
+import ec.edu.mentora.classroom.interfaces.rest.model.JustificacionEstado;
+import ec.edu.mentora.classroom.interfaces.rest.model.JustificacionResponse;
 import ec.edu.mentora.classroom.interfaces.rest.model.PaginaAsistenciasResponse;
-import ec.edu.mentora.classroom.interfaces.rest.model.PaseDeListaResponse;
-import ec.edu.mentora.classroom.interfaces.rest.model.RegistrarAsistenciaRequest;
+import ec.edu.mentora.classroom.interfaces.rest.model.PaginaJustificacionesResponse;
+import ec.edu.mentora.classroom.interfaces.rest.model.PaginaResumenesResponse;
+import ec.edu.mentora.classroom.interfaces.rest.model.PaseDeListaDetalleResponse;
+import ec.edu.mentora.classroom.interfaces.rest.model.PaseRegistradoResponse;
+import ec.edu.mentora.classroom.interfaces.rest.model.RechazarJustificacionRequest;
+import ec.edu.mentora.classroom.interfaces.rest.model.RegistrarPaseDeListaRequest;
 import ec.edu.mentora.classroom.interfaces.rest.model.RegistroAsistenciaResponse;
-import ec.edu.mentora.classroom.interfaces.rest.model.SincronizacionRequest;
+import ec.edu.mentora.classroom.interfaces.rest.model.ReglasInasistenciaResponse;
+import ec.edu.mentora.classroom.interfaces.rest.model.ResumenAsistenciaResponse;
 import ec.edu.mentora.classroom.interfaces.rest.model.SincronizacionResponse;
+import ec.edu.mentora.classroom.interfaces.rest.model.SincronizarPaseDeListaRequest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -38,11 +56,17 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>attendance-service owns the data and the authorization decisions; this adapter only forwards
  * the caller's validated token over the internal gRPC channel and translates the answer. No tenant
- * header or request field is forwarded.
+ * header or request field is forwarded, and the role is never filtered here: attendance-service
+ * applies the fine-grained ABAC rules and answers 404 for objects outside the caller's reach.
  */
 @SuppressWarnings({"checkstyle:ClassFanOutComplexity", "checkstyle:ParameterNumber"})
 @RestController
-class AsistenciaController implements PasesDeListaApi, AsistenciasApi {
+class AsistenciaController
+    implements PasesDeListaApi,
+        AsistenciasApi,
+        JustificacionesApi,
+        ReglasDeInasistenciaApi,
+        ResumenesDeAsistenciaApi {
 
   private static final int PAGE_SIZE_POR_DEFECTO = 50;
 
@@ -55,135 +79,215 @@ class AsistenciaController implements PasesDeListaApi, AsistenciasApi {
   }
 
   @Override
-  public ResponseEntity<PaseDeListaResponse> abrirPaseDeLista(AbrirPaseDeListaRequest peticion) {
-    PaseDeListaRemoto pase =
-        asistencia.abrir(
-            new AbrirPaseDeListaRemoto(peticion.getAulaId(), peticion.getFecha(), tokens.actual()));
-    return ResponseEntity.status(HttpStatus.CREATED).body(AsistenciaResponses.pase(pase));
-  }
-
-  @Override
-  public ResponseEntity<PaseDeListaResponse> obtenerPaseDeLista(UUID sesionId) {
-    return ResponseEntity.ok(
-        AsistenciaResponses.pase(asistencia.obtener(sesionId, tokens.actual())));
-  }
-
-  @Override
-  public ResponseEntity<PaseDeListaResponse> cerrarPaseDeLista(UUID sesionId) {
-    return ResponseEntity.ok(
-        AsistenciaResponses.pase(asistencia.cerrar(sesionId, tokens.actual())));
-  }
-
-  @Override
-  public ResponseEntity<RegistroAsistenciaResponse> registrarAsistencia(
-      UUID sesionId, RegistrarAsistenciaRequest peticion, @Nullable String idempotencyKey) {
-    RegistroAsistenciaRemoto registro =
-        asistencia.registrar(
-            new RegistrarAsistenciaRemota(
-                sesionId,
-                peticion.getEstudianteId(),
-                peticion.getEstado().getValue(),
-                instante(peticion.getDispositivoRegistradoEn()),
-                peticion.getDispositivoOffsetMinutos(),
-                idempotencyKey,
-                tokens.actual()));
-    return ResponseEntity.status(HttpStatus.CREATED).body(AsistenciaResponses.registro(registro));
-  }
-
-  @Override
-  public ResponseEntity<RegistroAsistenciaResponse> obtenerAsistencia(UUID registroId) {
-    return ResponseEntity.ok(
-        AsistenciaResponses.registro(asistencia.obtenerRegistro(registroId, tokens.actual())));
-  }
-
-  @Override
-  public ResponseEntity<RegistroAsistenciaResponse> corregirAsistencia(
-      UUID registroId, CorregirAsistenciaRequest peticion) {
-    RegistroAsistenciaRemoto registro =
-        asistencia.corregir(
-            new CorregirAsistenciaRemota(
-                registroId,
-                peticion.getEstado().getValue(),
-                peticion.getVersionEsperada().longValue(),
-                instante(peticion.getDispositivoRegistradoEn()),
-                peticion.getDispositivoOffsetMinutos(),
-                tokens.actual()));
-    return ResponseEntity.ok(AsistenciaResponses.registro(registro));
-  }
-
-  @Override
-  public ResponseEntity<PaginaAsistenciasResponse> listarAsistenciasDePase(
-      UUID sesionId,
-      @Nullable EstadoAsistencia estado,
-      @Nullable Integer pageSize,
-      @Nullable String pageToken) {
-    PaginaAsistenciaRemota pagina =
-        asistencia.consultar(
-            new ConsultarAsistenciaRemota(
-                TipoConsulta.SESION,
-                sesionId,
-                null,
-                null,
-                estado == null ? null : estado.getValue(),
-                tamano(pageSize),
-                pageToken,
-                tokens.actual()));
-    return ResponseEntity.ok(AsistenciaResponses.pagina(pagina));
-  }
-
-  @Override
-  public ResponseEntity<PaginaAsistenciasResponse> listarAsistenciasDeEstudiante(
-      UUID estudianteId,
-      LocalDate desde,
-      LocalDate hasta,
-      @Nullable Integer pageSize,
-      @Nullable String pageToken) {
-    PaginaAsistenciaRemota pagina =
-        asistencia.consultar(
-            new ConsultarAsistenciaRemota(
-                TipoConsulta.ESTUDIANTE,
-                estudianteId,
-                desde,
-                hasta,
-                null,
-                tamano(pageSize),
-                pageToken,
-                tokens.actual()));
-    return ResponseEntity.ok(AsistenciaResponses.pagina(pagina));
-  }
-
-  @Override
-  public ResponseEntity<PaginaAsistenciasResponse> listarAsistenciasDeParalelo(
-      UUID aulaId,
-      LocalDate desde,
-      LocalDate hasta,
-      @Nullable Integer pageSize,
-      @Nullable String pageToken) {
-    PaginaAsistenciaRemota pagina =
-        asistencia.consultar(
-            new ConsultarAsistenciaRemota(
-                TipoConsulta.AULA,
-                aulaId,
-                desde,
-                hasta,
-                null,
-                tamano(pageSize),
-                pageToken,
-                tokens.actual()));
-    return ResponseEntity.ok(AsistenciaResponses.pagina(pagina));
+  public ResponseEntity<PaseRegistradoResponse> registrarPaseDeLista(
+      String idempotencyKey, RegistrarPaseDeListaRequest peticion) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(
+            AsistenciaResponses.paseRegistrado(
+                asistencia.registrarPase(
+                    new RegistrarPaseDeListaRemota(
+                        peticion.getAulaId(),
+                        peticion.getFecha(),
+                        idempotencyKey,
+                        peticion.getItems().stream().map(AsistenciaController::item).toList(),
+                        tokens.actual()))));
   }
 
   @Override
   public ResponseEntity<SincronizacionResponse> sincronizarPaseDeLista(
-      UUID sesionId, String idempotencyKey, SincronizacionRequest peticion) {
+      String idempotencyKey, SincronizarPaseDeListaRequest peticion) {
     ResultadoSincronizacionRemota resultado =
         asistencia.sincronizar(
             new SincronizarAsistenciaRemota(
-                sesionId,
+                peticion.getSesionId(),
                 idempotencyKey,
                 peticion.getItems().stream().map(AsistenciaController::item).toList(),
                 tokens.actual()));
     return ResponseEntity.ok(AsistenciaResponses.sincronizacion(resultado));
+  }
+
+  @Override
+  public ResponseEntity<PaseDeListaDetalleResponse> obtenerPaseDeLista(UUID id) {
+    return ResponseEntity.ok(
+        AsistenciaResponses.detalle(asistencia.obtenerDetalle(id, tokens.actual())));
+  }
+
+  @Override
+  public ResponseEntity<PaginaAsistenciasResponse> listarAsistenciasDeParalelo(
+      UUID id,
+      LocalDate desde,
+      LocalDate hasta,
+      @Nullable Integer pageSize,
+      @Nullable String pageToken) {
+    return ResponseEntity.ok(
+        AsistenciaResponses.pagina(
+            asistencia.consultar(
+                new ConsultarAsistenciaRemota(
+                    TipoConsulta.AULA,
+                    id,
+                    desde,
+                    hasta,
+                    null,
+                    tamano(pageSize),
+                    pageToken,
+                    tokens.actual()))));
+  }
+
+  @Override
+  public ResponseEntity<PaginaAsistenciasResponse> listarAsistencias(
+      LocalDate desde,
+      LocalDate hasta,
+      @Nullable UUID estudianteId,
+      @Nullable UUID paraleloId,
+      @Nullable Integer pageSize,
+      @Nullable String pageToken) {
+    TipoConsulta tipo;
+    UUID entidadId;
+    if (estudianteId != null) {
+      tipo = TipoConsulta.ESTUDIANTE;
+      entidadId = estudianteId;
+    } else if (paraleloId != null) {
+      tipo = TipoConsulta.AULA;
+      entidadId = paraleloId;
+    } else {
+      throw new AsistenciaRemotaException(
+          Codigo.INVALIDO, "estudianteId or paraleloId is required");
+    }
+    return ResponseEntity.ok(
+        AsistenciaResponses.pagina(
+            asistencia.consultar(
+                new ConsultarAsistenciaRemota(
+                    tipo,
+                    entidadId,
+                    desde,
+                    hasta,
+                    null,
+                    tamano(pageSize),
+                    pageToken,
+                    tokens.actual()))));
+  }
+
+  @Override
+  public ResponseEntity<RegistroAsistenciaResponse> corregirAsistencia(
+      UUID id, String ifMatch, CorregirAsistenciaRequest peticion) {
+    RegistroAsistenciaRemoto registro =
+        asistencia.corregir(
+            new CorregirAsistenciaRemota(
+                id,
+                peticion.getEstado().getValue(),
+                version(ifMatch),
+                instante(peticion.getDispositivoRegistradoEn()),
+                peticion.getDispositivoOffsetMinutos(),
+                tokens.actual()));
+    return ResponseEntity.ok()
+        .eTag(String.valueOf(registro.version()))
+        .body(AsistenciaResponses.registro(registro));
+  }
+
+  @Override
+  public ResponseEntity<PaginaJustificacionesResponse> listarJustificaciones(
+      @Nullable JustificacionEstado estado,
+      @Nullable UUID estudianteId,
+      @Nullable Integer pageSize,
+      @Nullable String pageToken) {
+    return ResponseEntity.ok(
+        AsistenciaResponses.paginaJustificaciones(
+            asistencia.listarJustificaciones(
+                new ConsultarJustificacionesRemota(
+                    estado == null ? null : estado.getValue(),
+                    estudianteId,
+                    tamano(pageSize),
+                    pageToken,
+                    tokens.actual()))));
+  }
+
+  @Override
+  public ResponseEntity<JustificacionResponse> crearJustificacion(
+      String idempotencyKey, CrearJustificacionRequest peticion) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(
+            AsistenciaResponses.justificacion(
+                asistencia.crearJustificacion(
+                    new CrearJustificacionRemota(
+                        peticion.getAsistenciaId(),
+                        peticion.getMotivo(),
+                        peticion.getArchivoEvidenciaId(),
+                        idempotencyKey,
+                        tokens.actual()))));
+  }
+
+  @Override
+  public ResponseEntity<JustificacionResponse> aprobarJustificacion(
+      UUID id, String idempotencyKey) {
+    return ResponseEntity.ok(
+        AsistenciaResponses.justificacion(
+            asistencia.decidirJustificacion(
+                new DecidirJustificacionRemota(id, true, null, idempotencyKey, tokens.actual()))));
+  }
+
+  @Override
+  public ResponseEntity<JustificacionResponse> rechazarJustificacion(
+      UUID id, String idempotencyKey, RechazarJustificacionRequest peticion) {
+    return ResponseEntity.ok(
+        AsistenciaResponses.justificacion(
+            asistencia.decidirJustificacion(
+                new DecidirJustificacionRemota(
+                    id, false, peticion.getMotivo(), idempotencyKey, tokens.actual()))));
+  }
+
+  @Override
+  public ResponseEntity<ReglasInasistenciaResponse> obtenerReglasDeInasistencia() {
+    ReglasInasistenciaRemota reglas = asistencia.obtenerReglas(tokens.actual());
+    return ResponseEntity.ok()
+        .eTag(String.valueOf(reglas.version()))
+        .body(AsistenciaResponses.reglas(reglas));
+  }
+
+  @Override
+  public ResponseEntity<ReglasInasistenciaResponse> actualizarReglasDeInasistencia(
+      String ifMatch, ActualizarReglasInasistenciaRequest peticion) {
+    ReglasInasistenciaRemota reglas =
+        asistencia.actualizarReglas(
+            new ActualizarReglasInasistenciaRemota(
+                peticion.getDiasCorreccion(),
+                peticion.getDiasFaltaConsecutiva(),
+                peticion.getUmbralPreaviso(),
+                peticion.getUmbralCritico(),
+                version(ifMatch),
+                tokens.actual()));
+    return ResponseEntity.ok()
+        .eTag(String.valueOf(reglas.version()))
+        .body(AsistenciaResponses.reglas(reglas));
+  }
+
+  @Override
+  public ResponseEntity<PaginaResumenesResponse> listarResumenesDeAsistencia(
+      LocalDate desde,
+      LocalDate hasta,
+      @Nullable UUID estudianteId,
+      @Nullable UUID paraleloId,
+      @Nullable Integer pageSize,
+      @Nullable String pageToken) {
+    return ResponseEntity.ok(
+        AsistenciaResponses.paginaResumenes(
+            asistencia.listarResumenes(
+                new ConsultarResumenesRemota(
+                    estudianteId,
+                    paraleloId,
+                    desde,
+                    hasta,
+                    tamano(pageSize),
+                    pageToken,
+                    tokens.actual()))));
+  }
+
+  @Override
+  public ResponseEntity<ResumenAsistenciaResponse> obtenerResumenDeAsistencia(
+      UUID estudianteId, LocalDate desde, LocalDate hasta, @Nullable UUID paraleloId) {
+    ResumenAsistenciaRemota resumen =
+        asistencia.obtenerResumen(
+            new ConsultarResumenRemota(estudianteId, paraleloId, desde, hasta, tokens.actual()));
+    return ResponseEntity.ok(AsistenciaResponses.resumen(resumen));
   }
 
   private static ItemSincronizacionRemota item(
@@ -203,5 +307,21 @@ class AsistenciaController implements PasesDeListaApi, AsistenciasApi {
   @Nullable
   private static Instant instante(@Nullable OffsetDateTime valor) {
     return valor == null ? null : valor.toInstant();
+  }
+
+  private static long version(String ifMatch) {
+    String limpio = ifMatch.trim();
+    if (limpio.startsWith("W/")) {
+      limpio = limpio.substring(2);
+    }
+    if (limpio.length() >= 2 && limpio.startsWith("\"") && limpio.endsWith("\"")) {
+      limpio = limpio.substring(1, limpio.length() - 1);
+    }
+    try {
+      return Long.parseLong(limpio);
+    } catch (NumberFormatException exception) {
+      throw new AsistenciaRemotaException(
+          Codigo.INVALIDO, "If-Match must carry the entity version");
+    }
   }
 }

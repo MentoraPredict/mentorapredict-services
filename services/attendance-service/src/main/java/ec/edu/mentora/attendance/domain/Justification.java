@@ -10,17 +10,49 @@ public record Justification(
     UUID attendanceRecordId,
     UUID representativeId,
     String reason,
-    String evidenceObjectKey,
+    @Nullable String evidenceObjectKey,
     Status status,
     Instant requestedAt,
     @Nullable UUID reviewerId,
     @Nullable Instant reviewedAt,
-    @Nullable String rejectionReason) {
+    @Nullable String rejectionReason,
+    @Nullable String evidenceFileId,
+    @Nullable String idempotencyKey) {
 
   public enum Status {
     REQUESTED,
     APPROVED,
     REJECTED
+  }
+
+  /** Convenience constructor for a request backed by a legacy private-bucket object key. */
+  @SuppressWarnings("checkstyle:ParameterNumber")
+  public Justification(
+      UUID id,
+      UUID tenantId,
+      UUID attendanceRecordId,
+      UUID representativeId,
+      String reason,
+      String evidenceObjectKey,
+      Status status,
+      Instant requestedAt,
+      @Nullable UUID reviewerId,
+      @Nullable Instant reviewedAt,
+      @Nullable String rejectionReason) {
+    this(
+        id,
+        tenantId,
+        attendanceRecordId,
+        representativeId,
+        reason,
+        evidenceObjectKey,
+        status,
+        requestedAt,
+        reviewerId,
+        reviewedAt,
+        rejectionReason,
+        null,
+        null);
   }
 
   public Justification {
@@ -32,6 +64,7 @@ public record Justification(
             representativeId,
             reason,
             evidenceObjectKey,
+            evidenceFileId,
             status,
             requestedAt));
     validateDecisionFields(status, reviewerId, reviewedAt, rejectionReason);
@@ -53,10 +86,10 @@ public record Justification(
   }
 
   private static void validateReasonAndEvidence(RequiredFields fields) {
-    if (fields.reason() == null
-        || fields.reason().isBlank()
-        || fields.evidenceObjectKey() == null
-        || fields.evidenceObjectKey().isBlank()) {
+    boolean hasObjectKey =
+        fields.evidenceObjectKey() != null && !fields.evidenceObjectKey().isBlank();
+    boolean hasFileId = fields.evidenceFileId() != null && !fields.evidenceFileId().isBlank();
+    if (fields.reason() == null || fields.reason().isBlank() || !(hasObjectKey || hasFileId)) {
       throw new IllegalArgumentException("A justification requires a reason and evidence");
     }
   }
@@ -73,7 +106,8 @@ public record Justification(
       UUID attendanceRecordId,
       UUID representativeId,
       String reason,
-      String evidenceObjectKey,
+      @Nullable String evidenceObjectKey,
+      @Nullable String evidenceFileId,
       Status status,
       Instant requestedAt) {}
 

@@ -1,5 +1,7 @@
 package ec.edu.mentora.attendance.application.port.out;
 
+import ec.edu.mentora.attendance.application.ConsultaJustificaciones;
+import ec.edu.mentora.attendance.application.JustificacionListada;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
 import ec.edu.mentora.attendance.domain.Justification;
 import ec.edu.mentora.attendance.domain.JustificationDecision;
@@ -44,6 +46,12 @@ public interface AsistenciaRepositoryPort {
   Justification createJustification(Justification justification);
 
   Justification findJustificationById(UUID justificationId);
+
+  /** The justification already stored for an Idempotency-Key, if any. */
+  Optional<Justification> findJustificationByIdempotencyKey(String clave);
+
+  /** Visible justifications, filtered by the relationship the actor holds. */
+  List<JustificacionListada> listarJustificaciones(ConsultaJustificaciones consulta);
 
   boolean decideJustificationIfRequested(UUID justificationId, JustificationDecision decision);
 

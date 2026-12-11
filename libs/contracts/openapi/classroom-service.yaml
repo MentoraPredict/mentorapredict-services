@@ -13,6 +13,16 @@ tags:
     description: Create, read and close classrooms
   - name: miembros
     description: Enroll, withdraw and list classroom members
+  - name: asistencias
+    description: Attendance records and their corrections
+  - name: pases-de-lista
+    description: Online and offline roll calls
+  - name: justificaciones
+    description: Absence justifications and their decisions
+  - name: reglas-de-inasistencia
+    description: Institutional absence rules
+  - name: resumenes-de-asistencia
+    description: Attendance summaries and alerts
 security:
   - bearerAuth: []
 paths:
@@ -446,133 +456,30 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
-  /v1/pases-de-lista:
-    post:
-      tags: [pases-de-lista]
-      operationId: abrirPaseDeLista
-      summary: Open the roll call of a classroom and date, or return the existing one
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AbrirPaseDeListaRequest'
-      responses:
-        '201':
-          description: Roll call opened or already existing
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaseDeListaResponse'
-        '400':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '409':
-          $ref: '#/components/responses/Problem'
-  /v1/pases-de-lista/{sesionId}:
-    get:
-      tags: [pases-de-lista]
-      operationId: obtenerPaseDeLista
-      summary: Read one roll call session
-      parameters:
-        - name: sesionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Roll call session
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaseDeListaResponse'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-  /v1/pases-de-lista/{sesionId}/cierre:
-    post:
-      tags: [pases-de-lista]
-      operationId: cerrarPaseDeLista
-      summary: Close a roll call; the operation is idempotent and emits no second event
-      parameters:
-        - name: sesionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Closed roll call session
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaseDeListaResponse'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-  /v1/pases-de-lista/{sesionId}/registros:
-    post:
-      tags: [asistencias]
-      operationId: registrarAsistencia
-      summary: Record one student state in an open roll call
-      parameters:
-        - name: sesionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: Idempotency-Key
-          in: header
-          required: false
-          description: Optional key that makes an online record safe to retry
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 200
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegistrarAsistenciaRequest'
-      responses:
-        '201':
-          description: Attendance recorded or already recorded with the same state
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RegistroAsistenciaResponse'
-        '400':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-        '409':
-          $ref: '#/components/responses/Problem'
+  /v1/paralelos/{id}/asistencias:
     get:
       tags: [asistencias]
-      operationId: listarAsistenciasDePase
-      summary: List the explicit records of a roll call with cursor pagination
+      operationId: listarAsistenciasDeParalelo
+      summary: List the attendance of a classroom in a date range
       parameters:
-        - name: sesionId
+        - name: id
           in: path
           required: true
           schema:
             type: string
             format: uuid
-        - name: estado
+        - name: desde
           in: query
-          required: false
+          required: true
           schema:
-            $ref: '#/components/schemas/EstadoAsistencia'
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
         - name: pageSize
           in: query
           required: false
@@ -587,7 +494,7 @@ paths:
             type: string
       responses:
         '200':
-          description: One page of explicit records; a missing row is not an absence
+          description: One page of the classroom records; a missing row is not an absence
           content:
             application/json:
               schema:
@@ -596,27 +503,47 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
-        '404':
-          $ref: '#/components/responses/Problem'
-  /v1/pases-de-lista/{sesionId}/sincronizacion:
+  /v1/pases-de-lista:
     post:
-      tags: [asistencias]
-      operationId: sincronizarPaseDeLista
-      summary: Apply a roll call captured offline; the whole batch is idempotent
+      tags: [pases-de-lista]
+      operationId: registrarPaseDeLista
+      summary: Register the roll call of a classroom and date in one atomic operation
       parameters:
-        - name: sesionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SincronizacionRequest'
+              $ref: '#/components/schemas/RegistrarPaseDeListaRequest'
+      responses:
+        '201':
+          description: Roll call registered or replayed from the same Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaseRegistradoResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/pases-de-lista/sincronizaciones:
+    post:
+      tags: [pases-de-lista]
+      operationId: sincronizarPaseDeLista
+      summary: Apply a roll call captured offline; the whole batch is idempotent
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SincronizarPaseDeListaRequest'
       responses:
         '200':
           description: One result per synchronized record
@@ -632,13 +559,13 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
-  /v1/asistencias/{registroId}:
+  /v1/pases-de-lista/{id}:
     get:
-      tags: [asistencias]
-      operationId: obtenerAsistencia
-      summary: Read one explicit attendance record
+      tags: [pases-de-lista]
+      operationId: obtenerPaseDeLista
+      summary: Read one roll call session with its explicit records
       parameters:
-        - name: registroId
+        - name: id
           in: path
           required: true
           schema:
@@ -646,26 +573,87 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Attendance record
+          description: Roll call session and its records
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RegistroAsistenciaResponse'
+                $ref: '#/components/schemas/PaseDeListaDetalleResponse'
         '403':
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /v1/asistencias:
+    get:
+      tags: [asistencias]
+      operationId: listarAsistencias
+      summary: List attendance by student or classroom in a date range
+      parameters:
+        - name: estudianteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: paraleloId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: pageToken
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of the records visible to the actor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaAsistenciasResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /v1/asistencias/{id}:
     patch:
       tags: [asistencias]
       operationId: corregirAsistencia
-      summary: Correct a record using the version read by the client
+      summary: Correct a record; the If-Match header carries the version read by the client (RN-049)
       parameters:
-        - name: registroId
+        - name: id
           in: path
           required: true
           schema:
             type: string
             format: uuid
+        - name: If-Match
+          in: header
+          required: true
+          description: Entity version of the record, taken from the ETag of a previous response
+          schema:
+            type: string
+            minLength: 1
       requestBody:
         required: true
         content:
@@ -675,6 +663,11 @@ paths:
       responses:
         '200':
           description: Corrected attendance record
+          headers:
+            ETag:
+              description: New entity version of the record
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -687,11 +680,256 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
-  /v1/estudiantes/{estudianteId}/asistencias:
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+  /v1/justificaciones:
     get:
-      tags: [asistencias]
-      operationId: listarAsistenciasDeEstudiante
-      summary: List a student's attendance in a date range
+      tags: [justificaciones]
+      operationId: listarJustificaciones
+      summary: List justifications visible to the actor with cursor pagination
+      parameters:
+        - name: estado
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/JustificacionEstado'
+        - name: estudianteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: pageToken
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of the justifications visible to the actor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaJustificacionesResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [justificaciones]
+      operationId: crearJustificacion
+      summary: Request a justification for an unjustified absence
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearJustificacionRequest'
+      responses:
+        '201':
+          description: Justification requested or replayed from the same Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JustificacionResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/justificaciones/{id}/aprobaciones:
+    post:
+      tags: [justificaciones]
+      operationId: aprobarJustificacion
+      summary: Approve a pending justification
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Approved justification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JustificacionResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/justificaciones/{id}/rechazos:
+    post:
+      tags: [justificaciones]
+      operationId: rechazarJustificacion
+      summary: Reject a pending justification with a reason
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RechazarJustificacionRequest'
+      responses:
+        '200':
+          description: Rejected justification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JustificacionResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/reglas-de-inasistencia:
+    get:
+      tags: [reglas-de-inasistencia]
+      operationId: obtenerReglasDeInasistencia
+      summary: Read the absence rules of the institution
+      responses:
+        '200':
+          description: Effective absence rules
+          headers:
+            ETag:
+              description: Entity version of the rules
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReglasInasistenciaResponse'
+        '403':
+          $ref: '#/components/responses/Problem'
+    put:
+      tags: [reglas-de-inasistencia]
+      operationId: actualizarReglasDeInasistencia
+      summary: Replace the absence rules of the institution
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          description: Entity version of the rules read by the client
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActualizarReglasInasistenciaRequest'
+      responses:
+        '200':
+          description: Stored absence rules
+          headers:
+            ETag:
+              description: New entity version of the rules
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReglasInasistenciaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+  /v1/resumenes-de-asistencia:
+    get:
+      tags: [resumenes-de-asistencia]
+      operationId: listarResumenesDeAsistencia
+      summary: List attendance summaries by student or classroom
+      parameters:
+        - name: estudianteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: paraleloId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: pageToken
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of attendance summaries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaResumenesResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /v1/resumenes-de-asistencia/{estudianteId}:
+    get:
+      tags: [resumenes-de-asistencia]
+      operationId: obtenerResumenDeAsistencia
+      summary: Read the attendance summary of one student in a date range
       parameters:
         - name: estudianteId
           in: path
@@ -699,50 +937,9 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: desde
-          in: query
-          required: true
-          schema:
-            type: string
-            format: date
-        - name: hasta
-          in: query
-          required: true
-          schema:
-            type: string
-            format: date
-        - name: pageSize
+        - name: paraleloId
           in: query
           required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 200
-        - name: pageToken
-          in: query
-          required: false
-          schema:
-            type: string
-      responses:
-        '200':
-          description: One page of the student's records
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginaAsistenciasResponse'
-        '400':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-  /v1/paralelos/{aulaId}/asistencias:
-    get:
-      tags: [asistencias]
-      operationId: listarAsistenciasDeParalelo
-      summary: List the attendance of a classroom in a date range
-      parameters:
-        - name: aulaId
-          in: path
-          required: true
           schema:
             type: string
             format: uuid
@@ -758,28 +955,18 @@ paths:
           schema:
             type: string
             format: date
-        - name: pageSize
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 200
-        - name: pageToken
-          in: query
-          required: false
-          schema:
-            type: string
       responses:
         '200':
-          description: One page of the classroom records
+          description: Attendance summary of the student
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaAsistenciasResponse'
+                $ref: '#/components/schemas/ResumenAsistenciaResponse'
         '400':
           $ref: '#/components/responses/Problem'
         '403':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
@@ -1119,10 +1306,10 @@ components:
     EstadoAsistencia:
       type: string
       enum: [PRESENTE, ATRASO, FALTA_JUSTIFICADA, FALTA_INJUSTIFICADA, PERMISO]
-    AbrirPaseDeListaRequest:
+    RegistrarPaseDeListaRequest:
       type: object
       additionalProperties: false
-      required: [aulaId, fecha]
+      required: [aulaId, fecha, items]
       properties:
         aulaId:
           type: string
@@ -1130,10 +1317,16 @@ components:
         fecha:
           type: string
           format: date
-    PaseDeListaResponse:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ItemSincronizacionRequest'
+    PaseRegistradoResponse:
       type: object
       additionalProperties: false
-      required: [id, aulaId, fecha, estado, abiertaEn]
+      required: [id, aulaId, fecha, estado, abiertaEn, cerradaEn, replayed, resultados]
       properties:
         id:
           type: string
@@ -1153,33 +1346,60 @@ components:
         cerradaEn:
           type: [string, 'null']
           format: date-time
-    RegistrarAsistenciaRequest:
+        replayed:
+          type: boolean
+        resultados:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultadoSincronizacion'
+    PaseDeListaDetalleResponse:
       type: object
       additionalProperties: false
-      required: [estudianteId, estado]
+      required: [id, aulaId, fecha, estado, abiertaEn, cerradaEn, registros]
       properties:
-        estudianteId:
+        id:
           type: string
           format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        fecha:
+          type: string
+          format: date
         estado:
-          $ref: '#/components/schemas/EstadoAsistencia'
-        dispositivoRegistradoEn:
+          type: string
+          enum: [ABIERTA, CERRADA]
+        abiertaEn:
+          type: string
+          format: date-time
+        cerradaEn:
           type: [string, 'null']
           format: date-time
-        dispositivoOffsetMinutos:
-          type: [integer, 'null']
-          minimum: -1080
-          maximum: 1080
+        registros:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistroAsistenciaResponse'
+    SincronizarPaseDeListaRequest:
+      type: object
+      additionalProperties: false
+      required: [sesionId, items]
+      properties:
+        sesionId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ItemSincronizacionRequest'
     CorregirAsistenciaRequest:
       type: object
       additionalProperties: false
-      required: [estado, versionEsperada]
+      required: [estado]
       properties:
         estado:
           $ref: '#/components/schemas/EstadoAsistencia'
-        versionEsperada:
-          type: integer
-          minimum: 0
         dispositivoRegistradoEn:
           type: [string, 'null']
           format: date-time
@@ -1243,17 +1463,8 @@ components:
           format: date-time
         dispositivoOffsetMinutos:
           type: [integer, 'null']
-    SincronizacionRequest:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          minItems: 1
-          maxItems: 500
-          items:
-            $ref: '#/components/schemas/ItemSincronizacionRequest'
+          minimum: -1080
+          maximum: 1080
     ResultadoSincronizacion:
       type: object
       additionalProperties: false
@@ -1279,6 +1490,195 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ResultadoSincronizacion'
+    JustificacionEstado:
+      type: string
+      enum: [REQUESTED, APPROVED, REJECTED]
+    JustificacionResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [id, asistenciaId, estudianteId, representanteId, motivo, estado, solicitadaEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        asistenciaId:
+          type: string
+          format: uuid
+        estudianteId:
+          type: string
+          format: uuid
+        representanteId:
+          type: string
+          format: uuid
+        motivo:
+          type: string
+        archivoEvidenciaId:
+          type: [string, 'null']
+        estado:
+          $ref: '#/components/schemas/JustificacionEstado'
+        solicitadaEn:
+          type: string
+          format: date-time
+        revisadaPor:
+          type: [string, 'null']
+          format: uuid
+        revisadaEn:
+          type: [string, 'null']
+          format: date-time
+        motivoRechazo:
+          type: [string, 'null']
+    PaginaJustificacionesResponse:
+      type: object
+      additionalProperties: false
+      required: [justificaciones, siguientePagina]
+      properties:
+        justificaciones:
+          type: array
+          items:
+            $ref: '#/components/schemas/JustificacionResponse'
+        siguientePagina:
+          type: string
+    CrearJustificacionRequest:
+      type: object
+      additionalProperties: false
+      required: [asistenciaId, motivo, archivoEvidenciaId]
+      properties:
+        asistenciaId:
+          type: string
+          format: uuid
+        motivo:
+          type: string
+          minLength: 1
+          maxLength: 500
+        archivoEvidenciaId:
+          type: string
+          minLength: 1
+          maxLength: 200
+    RechazarJustificacionRequest:
+      type: object
+      additionalProperties: false
+      required: [motivo]
+      properties:
+        motivo:
+          type: string
+          minLength: 1
+          maxLength: 500
+    ReglasInasistenciaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [diasCorreccion, diasFaltaConsecutiva, umbralPreaviso, umbralCritico, version,
+         actualizadaEn]
+      properties:
+        diasCorreccion:
+          type: integer
+          minimum: 0
+          maximum: 30
+        diasFaltaConsecutiva:
+          type: integer
+          minimum: 2
+          maximum: 10
+        umbralPreaviso:
+          type: integer
+          minimum: 0
+          maximum: 100
+        umbralCritico:
+          type: integer
+          minimum: 0
+          maximum: 100
+        version:
+          type: integer
+          minimum: 0
+        actualizadaEn:
+          type: string
+          format: date-time
+        actualizadaPor:
+          type: [string, 'null']
+          format: uuid
+    ActualizarReglasInasistenciaRequest:
+      type: object
+      additionalProperties: false
+      required: [diasCorreccion, diasFaltaConsecutiva, umbralPreaviso, umbralCritico]
+      properties:
+        diasCorreccion:
+          type: integer
+          minimum: 0
+          maximum: 30
+        diasFaltaConsecutiva:
+          type: integer
+          minimum: 2
+          maximum: 10
+        umbralPreaviso:
+          type: integer
+          minimum: 0
+          maximum: 100
+        umbralCritico:
+          type: integer
+          minimum: 0
+          maximum: 100
+    ResumenAsistenciaResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [estudianteId, desde, hasta, totalRegistros, presentes, atrasos, faltasJustificadas,
+         faltasInjustificadas, permisos, porcentajeAsistencia, faltasConsecutivas, preaviso,
+         critico, alertaAusentismo]
+      properties:
+        estudianteId:
+          type: string
+          format: uuid
+        aulaId:
+          type: [string, 'null']
+          format: uuid
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        totalRegistros:
+          type: integer
+          minimum: 0
+        presentes:
+          type: integer
+          minimum: 0
+        atrasos:
+          type: integer
+          minimum: 0
+        faltasJustificadas:
+          type: integer
+          minimum: 0
+        faltasInjustificadas:
+          type: integer
+          minimum: 0
+        permisos:
+          type: integer
+          minimum: 0
+        porcentajeAsistencia:
+          type: integer
+          minimum: 0
+          maximum: 100
+        faltasConsecutivas:
+          type: integer
+          minimum: 0
+        preaviso:
+          type: boolean
+        critico:
+          type: boolean
+        alertaAusentismo:
+          type: boolean
+    PaginaResumenesResponse:
+      type: object
+      additionalProperties: false
+      required: [resumenes, siguientePagina]
+      properties:
+        resumenes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResumenAsistenciaResponse'
+        siguientePagina:
+          type: string
   responses:
     Problem:
       description: Error response using RFC 9457 Problem Details

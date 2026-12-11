@@ -1,6 +1,7 @@
 package ec.edu.mentora.attendance.infrastructure.grpc;
 
 import ec.edu.mentora.attendance.application.ConflictoAsistenciaException;
+import ec.edu.mentora.attendance.application.ConflictoVersionException;
 import ec.edu.mentora.attendance.application.RecursoNoEncontradoException;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -16,6 +17,12 @@ final class CodigosGrpc {
   static StatusRuntimeException aEstado(RuntimeException exception) {
     if (exception instanceof RecursoNoEncontradoException) {
       return Status.NOT_FOUND
+          .withDescription(exception.getMessage())
+          .withCause(exception)
+          .asRuntimeException();
+    }
+    if (exception instanceof ConflictoVersionException) {
+      return Status.FAILED_PRECONDITION
           .withDescription(exception.getMessage())
           .withCause(exception)
           .asRuntimeException();

@@ -309,8 +309,9 @@ public class AsistenciaService {
     return TenantScope.enTenant(
         actor.tenantId(),
         () -> {
-          contexto.autorizacion().exigirLecturaDeEstudiante(actor, comando.entidadId());
-          return consultarRango(actor, comando, false);
+          UUID estudianteId = comando.entidadId() == null ? actor.actorId() : comando.entidadId();
+          contexto.autorizacion().exigirLecturaDeEstudiante(actor, estudianteId);
+          return consultarRango(actor, comando.conEntidad(estudianteId), false);
         });
   }
 
@@ -321,6 +322,9 @@ public class AsistenciaService {
     return TenantScope.enTenant(
         actor.tenantId(),
         () -> {
+          if (comando.entidadId() == null) {
+            throw new IllegalArgumentException("The classroom is required");
+          }
           contexto.autorizacion().exigirLecturaDeAula(actor, comando.entidadId());
           return consultarRango(actor, comando, true);
         });
@@ -328,10 +332,14 @@ public class AsistenciaService {
 
   private PaginaAsistencia consultarRango(
       Actor actor, ConsultaAsistenciaCommand comando, boolean porAula) {
+    UUID entidadId = comando.entidadId();
+    if (entidadId == null) {
+      throw new IllegalArgumentException("The read requires its scope");
+    }
     int limite = normalizarTamano(comando.pageSize());
     ConsultaAsistencia consulta =
         new ConsultaAsistencia(
-            comando.entidadId(),
+            entidadId,
             comando.desde(),
             comando.hasta(),
             limite + 1,
@@ -384,6 +392,21 @@ public class AsistenciaService {
                 "presentes", contar(registros, EstadoAsistencia.PRESENTE),
                 "ausentes", contar(registros, EstadoAsistencia.FALTA_INJUSTIFICADA),
                 "atrasos", contar(registros, EstadoAsistencia.ATRASO))));
+  }
+
+  @Transactional
+  public PaseRegistrado registrarPase(@Nullable UUID tenantDeclarado, PaseDeListaCommand comando) {
+    Actor actor = contexto.actor(tenantDeclarado);
+    return TenantScope.enTenant(actor.tenantId(), () -> registrarPaseEnSesion(actor, comando));
+  }
+
+  private PaseRegistrado registrarPaseEnSesion(Actor actor, PaseDeListaCommand comando) {
+    SesionAsistencia sesion = abrir(actor, comando.aulaId(), comando.fecha());
+    ResultadoSincronizacion resultado =
+        sincronizarLote(
+            actor,
+            new SincronizacionCommand(sesion.id(), comando.idempotencyKey(), comando.items()));
+    return new PaseRegistrado(sesion, resultado.replayed(), resultado.resultados());
   }
 
   @Transactional

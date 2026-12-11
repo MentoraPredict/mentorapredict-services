@@ -44,11 +44,30 @@ service AttendanceService {
   // Applies a roll call captured offline. The whole batch is idempotent by Idempotency-Key.
   rpc SyncRollCall(SyncRollCallRequest) returns (SyncRollCallResponse);
 
+  // Opens (or reuses) a session and records the whole online roll call in one transaction.
+  rpc RegisterRollCall(RegisterRollCallRequest) returns (RegisterRollCallResponse);
+
   // Requests an evidence-backed justification for an unjustified absence.
   rpc RequestJustification(RequestJustificationRequest) returns (RequestJustificationResponse);
 
   // Reads one justification.
   rpc GetJustification(GetJustificationRequest) returns (GetJustificationResponse);
+
+  // Lists the justifications visible to the actor with cursor pagination.
+  rpc ListJustifications(ListJustificationsRequest) returns (ListJustificationsResponse);
+
+  // Reads the absence rules of the institution.
+  rpc GetAttendanceRules(GetAttendanceRulesRequest) returns (GetAttendanceRulesResponse);
+
+  // Replaces the absence rules of the institution using optimistic concurrency.
+  rpc UpdateAttendanceRules(UpdateAttendanceRulesRequest) returns (UpdateAttendanceRulesResponse);
+
+  // Reads the attendance summary of one student in a date range.
+  rpc GetAttendanceSummary(GetAttendanceSummaryRequest) returns (GetAttendanceSummaryResponse);
+
+  // Lists attendance summaries of a student or a classroom with cursor pagination.
+  rpc ListAttendanceSummaries(ListAttendanceSummariesRequest)
+      returns (ListAttendanceSummariesResponse);
 
   // Approves a pending justification and marks the absence as justified.
   rpc ApproveJustification(ApproveJustificationRequest) returns (ApproveJustificationResponse);
@@ -181,6 +200,10 @@ message Justification {
   optional int64 reviewed_at = 9;
   // Rejection reason, present only when rejected.
   optional string rejection_reason = 10;
+  // File identifier issued by the Module A file service, empty for legacy object keys.
+  string evidence_file_id = 11;
+  // Student whose attendance record is being justified.
+  string student_id = 12;
 }
 
 // Opens the session of a classroom and date.
@@ -297,7 +320,7 @@ message ListSessionAttendanceResponse {
 
 // Lists the attendance of one student in a date range.
 message ListStudentAttendanceRequest {
-  // Student identifier.
+  // Student identifier; empty means the authenticated student.
   string student_id = 1;
   // First academic date of the range in ISO-8601.
   string from_date = 2;
@@ -381,14 +404,54 @@ message SyncRollCallResponse {
   bool replayed = 2;
 }
 
+// One record of an online roll call.
+message RegisterRollCallItem {
+  // Client-generated record identifier; a retry with the same id does not duplicate the row.
+  string client_record_id = 1;
+  // Student identifier.
+  string student_id = 2;
+  // Explicit state to record.
+  AttendanceState state = 3;
+  // Device instant as metadata only.
+  optional int64 device_recorded_at = 4;
+  // Device UTC offset in minutes as metadata only.
+  optional int32 device_offset_minutes = 5;
+}
+
+// Registers the roll call of a classroom and date.
+message RegisterRollCallRequest {
+  // Classroom identifier.
+  string classroom_id = 1;
+  // Academic date in ISO-8601 (YYYY-MM-DD).
+  string date = 2;
+  // Idempotency-Key of the whole roll call.
+  string idempotency_key = 3;
+  // Records of the roll call.
+  repeated RegisterRollCallItem items = 4;
+}
+
+// The opened or existing session and the result of every item.
+message RegisterRollCallResponse {
+  // Session of the roll call.
+  Session session = 1;
+  // One result per item, in request order.
+  repeated SyncAttendanceResult results = 2;
+  // True when the Idempotency-Key had already been processed.
+  bool replayed = 3;
+}
+
 // Requests a justification.
 message RequestJustificationRequest {
   // Attendance record identifier.
   string record_id = 1;
   // Declared reason.
   string reason = 2;
-  // Object key returned by the upload grant.
+  // Object key returned by the upload grant. Ignored when evidence_file_id is set.
   string evidence_object_key = 3;
+  // File identifier issued by the Module A file service.
+  string evidence_file_id = 4;
+  // Optional Idempotency-Key; a replay returns the original justification.
+  optional string idempotency_key = 5;
 }
 
 // The requested justification.
@@ -469,4 +532,147 @@ message CreateEvidenceDownloadResponse {
   string url = 1;
   // Expiration instant as Unix epoch milliseconds.
   int64 expires_at = 2;
+}
+
+// Lists the justifications visible to the actor.
+message ListJustificationsRequest {
+  // Optional state filter.
+  optional JustificationState state = 1;
+  // Optional student filter.
+  optional string student_id = 2;
+  // Maximum number of justifications to return.
+  int32 page_size = 3;
+  // Opaque cursor returned by the previous page.
+  string page_token = 4;
+}
+
+// One page of justifications.
+message ListJustificationsResponse {
+  // Justifications ordered by request instant and identifier.
+  repeated Justification justifications = 1;
+  // Cursor for the next page, empty on the last page.
+  string next_page_token = 2;
+}
+
+// Absence rules of an institution.
+message AttendanceRules {
+  // Days after the session in which the author may still correct a record (RN-049).
+  int32 correction_window_days = 1;
+  // Consecutive unjustified absences that raise an alert (RN-051).
+  int32 consecutive_absence_alert_days = 2;
+  // Attendance percentage that triggers a warning.
+  int32 warning_threshold_percentage = 3;
+  // Attendance percentage that triggers a critical alert.
+  int32 critical_threshold_percentage = 4;
+  // Optimistic concurrency version; it changes on every update.
+  int64 version = 5;
+  // Server update instant as Unix epoch milliseconds.
+  int64 updated_at = 6;
+  // Last editor, present after the first update.
+  optional string updated_by = 7;
+}
+
+// Reads the absence rules.
+message GetAttendanceRulesRequest {}
+
+// The effective absence rules.
+message GetAttendanceRulesResponse {
+  // Current rules, or the institutional defaults when none were stored.
+  AttendanceRules rules = 1;
+}
+
+// Replaces the absence rules.
+message UpdateAttendanceRulesRequest {
+  // Days after the session in which the author may still correct a record (RN-049).
+  int32 correction_window_days = 1;
+  // Consecutive unjustified absences that raise an alert (RN-051).
+  int32 consecutive_absence_alert_days = 2;
+  // Attendance percentage that triggers a warning.
+  int32 warning_threshold_percentage = 3;
+  // Attendance percentage that triggers a critical alert.
+  int32 critical_threshold_percentage = 4;
+  // Version the client read; zero when the rules were never updated.
+  int64 expected_version = 5;
+}
+
+// The stored absence rules.
+message UpdateAttendanceRulesResponse {
+  // Rules with the new version.
+  AttendanceRules rules = 1;
+}
+
+// Attendance summary of one student.
+message AttendanceSummary {
+  // Student identifier.
+  string student_id = 1;
+  // Classroom identifier, empty when the summary spans several classrooms.
+  string classroom_id = 2;
+  // First academic date of the range in ISO-8601.
+  string from_date = 3;
+  // Last academic date of the range in ISO-8601.
+  string to_date = 4;
+  // Number of explicit records in the range.
+  int32 total_records = 5;
+  // Records in the present state.
+  int32 present = 6;
+  // Records in the late state.
+  int32 late = 7;
+  // Records with an approved justification.
+  int32 justified_absence = 8;
+  // Records without a justification.
+  int32 unjustified_absence = 9;
+  // Records with an authorized leave.
+  int32 permission = 10;
+  // Attended records over explicit records, as a percentage from 0 to 100.
+  int32 attendance_percentage = 11;
+  // Unjustified absences at the end of the range.
+  int32 consecutive_unjustified_absences = 12;
+  // True when the attendance percentage is below the warning threshold.
+  bool warning = 13;
+  // True when the attendance percentage is below the critical threshold.
+  bool critical = 14;
+  // True when the consecutive absences reached the RN-051 alert.
+  bool attendance_alert = 15;
+}
+
+// Reads the summary of one student.
+message GetAttendanceSummaryRequest {
+  // Student identifier.
+  string student_id = 1;
+  // First academic date of the range in ISO-8601.
+  string from_date = 2;
+  // Last academic date of the range in ISO-8601.
+  string to_date = 3;
+  // Optional classroom filter.
+  optional string classroom_id = 4;
+}
+
+// The requested summary.
+message GetAttendanceSummaryResponse {
+  // Attendance summary.
+  AttendanceSummary summary = 1;
+}
+
+// Lists attendance summaries of a student or a classroom.
+message ListAttendanceSummariesRequest {
+  // Optional student filter.
+  optional string student_id = 1;
+  // Optional classroom filter.
+  optional string classroom_id = 2;
+  // First academic date of the range in ISO-8601.
+  string from_date = 3;
+  // Last academic date of the range in ISO-8601.
+  string to_date = 4;
+  // Maximum number of summaries to return.
+  int32 page_size = 5;
+  // Opaque cursor returned by the previous page.
+  string page_token = 6;
+}
+
+// One page of attendance summaries.
+message ListAttendanceSummariesResponse {
+  // Summaries ordered by student identifier.
+  repeated AttendanceSummary summaries = 1;
+  // Cursor for the next page, empty on the last page.
+  string next_page_token = 2;
 }
