@@ -7,6 +7,8 @@ java = "21"
 spring-boot = "4.2.0"
 # Release train for Spring Boot 4.2.x: change both versions together.
 spring-cloud = "2026.0.0"
+# Minimum for eureka-server: the release train brings 33.0.0, with CVE-2026-102554.
+guava = "33.7.2-jre"
 archunit = "1.5.1"
 testcontainers = "2.0.5"
 openapi-generator = "7.27.0"
@@ -55,6 +57,9 @@ springdoc-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc
 
 # Spring Cloud BOM: the Eureka server of eureka-server
 spring-cloud-dependencies = { module = "org.springframework.cloud:spring-cloud-dependencies", version.ref = "spring-cloud" }
+
+# Only raises the version that Spring Cloud brings to eureka-server
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
 
 # Argon2id for the passwords of the emergency accounts of identity-service
 bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }

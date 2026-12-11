@@ -46,11 +46,6 @@ on:
         required: false
         type: string
         default: ALL-SERVICES
-      omitir_pruebas_scripts:
-        description: No repetir las pruebas de los scripts del pipeline
-        required: false
-        type: boolean
-        default: false
       pruebas_de_carga:
         description: Ejecutar también las pruebas de carga contra el QA del laboratorio
         required: false
@@ -91,10 +86,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # These are the tests of the scripts of the pipeline, not of the services. A caller that has
-      # already run them, as cd.yml does, skips them here.
+      # These are the tests of the scripts of the pipeline, not of the services.
       - name: Probar los scripts del pipeline
-        if: ${{ !inputs.omitir_pruebas_scripts }}
         # -b shows the output of a test only when it fails: the scripts under test print annotations
         # of GitHub, which would appear in the run as errors and warnings of this job.
         run: python3 -m unittest discover -b -s .github/scripts/tests

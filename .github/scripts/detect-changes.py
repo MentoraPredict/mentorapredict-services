@@ -2,7 +2,7 @@
 
 Usage:
   detect-changes.py ci       ci.yml: services to check and images to build before a merge
-  detect-changes.py images   cd.yml: services to test, and images to build and publish
+  detect-changes.py images   cd.yml: images to build and publish
 
 Prints key=value lines for $GITHUB_OUTPUT. The ci command also adds to $GITHUB_STEP_SUMMARY what
 it selected and, for a pull request, what each changed file did to the selection.
@@ -576,11 +576,10 @@ def images(root: Path) -> None:
         pushed = os.environ.get("EVENTO") == "push" and base and set(base) != {"0"}
         selected = select_published(changed_paths(base), root) if pushed else services
         # A merge deploys the whole environment, which may be a new laboratory without any image:
-        # all of them are built. The tests still follow what changed.
+        # all of them are built.
         buildable = every_image
     output("servicios", buildable)
     output("sin_dockerfile", [name for name in selected if name not in buildable])
-    output("pruebas", [ALL] if selected and selected == services else selected)
 
 
 COMMANDS = {"ci": (ci, "CI projects"), "images": (images, "image builds")}

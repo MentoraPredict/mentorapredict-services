@@ -500,8 +500,6 @@ class ImageSelectionTest(unittest.TestCase):
                         DETECT.images(self.root)
                 fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
                 self.assertEqual(json.loads(fields["sin_dockerfile"]), ["other-service"])
-                expected = ["ALL-SERVICES"] if selection == "ALL-SERVICES" else [selection]
-                self.assertEqual(json.loads(fields["pruebas"]), expected)
 
     def test_explicit_unknown_service_is_rejected(self):
         for selection in ("../identity-service", "unknown-service"):
@@ -521,9 +519,8 @@ class ImageSelectionTest(unittest.TestCase):
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
         self.assertEqual(json.loads(fields["servicios"]), ["identity-service"])
         self.assertEqual(json.loads(fields["sin_dockerfile"]), [])
-        self.assertEqual(json.loads(fields["pruebas"]), ["identity-service"])
 
-    def test_push_shared_change_runs_full_ci(self):
+    def test_push_shared_change_reports_every_service_without_a_dockerfile(self):
         output = io.StringIO()
         env = {"EVENTO": "push", "BASE": "abc123", "SERVICIO": ""}
         with patch.dict(os.environ, env, clear=True):
@@ -531,9 +528,9 @@ class ImageSelectionTest(unittest.TestCase):
                 with contextlib.redirect_stdout(output):
                     DETECT.images(self.root)
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
-        self.assertEqual(json.loads(fields["pruebas"]), ["ALL-SERVICES"])
+        self.assertEqual(json.loads(fields["sin_dockerfile"]), ["other-service"])
 
-    def test_push_unrelated_change_tests_nothing_but_builds_what_is_deployed(self):
+    def test_push_unrelated_change_builds_what_is_deployed(self):
         output = io.StringIO()
         env = {"EVENTO": "push", "BASE": "abc123", "SERVICIO": ""}
         with patch.dict(os.environ, env, clear=True):
@@ -541,7 +538,6 @@ class ImageSelectionTest(unittest.TestCase):
                 with contextlib.redirect_stdout(output):
                     DETECT.images(self.root)
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
-        self.assertEqual(json.loads(fields["pruebas"]), [])
         self.assertEqual(json.loads(fields["servicios"]), ["identity-service"])
 
     def test_invalid_project_directory_fails_selection(self):
@@ -572,14 +568,13 @@ class ImagesOfADeploymentTest(unittest.TestCase):
         return {key: json.loads(value) for key, _, value in
                 (line.partition("=") for line in printed.getvalue().splitlines())}
 
-    def test_a_push_builds_every_image_and_tests_what_changed(self):
+    def test_a_push_builds_every_image(self):
         found = self.selection({"EVENTO": "push", "BASE": "abc"}, ["infra/terraform/main.tf"])
         self.assertEqual(["identity-service", "keycloak"], found["servicios"])
-        self.assertEqual([], found["pruebas"])
 
     def test_keycloak_can_be_asked_alone(self):
         found = self.selection({"SERVICIO": "keycloak"})
-        self.assertEqual((["keycloak"], []), (found["servicios"], found["pruebas"]))
+        self.assertEqual((["keycloak"], []), (found["servicios"], found["sin_dockerfile"]))
 
 
 if __name__ == "__main__":
