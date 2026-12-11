@@ -1,0 +1,52 @@
+[
+  {
+    "type": "record",
+    "name": "UnidadPublicada",
+    "namespace": "ec.mentora.modulec.aul.v1",
+    "doc": "A learning unit was published in a classroom.",
+    "fields": [
+      {
+        "name": "unidadId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Learning unit identifier."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier and partition key."
+      },
+      {
+        "name": "orden",
+        "type": "int",
+        "doc": "Unit position within the classroom."
+      },
+      {
+        "name": "titulo",
+        "type": "string",
+        "doc": "Unit title."
+      },
+      {
+        "name": "publicadaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Publication timestamp in UTC."
+      },
+      {
+        "name": "resultados",
+        "type": {
+          "type": "array",
+          "items": "string"
+        },
+        "doc": "Learning outcome codes; no student-level data."
+      }
+    ]
+  }
+]

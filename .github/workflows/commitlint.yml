@@ -1,0 +1,49 @@
+name: CI · Commits
+
+# Validates every commit of a pull request and its title (DOC-GES-09, section 7).
+# Merge commits and GitHub revert commits are ignored by commitlint by default.
+# The branch rules require the check "commitlint", the identifier of the job: do not rename it.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [dev, qa, main]
+
+permissions:
+  contents: read
+
+# Avoids redundant runs: a new push or title change cancels the run it replaces.
+concurrency:
+  group: commitlint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  COMMITLINT_VERSION: "21.2.4"
+
+jobs:
+  commitlint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Revisar los commits del PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx --yes \
+            -p "@commitlint/cli@${COMMITLINT_VERSION}" \
+            -p "@commitlint/config-conventional@${COMMITLINT_VERSION}" \
+            commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
+
+      - name: Revisar el título del PR
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$PR_TITLE" | npx --yes \
+            -p "@commitlint/cli@${COMMITLINT_VERSION}" \
+            -p "@commitlint/config-conventional@${COMMITLINT_VERSION}" \
+            commitlint --verbose

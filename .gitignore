@@ -1,0 +1,72 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Java / Kotlin
+*.class
+*.log
+hs_err_pid*
+out/
+# "out" is also a source package: the output ports of the hexagonal layout (application.port.out).
+!**/src/**/out/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment and secrets (never commit these)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+secrets/
+credentials*
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+!*.tfvars.example
+*.tfvars.json
+!*.tfvars.json.example
+backend.hcl
+tfplan
+*.tfplan
+*.tfplan.json
+override.tf
+override.tf.json
+.terraformrc
+terraform.rc
+
+# Python (ml/)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Local data and temporary files
+*.tmp
+*.bak
+*.swp
+/tmp/
+
+# Reports of the load tests (k6 --summary-export)
+tests/load/results/
