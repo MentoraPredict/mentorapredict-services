@@ -11,6 +11,10 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classificatio
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
+import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import ec.edu.mentora.tenant.domain.institution.ModuleChange;
+import ec.edu.mentora.tenant.domain.institution.ModuleRules;
+import ec.edu.mentora.tenant.domain.institution.ModuleRules.Verdict;
 import ec.edu.mentora.tenant.domain.institution.Regime;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -107,46 +111,146 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
   }
 
   @Override
-  public void correct(
+  public boolean correct(
       Institution corrected, List<FieldChange> changes, @Nullable UUID authorId, Instant at) {
     UUID id = corrected.id();
-    UUID changeId = UUID.randomUUID();
-    inInstitution(
+    return inInstitution(
         id,
         () -> {
-          InstitutionProfile profile = corrected.profile();
-          db.jdbc()
-              .update(
-                  "update ten.institution set name = ?, amie = ?, funding = ?, regime = ?,"
-                      + " district = ?, area = ?, updated_at = ? where tenant_id = ?",
-                  profile.name(),
-                  profile.amie(),
-                  name(profile.classification().funding()),
-                  name(profile.classification().regime()),
-                  profile.location().district(),
-                  name(profile.location().area()),
-                  Timestamp.from(at),
-                  id);
-          db.jdbc()
-              .batchUpdate(
-                  "insert into ten.institution_history (tenant_id, change_id, occurred_at,"
-                      + " author_id, subject, field, old_value, new_value)"
-                      + " values (?, ?, ?, ?, 'INSTITUTION', ?, ?, ?)",
-                  changes.stream()
-                      .map(
-                          change ->
-                              new Object[] {
-                                id,
-                                changeId,
-                                Timestamp.from(at),
-                                authorId,
-                                change.field(),
-                                change.before(),
-                                change.after()
-                              })
-                      .toList());
+          // Same order as switchModule (the institution, then its modules), so two requests wait
+          // for each other instead of blocking each other.
+          lockInstitution(id);
+          if (ModuleCatalogue.conflictsWithFunding(
+              lockedModules(id), corrected.profile().classification().funding())) {
+            return Boolean.FALSE;
+          }
+          updateProfile(corrected, at);
+          recordChanges(id, changes, authorId, at);
           return Boolean.TRUE;
         });
+  }
+
+  private void updateProfile(Institution corrected, Instant at) {
+    InstitutionProfile profile = corrected.profile();
+    db.jdbc()
+        .update(
+            "update ten.institution set name = ?, amie = ?, funding = ?, regime = ?,"
+                + " district = ?, area = ?, updated_at = ? where tenant_id = ?",
+            profile.name(),
+            profile.amie(),
+            name(profile.classification().funding()),
+            name(profile.classification().regime()),
+            profile.location().district(),
+            name(profile.location().area()),
+            Timestamp.from(at),
+            corrected.id());
+  }
+
+  private void recordChanges(
+      UUID id, List<FieldChange> changes, @Nullable UUID authorId, Instant at) {
+    UUID changeId = UUID.randomUUID();
+    db.jdbc()
+        .batchUpdate(
+            "insert into ten.institution_history (tenant_id, change_id, occurred_at,"
+                + " author_id, subject, field, old_value, new_value)"
+                + " values (?, ?, ?, ?, 'INSTITUTION', ?, ?, ?)",
+            changes.stream()
+                .map(
+                    change ->
+                        new Object[] {
+                          id,
+                          changeId,
+                          Timestamp.from(at),
+                          authorId,
+                          change.field(),
+                          change.before(),
+                          change.after()
+                        })
+                .toList());
+  }
+
+  /** Waits for any other change of the institution to end and keeps it from starting another. */
+  private void lockInstitution(UUID institutionId) {
+    db.jdbc()
+        .query(
+            "select tenant_id from ten.institution where tenant_id = ? for update",
+            (row, number) -> row.getObject(1, UUID.class),
+            institutionId);
+  }
+
+  @Override
+  public Verdict switchModule(UUID institutionId, ModuleChange change) {
+    return inInstitution(
+        institutionId,
+        () -> {
+          // The funding and the modules stay locked until the end, so a correction of the funding
+          // and a change of modules of two requests cannot break a rule together.
+          Funding funding = lockedFunding(institutionId);
+          List<InstitutionModule> modules = lockedModules(institutionId);
+          Verdict verdict = ModuleRules.check(modules, funding, change.code(), change.enabled());
+          if (verdict.allowed() && differs(modules, change.code(), change.enabled())) {
+            saveSwitch(institutionId, change);
+          }
+          return verdict;
+        });
+  }
+
+  private @Nullable Funding lockedFunding(UUID institutionId) {
+    // An empty text stands for a funding that is not registered: a list of rows cannot hold a null
+    // without the nullness checks complaining.
+    List<String> names =
+        db.jdbc()
+            .query(
+                "select coalesce(funding, '') from ten.institution where tenant_id = ? for share",
+                (row, number) -> row.getString(1),
+                institutionId);
+    String name = names.isEmpty() ? "" : names.getFirst();
+    return name.isEmpty() ? null : Enum.valueOf(Funding.class, name);
+  }
+
+  private List<InstitutionModule> lockedModules(UUID institutionId) {
+    return db.jdbc()
+        .query(
+            "select code, contracted, enabled from ten.institution_module"
+                + " where tenant_id = ? order by code for update",
+            (row, number) ->
+                new InstitutionModule(
+                    row.getString("code"), row.getBoolean("contracted"), row.getBoolean("enabled")),
+            institutionId);
+  }
+
+  private static boolean differs(List<InstitutionModule> modules, String code, boolean enabled) {
+    return modules.stream().anyMatch(m -> m.code().equals(code) && m.enabled() != enabled);
+  }
+
+  /** The new state, what it replaced and the event, in the transaction of the caller. */
+  private void saveSwitch(UUID institutionId, ModuleChange change) {
+    db.jdbc()
+        .update(
+            "update ten.institution_module set enabled = ? where tenant_id = ? and code = ?",
+            change.enabled(),
+            institutionId,
+            change.code());
+    db.jdbc()
+        .update(
+            "insert into ten.institution_history (tenant_id, change_id, occurred_at, author_id,"
+                + " subject, field, old_value, new_value) values (?, ?, ?, ?, 'MODULE', ?, ?, ?)",
+            institutionId,
+            UUID.randomUUID(),
+            Timestamp.from(change.at()),
+            change.authorId(),
+            change.code(),
+            String.valueOf(!change.enabled()),
+            String.valueOf(change.enabled()));
+    db.jdbc()
+        .update(
+            "insert into ten.module_outbox (tenant_id, event_id, module_code, enabled, occurred_at)"
+                + " values (?, ?, ?, ?, ?)",
+            institutionId,
+            UUID.randomUUID(),
+            change.code(),
+            change.enabled(),
+            Timestamp.from(change.at()));
   }
 
   /** Runs the operation as the institution, whoever asks: an API request or the startup sync. */

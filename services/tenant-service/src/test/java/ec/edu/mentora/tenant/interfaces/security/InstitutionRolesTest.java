@@ -37,7 +37,13 @@ class InstitutionRolesTest {
   @Test
   void grantsTheRolesOfATokenOfThisInstitution() {
     assertThat(names(roles.convert(token(institution.toString(), List.of("ADM", "TCH")))))
-        .containsExactlyInAnyOrder("ROLE_ADM", "ROLE_TCH");
+        .containsExactlyInAnyOrder(InstitutionRoles.MEMBER, "ROLE_ADM", "ROLE_TCH");
+  }
+
+  @Test
+  void aTokenOfThisInstitutionWithoutRolesIsStillAMember() {
+    assertThat(names(roles.convert(token(institution.toString(), List.of()))))
+        .containsExactly(InstitutionRoles.MEMBER);
   }
 
   @Test
@@ -52,7 +58,7 @@ class InstitutionRolesTest {
   @Test
   void platformRolesGrantNothing() {
     assertThat(names(roles.convert(token(institution.toString(), List.of("PLT_OPS", "ADM")))))
-        .containsExactly("ROLE_ADM");
+        .containsExactlyInAnyOrder(InstitutionRoles.MEMBER, "ROLE_ADM");
   }
 
   @Test

@@ -18,12 +18,11 @@ import ec.edu.mentora.tenant.interfaces.rest.model.InstitutionCorrection;
 import ec.edu.mentora.tenant.interfaces.rest.model.InstitutionData;
 import ec.edu.mentora.tenant.interfaces.rest.model.InstitutionStatusCode;
 import ec.edu.mentora.tenant.interfaces.rest.model.RegimeCode;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.RestController;
 
 /** REST adapter for the data of the institution of the installation. */
@@ -90,10 +89,9 @@ public class InstitutionController implements InstitutionApi {
     return area == null ? null : AreaCode.fromValue(area.name());
   }
 
-  /** A 409 whose body names the reason, as the contract says. */
-  private static ErrorResponseException rejection(String detail) {
-    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
-    problem.setProperty("code", "FUNDING_CONFLICTS_WITH_MODULE");
-    return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+  /** A 409 whose body names the reason, as the contract says; see {@link ApiErrors}. */
+  private static RuleRejection rejection(String detail) {
+    return new RuleRejection(
+        HttpStatus.CONFLICT, "FUNDING_CONFLICTS_WITH_MODULE", detail, List.of());
   }
 }

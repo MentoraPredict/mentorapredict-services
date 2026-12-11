@@ -5,15 +5,111 @@ info:
   description: |
     Cada instalación atiende a una sola institución, la que identity-service nombra con el
     identificador de la instalación. Este contrato solo lleva las rutas que el servicio ya
-    implementa: las de módulos y las de parámetros se añaden con sus historias (MPC-153, MPC-157,
-    MPC-655). Un token solo concede su rol cuando su declaración tid es el identificador de la
-    instalación; en otro caso las rutas protegidas responden 403.
+    implementa: las de parámetros se añaden con sus historias. Un token solo concede su rol
+    cuando su declaración tid es el identificador de la instalación; en otro caso las rutas
+    protegidas responden 403.
+
+    Cada vez que un módulo se enciende o se apaga el servicio publica en Kafka, por el tópico
+    mp.a.modulo.v1, el evento EVT-TEN-ModuloActivado o EVT-TEN-ModuloDesactivado (ver
+    libs/contracts/tenant/module-events-v1.md).
 servers:
   - url: /
 tags:
   - name: institution
     description: Datos de la institución de la instalación
+  - name: modules
+    description: Módulos de la plataforma que la institución tiene contratados y encendidos
 paths:
+  /v1/modules:
+    get:
+      tags: [modules]
+      operationId: readInstalledModules
+      summary: Consulta el nombre de la institución y los módulos encendidos
+      description: Cualquier usuario autenticado de la institución, sin un rol en particular.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Nombre de la institución y códigos de los módulos encendidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstalledModules"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token es de otra institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/module-settings:
+    get:
+      tags: [modules]
+      operationId: listModuleSettings
+      summary: Lista todos los módulos con su contratación y su estado
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Todos los módulos de la plataforma
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModuleSettingList"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/modules/{code}:
+    put:
+      tags: [modules]
+      operationId: switchModule
+      summary: Enciende o apaga un módulo contratado
+      description: |
+        Apagar un módulo no borra sus datos. Cada cambio queda en el historial con su autor y
+        el valor anterior, y publica el evento del módulo. Pedir el estado que el módulo ya tiene
+        responde 200 sin cambiar nada ni publicar un evento.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Código del módulo, como MOD-05
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModuleSwitchRequest"
+      responses:
+        "200":
+          description: El módulo como queda
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModuleSetting"
+        "400":
+          description: El cuerpo no es válido
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: |
+            El token no tiene el rol ADM, o se pidió encender un módulo que la institución no
+            contrató (code NOT_CONTRACTED en el cuerpo)
+        "404":
+          description: No existe un módulo con ese código
+        "409":
+          description: Una regla impide el cambio; code dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ModuleRejection"
+        "503":
+          description: No se pudo completar la operación. Reintente.
   /v1/institution:
     get:
       tags: [institution]
@@ -138,5 +234,63 @@ components:
           type: string
           description: |
             FUNDING_CONFLICTS_WITH_MODULE: el sostenimiento no permite un módulo que está activo.
-            Otros motivos se añaden con las rutas de módulos.
           enum: [FUNDING_CONFLICTS_WITH_MODULE]
+    InstalledModules:
+      type: object
+      required: [institutionName, activeModules]
+      properties:
+        institutionName: { type: string }
+        activeModules:
+          type: array
+          description: Códigos de los módulos contratados y encendidos, en orden
+          items: { type: string, example: MOD-05 }
+    ModuleSetting:
+      type: object
+      required: [code, contracted, enabled, mandatory, requires]
+      properties:
+        code: { type: string, example: MOD-09 }
+        contracted:
+          type: boolean
+          description: La institución puede usarlo; un módulo no contratado no se enciende
+        enabled: { type: boolean }
+        mandatory:
+          type: boolean
+          description: No se puede apagar
+        requires:
+          type: array
+          description: Módulos que deben estar encendidos para encender este
+          items: { type: string }
+    ModuleSettingList:
+      type: object
+      required: [modules]
+      properties:
+        modules:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModuleSetting"
+    ModuleSwitchRequest:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+          description: true para encenderlo, false para apagarlo
+    ModuleRejection:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: |
+            MANDATORY_MODULE: el módulo no se puede apagar.
+            MISSING_DEPENDENCY: faltan módulos encendidos que este necesita; van en modules.
+            NOT_ALLOWED_FOR_FUNDING: las pensiones (MOD-09) solo se encienden en instituciones
+            particulares o fiscomisionales con el sostenimiento registrado.
+          enum:
+            - MANDATORY_MODULE
+            - MISSING_DEPENDENCY
+            - NOT_ALLOWED_FOR_FUNDING
+        modules:
+          type: array
+          description: Códigos de los módulos que explican la dependencia
+          items: { type: string }
