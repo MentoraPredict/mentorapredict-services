@@ -1,0 +1,163 @@
+package ec.edu.mentora.tenant.interfaces.security;
+
+import ec.edu.mentora.platform.tenant.TenantContext;
+import ec.edu.mentora.tenant.application.ServiceUnavailableException;
+import ec.edu.mentora.tenant.application.port.in.ReadInstitutionIdUseCase;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/** Stateless API protected with bearer access tokens. */
+@Configuration(proxyBeanMethods = false)
+class SecurityConfiguration {
+
+  @Bean
+  SecurityFilterChain apiSecurity(HttpSecurity http, ReadInstitutionIdUseCase institution) {
+    JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
+    authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles(institution));
+    return http
+        // No server sessions and no cookies: the token travels in a header that a browser never
+        // sends by itself.
+        .csrf(csrf -> csrf.disable())
+        .sessionManagement(
+            management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(new RouteRules())
+        .oauth2ResourceServer(
+            server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
+        .addFilterAfter(new TenantContextFilter(), AuthorizationFilter.class)
+        .build();
+  }
+
+  /** Who can call each route. A route without a rule here is denied. */
+  private static final class RouteRules
+      implements Customizer<
+          AuthorizeHttpRequestsConfigurer<HttpSecurity>
+              .AuthorizationManagerRequestMatcherRegistry> {
+
+    @Override
+    public void customize(
+        AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
+            routes) {
+      routes
+          .dispatcherTypeMatchers(DispatcherType.ERROR)
+          .permitAll()
+          .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info")
+          .permitAll()
+          // Only served with the dev profile; elsewhere these answer 404.
+          .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
+          .permitAll()
+          .requestMatchers(HttpMethod.GET, "/v1/institution")
+          .hasRole("ADM")
+          .requestMatchers(HttpMethod.PATCH, "/v1/institution")
+          .hasRole("ADM")
+          .anyRequest()
+          .denyAll();
+    }
+  }
+
+  /**
+   * Sets the institution of an authorized request from its validated token, and clears it
+   * afterwards. Headers and parameters sent by the client are never read.
+   */
+  private static final class TenantContextFilter extends OncePerRequestFilter {
+
+    @Override
+    protected void doFilterInternal(
+        HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+        throws ServletException, IOException {
+      try {
+        if (SecurityContextHolder.getContext().getAuthentication()
+            instanceof JwtAuthenticationToken authentication) {
+          InstitutionClaim.of(authentication.getToken()).ifPresent(TenantContext::set);
+        }
+        chain.doFilter(request, response);
+      } finally {
+        TenantContext.clear();
+      }
+    }
+  }
+
+  /**
+   * Turns the {@code roles} claim into authorities. Institution roles only count when the token
+   * names the institution of this installation: a valid token of another one grants nothing, and
+   * neither does any token while that identifier is not known. Platform roles grant nothing here.
+   */
+  static final class InstitutionRoles implements Converter<Jwt, Collection<GrantedAuthority>> {
+    private static final String PLATFORM_PREFIX = "PLT_";
+
+    private final ReadInstitutionIdUseCase institution;
+
+    InstitutionRoles(ReadInstitutionIdUseCase institution) {
+      this.institution = institution;
+    }
+
+    @Override
+    public Collection<GrantedAuthority> convert(Jwt token) {
+      if (!isOfThisInstallation(token)) {
+        return List.of();
+      }
+      List<?> roles =
+          token.getClaims().get("roles") instanceof List<?> claimed ? claimed : List.of();
+      return roles.stream()
+          .filter(String.class::isInstance)
+          .map(String.class::cast)
+          .filter(role -> !role.startsWith(PLATFORM_PREFIX))
+          .<GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+          .toList();
+    }
+
+    private boolean isOfThisInstallation(Jwt token) {
+      Optional<UUID> claimed = InstitutionClaim.of(token);
+      if (claimed.isEmpty()) {
+        return false;
+      }
+      try {
+        return claimed.get().equals(institution.institutionId());
+      } catch (ServiceUnavailableException unavailable) {
+        return false;
+      }
+    }
+  }
+
+  /** The institution of a validated access token: its {@code tid} claim. */
+  static final class InstitutionClaim {
+    /** The same lower case form that the realm accepts for the user attribute. */
+    private static final Pattern UUID_TEXT =
+        Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+    private InstitutionClaim() {}
+
+    /** Empty unless the claim is a single text with a UUID. */
+    static Optional<UUID> of(Jwt token) {
+      return token.getClaims().get("tid") instanceof String text
+              && UUID_TEXT.matcher(text).matches()
+          ? Optional.of(UUID.fromString(text))
+          : Optional.empty();
+    }
+  }
+}
