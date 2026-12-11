@@ -51,14 +51,14 @@ mock_provider "aws" {
 
 
 variables {
-  region                    = "us-east-1"
-  account_id                = "123456789012"
-  environment               = "staging"
-  owner                     = "plataforma"
-  cost_center               = "mpc-395"
-  infrastructure_version    = "mpc-395-test"
-  vpc_id                    = "vpc-0123456789abcdef0"
-  data_subnet_ids           = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+  region                 = "us-east-1"
+  account_id             = "123456789012"
+  environment            = "staging"
+  owner                  = "plataforma"
+  cost_center            = "mpc-395"
+  infrastructure_version = "mpc-395-test"
+  vpc_id                 = "vpc-0123456789abcdef0"
+  data_subnet_ids        = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
   postgres_client_security_group_ids = [
     "sg-0123456789abcdef0",
     "sg-0123456789abcdef1",
@@ -75,7 +75,16 @@ variables {
     "sg-0123456789abcdef0",
     "sg-0123456789abcdef1"
   ]
-  kafka_bootstrap_brokers   = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
+  kafka_bootstrap_brokers = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
+  kafka_cluster_arn       = ""
+  content_bucket_arns     = ["arn:aws:s3:::test-module-c-content"]
+  content_kms_key_arns    = []
+  service_overrides = {
+    ATT = {
+      s3_bucket_arns  = ["arn:aws:s3:::test-attendance-evidence"]
+      s3_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/test-attendance"]
+    }
+  }
 }
 
 run "plans_module_c_data" {

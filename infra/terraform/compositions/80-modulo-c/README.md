@@ -8,7 +8,7 @@ This composition adds only Module C-owned data and configuration on top of the e
 - One ElastiCache Valkey replication group for AUL and CNT. Its security group accepts traffic only from those two Fargate task security groups; other C services have no network ingress to Valkey.
 - One KMS key for the shared data resources and one KMS key per service.
 - One Secrets Manager secret for the runtime database role and one for the migration role of each service, plus one secret for the Valkey auth token.
-- One ECS task role and least-privilege IAM policy per service. The role trust is restricted to ECS tasks in the account and region. With `create_service_roles = false`, each service reuses `existing_service_role_arn`; this is only a Learner Lab fallback and does not provide per-service IAM isolation.
+- The single ECS task role and least-privilege IAM policy for each service. The role trust is restricted to ECS tasks in the account and region. With `create_service_roles = false`, each service reuses `existing_service_role_arn`; this is only a Learner Lab fallback and does not provide per-service IAM isolation. `83-modulo-c-ecs` consumes the ARNs from this layer instead of creating a second role.
 - SSM Parameter Store entries for the PostgreSQL, Valkey and Kafka endpoints, and for each service role, secret, database, topic list, level and `replicas_min`.
 - The Module C Kafka topic catalogue. Topics are created by the `82-modulo-c-topics` composition.
 
@@ -25,10 +25,13 @@ The composition consumes outputs from Module A. Fill `qa.tfvars` with:
 | `postgres_client_security_group_ids` | All ten existing Fargate task security groups from `60-platform` output `task_security_group_ids` |
 | `valkey_client_security_group_ids` | Only the AUL and CNT task security groups from the same `60-platform` output |
 | `kafka_bootstrap_brokers` | `62-brokers` output `kafka_bootstrap_servers` (plaintext NLB on port 9092) |
-| `create_service_roles` | `false` in the Learner Lab, which only provides `LabRole` |
+| `kafka_cluster_arn` | Empty in QA; the approved MSK cluster ARN in production, used to scope IAM grants |
+| `create_service_roles` | `false` in the Learner Lab, which only provides `LabRole`; `true` in production |
 | `existing_service_role_arn` | `LabRole` ARN when `create_service_roles` is `false` |
 | `content_bucket_arns` | S3 buckets used by CNT, ASG, ANL and RPT |
 | `content_kms_key_arns` | KMS keys used by those buckets |
+| `additional_kafka_read_topics` | Upstream Module A/B topics consumed by a service, keyed by service code |
+| `service_overrides` | Consumer-group prefix per service plus documented exceptions such as the ATT evidence bucket |
 
 `account_id` is required so IAM policies can be built without calling STS during plan.
 
@@ -41,7 +44,7 @@ Run the layers in this order:
 1. `80-modulo-c`: KMS keys, RDS, Valkey, secrets, ECS task roles, SSM parameters.
 2. `81-modulo-c-databases`: databases, runtime roles, migration roles, grants and the `pgcrypto` extension.
 3. `82-modulo-c-topics`: Module C topics on the QA Kafka node from `62-brokers`.
-4. Add the returned per-service task role ARNs to the existing `60-platform` service definitions. That composition owns the ECS/Fargate task definitions and services; Module C does not create another cluster or duplicate services.
+4. `83-modulo-c-ecs`: reads `service_role_arns` from this layer's remote state and attaches each ARN to its task definition. Layer 83 never creates a task role. It owns the ECS/Fargate task definitions and services; Module C does not create another cluster or duplicate services.
 
 Layer 81 must run where it can reach the private RDS endpoint (a CI runner inside the VPC, a bastion with Session Manager port forwarding, or an ECS one-off task). Layer 82 must reach the internal NLB of `62-brokers`; QA has no Kafka authentication or TLS yet, so the broker cannot enforce per-service ACLs.
 

@@ -3,6 +3,21 @@ locals {
   replicas_min     = var.level == 1 ? 3 : 2
   tags             = merge(var.tags, { servicio = var.service })
   service_role_arn = var.create_iam_role ? one(aws_iam_role.service[*].arn) : var.existing_role_arn
+
+  kafka_enabled = var.kafka_cluster_arn != ""
+  kafka_topic_arn = local.kafka_enabled ? replace(
+    var.kafka_cluster_arn, ":cluster/", ":topic/"
+  ) : ""
+  kafka_group_arn = local.kafka_enabled && var.kafka_consumer_group_prefix != "" ? format(
+    "%s/%s*", replace(var.kafka_cluster_arn, ":cluster/", ":group/"), var.kafka_consumer_group_prefix
+  ) : ""
+  produced_kafka_topic_arns = local.kafka_enabled ? [
+    for topic in var.produced_topics : format("%s/%s", local.kafka_topic_arn, topic)
+  ] : []
+  read_kafka_topic_arns = local.kafka_enabled ? [
+    for topic in distinct(concat(var.consumed_topics, var.lake_ingestion_topics, var.additional_kafka_read_topics)) :
+    format("%s/%s", local.kafka_topic_arn, topic)
+  ] : []
 }
 check "service_role_source" {
   assert {
@@ -177,6 +192,44 @@ data "aws_iam_policy_document" "service" {
       resources = var.s3_kms_key_arns
     }
   }
+  dynamic "statement" {
+    for_each = local.kafka_enabled ? [1] : []
+    content {
+      sid       = "ConnectToKafkaCluster"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
+      resources = [var.kafka_cluster_arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = length(local.produced_kafka_topic_arns) > 0 ? [1] : []
+    content {
+      sid       = "WriteProducedKafkaTopics"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:DescribeTopic", "kafka-cluster:WriteData"]
+      resources = local.produced_kafka_topic_arns
+    }
+  }
+  dynamic "statement" {
+    for_each = length(local.read_kafka_topic_arns) > 0 ? [1] : []
+    content {
+      sid       = "ReadSubscribedKafkaTopics"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:DescribeTopic", "kafka-cluster:ReadData"]
+      resources = local.read_kafka_topic_arns
+    }
+  }
+  dynamic "statement" {
+    for_each = local.kafka_group_arn == "" ? [] : [1]
+    content {
+      sid       = "AccessOwnKafkaConsumerGroups"
+      effect    = "Allow"
+      actions   = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
+      resources = [local.kafka_group_arn]
+    }
+  }
+
+  source_policy_documents = var.additional_policy_json == null ? [] : [var.additional_policy_json]
 }
 resource "aws_iam_role" "service" {
   count              = var.create_iam_role ? 1 : 0

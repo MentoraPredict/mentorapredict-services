@@ -7,13 +7,6 @@ variable "environment" {
   }
 }
 variable "region" { type = string }
-variable "account_id" {
-  type = string
-  validation {
-    condition     = can(regex("^[0-9]{12}$", var.account_id))
-    error_message = "account_id must be a 12-digit AWS account ID."
-  }
-}
 variable "cluster_name" {
   description = "Name of the shared ECS cluster. This module never creates a cluster."
   type        = string
@@ -95,10 +88,17 @@ variable "alarm_topic_arn" {
   default  = null
   nullable = true
 }
-variable "role_name_prefix" { type = string }
+variable "task_role_arns" {
+  description = "Per-service ECS task role ARNs created by 80-modulo-c. This module never creates a task role."
+  type        = map(string)
+  validation {
+    condition     = length(setsubtract(toset(keys(var.services)), toset(keys(var.task_role_arns)))) == 0
+    error_message = "Every enabled service requires its task role ARN from 80-modulo-c."
+  }
+}
 variable "ssm_prefix" { type = string }
 variable "services" {
-  description = "Enabled Module C services and their Fargate, scaling, data and IAM settings."
+  description = "Enabled Module C services and their Fargate, scaling, network and runtime settings."
   type = map(object({
     service_code                      = string
     level                             = number
@@ -111,22 +111,9 @@ variable "services" {
     max_count                         = number
     target_cpu                        = number
     target_memory                     = number
-    db_pool_max                       = number
-    db_secret_arn                     = string
-    db_owner_secret_arn               = string
-    db_kms_key_arn                    = string
-    data_kms_key_arn                  = string
     valkey_enabled                    = bool
-    valkey_secret_arn                 = string
     kafka_enabled                     = bool
-    kafka_cluster_arn                 = string
-    kafka_topics                      = list(string)
-    kafka_additional_read_topics      = list(string)
-    kafka_consumer_group_prefix       = string
     s3_enabled                        = bool
-    s3_bucket_arns                    = list(string)
-    s3_kms_key_arns                   = list(string)
-    additional_policy_json            = optional(string)
     environment                       = map(string)
     secrets                           = map(string)
     health_check_grace_period_seconds = number
@@ -146,11 +133,10 @@ variable "services" {
       service.desired_count >= service.min_count &&
       service.desired_count <= service.max_count &&
       service.max_count >= service.min_count &&
-      service.db_pool_max >= 1 &&
       service.target_cpu > 0 && service.target_cpu <= 100 &&
       service.target_memory > 0 && service.target_memory <= 100
     ])
-    error_message = "Ports, replica ranges, DB pool limits and scaling percentages must be valid."
+    error_message = "Ports, replica ranges and scaling percentages must be valid."
   }
   validation {
     condition = alltrue([

@@ -27,6 +27,37 @@ check "service_role_source" {
     error_message = "Set existing_service_role_arn for the Learner Lab, or keep create_service_roles enabled to create per-service ECS task roles."
   }
 }
+check "s3_bucket_contract" {
+  assert {
+    condition = !var.create_service_roles || alltrue([
+      for code, service in module.catalog.services :
+      !service.s3_enabled || length(concat(
+        var.content_bucket_arns,
+        try(var.service_overrides[code].s3_bucket_arns, [])
+      )) > 0
+    ])
+    error_message = "Every S3-enabled service requires its explicit bucket ARN."
+  }
+}
+check "production_kafka_contract" {
+  assert {
+    condition     = var.environment != "production" || !var.create_service_roles || var.kafka_cluster_arn != ""
+    error_message = "Production task roles require the approved MSK cluster ARN for scoped Kafka grants."
+  }
+}
+check "production_consumer_group_contract" {
+  assert {
+    condition = var.environment != "production" || alltrue([
+      for code, service in module.catalog.services :
+      length(service.topics) == 0 && length(lookup(var.additional_kafka_read_topics, code, [])) == 0 ||
+      (
+        try(var.service_overrides[code].kafka_consumer_group_prefix, "") != "" &&
+        !startswith(lower(try(var.service_overrides[code].kafka_consumer_group_prefix, "")), "replace")
+      )
+    ])
+    error_message = "Production requires the exact consumer-group prefix for every Kafka-enabled service."
+  }
+}
 check "production_high_availability_profile" {
   assert {
     condition = var.environment != "production" || (
@@ -79,31 +110,41 @@ module "data" {
 }
 
 module "service" {
-  for_each                    = module.catalog.services
-  source                      = "../../modules/modulo-c-service"
-  name_prefix                 = module.tags.name_prefix
-  environment                 = var.environment
-  region                      = var.region
-  account_id                  = var.account_id
-  service                     = each.key
-  service_name                = each.value.name
-  level                       = each.value.level
-  database_name               = each.value.database_name
-  topics                      = each.value.topics
-  produced_topics             = each.value.produced_topics
-  consumed_topics             = each.value.consumed_topics
+  for_each                     = module.catalog.services
+  source                       = "../../modules/modulo-c-service"
+  name_prefix                  = module.tags.name_prefix
+  environment                  = var.environment
+  region                       = var.region
+  account_id                   = var.account_id
+  service                      = each.key
+  service_name                 = each.value.name
+  level                        = each.value.level
+  database_name                = each.value.database_name
+  topics                       = each.value.topics
+  produced_topics              = each.value.produced_topics
+  consumed_topics              = each.value.consumed_topics
   lake_ingestion_topics        = each.value.lake_ingestion_topics
-  valkey_enabled              = each.value.valkey_enabled
-  role_name_prefix            = var.role_name_prefix
-  db_host                     = module.data.rds_address
-  db_port                     = module.data.rds_port
-  valkey_endpoint             = each.value.valkey_enabled ? module.data.valkey_endpoint : ""
-  valkey_secret_arn           = each.value.valkey_enabled ? module.data.valkey_secret_arn : ""
-  kafka_bootstrap_brokers     = var.kafka_bootstrap_brokers
-  create_iam_role             = var.create_service_roles
-  existing_role_arn           = var.existing_service_role_arn
-  s3_bucket_arns              = each.value.s3_enabled ? var.content_bucket_arns : []
-  s3_kms_key_arns             = each.value.s3_enabled ? var.content_kms_key_arns : []
+  valkey_enabled               = each.value.valkey_enabled
+  role_name_prefix             = var.role_name_prefix
+  db_host                      = module.data.rds_address
+  db_port                      = module.data.rds_port
+  valkey_endpoint              = each.value.valkey_enabled ? module.data.valkey_endpoint : ""
+  valkey_secret_arn            = each.value.valkey_enabled ? module.data.valkey_secret_arn : ""
+  kafka_bootstrap_brokers      = var.kafka_bootstrap_brokers
+  kafka_cluster_arn            = var.kafka_cluster_arn
+  kafka_consumer_group_prefix  = try(var.service_overrides[each.key].kafka_consumer_group_prefix, "")
+  additional_kafka_read_topics = lookup(var.additional_kafka_read_topics, each.key, [])
+  create_iam_role              = var.create_service_roles
+  existing_role_arn            = var.existing_service_role_arn
+  s3_bucket_arns = concat(
+    each.value.s3_enabled ? var.content_bucket_arns : [],
+    try(var.service_overrides[each.key].s3_bucket_arns, [])
+  )
+  s3_kms_key_arns = concat(
+    each.value.s3_enabled ? var.content_kms_key_arns : [],
+    try(var.service_overrides[each.key].s3_kms_key_arns, [])
+  )
+  additional_policy_json      = try(var.service_overrides[each.key].additional_policy_json, null)
   data_kms_key_arn            = module.data.kms_key_arn
   kms_deletion_window_in_days = var.kms_deletion_window_in_days
   rotation_lambda_arn         = var.rotation_lambda_arn

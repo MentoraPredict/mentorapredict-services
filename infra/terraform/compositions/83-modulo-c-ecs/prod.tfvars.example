@@ -1,6 +1,5 @@
 region                  = "us-east-1"
 environment             = "production"
-account_id              = "123456789012"
 owner                   = "module-c"
 cost_center             = "engineering"
 infrastructure_version = "replace-with-commit-sha"
@@ -30,28 +29,29 @@ image_uris = {
 }
 
 # Initial load-test hypothesis only. Replace with measured per-institution capacity before production apply.
+# Task roles, consumer-group prefixes and S3 grants belong to 80-modulo-c.
 service_profiles = {
-  AUL = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "modulo-c.classroom-service.consumidor." }
-  CNT = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "replace-with-content-consumer-group-prefix" }
-  ASG = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "replace-with-assignment-consumer-group-prefix" }
-  CUE = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "replace-with-quiz-consumer-group-prefix" }
-  GRD = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15, kafka_consumer_group_prefix = "replace-with-grading-consumer-group-prefix" }
+  AUL = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  CNT = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  ASG = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  CUE = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
+  GRD = { port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 15 }
   ATT = {
     port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9,
     target_cpu = 60, target_memory = 70, db_pool_max = 15,
-    s3_bucket_arns = ["arn:aws:s3:::replace-with-production-attendance-evidence"],
-    s3_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-attendance-key"],
     environment = { ATTENDANCE_EVIDENCE_BUCKET = "replace-with-production-attendance-evidence" }
   }
   ATC = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
-  ANL = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10, kafka_consumer_group_prefix = "replace-with-analytics-consumer-group-prefix" }
-  RPT = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10, kafka_consumer_group_prefix = "replace-with-reporting-consumer-group-prefix" }
-  RSK = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10, kafka_consumer_group_prefix = "replace-with-risk-consumer-group-prefix" }
+  ANL = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
+  RPT = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
+  RSK = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
 }
 common_environment = {
   JWT_ISSUER_URI = "replace-with-production-jwt-issuer-uri"
   JWT_JWK_SET_URI = "replace-with-production-jwks-uri"
 }
+# This layer uses the map only to decide which tasks need broker egress. The IAM grant
+# itself is created by 80-modulo-c; keep both files in sync.
 additional_kafka_read_topics = {
   AUL = [
     "mp.peo.persona.v1",
@@ -69,9 +69,8 @@ kafka_cluster_arn       = "arn:aws:kafka:us-east-1:123456789012:cluster/replace-
 kafka_security_group_id = "sg-00000000000000002"
 kafka_port              = 9098
 
-content_bucket_arns  = ["arn:aws:s3:::replace-with-module-c-content-bucket"]
-content_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-content-key"]
-s3_prefix_list_id    = "pl-00000000000000000"
+# S3 bucket ARNs and KMS keys belong to 80-modulo-c. This layer only needs the endpoint.
+s3_prefix_list_id = "pl-00000000000000000"
 
 vpc_endpoint_security_group_ids = ["sg-00000000000000003"]
 alb_security_group_id           = "sg-00000000000000004"
@@ -81,5 +80,4 @@ service_dependencies            = {}
 log_retention_days = 90
 log_kms_key_arn    = null
 alarm_topic_arn    = null
-role_name_prefix   = "mentora-prod"
 ssm_prefix         = "/mentora/production/modulo-c"

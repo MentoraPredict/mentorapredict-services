@@ -59,33 +59,20 @@ locals {
   }
   ecs_services = {
     for code, service in local.enabled_catalog : service.name => {
-      service_code                 = code
-      level                        = service.level
-      image                        = var.image_uris[code]
-      port                         = var.service_profiles[code].port
-      cpu                          = var.service_profiles[code].cpu
-      memory                       = var.service_profiles[code].memory
-      desired_count                = var.service_profiles[code].desired_count
-      min_count                    = var.service_profiles[code].min_count
-      max_count                    = var.service_profiles[code].max_count
-      target_cpu                   = var.service_profiles[code].target_cpu
-      target_memory                = var.service_profiles[code].target_memory
-      db_pool_max                  = var.service_profiles[code].db_pool_max
-      db_secret_arn                = data.terraform_remote_state.modulo_c_data.outputs.service_secret_arns[code]
-      db_owner_secret_arn          = data.terraform_remote_state.modulo_c_data.outputs.service_owner_secret_arns[code]
-      db_kms_key_arn               = data.terraform_remote_state.modulo_c_data.outputs.service_kms_key_arns[code]
-      data_kms_key_arn             = data.terraform_remote_state.modulo_c_data.outputs.data_kms_key_arn
-      valkey_enabled               = service.valkey_enabled
-      valkey_secret_arn            = service.valkey_enabled ? data.terraform_remote_state.modulo_c_data.outputs.valkey_secret_arn : ""
-      kafka_enabled                = length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0
-      kafka_cluster_arn            = var.kafka_cluster_arn
-      kafka_topics                 = service.topics
-      kafka_additional_read_topics = lookup(var.additional_kafka_read_topics, code, [])
-      kafka_consumer_group_prefix  = try(var.service_profiles[code].kafka_consumer_group_prefix, "")
-      s3_enabled                   = service.s3_enabled
-      s3_bucket_arns               = length(try(var.service_profiles[code].s3_bucket_arns, [])) > 0 ? var.service_profiles[code].s3_bucket_arns : (service.s3_enabled ? var.content_bucket_arns : [])
-      s3_kms_key_arns              = length(try(var.service_profiles[code].s3_kms_key_arns, [])) > 0 ? var.service_profiles[code].s3_kms_key_arns : (service.s3_enabled ? var.content_kms_key_arns : [])
-      additional_policy_json       = try(var.service_profiles[code].additional_policy_json, null)
+      service_code   = code
+      level          = service.level
+      image          = var.image_uris[code]
+      port           = var.service_profiles[code].port
+      cpu            = var.service_profiles[code].cpu
+      memory         = var.service_profiles[code].memory
+      desired_count  = var.service_profiles[code].desired_count
+      min_count      = var.service_profiles[code].min_count
+      max_count      = var.service_profiles[code].max_count
+      target_cpu     = var.service_profiles[code].target_cpu
+      target_memory  = var.service_profiles[code].target_memory
+      valkey_enabled = service.valkey_enabled
+      kafka_enabled  = length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0
+      s3_enabled     = service.s3_enabled
       environment = merge(
         {
           AWS_REGION          = var.region
@@ -173,41 +160,17 @@ check "production_broker_contract" {
     error_message = "Production requires approved MSK TLS/IAM bootstrap servers, cluster ARN and broker security group."
   }
 }
-check "production_consumer_group_contract" {
-  assert {
-    condition = var.environment != "production" || alltrue([
-      for code, service in local.enabled_catalog :
-      length(service.topics) == 0 && length(lookup(var.additional_kafka_read_topics, code, [])) == 0 ||
-      (
-        try(var.service_profiles[code].kafka_consumer_group_prefix, "") != "" &&
-        !startswith(lower(try(var.service_profiles[code].kafka_consumer_group_prefix, "")), "replace")
-      )
-    ])
-    error_message = "Production requires the exact consumer-group prefix for every Kafka-enabled service."
-  }
-}
 check "production_public_route_contract" {
   assert {
     condition     = var.environment != "production" || lookup(var.target_group_arns, "classroom-service", "") != ""
     error_message = "Production classroom-service must attach the approved existing shared-ALB target group."
   }
 }
-check "s3_bucket_contract" {
-  assert {
-    condition = alltrue([
-      for name, service in local.ecs_services :
-      !service.s3_enabled || length(service.s3_bucket_arns) > 0
-    ])
-    error_message = "Every S3-enabled service requires its explicit bucket ARN."
-  }
-}
-
 module "ecs" {
   source                          = "../../modules/modulo-c-ecs"
   name_prefix                     = module.tags.name_prefix
   environment                     = var.environment
   region                          = var.region
-  account_id                      = var.account_id
   cluster_name                    = data.aws_ecs_cluster.shared.cluster_name
   cluster_arn                     = data.aws_ecs_cluster.shared.arn
   execution_role_arn              = var.execution_role_arn
@@ -226,8 +189,11 @@ module "ecs" {
   log_retention_days              = var.log_retention_days
   log_kms_key_arn                 = var.log_kms_key_arn
   alarm_topic_arn                 = var.alarm_topic_arn
-  role_name_prefix                = var.role_name_prefix
   ssm_prefix                      = var.ssm_prefix
-  services                        = local.ecs_services
-  tags                            = module.tags.tags
+  task_role_arns = {
+    for code, service in local.enabled_catalog :
+    service.name => data.terraform_remote_state.modulo_c_data.outputs.service_role_arns[code]
+  }
+  services = local.ecs_services
+  tags     = module.tags.tags
 }

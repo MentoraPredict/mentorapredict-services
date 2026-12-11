@@ -120,6 +120,31 @@ variable "kafka_bootstrap_brokers" {
   default     = ""
 }
 
+variable "kafka_cluster_arn" {
+  description = "Approved MSK cluster ARN. Empty in QA, where the shared broker is plaintext and does not use IAM authentication."
+  type        = string
+  default     = ""
+}
+
+variable "kafka_consumer_group_prefix" {
+  description = "Exact consumer-group prefix owned by the service. Empty disables the consumer-group statement."
+  type        = string
+  default     = ""
+}
+
+variable "additional_kafka_read_topics" {
+  description = "Upstream Module A/B topics consumed by this service beyond the canonical Module C contract."
+  type        = list(string)
+  default     = []
+}
+
+variable "additional_policy_json" {
+  description = "Optional documented exception merged into the least-privilege policy, for example a temporary S3 grant."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
 variable "create_iam_role" {
   description = "Create one ECS task role and policy for the service. Set false to reuse an existing role, as the Learner Lab requires."
   type        = bool

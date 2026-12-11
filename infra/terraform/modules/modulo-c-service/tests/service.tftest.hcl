@@ -49,6 +49,7 @@ variables {
   valkey_endpoint         = "valkey.modulo-c.internal"
   valkey_secret_arn       = "arn:aws:secretsmanager:us-east-1:123456789012:secret:valkey"
   kafka_bootstrap_brokers = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
+  kafka_cluster_arn       = ""
   data_kms_key_arn        = "arn:aws:kms:us-east-1:123456789012:key/modulo-c-data"
   ssm_prefix              = "/mentora/staging/modulo-c"
   tags = {
@@ -79,6 +80,23 @@ run "plans_service_role" {
   assert {
     condition     = length(output.lake_ingestion_topics) == 0
     error_message = "AUL must not receive analytics lake-ingestion topics."
+  }
+}
+
+run "plans_msk_policy_without_wildcards" {
+  command = plan
+
+  variables {
+    kafka_cluster_arn           = "arn:aws:kafka:us-east-1:123456789012:cluster/mp-qa/11111111-1111-1111-1111-111111111111"
+    kafka_consumer_group_prefix = "modulo-c.classroom-service.consumidor."
+    additional_kafka_read_topics = [
+      "mp.peo.persona.v1"
+    ]
+  }
+
+  assert {
+    condition     = length(output.produced_topics) == 2
+    error_message = "Adding MSK grants must not change the produced-topic contract."
   }
 }
 

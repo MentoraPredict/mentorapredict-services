@@ -7,7 +7,7 @@ output "task_definition_arns" {
   value       = module.ecs.task_definition_arns
 }
 output "task_role_arns" {
-  description = "C-owned ECS task role ARNs keyed by service name."
+  description = "ECS task role ARNs reused from 80-modulo-c, keyed by service name."
   value       = module.ecs.task_role_arns
 }
 output "task_security_group_ids" {

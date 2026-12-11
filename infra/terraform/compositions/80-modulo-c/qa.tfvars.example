@@ -23,8 +23,19 @@ valkey_client_security_group_ids = [
   "replace-with-content-service-task-security-group-id"
 ]
 kafka_bootstrap_brokers           = "replace-with-the-62-brokers-kafka_bootstrap_servers"
+# QA Kafka is a single plaintext node without IAM authentication.
+kafka_cluster_arn                 = ""
 # The Learner Lab only provides LabRole. Remove these two lines on a full account.
 create_service_roles              = false
 existing_service_role_arn         = "arn:aws:iam::replace-with-the-account-id:role/LabRole"
 content_bucket_arns               = []
 content_kms_key_arns              = []
+additional_kafka_read_topics      = {}
+# ATT still uses S3Client for evidence during MPC-643. Keep the bucket as a documented
+# exception so the policy is correct as soon as roles are created instead of LabRole.
+service_overrides = {
+  ATT = {
+    s3_bucket_arns  = ["arn:aws:s3:::replace-with-qa-attendance-evidence"]
+    s3_kms_key_arns = ["arn:aws:kms:us-east-1:replace-with-the-account-id:key/replace-with-qa-attendance-key"]
+  }
+}

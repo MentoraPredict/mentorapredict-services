@@ -3,11 +3,11 @@ terraform {
 }
 
 locals {
-  topic_contract        = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-topics.json"))
-  service_topic_catalog = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-service-topics.json"))
+  topic_contract         = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-topics.json"))
+  service_topic_catalog  = jsondecode(file("${path.module}/../../../../libs/contracts/events/module-c-service-topics.json"))
   service_topic_contract = local.service_topic_catalog.services
-  restricted_reads      = local.service_topic_catalog.restrictedReads
-  lake_ingestion        = local.service_topic_catalog.lakeIngestion
+  restricted_reads       = local.service_topic_catalog.restrictedReads
+  lake_ingestion         = local.service_topic_catalog.lakeIngestion
 
   service_definitions = {
     AUL = {

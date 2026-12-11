@@ -2,13 +2,6 @@ variable "region" {
   type    = string
   default = "us-east-1"
 }
-variable "account_id" {
-  type = string
-  validation {
-    condition     = can(regex("^[0-9]{12}$", var.account_id))
-    error_message = "account_id must be a 12-digit AWS account ID."
-  }
-}
 variable "environment" {
   type = string
   validation {
@@ -57,12 +50,8 @@ variable "service_profiles" {
     target_cpu                        = number
     target_memory                     = number
     db_pool_max                       = number
-    kafka_consumer_group_prefix       = optional(string, "")
-    s3_bucket_arns                    = optional(list(string), [])
-    s3_kms_key_arns                   = optional(list(string), [])
     environment                       = optional(map(string), {})
     secrets                           = optional(map(string), {})
-    additional_policy_json            = optional(string)
     health_check_grace_period_seconds = optional(number, 60)
   }))
 }
@@ -93,14 +82,6 @@ variable "kafka_security_group_id" {
 variable "kafka_port" {
   type    = number
   default = 9098
-}
-variable "content_bucket_arns" {
-  type    = list(string)
-  default = []
-}
-variable "content_kms_key_arns" {
-  type    = list(string)
-  default = []
 }
 variable "s3_prefix_list_id" {
   type     = string
@@ -138,5 +119,4 @@ variable "alarm_topic_arn" {
   default  = null
   nullable = true
 }
-variable "role_name_prefix" { type = string }
 variable "ssm_prefix" { type = string }
