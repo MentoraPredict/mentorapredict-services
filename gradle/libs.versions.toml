@@ -9,6 +9,10 @@ spring-boot = "4.2.0"
 spring-cloud = "2026.0.0"
 # Minimum for eureka-server: the release train brings 33.0.0, with CVE-2026-102554.
 guava = "33.7.2-jre"
+# Minimums for identity-service, whose Kafka client brings older ones: CVE-2026-106451 (lz4),
+# CVE-2026-108106 and CVE-2026-93451 (snappy).
+lz4 = "1.11.4"
+snappy = "1.1.10.9"
 archunit = "1.5.1"
 testcontainers = "2.0.5"
 openapi-generator = "7.27.0"
@@ -46,6 +50,10 @@ spring-cloud-dependencies = { module = "org.springframework.cloud:spring-cloud-d
 
 # Only raises the version that Spring Cloud brings to eureka-server
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
+
+# Only raise the compression libraries that the Kafka client brings to identity-service
+lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4" }
+snappy-java = { module = "org.xerial.snappy:snappy-java", version.ref = "snappy" }
 
 # Argon2id for the passwords of the emergency accounts of identity-service
 bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
