@@ -26,6 +26,13 @@ dependencies {
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
+    // Security: raises the compression libraries of the Kafka client. Remove them, with their
+    // entries of the catalog, when Spring Boot brings these versions or later ones.
+    constraints {
+        runtimeOnly(libs.lz4.java)
+        runtimeOnly(libs.snappy.java)
+    }
+
     testImplementation(project(":libs:arch-rules"))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
