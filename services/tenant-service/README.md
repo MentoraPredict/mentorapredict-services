@@ -2,11 +2,12 @@
 
 The module A service that holds the institution as a customer: its data, the modules it
 contracted and the lifecycle that decides whether its people can use the platform (TEN, level 1).
-This is its base (MPC-672): it installs the institution from the installation that
-[identity-service](../identity-service/README.md) announces, lets the administrator read and
-correct its data with a history of every change, and writes the state of the institution that the
-API Gateway authorizer reads. The routes of modules (MPC-153, MPC-157, MPC-655), parameters,
-suspension and events come in later tasks; see [Not built yet](#not-built-yet).
+It installs the institution from the installation that
+[identity-service](../identity-service/README.md) announces (MPC-672), lets the administrator read
+and correct its data with a history of every change, writes the state of the institution that the
+API Gateway authorizer reads, and lets the administrator turn its modules on and off, publishing an
+event for each change (MPC-153, MPC-157, MPC-655). Parameters and suspension come in later tasks;
+see [Not built yet](#not-built-yet).
 
 ## One institution per installation
 
@@ -25,17 +26,45 @@ erase it.
 ## API
 
 The contract is [`tenant-service.yaml`](../../libs/contracts/openapi/tenant-service.yaml); the build
-generates the interfaces the controllers implement. Every route asks for the role `ADM` in a token
-whose `tid` is the identifier of the installation; any other route is denied.
+generates the interfaces the controllers implement. Every route needs a token whose `tid` is the
+identifier of the installation, and most ask for the role `ADM`; any other route is denied.
 
-| Route | What it does |
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /v1/institution` | `ADM` | Reads the data of the institution |
+| `PATCH /v1/institution` | `ADM` | Corrects the fields sent; each changed field is written to `ten.institution_history` with its author (the `sub` of the token, when it is an identifier) and its previous value |
+| `GET /v1/modules` | any user of the institution | The name of the institution and the codes of the modules that are on (MPC-655) |
+| `GET /v1/module-settings` | `ADM` | Every module with `contracted`, `enabled`, `mandatory` and the modules it `requires` |
+| `PUT /v1/modules/{code}` | `ADM` | Turns a module on or off with `{"enabled": true}` (MPC-153, MPC-157) |
+
+`PATCH /v1/institution` answers `409` with `code: FUNDING_CONFLICTS_WITH_MODULE` when the new funding
+does not allow a module that is on. While the service has no installed institution the routes
+answer `503`.
+
+### Rules of the modules
+
+`PUT /v1/modules/{code}` applies them under a lock of the modules and the funding, so two requests
+cannot break one together. The change, its history entry (`subject` `MODULE`, the code as `field`,
+`true` or `false` as values) and its event are saved in one transaction.
+
+| Answer | When |
 | --- | --- |
-| `GET /v1/institution` | Reads the data of the institution |
-| `PATCH /v1/institution` | Corrects the fields sent; each changed field is written to `ten.institution_history` with its author (the `sub` of the token, when it is an identifier) and its previous value |
+| `200` | The module is as asked, whether it changed or it already was (then nothing is written nor published) |
+| `403` `NOT_CONTRACTED` | The institution did not contract a module that was asked to be on |
+| `404` | The code is not in the catalogue |
+| `409` `MANDATORY_MODULE` | MOD-01, MOD-03, MOD-04 and MOD-14 cannot be turned off |
+| `409` `MISSING_DEPENDENCY` | The modules it needs are off (`modules` lists them): MOD-07 needs MOD-04; MOD-15 needs MOD-01, MOD-03 and MOD-14 |
+| `409` `NOT_ALLOWED_FOR_FUNDING` | Pensions (MOD-09) only with a registered funding of `PARTICULAR` or `FISCOMISIONAL` |
 
-`PATCH` answers `409` with `code: FUNDING_CONFLICTS_WITH_MODULE` when the new funding does not allow
-a module that is on (pensions need `FISCOMISIONAL` or `PARTICULAR`). While the service has no
-installed institution the routes answer `503`.
+The `409` body is `application/problem+json` with `code` and, for dependencies, `modules`.
+
+### Module events
+
+Every change publishes `EVT-TEN-ModuloActivado` or `EVT-TEN-ModuloDesactivado` to the topic
+`mp.a.modulo.v1`; see [module-events-v1.md](../../libs/contracts/tenant/module-events-v1.md). The
+event goes through the outbox table `ten.module_outbox`: a relay sends the pending ones oldest first
+and marks each one only after Kafka acknowledged it. The relay is off unless `TEN_EVENTS_ENABLED`
+is `true`; until then the events wait in the table.
 
 ## Packages
 
@@ -43,11 +72,12 @@ NullAway checks everything under `ec.edu.mentora.tenant` (see `build.gradle.kts`
 
 | Package (under `ec.edu.mentora.tenant`) | What it holds |
 | --- | --- |
-| `domain.institution` | The institution, its data and corrections, the module catalogue and the funding rule |
-| `application.port.in` | What the service offers: read and correct the institution, install and publish it |
-| `application.port.out` | What it needs: the database, the installation announced by identity-service and the state for the authorizer |
+| `domain.institution` | The institution, its data and corrections, the module catalogue, the rules of the modules and the funding rule |
+| `application.port.in` | What the service offers: read and correct the institution, turn modules on and off, install and publish it |
+| `application.port.out` | What it needs: the database, the installation announced by identity-service, the state for the authorizer and the module events |
 | `application.institution` | The use cases |
-| `infrastructure.persistence` | PostgreSQL adapter, under row level security |
+| `infrastructure.persistence` | PostgreSQL adapter, under row level security, and the module outbox |
+| `infrastructure.messaging` | Publishes the module events to Kafka and repeats the delivery |
 | `infrastructure.valkey` | Reads the installation, writes `mp:authz:v1:institution:<tid>` and repeats it |
 | `infrastructure.config` | Wiring of the use cases |
 | `interfaces.rest` | The HTTP API; the generated interfaces and models are in `interfaces.rest.api` and `interfaces.rest.model` |
@@ -86,6 +116,12 @@ and the database exist before Flyway runs.
 | `TEN_IDENTITY_ISSUER` / `TEN_IDENTITY_JWKS_URI` | empty | Tokens that identity-service signs, with its `/oauth2/jwks` |
 | `TEN_INITIAL_INSTITUTION_NAME` | `Institución sin nombre` | Name until the administrator corrects it |
 | `TEN_SYNC_DELAY_MS` | `5000` | How often the institution is installed, if missing, and its state is written again |
+| `TEN_EVENTS_ENABLED` | `false` | Turns on the delivery of the module events; the changes are saved either way |
+| `TEN_KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | The Kafka brokers of the module events |
+
+The Compose broker is announced as `localhost`, so a container cannot reach it by name: in Compose
+the events stay off. To see them, run the service with `bootRun` as above plus
+`TEN_EVENTS_ENABLED=true` and start `docker compose up -d kafka`.
 
 ## Tests
 
@@ -96,15 +132,19 @@ and the database exist before Flyway runs.
 
 `build` runs the unit, component and architecture tests without Docker. `integrationTest` needs
 Docker: PostgreSQL with the restricted roles (including that one institution cannot see another and
-that history cannot be changed) and a real Valkey for the keys of the authorizer contract.
+that history cannot be changed), the change of a module with its history and its event, the
+outbox that only the relay can mark, and a real Valkey for the keys of the authorizer contract.
+The events are tested against a real Kafka broker (Testcontainers, `ModuleEventsKafkaIT`): their
+envelope, key and order, and what happens when the broker does not answer.
 
 ## Not built yet
 
-- Routes of modules and their rules: MPC-655, MPC-153 and MPC-157. The contract only lists what is
-  implemented; the catalogue of modules in `ModuleCatalogue` comes from the demo of the web
-  application and still has to be confirmed against RN-107 of DOC-REQ-04.
+- The catalogue of modules in `ModuleCatalogue` (mandatory modules and dependencies included) comes
+  from the demo of the web application and still has to be confirmed against RN-107 of DOC-REQ-04.
+  Every module that another one needs is mandatory today, so the rule that would forbid turning off
+  a module while others use it has no case to apply to and is not written.
 - Suspension, reactivation and its events (HU-TEN-006): `status` is always `ACTIVE` today.
-- Parameters and periods (HU-TEN-003, HU-TEN-005), and the events of the institution through the
-  outbox (`InstitucionCreada`, `ModuloActivado`).
+- Parameters and periods (HU-TEN-003, HU-TEN-005), `parametros` of the activation event, and
+  `InstitucionCreada`.
 - HU-TEN-001, whose scope for a single-institution installation is open in MPC-707.
 - Deployment in QA and the gateway routes (MPC-706).
