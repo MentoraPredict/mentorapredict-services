@@ -23,6 +23,29 @@ class JustificationTest {
   }
 
   @Test
+  void acceptsFileServiceEvidenceWithoutALegacyObjectKey() {
+    Justification item =
+        new Justification(
+            ID,
+            TENANT_ID,
+            RECORD_ID,
+            REPRESENTATIVE_ID,
+            "Reason",
+            null,
+            Justification.Status.REQUESTED,
+            REQUESTED_AT,
+            null,
+            null,
+            null,
+            "file-123",
+            "request-123");
+
+    assertThat(item.evidenceObjectKey()).isNull();
+    assertThat(item.evidenceFileId()).isEqualTo("file-123");
+    assertThat(item.idempotencyKey()).isEqualTo("request-123");
+  }
+
+  @Test
   void acceptsAnApprovedJustification() {
     Justification item =
         new Justification(

@@ -9,7 +9,10 @@ class LayerViolationsTest {
 
   @Test
   void h1RejectsADomainThatDependsOnTheApplicationLayer() {
-    Fixtures.assertRuleFails(LayerRules.H1_DOMAIN_IS_PURE, ROOT + "domain.UsesApplication");
+    Fixtures.assertRuleFails(
+        LayerRules.H1_DOMAIN_IS_PURE,
+        ROOT + "domain.UsesApplication",
+        "H1 domain must not depend on other layers or frameworks");
   }
 
   @Test
