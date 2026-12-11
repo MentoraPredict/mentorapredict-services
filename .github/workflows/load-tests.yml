@@ -3,11 +3,11 @@ name: Load tests
 # k6 load tests (tests/load; module A by default) against the QA or the production of a laboratory,
 # through its API Gateway.
 # - ci.yml calls it as job 9 (environment qa) in a pull request to qa or main and when a manual run of
-#   the CI asks for it. cd.yml calls it after the deployment of production (environment prod).
+#   the CI asks for it. cd.yml calls it after each deployment, of QA (qa) and of production (prod).
 #   It can also be run alone: Actions > Load tests > Run workflow.
 # - The GitHub environment is MOD-<lab>-QA or MOD-<lab>-PROD. It needs only the secret
 #   LOAD_PASSWORD: the user name is the account the deployment creates, and the address is asked to
-#   the account of the laboratory (LOAD_BASE_URL overrides it). Production takes only the smoke
+#   the account of the laboratory (LOAD_BASE_URL overrides it). Production does not take the stress
 #   profile; tests/load/lib/config.js enforces it too, and its environment waits for its reviewers.
 # - QA is tested in every laboratory that is on (TODOS); one that is off or not configured is skipped.
 # - It is red when an environment does not answer or crosses a threshold, and when no laboratory could
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       entorno:
-        description: Entorno que se prueba (producción solo admite el perfil smoke)
+        description: Entorno que se prueba (producción no admite el perfil stress)
         required: true
         type: choice
         options: [qa, prod]
@@ -189,7 +189,7 @@ jobs:
         env:
           SCRIPT: ${{ steps.check.outputs.script }}
           BASE_URL: ${{ steps.check.outputs.base_url }}
-          # config.js accepts only qa and prod, and only the smoke profile in prod.
+          # config.js accepts only qa and prod, and no stress profile in prod.
           TARGET_ENV: ${{ steps.check.outputs.target }}
           PROFILE: ${{ steps.check.outputs.profile }}
           SCENARIOS: ${{ steps.check.outputs.scenarios }}

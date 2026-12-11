@@ -25,8 +25,8 @@ import urllib.error
 import urllib.request
 
 PROFILES = ("smoke", "load", "stress")
-# The environments that can be tested. Production only takes the smoke profile: a minute of light,
-# read-mostly traffic that proves it answers; the heavier profiles look for the limit and belong in QA.
+# The environments that can be tested. Production takes the same load test as QA and the smoke one;
+# the stress profile looks for the limit of the service and belongs in QA.
 TARGETS = {"qa": "QA", "prod": "production"}
 SCENARIOS = ("public", "sign-in", "authorized")
 # A route that every installation answers without a token: any answer under 500 proves that the
@@ -50,8 +50,8 @@ def read_inputs(env: dict) -> dict:
     profile = env.get("PROFILE", "").strip() or "smoke"
     if profile not in PROFILES:
         raise InputError(f"PROFILE '{profile}' is unknown: use one of {', '.join(PROFILES)}.")
-    if target == "prod" and profile != "smoke":
-        raise InputError("In production only the smoke profile is allowed; run the heavier ones in QA.")
+    if target == "prod" and profile == "stress":
+        raise InputError("The stress profile is not allowed in production; run it in QA.")
     scenarios = [name.strip() for name in (env.get("SCENARIOS", "").strip() or ",".join(SCENARIOS)).split(",")]
     scenarios = [name for name in scenarios if name]
     unknown = [name for name in scenarios if name not in SCENARIOS]

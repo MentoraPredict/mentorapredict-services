@@ -18,8 +18,8 @@ Requests per second at the base of each profile. `RATE_FACTOR` multiplies all of
 | `PROFILE` | `public` | `sign-in` | `authorized` | Duration | Passes when |
 | --- | --- | --- | --- | --- | --- |
 | `smoke` (default) | 5 | 1 | 3 | 1 min | The thresholds below |
-| `load` | 40 | 4 | 20 | 5 min | The thresholds below |
-| `stress` | 40 to 160 | 4 to 16 | 20 to 80 | 16 min | The thresholds below. It doubles and quadruples the rate to find where the service stops answering in time |
+| `load` | 65 | 7 | 32 | 5 min | The thresholds below. 104 requests per second in all |
+| `stress` | 65 to 260 | 7 to 28 | 32 to 128 | 16 min | The thresholds below. It doubles and quadruples the rate to find where the service stops answering in time |
 
 Thresholds, all of them at the same time (a failed one ends k6 with a non-zero exit code). They come from the
 non-functional requirements of **DOC-REQ-07** (Confluence), section 6:
@@ -42,11 +42,18 @@ non-functional requirements of **DOC-REQ-07** (Confluence), section 6:
 
 The requirements are for the whole product: 2,000 requests per second in the peak hour, and 167 sign-ins per
 second for 30 minutes with peaks of 830 per second at the start of the school year (`RNF-EFI-021`,
-`RNF-EFI-023`, scenario `PF-05` of DOC-CAL-04). Neither the local stack nor the Learner Lab can reach that, and
-DOC-GES-02 and DOC-CAL-04 (section 6.5) run the first delivery at a reduced scale: about 50 simultaneous users
-for 5 minutes. `load` is that reduced load. The latencies keep their full value; the rates are the part that
-is scaled down. Do not present a pass here as proof of `RNF-EFI-021` or `RNF-EFI-023`, which need the
+`RNF-EFI-023`, scenario `PF-05` of DOC-CAL-04). Neither the local stack nor the Learner Lab can reach that yet.
+`load` is the part that belongs to `identity-service`: **104 requests per second**, the 5.2 % of the 2,000
+that PF-A-01 of DOC-A-CAL-04 gives it. The latencies keep their full value; the rates are the part that is
+scaled down. The sign-ins (7 per second, because each one hashes a password) are far below the 167 of
+`RNF-EFI-023`. Do not present a pass here as proof of `RNF-EFI-021` or `RNF-EFI-023`, which need the
 design-scale run of `RNF-EFI-034`.
+
+To go up towards the design scale, run with a factor (`RATE_FACTOR`, or `factor_de_tasa` in the workflow):
+2 gives 208 requests per second and 4 gives 416. **The API Gateway caps the whole installation** with its
+usage plan (`usage_plans` in `.github/scripts/environment_layers.py`: 500 per second, burst of 1,000). A
+request over that gets a `429`, which counts as an error here. Raise the plan together with the factor, and
+only after the QA has shown it holds the step before.
 
 ## The account
 
@@ -67,7 +74,7 @@ revoked at once with `POST /v1/users/{userId}/session-revocations`. The `sign-in
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `BASE_URL` | `http://localhost:8081` | `identity-service` or the API Gateway, with no trailing slash |
-| `TARGET_ENV` | | `qa` or `prod` when `BASE_URL` is not local; it names the environment, because the address does not. `prod` takes only `PROFILE=smoke` |
+| `TARGET_ENV` | | `qa` or `prod` when `BASE_URL` is not local; it names the environment, because the address does not. `prod` does not take `PROFILE=stress` |
 | `LOAD_USERNAME`, `LOAD_PASSWORD` | | The account. Required unless `SCENARIOS=public` |
 | `PROFILE` | `smoke` | `smoke`, `load` or `stress` |
 | `SCENARIOS` | `public,sign-in,authorized` | A comma-separated subset |
@@ -102,15 +109,17 @@ k6 run -e BASE_URL=$url -e TARGET_ENV=qa -e PROFILE=load --summary-export tests/
 ## In GitHub Actions
 
 The workflow `Load tests` (`.github/workflows/load-tests.yml`) runs `module-a.js` against the QA or the
-production of a laboratory. It runs in two places and can also be run alone (Actions > Load tests > Run
+production of a laboratory. The CI and the CD run it, and it can also be run alone (Actions > Load tests > Run
 workflow, choosing `entorno`):
 
 | Where | When | Environment |
 | --- | --- | --- |
 | Job `9. Pruebas de carga` of the CI (`ci.yml`) | Pull request to `qa` or `main`, and a manual run of the CI with `pruebas_de_carga` | `MOD-<lab>-QA` |
-| Job `6. Pruebas de carga en producción` of the CD (`cd.yml`) | After the deployment of production, on every push to `main` | `MOD-<lab>-PROD` |
+| Job `6. Pruebas de carga` of the CD (`cd.yml`) | After the deployment of QA, on every push to `qa` | `MOD-<lab>-QA` |
+| The same job | After the deployment of production, on every push to `main` | `MOD-<lab>-PROD` |
 
-Neither is part of the pull requests to `dev`, and no other job of the CI waits for the first one.
+All of them run the `load` profile (5 minutes). None is part of the pull requests to `dev`, and no other
+job of the CI waits for job 9. The version is not tagged when the test after a deployment fails.
 
 **What an environment needs: the secret `LOAD_PASSWORD`.** The rest is found by itself:
 
@@ -137,12 +146,11 @@ With `escenarios` set to `public` the account is not needed.
 
 **Switch for production.** The repository variable `LOAD_TESTS_PROD` (**Settings > Secrets and variables >
 Actions > Variables**) is on unless it is set to `false`. With `false`, the load tests of production do not run
-after the deployment, and a direct run with `entorno=prod` is skipped. QA has no switch: job 9 is part of the
-CI, and it is red while no laboratory is on.
+after the deployment, and a direct run with `entorno=prod` is skipped. QA has no switch: its load tests are
+red while no laboratory can be tested.
 
-**Production** takes only the `smoke` profile: about a minute of light traffic that proves the deployment
-answers. `lib/config.js` and the script of the workflow refuse `load` and `stress` there, because they look for
-the limit of the service. The job waits for the reviewers of `MOD-<lab>-PROD` and does not start without them.
+**Production** runs the same `load` test as QA. `lib/config.js` and the script of the workflow refuse
+`stress` there, because it looks for the limit of the service. The job waits for the reviewers of `MOD-<lab>-PROD` and does not start without them.
 It runs the same scenarios as QA, with `pruebascarga`, and leaves the sessions of `authorized` open. This
 is **provisional**, only while production holds fictitious data and until the team confirms whether it keeps
 load tests at all.

@@ -52,7 +52,9 @@ when it starts. Nothing to do by hand, also after a new or reset laboratory.
 Unlike the password of `adminmentorapredict`, this one is **not temporary**: nobody is asked to change
 it, and `pruebascarga` signs in with the value of `LOAD_PASSWORD` as it is.
 
-Without `LOAD_PASSWORD` there is no account and that environment is skipped by the load tests.
+Without `LOAD_PASSWORD` there is no account and that environment is skipped by the load tests. The CD
+runs them after every deployment of QA, so a push to `qa` with no laboratory that has the password ends red
+and the version is not tagged.
 
 **The password is the first one deployed.** Changing the secret later does not change the account,
 and the deployment warns about it. To change it, either rebuild the environment, or change it in the three places:
@@ -67,7 +69,8 @@ one.
 
 Set `LOAD_PASSWORD` there too, with **another value than in QA**. After a deployment, production runs
 the same load tests as QA with the same account name. Without the secret that job is red. The
-repository variable `LOAD_TESTS_PROD` set to `false` turns the tests off.
+repository variable `LOAD_TESTS_PROD` (**Settings > Secrets and variables > Actions > Variables**) is
+optional: the tests run unless you create it with the value `false`.
 
 **Provisional, and only while production is a laboratory with fictitious data.** `pruebascarga` is an
 administrator with a fixed password, reachable from the internet. It must be removed before real data.
