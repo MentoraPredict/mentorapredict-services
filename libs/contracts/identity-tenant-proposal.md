@@ -132,16 +132,16 @@ The following proposed names use `camelCase` in `data` to match the event
 catalogue; the common envelope already contains `tenantid`. If the payload also
 contains `tenantId`, producer and consumer must verify that both values match.
 Tenant IDs use Avro's UUID logical type, dates use its `date` logical type and
-timestamps use `timestamp-millis` (UTC). All schema fields are required. An
+timestamps use `timestamp-millis` (UTC). All schema fields are required, except `plan` and `ubicacionDatos` of `InstitucionCreada`. An
 empty list or map is valid; it is not equivalent to an absent field. Avro alone
 does not validate non-empty strings, AMIE syntax or authorization.
 
 | Event               | Field                | Proposed type         | Proposed presence                                                            |
 | ------------------- | -------------------- | --------------------- | ---------------------------------------------------------------------------- |
 | `InstitucionCreada` | `tenantId`           | UUID string           | Required.                                                                    |
-| `InstitucionCreada` | `plan`               | string                | Required.                                                                    |
+| `InstitucionCreada` | `plan`               | string                | Optional (null) until the platform has a plan catalogue.                     |
 | `InstitucionCreada` | `modulosContratados` | array of strings      | Required; may be empty if no modules are contracted.                         |
-| `InstitucionCreada` | `ubicacionDatos`     | string                | Required; allowed values to be agreed.                                       |
+| `InstitucionCreada` | `ubicacionDatos`     | string                | Optional (null) until the platform has a data-location catalogue.            |
 | `InstitucionCreada` | `fechaInicio`        | Avro date             | Required; institution start date.                                            |
 | `InstitucionCreada` | `amie`, `nombre`     | string                | Required in the proposed shared event; validation rules remain to be agreed. |
 | `ModuloActivado`    | `tenantId`, `modulo` | UUID string, string   | Required.                                                                    |

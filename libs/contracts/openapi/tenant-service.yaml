@@ -15,6 +15,12 @@ info:
     Cada vez que un módulo se enciende o se apaga el servicio publica en Kafka, por el tópico
     mp.a.modulo.v1, el evento EVT-TEN-ModuloActivado o EVT-TEN-ModuloDesactivado (ver
     libs/contracts/tenant/module-events-v1.md).
+
+    Cuando el administrador completa los datos de la institución (AMIE, sostenimiento, régimen,
+    distrito y área) el servicio la da de alta: registra la fecha en registeredAt y publica una sola
+    vez, por el tópico mp.a.institucion.v1, el evento EVT-TEN-InstitucionCreada (ver
+    libs/contracts/tenant/institution-events-v1.md). La cuenta del primer administrador no es de
+    este servicio: la crea identity-service al instalar.
 servers:
   - url: /
 tags:
@@ -308,10 +314,17 @@ paths:
     patch:
       tags: [institution]
       operationId: correctInstitution
-      summary: Corrige datos de la institución
+      summary: Completa o corrige los datos de la institución
       description: |
         Solo cambian los campos enviados. Cada cambio queda en el historial con su autor y el
         valor anterior. El AMIE, una vez escrito, se puede corregir pero no borrar.
+
+        Es también el alta de la institución (HU-TEN-001): la instalación ya trae la institución
+        con su nombre, y la petición que deja completos el AMIE, el sostenimiento, el régimen, el
+        distrito y el área la da de alta. En esa misma transacción se guarda registeredAt y el
+        evento EVT-TEN-InstitucionCreada queda en la bandeja de salida; después, nuevas
+        correcciones no lo repiten. Como hay una sola institución por instalación, no hay otro
+        AMIE con el que pueda chocar.
       security:
         - bearerAuth: []
       requestBody:
@@ -411,6 +424,12 @@ components:
           $ref: "#/components/schemas/AreaCode"
         status:
           $ref: "#/components/schemas/InstitutionStatusCode"
+        registeredAt:
+          type: string
+          format: date-time
+          description: |
+            Instante en que los datos quedaron completos y se dio de alta la institución; no
+            aparece mientras falte alguno. Una vez escrito no cambia.
     InstitutionCorrection:
       type: object
       description: Todos los campos son opcionales; los que faltan no cambian.

@@ -25,7 +25,7 @@ The topic is meant to be compacted by key, as the event catalogue says: the last
 
 ## Delivery
 
-- The event is written to `ten.module_outbox` in the same transaction as the change, its history entry included, so an event never exists without its change and a change never lacks its event.
+- The event is written to `ten.event_outbox` (shared with the institution events) in the same transaction as the change, its history entry included, so an event never exists without its change and a change never lacks its event.
 - A relay sends pending events oldest first and marks one as published only after the broker acknowledged it. If the broker fails, the event stays pending and the ones after it wait, so the order of a module is kept.
 - Delivery is at least once. A crash between the acknowledgement and the mark repeats the event with the same `id`. Consumers deduplicate by `id`.
 - Asking for the state a module already has changes nothing and publishes nothing.
@@ -34,5 +34,5 @@ The topic is meant to be compacted by key, as the event catalogue says: the last
 ## Not covered yet
 
 - Compatibility checks of the schemas in CI (MPC-135) and the common envelope (MPC-133, MPC-98). The JSON dates and instants are ISO 8601 text, not the Avro logical types.
-- `EVT-TEN-InstitucionCreada` and the suspension events (HU-TEN-006).
+- The suspension events (HU-TEN-006). `EVT-TEN-InstitucionCreada` is in [institution-events-v1.md](institution-events-v1.md).
 - Whether identity-service consumes these events: the documentation lists IDN as a consumer, but there is no task that needs it yet.
