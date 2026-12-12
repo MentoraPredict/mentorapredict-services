@@ -84,7 +84,7 @@ class GradingPeriodsRulesTest {
   }
 
   @Test
-  void aClassificationContradictsThePeriodsInForceOrScheduled() {
+  void aClassificationContradictsOnlyThePeriodsInForceToday() {
     ParameterHistory fourNow =
         new ParameterHistory(
             ParameterCode.GRADING_PERIODS, List.of(version(ParameterCatalogue.ORIGIN, 4)));
@@ -98,7 +98,7 @@ class GradingPeriodsRulesTest {
             List.of(version(ParameterCatalogue.ORIGIN, 4), version(TODAY.minusDays(30), 3)));
 
     assertThat(GradingPeriodsRules.contradicts(PUBLIC_ORDINARY, fourNow, TODAY)).isTrue();
-    assertThat(GradingPeriodsRules.contradicts(PUBLIC_ORDINARY, fourLater, TODAY)).isTrue();
+    assertThat(GradingPeriodsRules.contradicts(PUBLIC_ORDINARY, fourLater, TODAY)).isFalse();
     assertThat(GradingPeriodsRules.contradicts(PUBLIC_ORDINARY, fourBeforeThree, TODAY)).isFalse();
   }
 

@@ -3,7 +3,6 @@ package ec.edu.mentora.tenant.domain.parameter;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.parameter.ParameterRules.Reason;
 import java.time.LocalDate;
-import java.util.stream.Stream;
 
 /**
  * What an institution may choose as grading periods (HU-TEN-005). An ordinary public school works
@@ -35,17 +34,20 @@ public final class GradingPeriodsRules {
   }
 
   /**
-   * Whether the classification is an ordinary public school while a version that is in force today
-   * or starts later has another number of periods: the classification would contradict them.
+   * Whether the classification is an ordinary public school while the version in force today has
+   * another number of periods. A version that is only scheduled does not count: it can still be
+   * replaced before it starts.
    */
   public static boolean contradicts(
       Classification classification, ParameterHistory history, LocalDate today) {
     if (!classification.publicOrdinary()) {
       return false;
     }
-    return Stream.concat(history.at(today).stream(), history.startingAfter(today).stream())
+    return history
+        .at(today)
         .map(dated -> dated.version().value())
-        .anyMatch(
-            value -> value instanceof GradingPeriods periods && periods.count() != ORDINARY_PUBLIC);
+        .filter(
+            value -> value instanceof GradingPeriods periods && periods.count() != ORDINARY_PUBLIC)
+        .isPresent();
   }
 }
