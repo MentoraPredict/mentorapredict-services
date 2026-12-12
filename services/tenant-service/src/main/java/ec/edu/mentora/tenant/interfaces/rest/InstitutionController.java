@@ -4,19 +4,23 @@ import ec.edu.mentora.platform.tenant.TenantContext;
 import ec.edu.mentora.tenant.application.port.in.InstitutionUseCase;
 import ec.edu.mentora.tenant.application.port.in.InstitutionUseCase.CorrectionResult;
 import ec.edu.mentora.tenant.domain.institution.Area;
+import ec.edu.mentora.tenant.domain.institution.EducationModel;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
+import ec.edu.mentora.tenant.domain.institution.OfferType;
 import ec.edu.mentora.tenant.domain.institution.Regime;
 import ec.edu.mentora.tenant.interfaces.rest.api.InstitutionApi;
 import ec.edu.mentora.tenant.interfaces.rest.model.AreaCode;
+import ec.edu.mentora.tenant.interfaces.rest.model.EducationModelCode;
 import ec.edu.mentora.tenant.interfaces.rest.model.FundingCode;
 import ec.edu.mentora.tenant.interfaces.rest.model.InstitutionCorrection;
 import ec.edu.mentora.tenant.interfaces.rest.model.InstitutionData;
 import ec.edu.mentora.tenant.interfaces.rest.model.InstitutionStatusCode;
+import ec.edu.mentora.tenant.interfaces.rest.model.OfferTypeCode;
 import ec.edu.mentora.tenant.interfaces.rest.model.RegimeCode;
 import java.util.List;
 import java.util.Objects;
@@ -47,20 +51,30 @@ public class InstitutionController implements InstitutionApi {
     return switch (result.outcome()) {
       case CORRECTED -> ResponseEntity.ok(data(Objects.requireNonNull(result.institution())));
       case FUNDING_CONFLICTS_WITH_MODULE ->
-          throw rejection("The funding does not allow a module that is on");
+          throw rejection(
+              "FUNDING_CONFLICTS_WITH_MODULE", "The funding does not allow a module that is on");
+      case CLASSIFICATION_CONFLICTS_WITH_PERIODS ->
+          throw rejection(
+              "CLASSIFICATION_CONFLICTS_WITH_PERIODS",
+              "An ordinary public school has three grading periods, and the ones in force or"
+                  + " scheduled are not three");
     };
   }
 
   private static Correction correction(InstitutionCorrection request) {
     FundingCode funding = request.getFunding();
     RegimeCode regime = request.getRegime();
+    EducationModelCode model = request.getEducationModel();
+    OfferTypeCode offer = request.getOfferType();
     AreaCode area = request.getArea();
     return new Correction(
         request.getName(),
         request.getAmie(),
         new Classification(
             funding == null ? null : Funding.valueOf(funding.getValue()),
-            regime == null ? null : Regime.valueOf(regime.getValue())),
+            regime == null ? null : Regime.valueOf(regime.getValue()),
+            model == null ? null : EducationModel.valueOf(model.getValue()),
+            offer == null ? null : OfferType.valueOf(offer.getValue())),
         new Location(request.getDistrict(), area == null ? null : Area.valueOf(area.getValue())));
   }
 
@@ -73,6 +87,8 @@ public class InstitutionController implements InstitutionApi {
         .amie(profile.amie())
         .funding(code(profile.classification().funding()))
         .regime(code(profile.classification().regime()))
+        .educationModel(code(profile.classification().educationModel()))
+        .offerType(code(profile.classification().offerType()))
         .district(profile.location().district())
         .area(code(profile.location().area()));
   }
@@ -85,13 +101,20 @@ public class InstitutionController implements InstitutionApi {
     return regime == null ? null : RegimeCode.fromValue(regime.name());
   }
 
+  private static @Nullable EducationModelCode code(@Nullable EducationModel model) {
+    return model == null ? null : EducationModelCode.fromValue(model.name());
+  }
+
+  private static @Nullable OfferTypeCode code(@Nullable OfferType offer) {
+    return offer == null ? null : OfferTypeCode.fromValue(offer.name());
+  }
+
   private static @Nullable AreaCode code(@Nullable Area area) {
     return area == null ? null : AreaCode.fromValue(area.name());
   }
 
   /** A 409 whose body names the reason, as the contract says; see {@link ApiErrors}. */
-  private static RuleRejection rejection(String detail) {
-    return new RuleRejection(
-        HttpStatus.CONFLICT, "FUNDING_CONFLICTS_WITH_MODULE", detail, List.of());
+  private static RuleRejection rejection(String code, String detail) {
+    return new RuleRejection(HttpStatus.CONFLICT, code, detail, List.of());
   }
 }

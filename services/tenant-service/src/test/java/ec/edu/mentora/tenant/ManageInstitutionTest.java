@@ -7,6 +7,7 @@ import ec.edu.mentora.tenant.application.ServiceUnavailableException;
 import ec.edu.mentora.tenant.application.institution.ManageInstitution;
 import ec.edu.mentora.tenant.application.port.in.InstitutionUseCase.CorrectionResult;
 import ec.edu.mentora.tenant.application.port.in.InstitutionUseCase.CorrectionResult.Outcome;
+import ec.edu.mentora.tenant.domain.institution.EducationModel;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
@@ -17,6 +18,13 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import ec.edu.mentora.tenant.domain.institution.OfferType;
+import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
+import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
+import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
+import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
+import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
+import ec.edu.mentora.tenant.domain.parameter.PeriodType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -102,6 +110,71 @@ class ManageInstitutionTest {
     store.setModules(List.of(new InstitutionModule(ModuleCatalogue.PENSIONS, true, true)));
 
     CorrectionResult result = institutions.correct(id, author, funding(Funding.PARTICULAR));
+
+    assertThat(result.outcome()).isEqualTo(Outcome.CORRECTED);
+  }
+
+  private static Correction classified(Funding funding, EducationModel model, OfferType offer) {
+    return new Correction(
+        null, null, new Classification(funding, null, model, offer), new Location(null, null));
+  }
+
+  private static ParameterHistory periods(int count) {
+    return new ParameterHistory(
+        ParameterCode.GRADING_PERIODS,
+        List.of(
+            new ParameterVersion(
+                ParameterCode.GRADING_PERIODS,
+                new GradingPeriods(count, PeriodType.OTRO),
+                ParameterCatalogue.ORIGIN,
+                null,
+                Instant.EPOCH,
+                null)));
+  }
+
+  @Test
+  void theModelAndTheOfferAreCorrectedAndRecordedLikeAnyOtherField() {
+    CorrectionResult result =
+        institutions.correct(
+            id,
+            author,
+            classified(null, EducationModel.INTERCULTURAL_BILINGUE, OfferType.EXTRAORDINARIA));
+
+    assertThat(result.outcome()).isEqualTo(Outcome.CORRECTED);
+    assertThat(store.history())
+        .extracting(entry -> entry.change().field())
+        .containsExactlyInAnyOrder("educationModel", "offerType");
+  }
+
+  @Test
+  void anOrdinaryPublicClassificationIsRejectedWhilePeriodsAreNotThree() {
+    store.setPeriods(periods(4));
+
+    CorrectionResult result =
+        institutions.correct(id, author, classified(Funding.FISCAL, null, null));
+
+    assertThat(result.outcome()).isEqualTo(Outcome.CLASSIFICATION_CONFLICTS_WITH_PERIODS);
+    assertThat(institutions.read(id).profile().classification().funding()).isNull();
+    assertThat(store.history()).isEmpty();
+  }
+
+  @Test
+  void anOrdinaryPublicClassificationIsAcceptedWhilePeriodsAreThree() {
+    store.setPeriods(periods(3));
+
+    CorrectionResult result =
+        institutions.correct(id, author, classified(Funding.FISCAL, null, null));
+
+    assertThat(result.outcome()).isEqualTo(Outcome.CORRECTED);
+  }
+
+  @Test
+  void aBilingualPublicSchoolMayKeepFourPeriods() {
+    store.setPeriods(periods(4));
+
+    CorrectionResult result =
+        institutions.correct(
+            id, author, classified(Funding.FISCAL, EducationModel.INTERCULTURAL_BILINGUE, null));
 
     assertThat(result.outcome()).isEqualTo(Outcome.CORRECTED);
   }

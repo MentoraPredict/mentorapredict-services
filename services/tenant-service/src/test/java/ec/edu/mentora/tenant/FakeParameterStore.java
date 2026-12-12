@@ -1,6 +1,8 @@
 package ec.edu.mentora.tenant;
 
 import ec.edu.mentora.tenant.application.port.out.ParameterStorePort;
+import ec.edu.mentora.tenant.domain.institution.Funding;
+import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
@@ -20,12 +22,15 @@ public final class FakeParameterStore implements ParameterStorePort {
   private final Map<ParameterCode, List<ParameterVersion>> versions =
       new EnumMap<>(ParameterCode.class);
 
+  private Classification classification = new Classification(Funding.PARTICULAR, null);
+
   public FakeParameterStore() {
     reset();
   }
 
   /** Goes back to what a new institution has: the initial value of every parameter. */
   public void reset() {
+    classification = new Classification(Funding.PARTICULAR, null);
     versions.clear();
     for (ParameterCode code : ParameterCode.values()) {
       List<ParameterVersion> initial = new ArrayList<>();
@@ -41,6 +46,16 @@ public final class FakeParameterStore implements ParameterStorePort {
     }
   }
 
+  /** How the institution is classified, which decides what its periods may be. */
+  public void classify(Classification classification) {
+    this.classification = classification;
+  }
+
+  /** Adds a version without asking the rules, to start from a state the use cases cannot reach. */
+  public void seed(ParameterVersion version) {
+    versions.get(version.code()).add(version);
+  }
+
   @Override
   public ParameterHistory history(UUID institutionId, ParameterCode code) {
     return new ParameterHistory(code, versions.get(code));
@@ -49,7 +64,8 @@ public final class FakeParameterStore implements ParameterStorePort {
   @Override
   public Verdict save(UUID institutionId, ParameterVersion version, LocalDate today) {
     Verdict verdict =
-        ParameterRules.check(history(institutionId, version.code()), version.validFrom(), today);
+        ParameterRules.check(
+            history(institutionId, version.code()), version, classification, today);
     if (verdict.allowed()) {
       versions.get(version.code()).add(version);
     }

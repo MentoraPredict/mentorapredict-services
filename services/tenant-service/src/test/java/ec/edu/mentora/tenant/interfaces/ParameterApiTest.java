@@ -9,7 +9,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ec.edu.mentora.tenant.FakeParameterStore;
-import ec.edu.mentora.tenant.application.parameter.ManageParameters;
+import ec.edu.mentora.tenant.domain.institution.EducationModel;
+import ec.edu.mentora.tenant.domain.institution.Funding;
+import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
+import ec.edu.mentora.tenant.domain.institution.OfferType;
+import ec.edu.mentora.tenant.domain.institution.SchoolCalendar;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -45,7 +49,7 @@ class ParameterApiTest {
   }
 
   private static LocalDate today() {
-    return LocalDate.now(ManageParameters.INSTITUTION_ZONE);
+    return LocalDate.now(SchoolCalendar.ZONE);
   }
 
   private static RequestPostProcessor administrator() {
@@ -222,5 +226,56 @@ class ParameterApiTest {
     change("{}", administrator()).andExpect(status().isBadRequest());
 
     assertThat(store.history(TestInstitution.ID, ParameterCode.GRADING_PERIODS).all()).hasSize(1);
+  }
+
+  private void classify(Funding funding, EducationModel model, OfferType offer) {
+    store.classify(new Classification(funding, null, model, offer));
+  }
+
+  @Test
+  void aChangeOfPeriodsThatStartsTodayIsRefusedBecauseItRulesAComingYear() throws Exception {
+    change(body(2, "QUIMESTRAL", today(), null), administrator())
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("VALID_FROM_NOT_AFTER_TODAY"));
+  }
+
+  @Test
+  void anOrdinaryPublicSchoolAcceptsOnlyThreePeriods() throws Exception {
+    classify(Funding.FISCAL, null, null);
+
+    change(body(2, "OTRO", today().plusDays(30), null), administrator())
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PERIODS_MUST_BE_THREE"));
+    change(body(3, "TRIMESTRAL", today().plusDays(30), null), administrator())
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void aBilingualOrExtraordinaryPublicSchoolAcceptsTwoOrMore() throws Exception {
+    classify(Funding.FISCAL, EducationModel.INTERCULTURAL_BILINGUE, null);
+
+    change(body(2, "OTRO", today().plusDays(30), null), administrator()).andExpect(status().isOk());
+  }
+
+  @Test
+  void aSchoolThatIsNotPublicAcceptsTwoToTwelveAndNothingElse() throws Exception {
+    classify(Funding.MUNICIPAL, null, null);
+
+    change(body(1, "OTRO", today().plusDays(30), null), administrator())
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PERIODS_OUT_OF_RANGE"));
+    change(body(13, "OTRO", today().plusDays(30), null), administrator())
+        .andExpect(status().isBadRequest());
+    change(body(12, "OTRO", today().plusDays(30), null), administrator())
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void withoutAFundingTheChangeIsRefused() throws Exception {
+    classify(null, null, null);
+
+    change(body(3, "TRIMESTRAL", today().plusDays(30), null), administrator())
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("FUNDING_NOT_REGISTERED"));
   }
 }

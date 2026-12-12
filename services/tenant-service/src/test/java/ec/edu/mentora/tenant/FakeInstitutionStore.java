@@ -1,14 +1,19 @@
 package ec.edu.mentora.tenant;
 
 import ec.edu.mentora.tenant.application.port.out.InstitutionStorePort;
+import ec.edu.mentora.tenant.domain.institution.CorrectionVerdict;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
+import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
 import ec.edu.mentora.tenant.domain.institution.ModuleChange;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules.Verdict;
 import ec.edu.mentora.tenant.domain.institution.ModuleSwitched;
+import ec.edu.mentora.tenant.domain.institution.SchoolCalendar;
+import ec.edu.mentora.tenant.domain.parameter.GradingPeriodsRules;
+import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +30,7 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
   private List<InstitutionModule> modules = List.of();
   private final List<Entry> history = new ArrayList<>();
   private final List<ModuleSwitched> switched = new ArrayList<>();
+  private @Nullable ParameterHistory periods;
 
   @Override
   public Optional<UUID> installedId() {
@@ -37,6 +43,7 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
     modules = List.copyOf(installedModules);
     history.clear();
     switched.clear();
+    periods = null;
   }
 
   @Override
@@ -50,15 +57,20 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
   }
 
   @Override
-  public boolean correct(
+  public CorrectionVerdict correct(
       Institution corrected, List<FieldChange> changes, @Nullable UUID authorId, Instant at) {
-    if (ModuleCatalogue.conflictsWithFunding(
-        modules, corrected.profile().classification().funding())) {
-      return false;
+    Classification classification = corrected.profile().classification();
+    if (ModuleCatalogue.conflictsWithFunding(modules, classification.funding())) {
+      return CorrectionVerdict.FUNDING_CONFLICTS_WITH_MODULE;
+    }
+    ParameterHistory known = periods;
+    if (known != null
+        && GradingPeriodsRules.contradicts(classification, known, SchoolCalendar.dayOf(at))) {
+      return CorrectionVerdict.CLASSIFICATION_CONFLICTS_WITH_PERIODS;
     }
     institution = corrected;
     changes.forEach(change -> history.add(new Entry(corrected.id(), authorId, change)));
-    return true;
+    return CorrectionVerdict.SAVED;
   }
 
   @Override
@@ -89,6 +101,11 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
       switched.add(new ModuleSwitched(UUID.randomUUID(), code, enabled, change.at()));
     }
     return verdict;
+  }
+
+  /** The grading periods that a correction of the classification has to respect. */
+  public void setPeriods(ParameterHistory history) {
+    periods = history;
   }
 
   /** Replaces the modules, to start a test from a state the use cases cannot reach. */

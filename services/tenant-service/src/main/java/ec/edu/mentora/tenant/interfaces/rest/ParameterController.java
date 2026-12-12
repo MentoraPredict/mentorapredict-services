@@ -57,21 +57,23 @@ public class ParameterController implements ParametersApi {
     ChangeResult result =
         parameters.change(TenantContext.require(), SignedInUser.id(), parameter, request(change));
     Reason reason = result.verdict().reason();
+    if (reason == Reason.ALLOWED) {
+      return ResponseEntity.ok(ParameterMapper.version(Objects.requireNonNull(result.added())));
+    }
+    throw new RuleRejection(HttpStatus.CONFLICT, reason.name(), detail(reason), List.of());
+  }
+
+  private static String detail(Reason reason) {
     return switch (reason) {
-      case ALLOWED ->
-          ResponseEntity.ok(ParameterMapper.version(Objects.requireNonNull(result.added())));
-      case VALID_FROM_IN_THE_PAST ->
-          throw new RuleRejection(
-              HttpStatus.CONFLICT,
-              reason.name(),
-              "The version cannot start before today",
-              List.of());
-      case VALID_FROM_NOT_AFTER_LATEST ->
-          throw new RuleRejection(
-              HttpStatus.CONFLICT,
-              reason.name(),
-              "The version has to start after the newest one",
-              List.of());
+      case ALLOWED -> throw new IllegalArgumentException("An allowed version has no rejection");
+      case VALID_FROM_IN_THE_PAST -> "The version cannot start before today";
+      case VALID_FROM_NOT_AFTER_LATEST -> "The version has to start after the newest one";
+      case VALID_FROM_NOT_AFTER_TODAY ->
+          "The grading periods only change for a coming school year: start after today";
+      case FUNDING_NOT_REGISTERED ->
+          "The funding of the institution is not registered, so its periods are not known";
+      case PERIODS_MUST_BE_THREE -> "An ordinary public school has three grading periods";
+      case PERIODS_OUT_OF_RANGE -> "The grading periods must be from 2 to 12";
     };
   }
 

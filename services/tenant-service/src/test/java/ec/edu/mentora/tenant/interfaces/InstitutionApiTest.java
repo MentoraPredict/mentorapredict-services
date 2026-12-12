@@ -8,6 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ec.edu.mentora.tenant.FakeInstitutionStore;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
+import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
+import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
+import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
+import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
+import ec.edu.mentora.tenant.domain.parameter.PeriodType;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,5 +107,53 @@ class InstitutionApiTest {
   @Test
   void aRouteWithoutARuleIsDenied() throws Exception {
     mvc.perform(get("/v1/modules").with(administrator())).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void theModelAndTheOfferAreCorrectedAndRead() throws Exception {
+    mvc.perform(
+            patch("/v1/institution")
+                .with(administrator())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"educationModel\":\"INTERCULTURAL_BILINGUE\",\"offerType\":\"EXTRAORDINARIA\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.educationModel").value("INTERCULTURAL_BILINGUE"))
+        .andExpect(jsonPath("$.offerType").value("EXTRAORDINARIA"));
+    mvc.perform(get("/v1/institution").with(administrator()))
+        .andExpect(jsonPath("$.educationModel").value("INTERCULTURAL_BILINGUE"));
+  }
+
+  @Test
+  void anUnknownModelIsABadRequest() throws Exception {
+    mvc.perform(
+            patch("/v1/institution")
+                .with(administrator())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"educationModel\":\"OTHER\"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void anOrdinaryPublicClassificationWhilePeriodsAreNotThreeAnswers409() throws Exception {
+    store.setPeriods(
+        new ParameterHistory(
+            ParameterCode.GRADING_PERIODS,
+            List.of(
+                new ParameterVersion(
+                    ParameterCode.GRADING_PERIODS,
+                    new GradingPeriods(4, PeriodType.OTRO),
+                    ParameterCatalogue.ORIGIN,
+                    null,
+                    Instant.EPOCH,
+                    null))));
+
+    mvc.perform(
+            patch("/v1/institution")
+                .with(administrator())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"funding\":\"FISCAL\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CLASSIFICATION_CONFLICTS_WITH_PERIODS"));
   }
 }

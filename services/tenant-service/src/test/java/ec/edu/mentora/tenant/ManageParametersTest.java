@@ -10,6 +10,7 @@ import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import ec.edu.mentora.tenant.domain.parameter.ParameterRules.Reason;
+import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
 import ec.edu.mentora.tenant.domain.parameter.PeriodType;
 import java.time.Clock;
 import java.time.Instant;
@@ -40,9 +41,12 @@ class ManageParametersTest {
 
   @Test
   void todayIsTheDayInEcuadorNotTheDayInUtc() {
-    assertThat(change(request(2, TODAY, null)).verdict().allowed()).isTrue();
+    // It is the night of the 11th in Ecuador and already the 12th in UTC.
     assertThat(change(request(4, TODAY.minusDays(1), null)).verdict().reason())
         .isEqualTo(Reason.VALID_FROM_IN_THE_PAST);
+    assertThat(change(request(2, TODAY, null)).verdict().reason())
+        .isEqualTo(Reason.VALID_FROM_NOT_AFTER_TODAY);
+    assertThat(change(request(2, TODAY.plusDays(1), null)).verdict().allowed()).isTrue();
   }
 
   @Test
@@ -91,7 +95,14 @@ class ManageParametersTest {
 
   @Test
   void withoutADayTheValueIsTheOneOfToday() {
-    change(request(2, TODAY, null));
+    store.seed(
+        new ParameterVersion(
+            ParameterCode.GRADING_PERIODS,
+            new GradingPeriods(2, PeriodType.QUIMESTRAL),
+            TODAY.minusDays(10),
+            null,
+            NOW,
+            null));
     change(request(4, TODAY.plusDays(1), null));
 
     GradingPeriods now =
