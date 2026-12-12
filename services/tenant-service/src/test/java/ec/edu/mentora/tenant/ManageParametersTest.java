@@ -3,6 +3,7 @@ package ec.edu.mentora.tenant;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.edu.mentora.tenant.application.parameter.ManageParameters;
+import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.ArchiveResult;
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.ChangeResult;
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.Current;
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.NewVersion;
@@ -131,5 +132,43 @@ class ManageParametersTest {
             parameters.valueAt(
                 id, ParameterCode.GRADING_PERIODS, ParameterCatalogue.ORIGIN.minusDays(1)))
         .isEmpty();
+  }
+
+  @Test
+  void anArchivedVersionStopsCountingButStaysAndACorrectedOneCanStartTheSameDay() {
+    LocalDate day = TODAY.plusDays(60);
+    change(request(4, day, "Resolución equivocada"));
+
+    ArchiveResult archived = parameters.archive(id, author, ParameterCode.GRADING_PERIODS, day);
+
+    assertThat(archived.verdict().allowed()).isTrue();
+    assertThat(archived.archived().archivedBy()).isEqualTo(author);
+    assertThat(archived.archived().archivedAt()).isEqualTo(NOW);
+    assertThat(archived.archived().version().supportingDocument())
+        .isEqualTo("Resolución equivocada");
+    assertThat(parameters.list(id).getFirst().scheduled()).isEmpty();
+    assertThat(parameters.history(id, ParameterCode.GRADING_PERIODS).all()).hasSize(1);
+    assertThat(parameters.archived(id, ParameterCode.GRADING_PERIODS)).hasSize(1);
+
+    assertThat(change(request(3, day, "Resolución correcta")).verdict().allowed()).isTrue();
+    assertThat(parameters.list(id).getFirst().scheduled()).hasSize(1);
+  }
+
+  @Test
+  void aVersionThatAlreadyRulesCannotBeArchived() {
+    ArchiveResult result =
+        parameters.archive(id, author, ParameterCode.GRADING_PERIODS, ParameterCatalogue.ORIGIN);
+
+    assertThat(result.verdict().reason()).isEqualTo(Reason.VERSION_NOT_SCHEDULED);
+    assertThat(result.archived()).isNull();
+    assertThat(parameters.archived(id, ParameterCode.GRADING_PERIODS)).isEmpty();
+  }
+
+  @Test
+  void aDayWithoutAVersionCannotBeArchived() {
+    ArchiveResult result =
+        parameters.archive(id, author, ParameterCode.GRADING_PERIODS, TODAY.plusDays(5));
+
+    assertThat(result.verdict().reason()).isEqualTo(Reason.VERSION_NOT_FOUND);
   }
 }

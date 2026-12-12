@@ -3,6 +3,7 @@ package ec.edu.mentora.tenant.interfaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -277,5 +278,56 @@ class ParameterApiTest {
     change(body(3, "TRIMESTRAL", today().plusDays(30), null), administrator())
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("FUNDING_NOT_REGISTERED"));
+  }
+
+  private ResultActions archive(String day, RequestPostProcessor user) throws Exception {
+    return mvc.perform(post(PERIODS + "/versions/" + day + "/archive").with(user));
+  }
+
+  @Test
+  void anAdministratorArchivesAScheduledVersionAndTheHistoryKeepsIt() throws Exception {
+    LocalDate day = today().plusDays(60);
+    change(body(4, "OTRO", day, null), administrator()).andExpect(status().isOk());
+
+    archive(day.toString(), administrator())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.validFrom").value(day.toString()))
+        .andExpect(jsonPath("$.archivedAt").exists())
+        .andExpect(jsonPath("$.archivedBy").value(ADMINISTRATOR))
+        .andExpect(jsonPath("$.validUntil").doesNotExist());
+
+    mvc.perform(get("/v1/parameters").with(teacher()))
+        .andExpect(jsonPath("$.parameters[0].scheduled").isEmpty());
+    mvc.perform(get(PERIODS + "/history").with(administrator()))
+        .andExpect(jsonPath("$.versions.length()").value(2))
+        .andExpect(jsonPath("$.versions[1].archivedAt").exists());
+    change(body(3, "TRIMESTRAL", day, null), administrator()).andExpect(status().isOk());
+  }
+
+  @Test
+  void aVersionThatAlreadyRulesAnswers409() throws Exception {
+    archive("2000-01-01", administrator())
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("VERSION_NOT_SCHEDULED"));
+  }
+
+  @Test
+  void aDayWithoutAVersionOrAnUnknownParameterAnswers404() throws Exception {
+    archive(today().plusDays(5).toString(), administrator()).andExpect(status().isNotFound());
+    mvc.perform(
+            post("/v1/parameters/OTHER/versions/" + today().plusDays(5) + "/archive")
+                .with(administrator()))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void onlyAnAdministratorArchivesAndTheDayHasToBeADate() throws Exception {
+    LocalDate day = today().plusDays(60);
+
+    archive(day.toString(), teacher()).andExpect(status().isForbidden());
+    archive(day.toString(), ofAnotherInstitution()).andExpect(status().isForbidden());
+    mvc.perform(post(PERIODS + "/versions/" + day + "/archive"))
+        .andExpect(status().isUnauthorized());
+    archive("manana", administrator()).andExpect(status().isBadRequest());
   }
 }

@@ -90,6 +90,8 @@ class SecurityConfiguration {
           .hasRole("ADM")
           .requestMatchers(HttpMethod.PUT, "/v1/parameters/*")
           .hasRole("ADM")
+          .requestMatchers(HttpMethod.POST, "/v1/parameters/*/versions/*/archive")
+          .hasRole("ADM")
           .anyRequest()
           .denyAll();
     }

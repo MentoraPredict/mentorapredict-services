@@ -2,6 +2,7 @@ package ec.edu.mentora.tenant.interfaces.rest;
 
 import ec.edu.mentora.platform.tenant.TenantContext;
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase;
+import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.ArchiveResult;
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.ChangeResult;
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.NewVersion;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
@@ -47,8 +48,11 @@ public class ParameterController implements ParametersApi {
 
   @Override
   public ResponseEntity<ParameterHistory> readParameterHistory(String code) {
+    ParameterCode parameter = known(code);
     return ResponseEntity.ok(
-        ParameterMapper.history(parameters.history(TenantContext.require(), known(code))));
+        ParameterMapper.history(
+            parameters.history(TenantContext.require(), parameter),
+            parameters.archived(TenantContext.require(), parameter)));
   }
 
   @Override
@@ -74,6 +78,24 @@ public class ParameterController implements ParametersApi {
           "The funding of the institution is not registered, so its periods are not known";
       case PERIODS_MUST_BE_THREE -> "An ordinary public school has three grading periods";
       case PERIODS_OUT_OF_RANGE -> "The grading periods must be from 2 to 12";
+      case VERSION_NOT_FOUND -> "The parameter has no version that starts that day";
+      case VERSION_NOT_SCHEDULED -> "Only a version that has not started can be archived";
+    };
+  }
+
+  @Override
+  public ResponseEntity<ParameterVersion> archiveParameterVersion(
+      String code, LocalDate validFrom) {
+    ArchiveResult result =
+        parameters.archive(TenantContext.require(), SignedInUser.id(), known(code), validFrom);
+    Reason reason = result.verdict().reason();
+    return switch (reason) {
+      case ALLOWED ->
+          ResponseEntity.ok(ParameterMapper.archived(Objects.requireNonNull(result.archived())));
+      case VERSION_NOT_FOUND ->
+          throw problem(HttpStatus.NOT_FOUND, "The parameter has no version that starts that day");
+      default ->
+          throw new RuleRejection(HttpStatus.CONFLICT, reason.name(), detail(reason), List.of());
     };
   }
 

@@ -2,6 +2,7 @@ package ec.edu.mentora.tenant.interfaces.rest;
 
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.Current;
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase.NewVersion;
+import ec.edu.mentora.tenant.domain.parameter.ArchivedVersion;
 import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
 import ec.edu.mentora.tenant.domain.parameter.ParameterHistory.Dated;
 import ec.edu.mentora.tenant.domain.parameter.ParameterValue;
@@ -9,6 +10,8 @@ import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
 import ec.edu.mentora.tenant.domain.parameter.PeriodType;
 import ec.edu.mentora.tenant.interfaces.rest.model.GradingPeriodsType;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -21,10 +24,33 @@ final class ParameterMapper {
         current.stream().map(ParameterMapper::parameter).toList());
   }
 
+  /** The versions that count and the archived ones, from the oldest start. */
   static ec.edu.mentora.tenant.interfaces.rest.model.ParameterHistory history(
-      ec.edu.mentora.tenant.domain.parameter.ParameterHistory history) {
+      ec.edu.mentora.tenant.domain.parameter.ParameterHistory history,
+      List<ArchivedVersion> archived) {
+    List<ec.edu.mentora.tenant.interfaces.rest.model.ParameterVersion> versions =
+        new ArrayList<>(history.all().stream().map(ParameterMapper::version).toList());
+    archived.stream().map(ParameterMapper::archived).forEach(versions::add);
+    versions.sort(
+        Comparator.comparing(
+            ec.edu.mentora.tenant.interfaces.rest.model.ParameterVersion::getValidFrom));
     return new ec.edu.mentora.tenant.interfaces.rest.model.ParameterHistory(
-        code(history.code()), history.all().stream().map(ParameterMapper::version).toList());
+        code(history.code()), List.copyOf(versions));
+  }
+
+  /** An archived version: it has no last day, because it never rules. */
+  static ec.edu.mentora.tenant.interfaces.rest.model.ParameterVersion archived(
+      ArchivedVersion archived) {
+    ParameterVersion version = archived.version();
+    return new ec.edu.mentora.tenant.interfaces.rest.model.ParameterVersion(
+            code(version.code()),
+            value(version.value()),
+            version.validFrom(),
+            version.createdAt().atOffset(ZoneOffset.UTC))
+        .createdBy(version.authorId())
+        .supportingDocument(version.supportingDocument())
+        .archivedBy(archived.archivedBy())
+        .archivedAt(archived.archivedAt().atOffset(ZoneOffset.UTC));
   }
 
   static ec.edu.mentora.tenant.interfaces.rest.model.ParameterVersion version(Dated dated) {

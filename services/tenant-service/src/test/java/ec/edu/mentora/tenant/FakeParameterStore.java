@@ -3,6 +3,8 @@ package ec.edu.mentora.tenant;
 import ec.edu.mentora.tenant.application.port.out.ParameterStorePort;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
+import ec.edu.mentora.tenant.domain.parameter.Archival;
+import ec.edu.mentora.tenant.domain.parameter.ArchivedVersion;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
@@ -22,6 +24,7 @@ public final class FakeParameterStore implements ParameterStorePort {
   private final Map<ParameterCode, List<ParameterVersion>> versions =
       new EnumMap<>(ParameterCode.class);
 
+  private final List<ArchivedVersion> archived = new ArrayList<>();
   private Classification classification = new Classification(Funding.PARTICULAR, null);
 
   public FakeParameterStore() {
@@ -32,6 +35,7 @@ public final class FakeParameterStore implements ParameterStorePort {
   public void reset() {
     classification = new Classification(Funding.PARTICULAR, null);
     versions.clear();
+    archived.clear();
     for (ParameterCode code : ParameterCode.values()) {
       List<ParameterVersion> initial = new ArrayList<>();
       initial.add(
@@ -59,6 +63,28 @@ public final class FakeParameterStore implements ParameterStorePort {
   @Override
   public ParameterHistory history(UUID institutionId, ParameterCode code) {
     return new ParameterHistory(code, versions.get(code));
+  }
+
+  @Override
+  public List<ArchivedVersion> archived(UUID institutionId, ParameterCode code) {
+    return archived.stream().filter(each -> each.version().code() == code).toList();
+  }
+
+  @Override
+  public Verdict archive(
+      UUID institutionId, ParameterCode code, LocalDate validFrom, Archival archival) {
+    Verdict verdict =
+        ParameterRules.checkArchive(history(institutionId, code), validFrom, archival.today());
+    if (verdict.allowed()) {
+      ParameterVersion version =
+          versions.get(code).stream()
+              .filter(each -> each.validFrom().equals(validFrom))
+              .findFirst()
+              .orElseThrow();
+      versions.get(code).remove(version);
+      archived.add(new ArchivedVersion(version, archival.authorId(), archival.at()));
+    }
+    return verdict;
   }
 
   @Override
