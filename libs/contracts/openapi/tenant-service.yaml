@@ -180,7 +180,9 @@ paths:
       description: |
         Nunca modifica una versión anterior. El validFrom no puede ser anterior a hoy ni
         igual o anterior al de la última versión. Cada versión guarda quién la añadió y cuándo.
-        Los valores de cada parámetro y sus reglas están en ParameterValue.
+        Los valores de cada parámetro y sus reglas están en ParameterValue. Los periodos de
+        calificación, además, deben empezar después de hoy y respetar lo que corresponde al
+        sostenimiento, el modelo y la oferta de la institución.
       security:
         - bearerAuth: []
       parameters:
@@ -317,6 +319,17 @@ components:
       type: string
       description: Régimen escolar
       enum: [SIERRA_AMAZONIA, COSTA_GALAPAGOS]
+    EducationModelCode:
+      type: string
+      description: |
+        Modelo educativo. Si no se registra, cuenta como HISPANA.
+      enum: [HISPANA, INTERCULTURAL_BILINGUE]
+    OfferTypeCode:
+      type: string
+      description: |
+        Tipo de oferta. Si no se registra, cuenta como ORDINARIA; EXTRAORDINARIA incluye jóvenes
+        y adultos y otras ofertas con lineamientos propios.
+      enum: [ORDINARIA, EXTRAORDINARIA]
     AreaCode:
       type: string
       description: Área de la institución
@@ -342,6 +355,10 @@ components:
           $ref: "#/components/schemas/FundingCode"
         regime:
           $ref: "#/components/schemas/RegimeCode"
+        educationModel:
+          $ref: "#/components/schemas/EducationModelCode"
+        offerType:
+          $ref: "#/components/schemas/OfferTypeCode"
         district:
           type: string
           maxLength: 40
@@ -359,6 +376,10 @@ components:
           $ref: "#/components/schemas/FundingCode"
         regime:
           $ref: "#/components/schemas/RegimeCode"
+        educationModel:
+          $ref: "#/components/schemas/EducationModelCode"
+        offerType:
+          $ref: "#/components/schemas/OfferTypeCode"
         district: { type: string, minLength: 1, maxLength: 40 }
         area:
           $ref: "#/components/schemas/AreaCode"
@@ -370,7 +391,10 @@ components:
           type: string
           description: |
             FUNDING_CONFLICTS_WITH_MODULE: el sostenimiento no permite un módulo que está activo.
-          enum: [FUNDING_CONFLICTS_WITH_MODULE]
+            CLASSIFICATION_CONFLICTS_WITH_PERIODS: la institución pasaría a ser fiscal ordinaria
+            (sostenimiento FISCAL, modelo no intercultural bilingüe, oferta no extraordinaria) y
+            los periodos de calificación vigentes o programados no son 3.
+          enum: [FUNDING_CONFLICTS_WITH_MODULE, CLASSIFICATION_CONFLICTS_WITH_PERIODS]
     ParameterCode:
       type: string
       description: |
@@ -476,10 +500,19 @@ components:
           description: |
             VALID_FROM_IN_THE_PAST: el validFrom es anterior a hoy.
             VALID_FROM_NOT_AFTER_LATEST: el validFrom no es posterior al de la última versión.
-            Las reglas de cada parámetro añaden sus propios códigos.
+            VALID_FROM_NOT_AFTER_TODAY: el validFrom es hoy; los periodos de calificación solo
+            cambian para un año lectivo próximo, así que deben empezar después de hoy.
+            FUNDING_NOT_REGISTERED: la institución no tiene sostenimiento registrado, y sin él no
+            se sabe qué periodos le corresponden.
+            PERIODS_MUST_BE_THREE: una institución fiscal ordinaria trabaja con 3 periodos.
+            PERIODS_OUT_OF_RANGE: cualquier otra institución elige de 2 a 12 periodos.
           enum:
             - VALID_FROM_IN_THE_PAST
             - VALID_FROM_NOT_AFTER_LATEST
+            - VALID_FROM_NOT_AFTER_TODAY
+            - FUNDING_NOT_REGISTERED
+            - PERIODS_MUST_BE_THREE
+            - PERIODS_OUT_OF_RANGE
     InstalledModules:
       type: object
       required: [institutionName, activeModules]
