@@ -19,6 +19,7 @@ import ec.edu.mentora.tenant.domain.institution.ModuleChange;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules.Reason;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules.Verdict;
 import ec.edu.mentora.tenant.domain.institution.ModuleSwitched;
+import ec.edu.mentora.tenant.domain.institution.TenantEvent;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,13 +37,13 @@ class JdbcModuleStoreIT {
   private static final UUID ID = UUID.randomUUID();
   private static final Instant AT = Instant.parse("2026-12-11T10:00:00Z");
   private static JdbcInstitutionStore store;
-  private static JdbcModuleOutbox outbox;
+  private static JdbcEventOutbox outbox;
 
   @BeforeAll
   static void startDatabase() {
     DATABASE.start();
     store = new JdbcInstitutionStore(DATABASE.application());
-    outbox = new JdbcModuleOutbox(DATABASE.application());
+    outbox = new JdbcEventOutbox(DATABASE.application());
     store.install(
         new Institution(ID, InstitutionProfile.named("Colegio"), InstitutionStatus.ACTIVE),
         ModuleCatalogue.initial());
@@ -87,7 +88,7 @@ class JdbcModuleStoreIT {
         .containsEntry("author_id", author);
     assertThat(
             rows(
-                "select enabled, published_at from ten.module_outbox"
+                "select enabled, published_at from ten.event_outbox"
                     + " where module_code = 'MOD-05'"))
         .singleElement()
         .satisfies(
@@ -122,7 +123,7 @@ class JdbcModuleStoreIT {
         .isEmpty();
     assertThat(
             rows(
-                "select event_id from ten.module_outbox"
+                "select event_id from ten.event_outbox"
                     + " where module_code in ('MOD-01', 'MOD-99', 'MOD-08')"))
         .isEmpty();
   }
@@ -179,15 +180,17 @@ class JdbcModuleStoreIT {
                     }))
         .isInstanceOf(RuntimeException.class);
 
-    List<ModuleSwitched> delivered = new ArrayList<>();
+    List<TenantEvent> delivered = new ArrayList<>();
     while (outbox.deliverNext(ID, delivered::add)) {
       // Keeps delivering until nothing is pending.
     }
     assertThat(delivered)
+        .filteredOn(ModuleSwitched.class::isInstance)
+        .map(ModuleSwitched.class::cast)
         .filteredOn(event -> event.code().equals("MOD-02"))
         .extracting(ModuleSwitched::enabled)
         .containsExactly(false, true);
-    assertThat(rows("select event_id from ten.module_outbox where published_at is null")).isEmpty();
+    assertThat(rows("select event_id from ten.event_outbox where published_at is null")).isEmpty();
   }
 
   @Test
@@ -201,16 +204,15 @@ class JdbcModuleStoreIT {
                   other,
                   () ->
                       app.jdbc()
-                          .queryForObject("select count(*) from ten.module_outbox", Integer.class)))
+                          .queryForObject("select count(*) from ten.event_outbox", Integer.class)))
           .isZero();
       assertThatThrownBy(
               () ->
                   app.run(
-                      other,
-                      () -> app.jdbc().update("update ten.module_outbox set enabled = true")))
+                      other, () -> app.jdbc().update("update ten.event_outbox set enabled = true")))
           .isInstanceOf(RuntimeException.class);
       assertThatThrownBy(
-              () -> app.run(other, () -> app.jdbc().update("delete from ten.module_outbox")))
+              () -> app.run(other, () -> app.jdbc().update("delete from ten.event_outbox")))
           .isInstanceOf(RuntimeException.class);
       assertThatThrownBy(
               () ->
@@ -219,9 +221,9 @@ class JdbcModuleStoreIT {
                       () ->
                           app.jdbc()
                               .update(
-                                  "insert into ten.module_outbox (tenant_id, event_id,"
+                                  "insert into ten.event_outbox (tenant_id, event_id, event_type,"
                                       + " module_code, enabled, occurred_at)"
-                                      + " values (?, ?, 'MOD-05', true, now())",
+                                      + " values (?, ?, 'MODULE_SWITCHED', 'MOD-05', true, now())",
                                   ID,
                                   UUID.randomUUID())))
           .isInstanceOf(DataAccessException.class);

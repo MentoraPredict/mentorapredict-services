@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.tenant.application.ServiceUnavailableException;
+import ec.edu.mentora.tenant.domain.institution.InstitutionRegistered;
 import ec.edu.mentora.tenant.domain.institution.ModuleSwitched;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,12 +30,12 @@ import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The module events against a real Kafka broker. */
-class ModuleEventsKafkaIT {
+class EventsKafkaIT {
   private static final KafkaContainer BROKER =
       new KafkaContainer(DockerImageName.parse("apache/kafka:4.0.0"));
   private static final Instant AT = Instant.parse("2026-12-11T10:00:00Z");
   private static DefaultKafkaProducerFactory<String, String> producers;
-  private static KafkaModulePublisher publisher;
+  private static KafkaEventPublisher publisher;
 
   @BeforeAll
   static void startBroker() throws Exception {
@@ -41,12 +43,15 @@ class ModuleEventsKafkaIT {
     try (var admin =
         AdminClient.create(Map.of("bootstrap.servers", BROKER.getBootstrapServers()))) {
       admin
-          .createTopics(List.of(new NewTopic(KafkaModulePublisher.TOPIC, 1, (short) 1)))
+          .createTopics(
+              List.of(
+                  new NewTopic(KafkaEventPublisher.TOPIC, 1, (short) 1),
+                  new NewTopic(KafkaEventPublisher.INSTITUTION_TOPIC, 1, (short) 1)))
           .all()
           .get(30, TimeUnit.SECONDS);
     }
     producers = producerFactory(BROKER.getBootstrapServers(), 5000);
-    publisher = new KafkaModulePublisher(new KafkaTemplate<>(producers));
+    publisher = new KafkaEventPublisher(new KafkaTemplate<>(producers));
   }
 
   @AfterAll
@@ -73,6 +78,10 @@ class ModuleEventsKafkaIT {
 
   /** Reads the topic from the start with a fresh group until it has as many events as expected. */
   private static List<ConsumerRecord<String, String>> read(String key, int expected) {
+    return read(KafkaEventPublisher.TOPIC, key, expected);
+  }
+
+  private static List<ConsumerRecord<String, String>> read(String topic, String key, int expected) {
     List<ConsumerRecord<String, String>> found = new ArrayList<>();
     try (var consumer =
         new KafkaConsumer<String, String>(
@@ -85,7 +94,7 @@ class ModuleEventsKafkaIT {
                 "earliest"),
             new StringDeserializer(),
             new StringDeserializer())) {
-      consumer.subscribe(List.of(KafkaModulePublisher.TOPIC));
+      consumer.subscribe(List.of(topic));
       long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
       while (found.size() < expected && System.nanoTime() < deadline) {
         consumer.poll(Duration.ofSeconds(2)).forEach(record -> addIfOfKey(found, record, key));
@@ -133,10 +142,41 @@ class ModuleEventsKafkaIT {
   }
 
   @Test
+  void aRegistrationReachesItsTopicKeyedByTheInstitution() {
+    UUID institution = UUID.randomUUID();
+    InstitutionRegistered registered =
+        new InstitutionRegistered(
+            UUID.randomUUID(),
+            "17H00001",
+            "Colegio",
+            List.of("MOD-01"),
+            LocalDate.of(2026, 12, 11),
+            AT);
+
+    publisher.publish(institution, registered);
+
+    List<ConsumerRecord<String, String>> records =
+        read(KafkaEventPublisher.INSTITUTION_TOPIC, institution.toString(), 1);
+    assertThat(records).hasSize(1);
+    Map<String, Object> envelope = parse(records.getFirst().value());
+    assertThat(envelope)
+        .containsEntry("id", registered.eventId().toString())
+        .containsEntry("type", "EVT-TEN-InstitucionCreada");
+    assertThat(envelope.get("data"))
+        .isEqualTo(
+            Map.of(
+                "tenantId", institution.toString(),
+                "amie", "17H00001",
+                "nombre", "Colegio",
+                "modulosContratados", List.of("MOD-01"),
+                "fechaInicio", "2026-12-11"));
+  }
+
+  @Test
   void aBrokerThatDoesNotAnswerIsReportedAsUnavailable() {
     DefaultKafkaProducerFactory<String, String> unreachable = producerFactory("localhost:1", 1000);
     try {
-      KafkaModulePublisher offline = new KafkaModulePublisher(new KafkaTemplate<>(unreachable));
+      KafkaEventPublisher offline = new KafkaEventPublisher(new KafkaTemplate<>(unreachable));
 
       assertThatThrownBy(
               () ->

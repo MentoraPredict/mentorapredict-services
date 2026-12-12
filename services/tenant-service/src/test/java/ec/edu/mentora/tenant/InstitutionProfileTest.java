@@ -12,6 +12,7 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import ec.edu.mentora.tenant.domain.institution.Regime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,51 @@ class InstitutionProfileTest {
     assertThat(profile.amie()).isNull();
     assertThat(profile.classification()).isEqualTo(new Classification(Funding.FISCAL, null));
     assertThat(profile.location()).isEqualTo(NO_LOCATION);
+  }
+
+  @Test
+  void theDataIsCompleteWhenTheAmieTheClassificationAndTheLocationAreWritten() {
+    InstitutionProfile whole =
+        new InstitutionProfile(
+            "Colegio",
+            "17H00001",
+            new Classification(Funding.FISCAL, Regime.COSTA_GALAPAGOS),
+            new Location("D09", Area.RURAL));
+
+    assertThat(whole.complete()).isTrue();
+    assertThat(InstitutionProfile.named("Colegio").complete()).isFalse();
+    assertThat(
+            whole
+                .correctedWith(
+                    new Correction(null, null, NO_CLASSIFICATION, new Location(null, null)))
+                .complete())
+        .isTrue();
+  }
+
+  @Test
+  void anyMissingFieldMakesTheDataIncomplete() {
+    Classification classification = new Classification(Funding.FISCAL, Regime.COSTA_GALAPAGOS);
+    Location location = new Location("D09", Area.RURAL);
+
+    assertThat(new InstitutionProfile("C", null, classification, location).complete()).isFalse();
+    assertThat(
+            new InstitutionProfile(
+                    "C", "17H00001", new Classification(Funding.FISCAL, null), location)
+                .complete())
+        .isFalse();
+    assertThat(
+            new InstitutionProfile(
+                    "C", "17H00001", new Classification(null, Regime.COSTA_GALAPAGOS), location)
+                .complete())
+        .isFalse();
+    assertThat(
+            new InstitutionProfile("C", "17H00001", classification, new Location(null, Area.RURAL))
+                .complete())
+        .isFalse();
+    assertThat(
+            new InstitutionProfile("C", "17H00001", classification, new Location("D09", null))
+                .complete())
+        .isFalse();
   }
 
   @Test
