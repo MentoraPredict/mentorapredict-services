@@ -10,6 +10,9 @@ extra["mentora.nullaway.unannotatedPackages"] =
     "ec.edu.mentora.aud.interfaces.rest.api,ec.edu.mentora.aud.interfaces.rest.model"
 
 dependencies {
+    compileOnly(libs.spotbugs.annotations)
+    testCompileOnly(libs.spotbugs.annotations)
+    "integrationTestCompileOnly"(libs.spotbugs.annotations)
     implementation(project(":libs:platform"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
@@ -17,7 +20,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
-    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation(libs.springdoc.webmvc.ui)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
