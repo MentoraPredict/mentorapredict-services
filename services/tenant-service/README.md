@@ -76,6 +76,27 @@ before the next one starts. Days are those of `America/Guayaquil`, not UTC.
 history stays a line. Each institution starts with a version from `2000-01-01` with the initial
 value of the parameter (`GRADING_PERIODS`: 3 `TRIMESTRAL`), so any day answers.
 
+### Grading periods (HU-TEN-005)
+
+`GRADING_PERIODS` is the first parameter: how many periods the school year has and of which type
+(`BIMESTRAL`, `TRIMESTRAL`, `QUIMESTRAL` or `OTRO`). What an institution may choose depends on three
+fields of its data: `funding`, `educationModel` (`HISPANA` or `INTERCULTURAL_BILINGUE`) and
+`offerType` (`ORDINARIA` or `EXTRAORDINARIA`). The last two are optional; empty counts as the
+national model and the ordinary offer.
+
+| Institution | Periods |
+| --- | --- |
+| Public (`FISCAL`), national model, ordinary offer | exactly 3 (`PERIODS_MUST_BE_THREE`) |
+| Public, intercultural bilingual or extraordinary | 2 to 12 |
+| `FISCOMISIONAL`, `MUNICIPAL` or `PARTICULAR` | 2 to 12 (`PERIODS_OUT_OF_RANGE`) |
+| Funding not registered | none (`FUNDING_NOT_REGISTERED`) |
+
+The maximum of 12 is a technical limit, not a rule of the Ministry. A change of periods has to start
+after today (`VALID_FROM_NOT_AFTER_TODAY`): it rules a coming school year. The other way round,
+`PATCH /v1/institution` answers `409` with `CLASSIFICATION_CONFLICTS_WITH_PERIODS` when the new data
+makes the institution an ordinary public school while the periods in force or scheduled are not 3.
+Both rules are checked in the transaction that holds the lock of the institution.
+
 ### Module events
 
 Every change publishes `EVT-TEN-ModuloActivado` or `EVT-TEN-ModuloDesactivado` to the topic
