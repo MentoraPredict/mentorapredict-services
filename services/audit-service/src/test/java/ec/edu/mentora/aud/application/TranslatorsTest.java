@@ -1,0 +1,147 @@
+package ec.edu.mentora.aud.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ec.edu.mentora.aud.application.translation.BusinessEvent;
+import ec.edu.mentora.aud.application.translation.Translators;
+import ec.edu.mentora.aud.domain.record.ActorType;
+import ec.edu.mentora.aud.domain.record.AuditEntry;
+import ec.edu.mentora.aud.domain.record.RecordKind;
+import ec.edu.mentora.aud.domain.record.RecordOrigin;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+/** The records that audit-service derives from the business events that exist today. */
+class TranslatorsTest {
+  private final Translators translators = Translators.standard();
+  private final UUID tenant = UUID.randomUUID();
+  private final UUID eventId = UUID.randomUUID();
+  private final UUID account = UUID.randomUUID();
+  private final UUID person = UUID.randomUUID();
+  private final Instant time = Instant.parse("2026-12-11T15:00:00Z");
+
+  @Test
+  void aCreatedUserBecomesAChangeOfTheAccountWithTheIdOfTheEvent() {
+    AuditEntry entry =
+        translate(
+            "EVT-IDN-UsuarioCreado",
+            "urn:mentora:identity-service",
+            Map.of("personId", person.toString(), "accountId", account.toString()),
+            null);
+
+    assertThat(entry.id()).isEqualTo(eventId);
+    assertThat(entry.tenantId()).isEqualTo(tenant);
+    assertThat(entry.kind()).isEqualTo(RecordKind.CHANGE);
+    assertThat(entry.origin()).isEqualTo(RecordOrigin.DERIVED);
+    assertThat(entry.producer()).isEqualTo("identity-service");
+    assertThat(entry.producerSequence()).isNull();
+    assertThat(entry.resourceType()).isEqualTo("USER_ACCOUNT");
+    assertThat(entry.resourceId()).isEqualTo(account);
+    assertThat(entry.occurredAt()).isEqualTo(time);
+    assertThat(entry.details()).containsEntry("personId", person.toString());
+    assertThat(entry.changes())
+        .singleElement()
+        .satisfies(change -> assertThat(change.after()).isEqualTo("CREATED"));
+  }
+
+  @Test
+  void withoutAnActorInTheEnvelopeTheSystemIsTheActor() {
+    AuditEntry entry =
+        translate(
+            "EVT-IDN-UsuarioCreado",
+            "urn:mentora:identity-service",
+            Map.of("personId", person.toString(), "accountId", account.toString()),
+            null);
+
+    assertThat(entry.actorType()).isEqualTo(ActorType.SYSTEM);
+    assertThat(entry.actorId()).isNull();
+  }
+
+  @Test
+  void anActorNamedInTheEnvelopeIsKept() {
+    UUID actor = UUID.randomUUID();
+    AuditEntry entry =
+        translate(
+            "EVT-IDN-SesionesRevocadas",
+            "urn:mentora:identity-service",
+            Map.of(
+                "personId",
+                person.toString(),
+                "accountId",
+                account.toString(),
+                "revokedBefore",
+                "2026-12-11T15:00:00Z"),
+            actor);
+
+    assertThat(entry.actorType()).isEqualTo(ActorType.USER);
+    assertThat(entry.actorId()).isEqualTo(actor);
+    assertThat(entry.resourceType()).isEqualTo("USER_SESSIONS");
+    assertThat(entry.details()).containsEntry("revokedBefore", "2026-12-11T15:00:00Z");
+  }
+
+  @Test
+  void aModuleChangeIsAChangeOfTheInstitutionWithTheModuleInTheField() {
+    AuditEntry on =
+        translate(
+            "EVT-TEN-ModuloActivado",
+            "urn:mentora:tenant-service",
+            Map.of("tenantId", tenant.toString(), "modulo", "MOD-05"),
+            null);
+    AuditEntry off =
+        translate(
+            "EVT-TEN-ModuloDesactivado",
+            "urn:mentora:tenant-service",
+            Map.of("tenantId", tenant.toString(), "modulo", "MOD-05"),
+            null);
+
+    assertThat(on.resourceType()).isEqualTo("INSTITUTION_MODULE");
+    assertThat(on.resourceId()).isEqualTo(tenant);
+    assertThat(on.changes())
+        .singleElement()
+        .satisfies(
+            change -> {
+              assertThat(change.field()).isEqualTo("module.MOD-05");
+              assertThat(change.after()).isEqualTo("ACTIVE");
+            });
+    assertThat(off.changes())
+        .singleElement()
+        .satisfies(change -> assertThat(change.after()).isEqualTo("INACTIVE"));
+    assertThat(on.purpose()).isEqualTo("MODULE_ACTIVATION");
+    assertThat(off.purpose()).isEqualTo("MODULE_DEACTIVATION");
+  }
+
+  @Test
+  void dataThatIsNotWhatTheContractSaysIsRefused() {
+    assertThatThrownBy(
+            () ->
+                translate(
+                    "EVT-IDN-UsuarioCreado",
+                    "urn:mentora:identity-service",
+                    Map.of("personId", person.toString()),
+                    null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                translate(
+                    "EVT-IDN-UsuarioCreado",
+                    "https://example.org/identity",
+                    Map.of("personId", person.toString(), "accountId", account.toString()),
+                    null))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void aTypeWithoutATranslatorHasNone() {
+    assertThat(translators.forType("EVT-IDN-InvitacionSolicitada")).isEmpty();
+  }
+
+  private AuditEntry translate(
+      String type, String source, Map<String, Object> data, @Nullable UUID actor) {
+    BusinessEvent event = new BusinessEvent(eventId, type, source, tenant, time, actor, data);
+    return translators.forType(type).orElseThrow().translate(event);
+  }
+}
