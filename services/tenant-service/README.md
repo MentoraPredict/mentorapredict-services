@@ -58,6 +58,24 @@ cannot break one together. The change, its history entry (`subject` `MODULE`, th
 
 The `409` body is `application/problem+json` with `code` and, for dependencies, `modules`.
 
+### Parameters with a start date
+
+A parameter is changed by adding a version that starts on a later day; nothing is updated, so the
+value any past day had is always answered (MPC-155). The day a version stops is derived: the day
+before the next one starts. Days are those of `America/Guayaquil`, not UTC.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /v1/parameters` | any user of the institution | The value in force today of each parameter |
+| `GET /v1/parameters/{code}?at=` | any user of the institution | The value in force on a day (today by default); `404` for an unknown code or a day before the first version |
+| `PUT /v1/parameters/{code}` | `ADM` | Adds `{value, validFrom, supportingDocument?}`; the document is free text of 1 to 200 characters |
+| `GET /v1/parameters/{code}/history` | `ADM` | Every version with who wrote it, when, and the day it stops |
+
+`PUT` answers `409` with `VALID_FROM_IN_THE_PAST` when `validFrom` is before today and with
+`VALID_FROM_NOT_AFTER_LATEST` when it does not come after the start of the last version, so the
+history stays a line. Each institution starts with a version from `2000-01-01` with the initial
+value of the parameter (`GRADING_PERIODS`: 3 `TRIMESTRAL`), so any day answers.
+
 ### Module events
 
 Every change publishes `EVT-TEN-ModuloActivado` or `EVT-TEN-ModuloDesactivado` to the topic
@@ -73,6 +91,7 @@ NullAway checks everything under `ec.edu.mentora.tenant` (see `build.gradle.kts`
 | Package (under `ec.edu.mentora.tenant`) | What it holds |
 | --- | --- |
 | `domain.institution` | The institution, its data and corrections, the module catalogue, the rules of the modules and the funding rule |
+| `domain.parameter` | The parameters, their versions and history, and the rule that says when a version may be added |
 | `application.port.in` | What the service offers: read and correct the institution, turn modules on and off, install and publish it |
 | `application.port.out` | What it needs: the database, the installation announced by identity-service, the state for the authorizer and the module events |
 | `application.institution` | The use cases |
