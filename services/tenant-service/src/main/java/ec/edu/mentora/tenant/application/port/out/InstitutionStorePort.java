@@ -33,8 +33,13 @@ public interface InstitutionStorePort {
    * not contradict the periods in force or scheduled, so a change made at the same time cannot slip
    * past the rules.
    *
-   * @return {@link CorrectionVerdict#SAVED} when it was saved; otherwise what is in conflict, with
-   *     nothing saved
+   * <p>When the corrected data is complete and the institution was not registered, it also marks
+   * the registration and writes {@code InstitutionRegistered} in the outbox, in the same
+   * transaction. The mark is set under the lock, so two corrections at the same time register it
+   * once.
+   *
+   * @return {@link CorrectionVerdict#SAVED}, or {@link CorrectionVerdict#SAVED_AND_REGISTERED} when
+   *     it also registered the institution; otherwise what is in conflict, with nothing saved
    */
   CorrectionVerdict correct(
       Institution corrected, List<FieldChange> changes, @Nullable UUID authorId, Instant at);

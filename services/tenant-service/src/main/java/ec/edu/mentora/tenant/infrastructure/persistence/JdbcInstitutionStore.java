@@ -12,6 +12,7 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
+import ec.edu.mentora.tenant.domain.institution.InstitutionRegistered;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
 import ec.edu.mentora.tenant.domain.institution.ModuleChange;
@@ -29,6 +30,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -113,7 +115,8 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
                 .jdbc()
                 .query(
                     "select tenant_id, name, amie, funding, regime, education_model, offer_type,"
-                        + " district, area, status from ten.institution where tenant_id = ?",
+                        + " district, area, status, registered_at"
+                        + " from ten.institution where tenant_id = ?",
                     JdbcInstitutionStore::institution,
                     institutionId)
                 .stream()
@@ -148,7 +151,8 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
           // for each other instead of blocking each other.
           lockInstitution(id);
           Classification classification = corrected.profile().classification();
-          if (ModuleCatalogue.conflictsWithFunding(lockedModules(id), classification.funding())) {
+          List<InstitutionModule> modules = lockedModules(id);
+          if (ModuleCatalogue.conflictsWithFunding(modules, classification.funding())) {
             return CorrectionVerdict.FUNDING_CONFLICTS_WITH_MODULE;
           }
           if (GradingPeriodsRules.contradicts(
@@ -159,8 +163,51 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
           }
           updateProfile(corrected, at);
           recordChanges(id, changes, authorId, at);
-          return CorrectionVerdict.SAVED;
+          return corrected.profile().complete() && register(corrected, modules, at)
+              ? CorrectionVerdict.SAVED_AND_REGISTERED
+              : CorrectionVerdict.SAVED;
         });
+  }
+
+  /**
+   * Marks the registration and writes its event, unless the institution was registered before. The
+   * update only touches a row that has no mark yet and the row is locked, so two corrections that
+   * complete the data at the same time register it once.
+   *
+   * @return whether this call registered the institution
+   */
+  private boolean register(Institution corrected, List<InstitutionModule> modules, Instant at) {
+    UUID id = corrected.id();
+    int marked =
+        db.jdbc()
+            .update(
+                "update ten.institution set registered_at = ?"
+                    + " where tenant_id = ? and registered_at is null",
+                Timestamp.from(at),
+                id);
+    if (marked == 0) {
+      return false;
+    }
+    InstitutionProfile profile = corrected.profile();
+    String amie = Objects.requireNonNull(profile.amie());
+    List<String> contracted =
+        modules.stream()
+            .filter(InstitutionModule::contracted)
+            .map(InstitutionModule::code)
+            .toList();
+    InstitutionRegistered event =
+        new InstitutionRegistered(
+            UUID.randomUUID(), amie, profile.name(), contracted, SchoolCalendar.dayOf(at), at);
+    db.jdbc()
+        .update(
+            "insert into ten.event_outbox (tenant_id, event_id, event_type, payload, occurred_at)"
+                + " values (?, ?, ?, ?::jsonb, ?)",
+            id,
+            event.eventId(),
+            RegistrationPayload.TYPE,
+            RegistrationPayload.of(event).write(),
+            Timestamp.from(at));
+    return true;
   }
 
   private void updateProfile(Institution corrected, Instant at) {
@@ -280,8 +327,8 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
             String.valueOf(change.enabled()));
     db.jdbc()
         .update(
-            "insert into ten.module_outbox (tenant_id, event_id, module_code, enabled, occurred_at)"
-                + " values (?, ?, ?, ?, ?)",
+            "insert into ten.event_outbox (tenant_id, event_id, event_type, module_code, enabled,"
+                + " occurred_at) values (?, ?, 'MODULE_SWITCHED', ?, ?, ?)",
             institutionId,
             UUID.randomUUID(),
             change.code(),
@@ -306,7 +353,12 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
                 parse(EducationModel.class, row.getString("education_model")),
                 parse(OfferType.class, row.getString("offer_type"))),
             new Location(row.getString("district"), parse(Area.class, row.getString("area")))),
-        InstitutionStatus.valueOf(row.getString("status")));
+        InstitutionStatus.valueOf(row.getString("status")),
+        instant(row.getTimestamp("registered_at")));
+  }
+
+  private static @Nullable Instant instant(@Nullable Timestamp value) {
+    return value == null ? null : value.toInstant();
   }
 
   static <E extends Enum<E>> @Nullable E parse(Class<E> type, @Nullable String value) {

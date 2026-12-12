@@ -16,7 +16,9 @@ public interface InstitutionUseCase {
   Institution read(UUID institutionId);
 
   /**
-   * Applies the correction and records each changed field in the history.
+   * Applies the correction and records each changed field in the history. The correction that
+   * leaves the AMIE, funding, regime, district and area written also registers the institution,
+   * once.
    *
    * @param institutionId the institution of the token
    * @param authorId who asked for it, or null when the token does not identify a person

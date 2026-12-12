@@ -9,11 +9,15 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Reads and corrects the institution, keeping the history of what changed. */
+/**
+ * Reads and corrects the institution, keeping the history of what changed. Completing its data is
+ * also its registration (HU-TEN-001), which the store records with the event.
+ */
 @UseCase
 public final class ManageInstitution implements InstitutionUseCase {
   private final InstitutionStorePort store;
@@ -41,11 +45,14 @@ public final class ManageInstitution implements InstitutionUseCase {
       return new CorrectionResult(CorrectionResult.Outcome.CORRECTED, current);
     }
     Institution corrected = current.withProfile(next);
+    Instant at = clock.instant();
     // The store checks the funding against the modules and the periods under a lock: looking at
-    // them here would
-    // leave a gap in which another request could turn on a module that the new funding forbids.
-    return switch (store.correct(corrected, changes, authorId, clock.instant())) {
+    // them here would leave a gap in which another request could turn on a module that the new
+    // funding forbids. It also registers the institution when the data became complete.
+    return switch (store.correct(corrected, changes, authorId, at)) {
       case SAVED -> new CorrectionResult(CorrectionResult.Outcome.CORRECTED, corrected);
+      case SAVED_AND_REGISTERED ->
+          new CorrectionResult(CorrectionResult.Outcome.CORRECTED, corrected.registeredAt(at));
       case FUNDING_CONFLICTS_WITH_MODULE ->
           new CorrectionResult(CorrectionResult.Outcome.FUNDING_CONFLICTS_WITH_MODULE, null);
       case CLASSIFICATION_CONFLICTS_WITH_PERIODS ->

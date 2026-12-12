@@ -33,7 +33,7 @@ class PersistenceConfiguration {
   }
 
   @Bean
-  JdbcModuleOutbox moduleOutbox(InstitutionJdbc db) {
-    return new JdbcModuleOutbox(db);
+  JdbcEventOutbox eventOutbox(InstitutionJdbc db) {
+    return new JdbcEventOutbox(db);
   }
 }
