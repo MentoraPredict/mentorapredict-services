@@ -2,6 +2,8 @@ package ec.edu.mentora.tenant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.tenant.domain.institution.Funding;
+import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 class ParameterRulesTest {
   private static final LocalDate TODAY = LocalDate.of(2026, 12, 11);
+  private static final Classification PARTICULAR = new Classification(Funding.PARTICULAR, null);
 
   private static ParameterVersion version(LocalDate from) {
     return new ParameterVersion(
@@ -35,17 +38,24 @@ class ParameterRulesTest {
   }
 
   @Test
-  void aVersionThatStartsTodayOrLaterAfterTheLatestIsAllowed() {
+  void aVersionThatStartsAfterTodayAndAfterTheLatestIsAllowed() {
     ParameterHistory initial = history(ParameterCatalogue.ORIGIN);
 
-    assertThat(ParameterRules.check(initial, TODAY, TODAY).allowed()).isTrue();
-    assertThat(ParameterRules.check(initial, TODAY.plusDays(1), TODAY).allowed()).isTrue();
+    assertThat(ParameterRules.check(initial, version(TODAY), PARTICULAR, TODAY).reason())
+        .isEqualTo(Reason.VALID_FROM_NOT_AFTER_TODAY);
+    assertThat(
+            ParameterRules.check(initial, version(TODAY.plusDays(1)), PARTICULAR, TODAY).allowed())
+        .isTrue();
   }
 
   @Test
   void aVersionThatStartsBeforeTodayIsRefused() {
     assertThat(
-            ParameterRules.check(history(ParameterCatalogue.ORIGIN), TODAY.minusDays(1), TODAY)
+            ParameterRules.check(
+                    history(ParameterCatalogue.ORIGIN),
+                    version(TODAY.minusDays(1)),
+                    PARTICULAR,
+                    TODAY)
                 .reason())
         .isEqualTo(Reason.VALID_FROM_IN_THE_PAST);
   }
@@ -54,16 +64,26 @@ class ParameterRulesTest {
   void aVersionThatDoesNotStartAfterTheLatestIsRefused() {
     ParameterHistory scheduled = history(ParameterCatalogue.ORIGIN, TODAY.plusDays(30));
 
-    assertThat(ParameterRules.check(scheduled, TODAY.plusDays(30), TODAY).reason())
+    assertThat(
+            ParameterRules.check(scheduled, version(TODAY.plusDays(30)), PARTICULAR, TODAY)
+                .reason())
         .isEqualTo(Reason.VALID_FROM_NOT_AFTER_LATEST);
-    assertThat(ParameterRules.check(scheduled, TODAY.plusDays(10), TODAY).reason())
+    assertThat(
+            ParameterRules.check(scheduled, version(TODAY.plusDays(10)), PARTICULAR, TODAY)
+                .reason())
         .isEqualTo(Reason.VALID_FROM_NOT_AFTER_LATEST);
-    assertThat(ParameterRules.check(scheduled, TODAY.plusDays(31), TODAY).allowed()).isTrue();
+    assertThat(
+            ParameterRules.check(scheduled, version(TODAY.plusDays(31)), PARTICULAR, TODAY)
+                .allowed())
+        .isTrue();
   }
 
   @Test
   void theDayInThePastIsCheckedBeforeTheOrder() {
-    assertThat(ParameterRules.check(history(TODAY.plusDays(5)), TODAY.minusDays(1), TODAY).reason())
+    assertThat(
+            ParameterRules.check(
+                    history(TODAY.plusDays(5)), version(TODAY.minusDays(1)), PARTICULAR, TODAY)
+                .reason())
         .isEqualTo(Reason.VALID_FROM_IN_THE_PAST);
   }
 
@@ -71,7 +91,10 @@ class ParameterRulesTest {
   void anEmptyHistoryAcceptsAnyVersionFromToday() {
     assertThat(
             ParameterRules.check(
-                    new ParameterHistory(ParameterCode.GRADING_PERIODS, List.of()), TODAY, TODAY)
+                    new ParameterHistory(ParameterCode.GRADING_PERIODS, List.of()),
+                    version(TODAY.plusDays(1)),
+                    PARTICULAR,
+                    TODAY)
                 .allowed())
         .isTrue();
   }

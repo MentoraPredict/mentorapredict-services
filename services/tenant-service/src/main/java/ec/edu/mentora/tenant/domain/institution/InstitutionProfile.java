@@ -42,12 +42,35 @@ public record InstitutionProfile(
   }
 
   /**
-   * How the institution is financed and its calendar.
+   * How the institution is financed, its calendar and what it offers.
    *
    * @param funding sostenimiento, or null while it is not registered
    * @param regime school calendar, or null while it is not registered
+   * @param educationModel model it follows, or null while it is not registered: it counts as the
+   *     national one
+   * @param offerType kind of offer, or null while it is not registered: it counts as ordinary
    */
-  public record Classification(@Nullable Funding funding, @Nullable Regime regime) {}
+  public record Classification(
+      @Nullable Funding funding,
+      @Nullable Regime regime,
+      @Nullable EducationModel educationModel,
+      @Nullable OfferType offerType) {
+
+    /** A classification that does not say the model or the offer. */
+    public Classification(@Nullable Funding funding, @Nullable Regime regime) {
+      this(funding, regime, null, null);
+    }
+
+    /**
+     * Whether it is a public school with the national model and the ordinary offer, the only one
+     * whose grading periods are fixed by the regulation.
+     */
+    public boolean publicOrdinary() {
+      return funding == Funding.FISCAL
+          && educationModel != EducationModel.INTERCULTURAL_BILINGUE
+          && offerType != OfferType.EXTRAORDINARIA;
+    }
+  }
 
   /**
    * Where the institution is.
@@ -88,7 +111,9 @@ public record InstitutionProfile(
         pick(correction.amie(), amie),
         new Classification(
             pick(correction.classification().funding(), classification.funding()),
-            pick(correction.classification().regime(), classification.regime())),
+            pick(correction.classification().regime(), classification.regime()),
+            pick(correction.classification().educationModel(), classification.educationModel()),
+            pick(correction.classification().offerType(), classification.offerType())),
         new Location(
             pick(correction.location().district(), location.district()),
             pick(correction.location().area(), location.area())));
@@ -101,6 +126,12 @@ public record InstitutionProfile(
     track(changes, "amie", amie, next.amie());
     track(changes, "funding", classification.funding(), next.classification().funding());
     track(changes, "regime", classification.regime(), next.classification().regime());
+    track(
+        changes,
+        "educationModel",
+        classification.educationModel(),
+        next.classification().educationModel());
+    track(changes, "offerType", classification.offerType(), next.classification().offerType());
     track(changes, "district", location.district(), next.location().district());
     track(changes, "area", location.area(), next.location().area());
     return List.copyOf(changes);
