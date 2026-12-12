@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -28,6 +29,7 @@ final class AuditDatabase {
   static final PostgreSQLContainer POSTGRES =
       new PostgreSQLContainer("postgres:17-alpine")
           .withDatabaseName("audit")
+          .withStartupTimeout(Duration.ofMinutes(5))
           .withCopyFileToContainer(
               MountableFile.forHostPath(Path.of("../../infra/local/audit-postgres/01-roles.sql")),
               "/docker-entrypoint-initdb.d/01-roles.sql");
