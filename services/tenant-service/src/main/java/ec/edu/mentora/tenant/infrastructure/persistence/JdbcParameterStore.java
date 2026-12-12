@@ -6,12 +6,15 @@ import ec.edu.mentora.tenant.domain.institution.EducationModel;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.institution.OfferType;
+import ec.edu.mentora.tenant.domain.parameter.Archival;
+import ec.edu.mentora.tenant.domain.parameter.ArchivedVersion;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
 import ec.edu.mentora.tenant.domain.parameter.ParameterRules;
 import ec.edu.mentora.tenant.domain.parameter.ParameterRules.Verdict;
 import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -26,6 +29,34 @@ final class JdbcParameterStore implements ParameterStorePort {
   @Override
   public ParameterHistory history(UUID institutionId, ParameterCode code) {
     return inInstitution(institutionId, () -> ParameterRows.read(db, institutionId, code));
+  }
+
+  @Override
+  public List<ArchivedVersion> archived(UUID institutionId, ParameterCode code) {
+    return inInstitution(institutionId, () -> ParameterRows.readArchived(db, institutionId, code));
+  }
+
+  @Override
+  public Verdict archive(
+      UUID institutionId, ParameterCode code, LocalDate validFrom, Archival archival) {
+    return inInstitution(
+        institutionId,
+        () -> {
+          // The institution is locked first, as in every other change.
+          lockedClassification(institutionId);
+          ParameterHistory history = ParameterRows.read(db, institutionId, code);
+          Verdict verdict = ParameterRules.checkArchive(history, validFrom, archival.today());
+          if (verdict.allowed()) {
+            ParameterVersion target =
+                history.all().stream()
+                    .map(dated -> dated.version())
+                    .filter(version -> version.validFrom().equals(validFrom))
+                    .findFirst()
+                    .orElseThrow();
+            ParameterRows.archive(db, institutionId, target, archival);
+          }
+          return verdict;
+        });
   }
 
   @Override

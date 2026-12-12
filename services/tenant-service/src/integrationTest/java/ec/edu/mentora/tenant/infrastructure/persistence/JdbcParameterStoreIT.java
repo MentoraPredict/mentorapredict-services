@@ -14,6 +14,7 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import ec.edu.mentora.tenant.domain.parameter.Archival;
 import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
@@ -252,5 +253,92 @@ class JdbcParameterStoreIT {
         .isTrue();
 
     assertThat(classify(id, Funding.FISCAL, null)).isEqualTo(CorrectionVerdict.SAVED);
+  }
+
+  @Test
+  void anArchivedVersionStopsCountingAndACorrectedOneStartsTheSameDay() {
+    UUID id = UUID.randomUUID();
+    UUID author = UUID.randomUUID();
+    addInstitution(id);
+    LocalDate from = TODAY.plusDays(40);
+    parameters.save(id, version(from, 4, author, "Resolución equivocada"), TODAY);
+
+    assertThat(
+            parameters.archive(id, ParameterCode.GRADING_PERIODS, from, archival(author)).allowed())
+        .isTrue();
+
+    assertThat(history(id).all()).hasSize(1);
+    assertThat(parameters.archived(id, ParameterCode.GRADING_PERIODS))
+        .singleElement()
+        .satisfies(
+            archived -> {
+              assertThat(archived.archivedBy()).isEqualTo(author);
+              assertThat(archived.archivedAt()).isEqualTo(AT);
+              assertThat(archived.version().validFrom()).isEqualTo(from);
+              assertThat(archived.version().supportingDocument())
+                  .isEqualTo("Resolución equivocada");
+            });
+    assertThat(parameters.save(id, version(from, 3, author, null), TODAY).allowed()).isTrue();
+    assertThat(history(id).all()).hasSize(2);
+    assertThat(history(id).all().getLast().version().value())
+        .isEqualTo(new GradingPeriods(3, PeriodType.QUIMESTRAL));
+  }
+
+  @Test
+  void aVersionThatAlreadyRulesOrDoesNotExistIsNotArchived() {
+    assertThat(
+            parameters
+                .archive(
+                    ID, ParameterCode.GRADING_PERIODS, ParameterCatalogue.ORIGIN, archival(null))
+                .reason())
+        .isEqualTo(Reason.VERSION_NOT_SCHEDULED);
+    assertThat(
+            parameters
+                .archive(ID, ParameterCode.GRADING_PERIODS, TODAY.plusDays(3), archival(null))
+                .reason())
+        .isEqualTo(Reason.VERSION_NOT_FOUND);
+    assertThat(parameters.archived(ID, ParameterCode.GRADING_PERIODS)).isEmpty();
+  }
+
+  @Test
+  void anArchivalOfOneInstitutionIsNotSeenByAnother() {
+    UUID id = UUID.randomUUID();
+    addInstitution(id);
+    parameters.save(id, version(TODAY.plusDays(5), 4, null, null), TODAY);
+    parameters.archive(id, ParameterCode.GRADING_PERIODS, TODAY.plusDays(5), archival(null));
+
+    assertThat(parameters.archived(id, ParameterCode.GRADING_PERIODS)).hasSize(1);
+    assertThat(parameters.archived(OTHER, ParameterCode.GRADING_PERIODS)).isEmpty();
+  }
+
+  @Test
+  void theApplicationCannotChangeOrRemoveAnArchival() {
+    InstitutionJdbc application = DATABASE.application();
+    TenantContext.set(ID);
+    try {
+      assertThatThrownBy(
+              () ->
+                  application.run(
+                      ID,
+                      () ->
+                          application
+                              .jdbc()
+                              .update(
+                                  "update ten.parameter_version_archive"
+                                      + " set archived_at = archived_at")))
+          .isInstanceOf(DataAccessException.class);
+      assertThatThrownBy(
+              () ->
+                  application.run(
+                      ID,
+                      () -> application.jdbc().update("delete from ten.parameter_version_archive")))
+          .isInstanceOf(DataAccessException.class);
+    } finally {
+      TenantContext.clear();
+    }
+  }
+
+  private static Archival archival(@Nullable UUID author) {
+    return new Archival(author, AT, TODAY);
   }
 }

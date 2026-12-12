@@ -1,5 +1,7 @@
 package ec.edu.mentora.tenant.infrastructure.persistence;
 
+import ec.edu.mentora.tenant.domain.parameter.Archival;
+import ec.edu.mentora.tenant.domain.parameter.ArchivedVersion;
 import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
@@ -37,19 +39,59 @@ final class ParameterRows {
             version.supportingDocument());
   }
 
-  /** Reads the versions of a parameter. */
+  /** Reads the versions of a parameter that count: the archived ones are left out. */
   static ParameterHistory read(InstitutionJdbc db, UUID institutionId, ParameterCode code) {
     List<ParameterVersion> versions =
         db.jdbc()
             .query(
                 "select valid_from, value ->> 'count' as period_count,"
                     + " value ->> 'type' as period_type, author_id, created_at,"
-                    + " supporting_document from ten.parameter_version"
-                    + " where tenant_id = ? and code = ? order by valid_from",
+                    + " supporting_document from ten.parameter_version v"
+                    + " where tenant_id = ? and code = ? and not exists (select 1"
+                    + " from ten.parameter_version_archive a where a.tenant_id = v.tenant_id"
+                    + " and a.version_id = v.version_id) order by valid_from",
                 (row, number) -> version(code, row),
                 institutionId,
                 code.name());
     return new ParameterHistory(code, versions);
+  }
+
+  /** Reads the versions that were archived, the oldest archival first. */
+  static List<ArchivedVersion> readArchived(
+      InstitutionJdbc db, UUID institutionId, ParameterCode code) {
+    return db.jdbc()
+        .query(
+            "select v.valid_from, v.value ->> 'count' as period_count,"
+                + " v.value ->> 'type' as period_type, v.author_id, v.created_at,"
+                + " v.supporting_document, a.archived_by, a.archived_at"
+                + " from ten.parameter_version v join ten.parameter_version_archive a"
+                + " on a.tenant_id = v.tenant_id and a.version_id = v.version_id"
+                + " where v.tenant_id = ? and v.code = ? order by a.archived_at, v.valid_from",
+            (row, number) ->
+                new ArchivedVersion(
+                    version(code, row),
+                    row.getObject("archived_by", UUID.class),
+                    row.getTimestamp("archived_at").toInstant()),
+            institutionId,
+            code.name());
+  }
+
+  /** Records that the version that counts, the one that starts on its day, was archived. */
+  static void archive(
+      InstitutionJdbc db, UUID institutionId, ParameterVersion version, Archival archival) {
+    db.jdbc()
+        .update(
+            "insert into ten.parameter_version_archive (tenant_id, version_id, archived_by,"
+                + " archived_at) select v.tenant_id, v.version_id, ?, ?"
+                + " from ten.parameter_version v where v.tenant_id = ? and v.code = ?"
+                + " and v.valid_from = ? and not exists (select 1"
+                + " from ten.parameter_version_archive a where a.tenant_id = v.tenant_id"
+                + " and a.version_id = v.version_id)",
+            archival.authorId(),
+            Timestamp.from(archival.at()),
+            institutionId,
+            version.code().name(),
+            version.validFrom());
   }
 
   private static ParameterVersion version(ParameterCode code, ResultSet row) throws SQLException {
