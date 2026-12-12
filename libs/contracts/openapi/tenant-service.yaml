@@ -4,10 +4,13 @@ info:
   version: 1.0.0
   description: |
     Cada instalación atiende a una sola institución, la que identity-service nombra con el
-    identificador de la instalación. Este contrato solo lleva las rutas que el servicio ya
-    implementa: las de parámetros se añaden con sus historias. Un token solo concede su rol
-    cuando su declaración tid es el identificador de la instalación; en otro caso las rutas
-    protegidas responden 403.
+    identificador de la instalación. Un token solo concede su rol cuando su declaración tid es
+    el identificador de la instalación; en otro caso las rutas protegidas responden 403.
+
+    Los parámetros (HU-TEN-003) guardan sus cambios como versiones que solo se añaden: cada
+    versión rige desde su validFrom hasta el día anterior al validFrom de la siguiente, y nunca
+    se modifica ni se borra. Quien necesite el valor de un hecho pasado lo pide con ?at= y la
+    fecha del hecho. El servicio no publica eventos de parámetros: los consumidores leen.
 
     Cada vez que un módulo se enciende o se apaga el servicio publica en Kafka, por el tópico
     mp.a.modulo.v1, el evento EVT-TEN-ModuloActivado o EVT-TEN-ModuloDesactivado (ver
@@ -19,6 +22,8 @@ tags:
     description: Datos de la institución de la instalación
   - name: modules
     description: Módulos de la plataforma que la institución tiene contratados y encendidos
+  - name: parameters
+    description: Parámetros de la institución, con su historial de versiones
 paths:
   /v1/modules:
     get:
@@ -110,6 +115,129 @@ paths:
                 $ref: "#/components/schemas/ModuleRejection"
         "503":
           description: No se pudo completar la operación. Reintente.
+  /v1/parameters:
+    get:
+      tags: [parameters]
+      operationId: listParameters
+      summary: Lista los parámetros con su valor vigente y las versiones programadas
+      description: Cualquier usuario autenticado de la institución, sin un rol en particular.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Todos los parámetros del catálogo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterList"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token es de otra institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/parameters/{code}:
+    get:
+      tags: [parameters]
+      operationId: readParameterAt
+      summary: Consulta el valor que un parámetro tenía en una fecha
+      description: |
+        Sin at, la fecha es hoy. Responde la versión cuyo validFrom es el más reciente que no
+        pasa de la fecha pedida. Una fecha anterior a la primera versión responde 404.
+        Cualquier usuario autenticado de la institución, sin un rol en particular.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParameterCode"
+        - name: at
+          in: query
+          required: false
+          description: Fecha del hecho, en formato AAAA-MM-DD
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: La versión que regía en esa fecha
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterVersion"
+        "400":
+          description: La fecha no es válida
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token es de otra institución
+        "404":
+          description: No existe el parámetro o no tenía ninguna versión en esa fecha
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [parameters]
+      operationId: changeParameter
+      summary: Añade una versión nueva del parámetro
+      description: |
+        Nunca modifica una versión anterior. El validFrom no puede ser anterior a hoy ni
+        igual o anterior al de la última versión. Cada versión guarda quién la añadió y cuándo.
+        Los valores de cada parámetro y sus reglas están en ParameterValue.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParameterCode"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParameterChange"
+      responses:
+        "200":
+          description: La versión añadida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterVersion"
+        "400":
+          description: El cuerpo no es válido, o el valor está fuera del rango del parámetro
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe un parámetro con ese código
+        "409":
+          description: Una regla impide el cambio; code dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ParameterRejection"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/parameters/{code}/history:
+    get:
+      tags: [parameters]
+      operationId: readParameterHistory
+      summary: Lista todas las versiones de un parámetro, de la más antigua a la más nueva
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParameterCode"
+      responses:
+        "200":
+          description: Las versiones del parámetro, con su autor y su documento de respaldo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterHistory"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe un parámetro con ese código
+        "503":
+          description: No se pudo completar la operación. Reintente.
   /v1/institution:
     get:
       tags: [institution]
@@ -167,6 +295,14 @@ paths:
         "503":
           description: No se pudo completar la operación. Reintente.
 components:
+  parameters:
+    ParameterCode:
+      name: code
+      in: path
+      required: true
+      description: Código del parámetro, como GRADING_PERIODS; uno desconocido responde 404
+      schema:
+        type: string
   securitySchemes:
     bearerAuth:
       type: http
@@ -235,6 +371,115 @@ components:
           description: |
             FUNDING_CONFLICTS_WITH_MODULE: el sostenimiento no permite un módulo que está activo.
           enum: [FUNDING_CONFLICTS_WITH_MODULE]
+    ParameterCode:
+      type: string
+      description: |
+        GRADING_PERIODS: número y tipo de los periodos de calificación del año lectivo
+        (HU-TEN-005). El catálogo crece con las historias que añaden parámetros.
+      enum: [GRADING_PERIODS]
+    GradingPeriodsType:
+      type: string
+      enum: [BIMESTRAL, TRIMESTRAL, QUIMESTRAL, OTRO]
+    ParameterValue:
+      type: object
+      description: |
+        Valor de GRADING_PERIODS, el único parámetro por ahora: cuántos periodos de calificación
+        tiene el año lectivo y de qué tipo. Cuando haya otro parámetro, este esquema pasa a ser
+        un oneOf con un tipo por parámetro.
+      required: [count, type]
+      properties:
+        count: { type: integer, minimum: 1, maximum: 12 }
+        type:
+          $ref: "#/components/schemas/GradingPeriodsType"
+    ParameterVersion:
+      type: object
+      required: [code, value, validFrom, createdAt]
+      properties:
+        code:
+          $ref: "#/components/schemas/ParameterCode"
+        value:
+          $ref: "#/components/schemas/ParameterValue"
+        validFrom:
+          type: string
+          format: date
+          description: Primer día en que rige este valor
+        validUntil:
+          type: string
+          format: date
+          description: |
+            Último día en que rige: el día anterior al validFrom de la versión siguiente. No
+            aparece mientras sea la última versión.
+        createdBy:
+          type: string
+          format: uuid
+          description: |
+            Quién añadió la versión. No aparece si la creó la instalación o si el token de quien
+            la añadió no identifica a una persona.
+        createdAt:
+          type: string
+          format: date-time
+        supportingDocument:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Texto opcional que respalda el cambio, como el número de una resolución
+    Parameter:
+      type: object
+      required: [code, scheduled]
+      properties:
+        code:
+          $ref: "#/components/schemas/ParameterCode"
+        current:
+          $ref: "#/components/schemas/ParameterVersion"
+        scheduled:
+          type: array
+          description: Versiones que empiezan después de hoy, de la más cercana a la más lejana
+          items:
+            $ref: "#/components/schemas/ParameterVersion"
+    ParameterList:
+      type: object
+      required: [parameters]
+      properties:
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/Parameter"
+    ParameterHistory:
+      type: object
+      required: [code, versions]
+      properties:
+        code:
+          $ref: "#/components/schemas/ParameterCode"
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParameterVersion"
+    ParameterChange:
+      type: object
+      required: [value, validFrom]
+      properties:
+        value:
+          $ref: "#/components/schemas/ParameterValue"
+        validFrom:
+          type: string
+          format: date
+        supportingDocument:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ParameterRejection:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: |
+            VALID_FROM_IN_THE_PAST: el validFrom es anterior a hoy.
+            VALID_FROM_NOT_AFTER_LATEST: el validFrom no es posterior al de la última versión.
+            Las reglas de cada parámetro añaden sus propios códigos.
+          enum:
+            - VALID_FROM_IN_THE_PAST
+            - VALID_FROM_NOT_AFTER_LATEST
     InstalledModules:
       type: object
       required: [institutionName, activeModules]
