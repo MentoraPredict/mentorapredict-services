@@ -105,4 +105,37 @@ class ParameterRulesTest {
         .isEqualTo(new GradingPeriods(3, PeriodType.TRIMESTRAL));
     assertThat(ParameterCatalogue.ORIGIN).isEqualTo(LocalDate.of(2000, 1, 1));
   }
+
+  @Test
+  void aVersionThatHasNotStartedCanBeArchived() {
+    ParameterHistory scheduled = history(ParameterCatalogue.ORIGIN, TODAY.plusDays(30));
+
+    assertThat(ParameterRules.checkArchive(scheduled, TODAY.plusDays(30), TODAY).allowed())
+        .isTrue();
+  }
+
+  @Test
+  void aVersionThatAlreadyStartedCannotBeArchived() {
+    ParameterHistory scheduled = history(ParameterCatalogue.ORIGIN, TODAY.plusDays(30));
+
+    assertThat(ParameterRules.checkArchive(scheduled, ParameterCatalogue.ORIGIN, TODAY).reason())
+        .isEqualTo(Reason.VERSION_NOT_SCHEDULED);
+  }
+
+  @Test
+  void aVersionThatStartsTodayCannotBeArchivedEither() {
+    ParameterHistory today = history(ParameterCatalogue.ORIGIN, TODAY);
+
+    assertThat(ParameterRules.checkArchive(today, TODAY, TODAY).reason())
+        .isEqualTo(Reason.VERSION_NOT_SCHEDULED);
+  }
+
+  @Test
+  void aDayWithoutAVersionIsNotFound() {
+    assertThat(
+            ParameterRules.checkArchive(
+                    history(ParameterCatalogue.ORIGIN), TODAY.plusDays(30), TODAY)
+                .reason())
+        .isEqualTo(Reason.VERSION_NOT_FOUND);
+  }
 }
