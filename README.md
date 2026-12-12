@@ -491,6 +491,8 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 
 The summary of **Resultado de CI** (`.github/scripts/summarize-tests.py`), on the page of the run, is the evidence to link in a pull request. It shows one row per type of test (unit, of which architecture, functional and integration, Terraform, the checks of k6 and end-to-end) with its state and counts, and why a type did not run. Below it come the counts of each project, the domain line coverage, the measures of k6, the failed tests with their message and the result of every job. There is no suite of end-to-end tests yet, and the summary says so.
 
+The unit-test job also uploads JUnit results and JaCoCo XML/HTML reports as artifacts on both successful and failed runs.
+
 Of the other jobs, Gradle adds its table to that page only when a build fails, the secret scan only when there are exceptions and Terraform only when a check fails; the image check adds nothing, and the changed files of **1. Detectar cambios** are folded.
 
 Tests and the image check are off in pull requests to `dev` to keep them short. To turn them on, set the repository variables `CI_UNITARIAS_EN_DEV`, `CI_FUNCIONALES_EN_DEV` or `CI_IMAGENES_EN_DEV` to `true` (**Settings > Secrets and variables > Actions > Variables**). While they are off, run `build` and `integrationTest` locally and, after changing how an image is built, `docker compose build <service>`; the pull request to `qa` checks the images again.
