@@ -83,6 +83,13 @@ class SecurityConfiguration {
           .hasRole("ADM")
           .requestMatchers(HttpMethod.PUT, "/v1/modules/*")
           .hasRole("ADM")
+          // The value of a parameter is read by the services of the institution, so any member can.
+          .requestMatchers(HttpMethod.GET, "/v1/parameters", "/v1/parameters/*")
+          .hasAuthority(InstitutionRoles.MEMBER)
+          .requestMatchers(HttpMethod.GET, "/v1/parameters/*/history")
+          .hasRole("ADM")
+          .requestMatchers(HttpMethod.PUT, "/v1/parameters/*")
+          .hasRole("ADM")
           .anyRequest()
           .denyAll();
     }

@@ -1,6 +1,7 @@
 package ec.edu.mentora.tenant.interfaces;
 
 import ec.edu.mentora.tenant.FakeInstitutionStore;
+import ec.edu.mentora.tenant.FakeParameterStore;
 import ec.edu.mentora.tenant.application.port.out.InstallationSourcePort;
 import ec.edu.mentora.tenant.application.port.out.InstitutionStatePort;
 import ec.edu.mentora.tenant.domain.institution.Institution;
@@ -31,6 +32,12 @@ public class TestInstitution {
     FakeInstitutionStore store = new FakeInstitutionStore();
     store.install(initial(), ModuleCatalogue.initial());
     return store;
+  }
+
+  @Bean
+  @Primary
+  FakeParameterStore fakeParameterStore() {
+    return new FakeParameterStore();
   }
 
   @Bean
