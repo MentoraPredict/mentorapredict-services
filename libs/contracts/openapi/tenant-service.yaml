@@ -221,6 +221,7 @@ paths:
       tags: [parameters]
       operationId: readParameterHistory
       summary: Lista todas las versiones de un parámetro, de la más antigua a la más nueva
+      description: Incluye las archivadas, marcadas con archivedAt y archivedBy.
       security:
         - bearerAuth: []
       parameters:
@@ -238,6 +239,50 @@ paths:
           description: El token no tiene el rol ADM
         "404":
           description: No existe un parámetro con ese código
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/parameters/{code}/versions/{validFrom}/archive:
+    post:
+      tags: [parameters]
+      operationId: archiveParameterVersion
+      summary: Archiva una versión programada para poder corregirla
+      description: |
+        Solo una versión que todavía no rige, es decir, cuyo validFrom es posterior a hoy. La
+        versión no se borra: queda en el historial marcada como archivada, con quién la archivó y
+        cuándo, y deja de contar como vigente, como programada y para la regla de «empieza después
+        de la última», así que se puede añadir una corregida que empiece el mismo día.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParameterCode"
+        - name: validFrom
+          in: path
+          required: true
+          description: Primer día de la versión que se archiva, en formato AAAA-MM-DD
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: La versión archivada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterVersion"
+        "400":
+          description: La fecha no es válida
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe el parámetro, o no tiene una versión que empiece ese día
+        "409":
+          description: La versión ya rige o ya pasó; code dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ParameterRejection"
         "503":
           description: No se pudo completar la operación. Reintente.
   /v1/institution:
@@ -442,6 +487,18 @@ components:
         createdAt:
           type: string
           format: date-time
+        archivedBy:
+          type: string
+          format: uuid
+          description: |
+            Quién archivó la versión. Solo aparece en el historial, y no si el token de quien la
+            archivó no identifica a una persona.
+        archivedAt:
+          type: string
+          format: date-time
+          description: |
+            Cuándo se archivó. Solo aparece en el historial. Una versión archivada no rige ni
+            está programada, y no tiene validUntil.
         supportingDocument:
           type: string
           minLength: 1
@@ -506,6 +563,7 @@ components:
             se sabe qué periodos le corresponden.
             PERIODS_MUST_BE_THREE: una institución fiscal ordinaria trabaja con 3 periodos.
             PERIODS_OUT_OF_RANGE: cualquier otra institución elige de 2 a 12 periodos.
+            VERSION_NOT_SCHEDULED: solo se archiva una versión que todavía no rige.
           enum:
             - VALID_FROM_IN_THE_PAST
             - VALID_FROM_NOT_AFTER_LATEST
@@ -513,6 +571,7 @@ components:
             - FUNDING_NOT_REGISTERED
             - PERIODS_MUST_BE_THREE
             - PERIODS_OUT_OF_RANGE
+            - VERSION_NOT_SCHEDULED
     InstalledModules:
       type: object
       required: [institutionName, activeModules]
