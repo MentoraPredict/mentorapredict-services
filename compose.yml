@@ -202,6 +202,39 @@ services:
       retries: 10
       start_period: 120s
 
+  audit-service:
+    build:
+      context: .
+      dockerfile: services/audit-service/Dockerfile
+    image: mentorapredict/audit-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://audit-postgres:5432/audit
+    ports:
+      - "${AUDIT_PORT:-8101}:8080"
+    depends_on:
+      audit-postgres:
+        condition: service_healthy
+
+  audit-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: audit_local_admin
+      POSTGRES_PASSWORD: audit_local_admin
+      POSTGRES_DB: audit
+    ports:
+      - "${AUDIT_DB_PORT:-5436}:5432"
+    volumes:
+      - audit-postgres-data:/var/lib/postgresql/data
+      - ./infra/local/audit-postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: while the database is being created, PostgreSQL only listens on its local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U audit_local_admin -d audit"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 120s
+
   # Independent database instance for Module B PEO; local credentials only.
   people-postgres:
     image: postgres:17-alpine
@@ -531,6 +564,7 @@ volumes:
   people-postgres-data:
   identity-postgres-data:
   tenant-postgres-data:
+  audit-postgres-data:
   identity-keys:
   keycloak-postgres-data:
   postgres-data:

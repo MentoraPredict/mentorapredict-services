@@ -1,0 +1,18 @@
+logging:
+  level:
+    ec.edu.mentora: DEBUG
+
+springdoc:
+  api-docs:
+    enabled: true
+    version: OPENAPI_3_1
+  swagger-ui:
+    enabled: true
+  show-actuator: true
+
+# Local development values only. Override with environment variables when needed.
+DB_URL: jdbc:postgresql://localhost:${AUDIT_DB_PORT:5436}/audit
+DB_USER: aud_app
+DB_PASSWORD: aud_app
+DB_MIGRATION_USER: aud_migrator
+DB_MIGRATION_PASSWORD: aud_migrator
