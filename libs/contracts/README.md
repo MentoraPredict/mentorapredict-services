@@ -10,15 +10,13 @@ libs/contracts/
 
 ## HTTP API
 
-Each service generates its server interfaces and DTOs **only from its own file**, at build time, with openapi-generator. The generated code lives in `build/generated` and is never edited or committed. The `mentora.openapi` plugin holds the generator settings; `services/sample-service/build.gradle.kts` shows how a service applies it, and its `MuestraController` implements the generated `MuestrasApi`.
+Each service generates its server interfaces and DTOs **only from its own file**, at build time, with openapi-generator. The generated code lives in `build/generated` and is never edited or committed. The `mentora.openapi` plugin holds the generator settings; `services/identity-service/build.gradle.kts` shows how a service applies it.
 
 To change the API, edit the YAML first and then build: if the interface changed, the code stops compiling until it follows the contract. The major version goes in the path (`/v1`); compatible changes do not change it.
 
-The sample is simplified: it does not use UUID v7 identifiers or `ETag`/`If-Match`, which DOC-ARQ-09 requires for real resources.
-
 ## gRPC
 
-**Decision (MPC-390):** the service template does not include an example `.proto` yet. The base `.proto` is created in MPC-134, part of the contract registry (MPC-98).
+**Decision (MPC-390):** services do not include an example `.proto` yet. The base `.proto` is created in MPC-134, part of the contract registry (MPC-98).
 
 - **Why:** MPC-134 already covers that file. Adding an example now would duplicate the work and bring the Buf setup into this task.
 - **What it does not change:** gRPC remains the main synchronous protocol inside a module and between a facade and its services, and it is never used between modules (DOC-ARQ-09 section 8.2, ADR-0028). This only postpones the file.
@@ -26,7 +24,7 @@ The sample is simplified: it does not use UUID v7 identifiers or `ETag`/`If-Matc
 
 ## Events
 
-`avro/mp.smp.muestra.v1.avdl` is the example event. Topics are named `mp.<svc>.<aggregate>.v<N>`. The template does not generate Java classes from it, so the schema has not been compiled yet. The common event envelope belongs to MPC-133, and the compatibility checks in CI to MPC-135.
+The schemas in `avro/` are the events of the services, for example `avro/mp.a.usuario.v1.avdl`. Topics are named `mp.<svc>.<aggregate>.v<N>`. Java classes are not generated from them, so the schemas have not been compiled yet. The common event envelope belongs to MPC-133, and the compatibility checks in CI to MPC-135.
 
 [Account provisioning events v1](identity/account-events-v1.md) defines the registration snapshot consumed by Identity and the account creation event.
 

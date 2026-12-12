@@ -36,7 +36,6 @@ class CiSelectionTest(unittest.TestCase):
     def test_selects_the_changed_service(self):
         self.assertEqual(self.select("services/identity-service/src/A.java"),
                          ["identity-service"])
-        self.assertEqual(self.select("services/sample-service/src/A.java"), [])
 
     def test_shared_change_selects_all_services(self):
         for path in ("build-logic/build.gradle.kts", "config/checkstyle/checkstyle.xml",
@@ -168,7 +167,6 @@ class AffectedSelectionTest(unittest.TestCase):
         self.write("services/api-authorizer/build.gradle.kts",
                    f"    implementation(libs.nimbus.jose.jwt)\n"
                    f"    implementation(platform(libs.aws.sdk.bom))\n    {arch}")
-        self.write("services/sample-service/build.gradle.kts", f"    {platform}\n    {arch}")
         self.write("build-logic/src/main/kotlin/mentora.calidad.gradle.kts",
                    'errorprone(libs.findLibrary("errorprone-core").get())\n'
                    'libs.findVersion("java")')
@@ -191,7 +189,7 @@ class AffectedSelectionTest(unittest.TestCase):
     def test_openapi_contract_selects_its_service_and_the_contracts(self):
         self.assertEqual(self.select("libs/contracts/openapi/identity-service.yaml"),
                          ["identity-service", "libs:contracts"])
-        self.assertEqual(self.select("libs/contracts/openapi/sample-service.yaml"),
+        self.assertEqual(self.select("libs/contracts/openapi/unknown-service.yaml"),
                          ["libs:contracts"])
 
     def test_identity_contracts_select_identity_service(self):
@@ -292,16 +290,8 @@ class AffectedSelectionTest(unittest.TestCase):
     def test_full_and_empty_test_plans(self):
         self.assertEqual(DETECT.plan_tests([], self.root), {})
         everything = DETECT.plan_tests(["ALL-SERVICES"], self.root)["ALL-SERVICES"]
-        self.assertEqual(everything["unitarias"], "test -x :services:sample-service:test")
-        self.assertEqual(everything["funcionales"],
-                         "integrationTest -x :services:sample-service:integrationTest")
-
-    def test_a_repository_without_the_example_does_not_exclude_it(self):
-        # Gradle fails when it is told to exclude a task that does not exist, as in qa and main.
-        shutil.rmtree(self.root / "services" / "sample-service")
-        everything = DETECT.plan_tests(["ALL-SERVICES"], self.root)["ALL-SERVICES"]
-        self.assertEqual((everything["unitarias"], everything["funcionales"]),
-                         ("test", "integrationTest"))
+        self.assertEqual(everything["unitarias"], "test")
+        self.assertEqual(everything["funcionales"], "integrationTest")
 
     def test_pull_request_compares_the_catalog_with_the_base(self):
         previous = CATALOG.replace('"a:nimbus"', '"a:nimbus-old"')
@@ -329,10 +319,8 @@ class AffectedSelectionTest(unittest.TestCase):
 
     def test_explains_what_selects_nothing(self):
         effects = dict(DETECT.explain(
-            ["services/risk-service/README.md", "services/sample-service/src/A.java",
-             "infra/local/compose.yml"], self.root))
+            ["services/risk-service/README.md", "infra/local/compose.yml"], self.root))
         self.assertTrue(effects["services/risk-service/README.md"].startswith("se ignora"))
-        self.assertTrue(effects["services/sample-service/src/A.java"].startswith("se ignora"))
         self.assertTrue(effects["infra/local/compose.yml"].startswith("no revisa nada"))
 
     def test_explains_the_checks_that_are_not_about_gradle(self):
@@ -387,7 +375,6 @@ class AffectedSelectionTest(unittest.TestCase):
         self.assertIn("Lo forzó un solo archivo: `config/checkstyle/checkstyle.xml`.", text)
         self.assertIn("Proyectos revisados (7):", text)
         self.assertIn("`libs:platform`", text)
-        self.assertNotIn("`sample-service`", text)
         self.assertIn("Imágenes a comprobar: `identity-service`.", text)
         table = text.split("| --- | --- |\n")[1]
         self.assertTrue(table.startswith("| `config/checkstyle/checkstyle.xml` |"))
@@ -479,21 +466,19 @@ class ImageSelectionTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for name, dockerfile in (("identity-service", True), ("other-service", False),
-                                 ("sample-service", True)):
+        for name, dockerfile in (("identity-service", True), ("other-service", False)):
             directory = self.root / "services" / name
             directory.mkdir(parents=True)
             (directory / "build.gradle.kts").touch()
             if dockerfile:
                 (directory / "Dockerfile").touch()
 
-    def test_selects_changed_services_and_excludes_example(self):
+    def test_selects_changed_services(self):
         self.assertEqual(DETECT.select_published(["services/identity-service/src/A.java"], self.root),
                          ["identity-service"])
-        self.assertEqual(DETECT.select_published(["services/sample-service/Dockerfile"], self.root), [])
         self.assertEqual(DETECT.select_published(["README.md"], self.root), [])
 
-    def test_shared_change_selects_all_non_example_services(self):
+    def test_shared_change_selects_all_services(self):
         for path in ("libs/platform/a", "gradle/libs.versions.toml", ".dockerignore"):
             with self.subTest(path=path):
                 self.assertEqual(DETECT.select_published([path], self.root), ["identity-service", "other-service"])
@@ -516,8 +501,8 @@ class ImageSelectionTest(unittest.TestCase):
                 expected = ["ALL-SERVICES"] if selection == "ALL-SERVICES" else [selection]
                 self.assertEqual(json.loads(fields["pruebas"]), expected)
 
-    def test_explicit_sample_or_unknown_service_is_rejected(self):
-        for selection in ("sample-service", "../identity-service", "unknown-service"):
+    def test_explicit_unknown_service_is_rejected(self):
+        for selection in ("../identity-service", "unknown-service"):
             with self.subTest(selection=selection):
                 with patch.dict(os.environ, {"SERVICIO": selection}, clear=True):
                     with self.assertRaises(ValueError):

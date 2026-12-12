@@ -29,7 +29,6 @@ import tomllib
 
 
 ALL = "ALL-SERVICES"
-EXAMPLE = "sample-service"
 # The only image that is not a service of services/: its folder is infra/keycloak.
 KEYCLOAK = "keycloak"
 SERVICE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -111,12 +110,12 @@ def without_readmes(paths: list[str]) -> list[str]:
 
 
 def candidates(root: Path) -> list[str]:
-    """Every service of the repository, without the example."""
+    """Every service of the repository."""
     if not (root / "services").is_dir():
         return []
     services = sorted(
         item.name for item in (root / "services").iterdir()
-        if item.is_dir() and item.name != EXAMPLE and (item / "build.gradle.kts").is_file()
+        if item.is_dir() and (item / "build.gradle.kts").is_file()
     )
     invalid = [name for name in services if not SERVICE_NAME.fullmatch(name)]
     if invalid:
@@ -278,8 +277,6 @@ def select_projects(paths: list[str], root: Path, previous_catalog: str | None =
                 selected.add("identity-service")
         elif len(parts) >= 3 and parts[0] == "services":
             name = parts[1]
-            if name == EXAMPLE:
-                continue
             if not SERVICE_NAME.fullmatch(name):
                 raise ValueError(f"Invalid service name: {name!r}")
             # A removed or renamed service can break the others.
@@ -291,7 +288,7 @@ def select_projects(paths: list[str], root: Path, previous_catalog: str | None =
     affected = with_dependents(libraries, root)
     if affected is None:
         return [ALL]
-    return sorted((selected | affected) - {EXAMPLE})
+    return sorted(selected | affected)
 
 
 # What a changed file does to the selection, in the words of the summary of the step. The rows that
@@ -321,8 +318,6 @@ def path_effect(path: str, root: Path, previous_catalog: str | None) -> str:
     """What one changed path does to the selection of ci.yml."""
     if not without_readmes([path]):
         return "se ignora: un README no forma parte de ninguna construcción"
-    if path.startswith(f"services/{EXAMPLE}/"):
-        return f"se ignora: {EXAMPLE} nunca se revisa"
     selected = select_projects([path], root, previous_catalog)
     if selected == [ALL]:
         return f"{EVERYTHING}: {why_everything(path, root)}"
@@ -368,7 +363,7 @@ def summary(projects: list[str], rows: list[tuple[str, str]], root: Path, images
             reason: str = "", others: dict[str, bool] | None = None) -> str:
     """Markdown for the summary of the step: what was selected, why, and from which files."""
     everything = projects == [ALL]
-    reviewed = sorted(name for name in build_files(root) if name != EXAMPLE) if everything else projects
+    reviewed = sorted(build_files(root)) if everything else projects
     forcing = [path for path, effect in rows if effect.startswith(EVERYTHING)]
     if reason:
         headline = reason
@@ -466,17 +461,6 @@ def check_tasks(projects: list[str], check: str, root: Path) -> list[str]:
     return [path for project in projects for path in gradle_tasks(project, tasks)]
 
 
-def example_exclusion(root: Path, task: str) -> list[str]:
-    """Gradle arguments that leave the example out of a task, or nothing if it does not exist.
-
-    Gradle fails when an excluded task is not found, so a repository without the example (qa and
-    main do not have it) cannot name it.
-    """
-    if (root / "services" / EXAMPLE / "build.gradle.kts").is_file():
-        return ["-x", f":services:{EXAMPLE}:{task}"]
-    return []
-
-
 def plan_tests(projects: list[str], root: Path) -> dict[str, dict[str, str]]:
     """The entries of the test matrix of ci.yml, with what each one runs.
 
@@ -500,11 +484,11 @@ def plan_tests(projects: list[str], root: Path) -> dict[str, dict[str, str]]:
     if projects == [ALL] and not candidates(root):
         # Libraries only: as in a selection of libraries, there is nothing functional to run and
         # no service to measure.
-        return {ALL: entry(["test", *example_exclusion(root, "test")], [], [])}
+        return {ALL: entry(["test"], [], [])}
     if projects == [ALL]:
         return {ALL: entry(
-            ["test", *example_exclusion(root, "test")],
-            ["integrationTest", *example_exclusion(root, "integrationTest")],
+            ["test"],
+            ["integrationTest"],
             [ALL],
         )}
     if any(project.startswith(LIBRARY_PREFIX) for project in projects):
@@ -542,8 +526,6 @@ def ci(root: Path) -> None:
     elif service:
         if not SERVICE_NAME.fullmatch(service):
             raise ValueError("Invalid service name")
-        if service == EXAMPLE:
-            raise ValueError(f"{EXAMPLE} is excluded from CI selection")
         if not (root / "services" / service / "build.gradle.kts").is_file():
             raise ValueError(f"Unknown service: {service}")
         projects = [service]

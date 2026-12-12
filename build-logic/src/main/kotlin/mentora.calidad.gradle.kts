@@ -67,13 +67,7 @@ checkstyle {
     configFile = rootProject.file("config/checkstyle/checkstyle.xml")
     isIgnoreFailures = false
     maxWarnings = 0
-    // Production code keeps the strict limits. Integration tests may raise them because they
-    // legitimately touch many framework types; doing it through properties avoids a second config.
-    configProperties =
-        mapOf(
-            "max.parameters" to "4",
-            "max.class.fan.out" to "9",
-        )
+    configProperties = mapOf("max.parameters" to "4")
 }
 
 spotbugs {
@@ -85,6 +79,29 @@ spotless {
         target("src/**/*.java")
         targetExclude("build/generated/**")
         googleJavaFormat(libs.findVersion("google-java-format").get().requiredVersion)
+    }
+}
+
+// A module can skip the package-info.java of each package and list the packages NullAway checks:
+//   extra["mentora.nullaway.annotatedPackages"] = "ec.edu.mentora.xxx"
+//   extra["mentora.nullaway.unannotatedPackages"] = "ec.edu.mentora.xxx.generated" (optional)
+// Only production code is checked, as with @NullMarked: tests are not null-marked, so they are not.
+afterEvaluate {
+    val annotatedPackages = findProperty("mentora.nullaway.annotatedPackages") as String?
+    val unannotatedPackages = findProperty("mentora.nullaway.unannotatedPackages") as String?
+    if (annotatedPackages != null) {
+        tasks.withType<JavaCompile>().configureEach {
+            options.errorprone {
+                option("NullAway:OnlyNullMarked", "false")
+                option("NullAway:AnnotatedPackages", annotatedPackages)
+                if (unannotatedPackages != null) {
+                    option("NullAway:UnannotatedSubPackages", unannotatedPackages)
+                }
+                if (name != "compileJava") {
+                    disable("NullAway")
+                }
+            }
+        }
     }
 }
 

@@ -20,14 +20,14 @@ on:
   workflow_dispatch:
     inputs:
       servicio:
-        description: Nombre del servicio o ALL-SERVICES (excluye sample-service)
+        description: Nombre del servicio o ALL-SERVICES
         required: true
         type: string
         default: ALL-SERVICES
   workflow_call:
     inputs:
       servicio:
-        description: Nombre del servicio o ALL-SERVICES (excluye sample-service)
+        description: Nombre del servicio o ALL-SERVICES
         required: false
         type: string
         default: ALL-SERVICES
@@ -96,6 +96,8 @@ jobs:
       - name: Descargar el código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Full history so that Buf can compare the Protobuf contract against the base branch.
+          fetch-depth: 0
           persist-credentials: false
       - name: Preparar Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -133,13 +135,51 @@ jobs:
         env:
           TAREAS: ${{ needs.cambios.outputs.completo }}
         run: |
-          # Gradle fails when it is told to exclude a task that does not exist, and qa and main
-          # do not have the example service.
-          EXCLUIR=()
-          if [ -f services/sample-service/build.gradle.kts ]; then
-            EXCLUIR=(-x :services:sample-service:check)
-          fi
-          ./gradlew $TAREAS -x test "${EXCLUIR[@]}" --continue
+          ./gradlew $TAREAS -x test --continue
+      # The versioned Protobuf contract lives in the shared contracts module and is validated with
+      # the official Buf CLI. Lint runs on every change; breaking compares the wire contract with
+      # the pull request base so an incompatible change fails before merge. No parallel registry is
+      # created: the shared repository plus this pipeline is the compatibility policy.
+      - name: Preparar Buf
+        env:
+          BUF_VERSION: "1.76.0"
+          # sha256 of buf-Linux-x86_64 published by the v1.76.0 release.
+          BUF_SHA256: "a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8"
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSL "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64" \
+            -o "$HOME/.local/bin/buf"
+          echo "${BUF_SHA256}  $HOME/.local/bin/buf" | sha256sum --check --strict
+          chmod +x "$HOME/.local/bin/buf"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/buf" --version
+      - name: Revisar los contratos Protobuf (buf lint)
+        run: |
+          mapfile -t CONFIGURACIONES < <(git ls-files 'libs/contracts/proto' | grep '/buf.yaml$' || true)
+          for configuracion in "${CONFIGURACIONES[@]}"; do
+            directorio="$(dirname "$configuracion")"
+            echo "buf lint $directorio"
+            (cd "$directorio" && buf lint)
+          done
+      - name: Comprobar la compatibilidad de los contratos (buf breaking)
+        if: github.event_name == 'pull_request'
+        run: |
+          BASE_REF="${{ github.base_ref }}"
+          git fetch --no-tags origin "$BASE_REF"
+          mapfile -t CONFIGURACIONES < <(git ls-files 'libs/contracts/proto' | grep '/buf.yaml$' || true)
+          for configuracion in "${CONFIGURACIONES[@]}"; do
+            directorio="$(dirname "$configuracion")"
+            # The first version of a module has nothing to compare against. Once the module is on
+            # the base branch every later change is checked, and a removed or incompatible field
+            # fails the pull request.
+            if git ls-tree -r --name-only "origin/$BASE_REF" -- "$directorio" | grep -q '\.proto$'; then
+              echo "buf breaking $directorio"
+              (cd "$directorio" && buf breaking \
+                --against "$GITHUB_WORKSPACE/.git#ref=origin/$BASE_REF,subdir=$directorio")
+            else
+              echo "No Protobuf contract on origin/$BASE_REF in $directorio; skipping."
+            fi
+          done
       - name: Guardar reportes si falla el trabajo
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

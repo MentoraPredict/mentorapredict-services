@@ -4,7 +4,7 @@
 Dockerfile, and Keycloak from `infra/keycloak`: a merge deploys the whole
 environment (see [continuous delivery](DEPLOY.md)). The tests follow what changed:
 a change to shared Gradle configuration, libraries, or the workflow tests all
-Gradle services. `sample-service` is excluded. Manual and reusable invocations accept
+Gradle services. Manual and reusable invocations accept
 a service directory such as `identity-service` or `ALL-SERVICES`.
 
 Pull requests targeting `dev` run static analysis and the repository secret scan;
@@ -37,7 +37,7 @@ jobs:
       servicio: identity-service
 ```
 
-Use `ALL-SERVICES` to check every supported service except `sample-service`.
+Use `ALL-SERVICES` to check every supported service.
 The image workflow can also be called as a reusable job with
 `uses: ./.github/workflows/cd.yml` and the same `servicio` input.
 
