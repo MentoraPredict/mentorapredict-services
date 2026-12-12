@@ -1,6 +1,6 @@
 # Base role permissions v1 — proposal for MPC-718
 
-Status: **proposal, pending review.** Nothing here is implemented. While it is not accepted, [permissions-v1.md](permissions-v1.md) and [roles-v1.md](roles-v1.md) stay in force. When it is accepted, this file replaces the permission table of `permissions-v1.md`, and `PermissionCatalogue` and the base-role grants of `identity-service` must match it (a test keeps them identical).
+Status: **proposal, pending review of the open points in section 7.** The matrix is implemented in `identity-service` (MPC-721): `BaseRolePermissions` holds it, [permissions-v2.md](permissions-v2.md) lists the resulting catalogue, and tests keep both identical to this file. Nothing evaluates it yet: that is MPC-722 and MPC-724. [roles-v1.md](roles-v1.md) stays in force.
 
 Source: section 5 of DOC-REQ-02 (the approved actor × service matrix), with rules RN-017, RN-023, RN-114, RN-201, RN-330, RN-335 and RN-337. Where this file splits or renames something of that matrix, section 6 says so. Who evaluates these grants is decided in [permission-evaluation-decision.md](permission-evaluation-decision.md).
 
@@ -247,11 +247,11 @@ The editor of custom roles lists, for each service, its resources with one box p
 | Manager | `read`, `create`, `update`, `delete` (where the resource has it) |
 | Approver | Adds `approve` to any of the above |
 
-For each ticked action the editor offers only the scopes that the matrix gives to that permission in some base role. A custom role can never be wider than the widest base role (rule 1). Sensitive permissions (`peo.person-sensitive.read`, `wel.case.*`) cannot be put in a custom role or a direct grant; see section 7.
+For each ticked action the editor offers only the scopes that the matrix gives to that permission in some base role. A custom role can never be wider than the widest base role (rule 1). Sensitive permissions (`peo.person-sensitive.read`, `wel.case.*`) cannot be put in a custom role; for a direct grant see section 7.
 
 ## 6. Differences from the current catalogue
 
-The 15 codes of `permissions-v1.md` map like this. Only test data uses them today.
+The 15 codes of catalogue v1 (`permissions-v1.md`, replaced by [permissions-v2.md](permissions-v2.md)) map like this. The migration `V23__permission_catalogue_v2.sql` rewrites the custom roles that use them.
 
 | Current | New |
 | --- | --- |
@@ -277,12 +277,12 @@ Changes with respect to the actor × service matrix of DOC-REQ-02:
 - `ADM` has only configuration resources in `GRD` and `ATT`, as the note `cfg` says; the cell `R·i, U·i (cfg)` is read that way.
 - The cells of module A that say `R·i` for `AUT` in `IDN` become read-only on each resource.
 - Resources are finer than the matrix, which has one column per service. No actor gets more than the matrix gives.
-- The prefix of tenant-service was `tnt` in `permissions-v1.md` and is `ten` here, as the rule "the prefix is the code of the service" requires.
+- The prefix of tenant-service was `tnt` in catalogue v1 and is `ten` here, as the rule "the prefix is the code of the service" requires.
 
 ## 7. Open points
 
 1. **`ten.module.read` for everybody.** The clients need to know which modules are active to draw their menus (MPC-655). The matrix gives `TEN` to few roles. Recommended: baseline for everybody.
-2. **Restricted permissions.** Recommended: `peo.person-sensitive.read` and `wel.case.*` can only come from the base role `DEC`. To decide: also forbid `idn.grant.*` and `idn.role-assignment.*` in custom roles and direct grants, so nobody can give themselves more (today `permissions-v1.md` lets a custom role hold `idn.role.manage`).
+2. **Restricted permissions.** Implemented as recommended: `peo.person-sensitive.read` and `wel.case.*` can only come from the base role `DEC`; a custom role cannot hold them. To decide: also forbid `idn.grant.*` and `idn.role-assignment.*` in custom roles and direct grants, so nobody can give themselves more (catalogue v1 let a custom role hold `idn.role.manage`, and v2 still lets it hold `idn.role.create`, `idn.role.update` and `idn.role.delete`).
 3. **Tutor as scope or as role.** Here `DOC` has `t` and the tutor assignment fills it. The alternative is a `TUT` role, which DOC-REQ-02 rejects.
 4. **`ADM` and student data.** `ADM` reads `peo.person` of the whole institution but not grades or attendance. Confirm.
 5. **`aud.log.read` with scope `h`** (representative reads who accessed their students) needs `audit-service` to know the links. It can stay out of the first version.

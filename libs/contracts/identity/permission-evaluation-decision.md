@@ -1,6 +1,6 @@
 # Who evaluates permissions — decision for MPC-718
 
-Status: **option 1 chosen by the identity-service owner on 2026-12-12; pending review by a second person** (a condition of MPC-718). Nothing here is implemented. The permissions themselves are in [base-role-permissions-v1.md](base-role-permissions-v1.md).
+Status: **option 1 chosen by the identity-service owner on 2026-12-12; pending review by a second person** (a condition of MPC-718). The matrix and the catalogue are implemented (MPC-721); the evaluation is not. The permissions themselves are in [base-role-permissions-v1.md](base-role-permissions-v1.md).
 
 ## Context
 

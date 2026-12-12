@@ -39,7 +39,7 @@ class RoleRoutesTest {
     TestApi.Reply reply = api.call("GET", "/v1/permissions", TestAuthority.token(claims));
 
     assertThat(reply.status()).isEqualTo(200);
-    assertThat(reply.body()).contains("\"idn.role.manage\"").contains("\"grd.grade.read\"");
+    assertThat(reply.body()).contains("\"idn.role.update\"").contains("\"grd.grade.read\"");
   }
 
   @Test

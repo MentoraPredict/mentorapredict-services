@@ -943,7 +943,8 @@ paths:
       operationId: listPermissions
       summary: Lista los permisos del catálogo
       description: |
-        Requiere el rol ADM. Un rol personalizado solo puede combinar estos permisos.
+        Requiere el rol ADM. Un rol personalizado solo puede combinar estos permisos, que son los de
+        `libs/contracts/identity/permissions-v2.md` sin los datos sensibles, reservados al rol base DEC.
       security:
         - bearerAuth: []
       responses:

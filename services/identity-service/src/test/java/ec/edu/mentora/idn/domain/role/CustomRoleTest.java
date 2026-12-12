@@ -50,7 +50,7 @@ class CustomRoleTest {
   void thePermissionsCannotBeChangedAfterwards() {
     Set<String> source = new HashSet<>(READ);
     CustomRole role = new CustomRole(id, "Role", source);
-    source.add("grd.grade.record");
+    source.add("grd.grade.update");
 
     assertThat(role.permissions()).containsExactly("grd.grade.read");
     assertThatThrownBy(() -> role.permissions().clear())
