@@ -3,6 +3,7 @@ package ec.edu.mentora.tenant.application.parameter;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import ec.edu.mentora.tenant.application.port.in.ParameterUseCase;
 import ec.edu.mentora.tenant.application.port.out.ParameterStorePort;
+import ec.edu.mentora.tenant.domain.institution.SchoolCalendar;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
 import ec.edu.mentora.tenant.domain.parameter.ParameterHistory.Dated;
@@ -10,7 +11,6 @@ import ec.edu.mentora.tenant.domain.parameter.ParameterRules.Verdict;
 import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -23,9 +23,6 @@ import org.jspecify.annotations.Nullable;
  */
 @UseCase
 public final class ManageParameters implements ParameterUseCase {
-  /** The time zone of the institutions: Ecuador mainland, which is UTC-5 all year. */
-  public static final ZoneId INSTITUTION_ZONE = ZoneId.of("America/Guayaquil");
-
   private final ParameterStorePort store;
   private final Clock clock;
 
@@ -81,6 +78,6 @@ public final class ManageParameters implements ParameterUseCase {
   }
 
   private LocalDate today() {
-    return clock.instant().atZone(INSTITUTION_ZONE).toLocalDate();
+    return SchoolCalendar.dayOf(clock.instant());
   }
 }

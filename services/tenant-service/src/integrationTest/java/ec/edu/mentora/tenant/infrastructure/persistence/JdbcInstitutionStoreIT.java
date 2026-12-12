@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.platform.tenant.TenantContext;
+import ec.edu.mentora.tenant.domain.institution.EducationModel;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
@@ -12,6 +13,7 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import ec.edu.mentora.tenant.domain.institution.OfferType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +61,11 @@ class JdbcInstitutionStoreIT {
                 new Correction(
                     null,
                     "17H00001",
-                    new Classification(Funding.PARTICULAR, null),
+                    new Classification(
+                        Funding.PARTICULAR,
+                        null,
+                        EducationModel.INTERCULTURAL_BILINGUE,
+                        OfferType.EXTRAORDINARIA),
                     new Location(null, null)));
     UUID author = UUID.randomUUID();
     store.correct(
@@ -71,6 +77,10 @@ class JdbcInstitutionStoreIT {
     Institution corrected = store.find(ID).orElseThrow();
     assertThat(corrected.profile().amie()).isEqualTo("17H00001");
     assertThat(corrected.profile().classification().funding()).isEqualTo(Funding.PARTICULAR);
+    assertThat(corrected.profile().classification().educationModel())
+        .isEqualTo(EducationModel.INTERCULTURAL_BILINGUE);
+    assertThat(corrected.profile().classification().offerType())
+        .isEqualTo(OfferType.EXTRAORDINARIA);
     assertHistory(author);
   }
 
@@ -104,7 +114,9 @@ class JdbcInstitutionStoreIT {
     } finally {
       TenantContext.clear();
     }
-    assertThat(history).extracting(row -> row.get("field")).containsExactly("amie", "funding");
+    assertThat(history)
+        .extracting(row -> row.get("field"))
+        .containsExactly("amie", "educationModel", "funding", "offerType");
     assertThat(history.get(0))
         .containsEntry("new_value", "17H00001")
         .containsEntry("author_id", author);

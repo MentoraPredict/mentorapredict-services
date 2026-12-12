@@ -41,11 +41,16 @@ public final class ManageInstitution implements InstitutionUseCase {
       return new CorrectionResult(CorrectionResult.Outcome.CORRECTED, current);
     }
     Institution corrected = current.withProfile(next);
-    // The store checks the funding against the modules under a lock: looking at them here would
+    // The store checks the funding against the modules and the periods under a lock: looking at
+    // them here would
     // leave a gap in which another request could turn on a module that the new funding forbids.
-    if (!store.correct(corrected, changes, authorId, clock.instant())) {
-      return new CorrectionResult(CorrectionResult.Outcome.FUNDING_CONFLICTS_WITH_MODULE, null);
-    }
-    return new CorrectionResult(CorrectionResult.Outcome.CORRECTED, corrected);
+    return switch (store.correct(corrected, changes, authorId, clock.instant())) {
+      case SAVED -> new CorrectionResult(CorrectionResult.Outcome.CORRECTED, corrected);
+      case FUNDING_CONFLICTS_WITH_MODULE ->
+          new CorrectionResult(CorrectionResult.Outcome.FUNDING_CONFLICTS_WITH_MODULE, null);
+      case CLASSIFICATION_CONFLICTS_WITH_PERIODS ->
+          new CorrectionResult(
+              CorrectionResult.Outcome.CLASSIFICATION_CONFLICTS_WITH_PERIODS, null);
+    };
   }
 }

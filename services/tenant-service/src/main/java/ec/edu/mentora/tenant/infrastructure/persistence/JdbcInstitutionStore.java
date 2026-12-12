@@ -3,6 +3,8 @@ package ec.edu.mentora.tenant.infrastructure.persistence;
 import ec.edu.mentora.platform.tenant.TenantScope;
 import ec.edu.mentora.tenant.application.port.out.InstitutionStorePort;
 import ec.edu.mentora.tenant.domain.institution.Area;
+import ec.edu.mentora.tenant.domain.institution.CorrectionVerdict;
+import ec.edu.mentora.tenant.domain.institution.EducationModel;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
@@ -15,7 +17,10 @@ import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
 import ec.edu.mentora.tenant.domain.institution.ModuleChange;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules.Verdict;
+import ec.edu.mentora.tenant.domain.institution.OfferType;
 import ec.edu.mentora.tenant.domain.institution.Regime;
+import ec.edu.mentora.tenant.domain.institution.SchoolCalendar;
+import ec.edu.mentora.tenant.domain.parameter.GradingPeriodsRules;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
@@ -100,8 +105,8 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
             db
                 .jdbc()
                 .query(
-                    "select tenant_id, name, amie, funding, regime, district, area, status"
-                        + " from ten.institution where tenant_id = ?",
+                    "select tenant_id, name, amie, funding, regime, education_model, offer_type,"
+                        + " district, area, status from ten.institution where tenant_id = ?",
                     JdbcInstitutionStore::institution,
                     institutionId)
                 .stream()
@@ -126,7 +131,7 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
   }
 
   @Override
-  public boolean correct(
+  public CorrectionVerdict correct(
       Institution corrected, List<FieldChange> changes, @Nullable UUID authorId, Instant at) {
     UUID id = corrected.id();
     return inInstitution(
@@ -135,13 +140,19 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
           // Same order as switchModule (the institution, then its modules), so two requests wait
           // for each other instead of blocking each other.
           lockInstitution(id);
-          if (ModuleCatalogue.conflictsWithFunding(
-              lockedModules(id), corrected.profile().classification().funding())) {
-            return Boolean.FALSE;
+          Classification classification = corrected.profile().classification();
+          if (ModuleCatalogue.conflictsWithFunding(lockedModules(id), classification.funding())) {
+            return CorrectionVerdict.FUNDING_CONFLICTS_WITH_MODULE;
+          }
+          if (GradingPeriodsRules.contradicts(
+              classification,
+              ParameterRows.read(db, id, ParameterCode.GRADING_PERIODS),
+              SchoolCalendar.dayOf(at))) {
+            return CorrectionVerdict.CLASSIFICATION_CONFLICTS_WITH_PERIODS;
           }
           updateProfile(corrected, at);
           recordChanges(id, changes, authorId, at);
-          return Boolean.TRUE;
+          return CorrectionVerdict.SAVED;
         });
   }
 
@@ -150,11 +161,14 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
     db.jdbc()
         .update(
             "update ten.institution set name = ?, amie = ?, funding = ?, regime = ?,"
-                + " district = ?, area = ?, updated_at = ? where tenant_id = ?",
+                + " education_model = ?, offer_type = ?, district = ?, area = ?, updated_at = ?"
+                + " where tenant_id = ?",
             profile.name(),
             profile.amie(),
             name(profile.classification().funding()),
             name(profile.classification().regime()),
+            name(profile.classification().educationModel()),
+            name(profile.classification().offerType()),
             profile.location().district(),
             name(profile.location().area()),
             Timestamp.from(at),
@@ -281,12 +295,14 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
             row.getString("amie"),
             new Classification(
                 parse(Funding.class, row.getString("funding")),
-                parse(Regime.class, row.getString("regime"))),
+                parse(Regime.class, row.getString("regime")),
+                parse(EducationModel.class, row.getString("education_model")),
+                parse(OfferType.class, row.getString("offer_type"))),
             new Location(row.getString("district"), parse(Area.class, row.getString("area")))),
         InstitutionStatus.valueOf(row.getString("status")));
   }
 
-  private static <E extends Enum<E>> @Nullable E parse(Class<E> type, @Nullable String value) {
+  static <E extends Enum<E>> @Nullable E parse(Class<E> type, @Nullable String value) {
     return value == null ? null : Enum.valueOf(type, value);
   }
 

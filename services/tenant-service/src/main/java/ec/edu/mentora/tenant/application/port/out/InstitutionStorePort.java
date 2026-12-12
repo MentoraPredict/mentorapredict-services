@@ -1,5 +1,6 @@
 package ec.edu.mentora.tenant.application.port.out;
 
+import ec.edu.mentora.tenant.domain.institution.CorrectionVerdict;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
@@ -27,14 +28,15 @@ public interface InstitutionStorePort {
 
   /**
    * Replaces the data of the institution and adds one history entry per changed field, all or
-   * nothing. With the institution and its modules locked, first checks that the funding of the
-   * correction allows the modules that are on, so a change of modules made at the same time cannot
-   * slip past the rule.
+   * nothing. With the institution, its modules and its grading periods locked, first checks that
+   * the funding of the correction allows the modules that are on and that the classification does
+   * not contradict the periods in force or scheduled, so a change made at the same time cannot slip
+   * past the rules.
    *
-   * @return true when it was saved; false, with nothing saved, when the funding does not allow a
-   *     module that is on
+   * @return {@link CorrectionVerdict#SAVED} when it was saved; otherwise what is in conflict, with
+   *     nothing saved
    */
-  boolean correct(
+  CorrectionVerdict correct(
       Institution corrected, List<FieldChange> changes, @Nullable UUID authorId, Instant at);
 
   /**

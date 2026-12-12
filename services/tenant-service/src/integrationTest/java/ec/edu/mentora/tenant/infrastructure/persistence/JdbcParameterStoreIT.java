@@ -4,8 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.platform.tenant.TenantContext;
+import ec.edu.mentora.tenant.domain.institution.CorrectionVerdict;
+import ec.edu.mentora.tenant.domain.institution.EducationModel;
+import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
+import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
+import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
+import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
@@ -18,6 +24,7 @@ import ec.edu.mentora.tenant.domain.parameter.PeriodType;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -39,6 +46,7 @@ class JdbcParameterStoreIT {
     institutions = new JdbcInstitutionStore(DATABASE.application());
     parameters = new JdbcParameterStore(DATABASE.application());
     install(ID);
+    classify(ID, Funding.PARTICULAR, null);
     addInstitution(OTHER);
   }
 
@@ -58,8 +66,8 @@ class JdbcParameterStoreIT {
             owner
                 .jdbc()
                 .update(
-                    "insert into ten.institution (tenant_id, name, status)"
-                        + " values (?, 'Otro colegio', 'ACTIVE')",
+                    "insert into ten.institution (tenant_id, name, funding, status)"
+                        + " values (?, 'Otro colegio', 'PARTICULAR', 'ACTIVE')",
                     id);
             return owner
                 .jdbc()
@@ -72,6 +80,23 @@ class JdbcParameterStoreIT {
     } finally {
       TenantContext.clear();
     }
+  }
+
+  /** Corrects the funding and the model, as the administrator would. */
+  private static CorrectionVerdict classify(
+      UUID id, Funding funding, @Nullable EducationModel model) {
+    Institution current = institutions.find(id).orElseThrow();
+    InstitutionProfile next =
+        current
+            .profile()
+            .correctedWith(
+                new Correction(
+                    null,
+                    null,
+                    new Classification(funding, null, model, null),
+                    new Location(null, null)));
+    return institutions.correct(
+        current.withProfile(next), current.profile().changesTo(next), null, AT);
   }
 
   private static void install(UUID id) {
@@ -175,5 +200,43 @@ class JdbcParameterStoreIT {
     } finally {
       TenantContext.clear();
     }
+  }
+
+  @Test
+  void theFundingOfTheInstitutionDecidesWhatPeriodsAreSaved() {
+    UUID id = UUID.randomUUID();
+    addInstitution(id);
+    assertThat(classify(id, Funding.FISCAL, null)).isEqualTo(CorrectionVerdict.SAVED);
+
+    assertThat(parameters.save(id, version(TODAY.plusDays(5), 2, null, null), TODAY).reason())
+        .isEqualTo(Reason.PERIODS_MUST_BE_THREE);
+    assertThat(parameters.save(id, version(TODAY.plusDays(5), 3, null, null), TODAY).allowed())
+        .isTrue();
+    assertThat(classify(id, Funding.FISCAL, EducationModel.INTERCULTURAL_BILINGUE))
+        .isEqualTo(CorrectionVerdict.SAVED);
+    assertThat(parameters.save(id, version(TODAY.plusDays(9), 2, null, null), TODAY).allowed())
+        .isTrue();
+    assertThat(history(id).all()).hasSize(3);
+  }
+
+  @Test
+  void aVersionOfTodayIsRefusedForTheGradingPeriods() {
+    assertThat(parameters.save(ID, version(TODAY, 4, null, null), TODAY).reason())
+        .isEqualTo(Reason.VALID_FROM_NOT_AFTER_TODAY);
+  }
+
+  @Test
+  void anOrdinaryPublicClassificationIsRefusedWhilePeriodsInForceOrScheduledAreNotThree() {
+    UUID id = UUID.randomUUID();
+    addInstitution(id);
+    assertThat(parameters.save(id, version(TODAY.plusDays(40), 4, null, null), TODAY).allowed())
+        .isTrue();
+
+    assertThat(classify(id, Funding.FISCAL, null))
+        .isEqualTo(CorrectionVerdict.CLASSIFICATION_CONFLICTS_WITH_PERIODS);
+    assertThat(institutions.find(id).orElseThrow().profile().classification().funding())
+        .isEqualTo(Funding.PARTICULAR);
+    assertThat(classify(id, Funding.FISCAL, EducationModel.INTERCULTURAL_BILINGUE))
+        .isEqualTo(CorrectionVerdict.SAVED);
   }
 }

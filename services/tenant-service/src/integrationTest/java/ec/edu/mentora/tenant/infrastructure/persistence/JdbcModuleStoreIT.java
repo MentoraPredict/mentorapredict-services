@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.platform.tenant.TenantContext;
 import ec.edu.mentora.tenant.application.ServiceUnavailableException;
+import ec.edu.mentora.tenant.domain.institution.CorrectionVerdict;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
@@ -160,7 +161,8 @@ class JdbcModuleStoreIT {
             .correctedWith(
                 new Correction(
                     null, null, new Classification(funding, null), new Location(null, null)));
-    return store.correct(current.withProfile(next), current.profile().changesTo(next), null, AT);
+    return store.correct(current.withProfile(next), current.profile().changesTo(next), null, AT)
+        == CorrectionVerdict.SAVED;
   }
 
   @Test
