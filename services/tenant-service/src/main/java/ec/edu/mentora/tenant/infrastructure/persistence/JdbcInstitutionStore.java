@@ -16,6 +16,9 @@ import ec.edu.mentora.tenant.domain.institution.ModuleChange;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules.Verdict;
 import ec.edu.mentora.tenant.domain.institution.Regime;
+import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
+import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
+import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -73,6 +76,18 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
                                 id, module.code(), module.contracted(), module.enabled()
                               })
                       .toList());
+          for (ParameterCode code : ParameterCode.values()) {
+            ParameterRows.insert(
+                db,
+                id,
+                new ParameterVersion(
+                    code,
+                    ParameterCatalogue.initial(code),
+                    ParameterCatalogue.ORIGIN,
+                    null,
+                    Instant.now(),
+                    null));
+          }
           return Boolean.TRUE;
         });
   }

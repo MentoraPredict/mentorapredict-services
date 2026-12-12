@@ -1,0 +1,179 @@
+package ec.edu.mentora.tenant.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ec.edu.mentora.platform.tenant.TenantContext;
+import ec.edu.mentora.tenant.domain.institution.Institution;
+import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
+import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
+import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
+import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
+import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
+import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
+import ec.edu.mentora.tenant.domain.parameter.ParameterRules.Reason;
+import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
+import ec.edu.mentora.tenant.domain.parameter.PeriodType;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
+
+/** The versions of the parameters against a real PostgreSQL, with the restricted role. */
+class JdbcParameterStoreIT {
+  private static final TenantDatabase DATABASE = new TenantDatabase();
+  private static final UUID ID = UUID.randomUUID();
+  private static final UUID OTHER = UUID.randomUUID();
+  private static final LocalDate TODAY = LocalDate.of(2026, 12, 11);
+  private static final Instant AT = Instant.parse("2026-12-11T10:00:00Z");
+  private static JdbcInstitutionStore institutions;
+  private static JdbcParameterStore parameters;
+
+  @BeforeAll
+  static void startDatabase() {
+    DATABASE.start();
+    institutions = new JdbcInstitutionStore(DATABASE.application());
+    parameters = new JdbcParameterStore(DATABASE.application());
+    install(ID);
+    addInstitution(OTHER);
+  }
+
+  @AfterAll
+  static void stopDatabase() {
+    DATABASE.close();
+  }
+
+  /** The installation has one institution: another one is only written, as its owner would. */
+  private static void addInstitution(UUID id) {
+    InstitutionJdbc owner = DATABASE.owner();
+    TenantContext.set(id);
+    try {
+      owner.run(
+          id,
+          () -> {
+            owner
+                .jdbc()
+                .update(
+                    "insert into ten.institution (tenant_id, name, status)"
+                        + " values (?, 'Otro colegio', 'ACTIVE')",
+                    id);
+            return owner
+                .jdbc()
+                .update(
+                    "insert into ten.parameter_version (tenant_id, code, valid_from, value)"
+                        + " values (?, 'GRADING_PERIODS', date '2000-01-01',"
+                        + " '{\"count\": 3, \"type\": \"TRIMESTRAL\"}'::jsonb)",
+                    id);
+          });
+    } finally {
+      TenantContext.clear();
+    }
+  }
+
+  private static void install(UUID id) {
+    institutions.install(
+        new Institution(id, InstitutionProfile.named("Colegio"), InstitutionStatus.ACTIVE),
+        ModuleCatalogue.initial());
+  }
+
+  private static ParameterVersion version(LocalDate from, int count, UUID author, String document) {
+    return new ParameterVersion(
+        ParameterCode.GRADING_PERIODS,
+        new GradingPeriods(count, PeriodType.QUIMESTRAL),
+        from,
+        author,
+        AT,
+        document);
+  }
+
+  private static ParameterHistory history(UUID id) {
+    return parameters.history(id, ParameterCode.GRADING_PERIODS);
+  }
+
+  @Test
+  void installingTheInstitutionWritesTheInitialValueFromTheOrigin() {
+    ParameterVersion initial = history(ID).all().getFirst().version();
+
+    assertThat(initial.validFrom()).isEqualTo(ParameterCatalogue.ORIGIN);
+    assertThat(initial.value()).isEqualTo(new GradingPeriods(3, PeriodType.TRIMESTRAL));
+    assertThat(initial.authorId()).isNull();
+    assertThat(initial.supportingDocument()).isNull();
+  }
+
+  @Test
+  void aVersionIsSavedWithItsAuthorAndDocumentAndTheOldOneIsKept() {
+    UUID author = UUID.randomUUID();
+    LocalDate from = TODAY.plusMonths(8);
+
+    assertThat(parameters.save(ID, version(from, 2, author, "Resolución 12"), TODAY).allowed())
+        .isTrue();
+
+    var all = history(ID).all();
+    assertThat(all).hasSize(2);
+    assertThat(all.getFirst().validUntil()).isEqualTo(from.minusDays(1));
+    ParameterVersion saved = all.getLast().version();
+    assertThat(saved.value()).isEqualTo(new GradingPeriods(2, PeriodType.QUIMESTRAL));
+    assertThat(saved.authorId()).isEqualTo(author);
+    assertThat(saved.supportingDocument()).isEqualTo("Resolución 12");
+    assertThat(saved.createdAt()).isEqualTo(AT);
+    assertThat(history(ID).at(TODAY).orElseThrow().version().value())
+        .isEqualTo(new GradingPeriods(3, PeriodType.TRIMESTRAL));
+  }
+
+  @Test
+  void theRulesAreCheckedInsideTheTransactionAndARefusedVersionIsNotSaved() {
+    UUID id = UUID.randomUUID();
+    addInstitution(id);
+    LocalDate from = TODAY.plusDays(40);
+    assertThat(parameters.save(id, version(from, 2, UUID.randomUUID(), null), TODAY).allowed())
+        .isTrue();
+
+    assertThat(parameters.save(id, version(from, 4, UUID.randomUUID(), null), TODAY).reason())
+        .isEqualTo(Reason.VALID_FROM_NOT_AFTER_LATEST);
+    assertThat(
+            parameters
+                .save(id, version(TODAY.minusDays(1), 4, UUID.randomUUID(), null), TODAY)
+                .reason())
+        .isEqualTo(Reason.VALID_FROM_IN_THE_PAST);
+
+    assertThat(history(id).all()).hasSize(2);
+  }
+
+  @Test
+  void aVersionOfOneInstitutionIsNotSeenByAnother() {
+    UUID id = UUID.randomUUID();
+    addInstitution(id);
+    parameters.save(id, version(TODAY.plusDays(5), 6, UUID.randomUUID(), null), TODAY);
+
+    assertThat(history(id).all()).hasSize(2);
+    assertThat(history(OTHER).all()).hasSize(1);
+  }
+
+  @Test
+  void theApplicationCannotChangeOrRemoveAVersion() {
+    InstitutionJdbc application = DATABASE.application();
+    TenantContext.set(ID);
+    try {
+      assertThatThrownBy(
+              () ->
+                  application.run(
+                      ID,
+                      () ->
+                          application
+                              .jdbc()
+                              .update("update ten.parameter_version set valid_from = valid_from")))
+          .isInstanceOf(DataAccessException.class);
+      assertThatThrownBy(
+              () ->
+                  application.run(
+                      ID, () -> application.jdbc().update("delete from ten.parameter_version")))
+          .isInstanceOf(DataAccessException.class);
+    } finally {
+      TenantContext.clear();
+    }
+  }
+}
