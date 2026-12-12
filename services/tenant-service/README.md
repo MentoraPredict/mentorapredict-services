@@ -69,11 +69,14 @@ before the next one starts. Days are those of `America/Guayaquil`, not UTC.
 | `GET /v1/parameters` | any user of the institution | The value in force today of each parameter |
 | `GET /v1/parameters/{code}?at=` | any user of the institution | The value in force on a day (today by default); `404` for an unknown code or a day before the first version |
 | `PUT /v1/parameters/{code}` | `ADM` | Adds `{value, validFrom, supportingDocument?}`; the document is free text of 1 to 200 characters |
-| `GET /v1/parameters/{code}/history` | `ADM` | Every version with who wrote it, when, and the day it stops |
+| `GET /v1/parameters/{code}/history` | `ADM` | Every version with who wrote it, when, and the day it stops; the archived ones come marked with `archivedBy` and `archivedAt` |
+| `POST /v1/parameters/{code}/versions/{validFrom}/archive` | `ADM` | Archives a version that has not started (MPC-719); `404` when no version starts that day, `409` `VERSION_NOT_SCHEDULED` when it already rules |
 
 `PUT` answers `409` with `VALID_FROM_IN_THE_PAST` when `validFrom` is before today and with
 `VALID_FROM_NOT_AFTER_LATEST` when it does not come after the start of the last version, so the
-history stays a line. Each institution starts with a version from `2000-01-01` with the initial
+history stays a line. A version added by mistake is archived, not removed: it stays in the history
+(`ten.parameter_version_archive` holds who archived it and when), stops counting as in force, as
+scheduled and for that order, and a corrected one can start the same day. Each institution starts with a version from `2000-01-01` with the initial
 value of the parameter (`GRADING_PERIODS`: 3 `TRIMESTRAL`), so any day answers.
 
 ### Grading periods (HU-TEN-005)
