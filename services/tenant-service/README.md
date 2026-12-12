@@ -32,7 +32,7 @@ identifier of the installation, and most ask for the role `ADM`; any other route
 | Route | Who | What it does |
 | --- | --- | --- |
 | `GET /v1/institution` | `ADM` | Reads the data of the institution |
-| `PATCH /v1/institution` | `ADM` | Corrects the fields sent; each changed field is written to `ten.institution_history` with its author (the `sub` of the token, when it is an identifier) and its previous value |
+| `PATCH /v1/institution` | `ADM` | Completes or corrects the fields sent (the one that completes the data registers the institution); each changed field is written to `ten.institution_history` with its author (the `sub` of the token, when it is an identifier) and its previous value |
 | `GET /v1/modules` | any user of the institution | The name of the institution and the codes of the modules that are on (MPC-655) |
 | `GET /v1/module-settings` | `ADM` | Every module with `contracted`, `enabled`, `mandatory` and the modules it `requires` |
 | `PUT /v1/modules/{code}` | `ADM` | Turns a module on or off with `{"enabled": true}` (MPC-153, MPC-157) |
@@ -105,13 +105,25 @@ A new institution starts as a public school (`FISCAL`), so it is an ordinary pub
 three terms it has from the start; its administrator changes the funding if it is another. Pensions
 (MOD-09) stay off until the funding is `FISCOMISIONAL` or `PARTICULAR`.
 
-### Module events
+### Registration of the institution (HU-TEN-001)
 
-Every change publishes `EVT-TEN-ModuloActivado` or `EVT-TEN-ModuloDesactivado` to the topic
-`mp.a.modulo.v1`; see [module-events-v1.md](../../libs/contracts/tenant/module-events-v1.md). The
-event goes through the outbox table `ten.module_outbox`: a relay sends the pending ones oldest first
-and marks each one only after Kafka acknowledged it. The relay is off unless `TEN_EVENTS_ENABLED`
-is `true`; until then the events wait in the table.
+The institution exists from the installation, so there is no request to create it: it is
+**registered** by the `PATCH /v1/institution` that leaves the AMIE, the funding, the regime, the
+district and the area written. In that transaction the service sets `registered_at` (answered as
+`registeredAt`) and leaves `EVT-TEN-InstitucionCreada` in the outbox; later corrections do not repeat
+it, even when two arrive at the same time. The event carries the AMIE, the name, the contracted
+modules and the day of the registration; `plan` and `ubicacionDatos` are absent until the platform
+has those catalogues. The first administrator is not created here: identity-service does it when it
+installs. See [institution-events-v1.md](../../libs/contracts/tenant/institution-events-v1.md).
+
+### Events
+
+`EVT-TEN-ModuloActivado` and `EVT-TEN-ModuloDesactivado` go to the topic `mp.a.modulo.v1` on every
+module change (see [module-events-v1.md](../../libs/contracts/tenant/module-events-v1.md)), and
+`EVT-TEN-InstitucionCreada` goes to `mp.a.institucion.v1`. Both go through the outbox table
+`ten.event_outbox`: a relay sends the pending ones oldest first and marks each one only after Kafka
+acknowledged it. The relay is off unless `TEN_EVENTS_ENABLED` is `true`; until then the events wait
+in the table.
 
 ## Packages
 
@@ -124,7 +136,7 @@ NullAway checks everything under `ec.edu.mentora.tenant` (see `build.gradle.kts`
 | `application.port.in` | What the service offers: read and correct the institution, turn modules on and off, install and publish it |
 | `application.port.out` | What it needs: the database, the installation announced by identity-service, the state for the authorizer and the module events |
 | `application.institution` | The use cases |
-| `infrastructure.persistence` | PostgreSQL adapter, under row level security, and the module outbox |
+| `infrastructure.persistence` | PostgreSQL adapter, under row level security, and the outbox of events |
 | `infrastructure.messaging` | Publishes the module events to Kafka and repeats the delivery |
 | `infrastructure.valkey` | Reads the installation, writes `mp:authz:v1:institution:<tid>` and repeats it |
 | `infrastructure.config` | Wiring of the use cases |
@@ -182,7 +194,7 @@ the events stay off. To see them, run the service with `bootRun` as above plus
 Docker: PostgreSQL with the restricted roles (including that one institution cannot see another and
 that history cannot be changed), the change of a module with its history and its event, the
 outbox that only the relay can mark, and a real Valkey for the keys of the authorizer contract.
-The events are tested against a real Kafka broker (Testcontainers, `ModuleEventsKafkaIT`): their
+The events are tested against a real Kafka broker (Testcontainers, `EventsKafkaIT`): their
 envelope, key and order, and what happens when the broker does not answer.
 
 ## Not built yet
@@ -192,7 +204,6 @@ envelope, key and order, and what happens when the broker does not answer.
   Every module that another one needs is mandatory today, so the rule that would forbid turning off
   a module while others use it has no case to apply to and is not written.
 - Suspension, reactivation and its events (HU-TEN-006): `status` is always `ACTIVE` today.
-- Parameters and periods (HU-TEN-003, HU-TEN-005), `parametros` of the activation event, and
-  `InstitucionCreada`.
-- HU-TEN-001, whose scope for a single-institution installation is open in MPC-707.
+- `parametros` of the activation event, and the `plan` and `ubicacionDatos` of the registration
+  event.
 - Deployment in QA and the gateway routes (MPC-706).
