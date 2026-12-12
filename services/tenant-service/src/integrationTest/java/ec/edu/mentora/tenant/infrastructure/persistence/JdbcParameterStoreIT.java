@@ -57,6 +57,11 @@ class JdbcParameterStoreIT {
 
   /** The installation has one institution: another one is only written, as its owner would. */
   private static void addInstitution(UUID id) {
+    addInstitution(id, 3);
+  }
+
+  /** Like {@link #addInstitution(UUID)}, with another number of periods in force. */
+  private static void addInstitution(UUID id, int periods) {
     InstitutionJdbc owner = DATABASE.owner();
     TenantContext.set(id);
     try {
@@ -74,8 +79,9 @@ class JdbcParameterStoreIT {
                 .update(
                     "insert into ten.parameter_version (tenant_id, code, valid_from, value)"
                         + " values (?, 'GRADING_PERIODS', date '2000-01-01',"
-                        + " '{\"count\": 3, \"type\": \"TRIMESTRAL\"}'::jsonb)",
-                    id);
+                        + " ?::jsonb)",
+                    id,
+                    "{\"count\": %d, \"type\": \"OTRO\"}".formatted(periods));
           });
     } finally {
       TenantContext.clear();
@@ -226,11 +232,9 @@ class JdbcParameterStoreIT {
   }
 
   @Test
-  void anOrdinaryPublicClassificationIsRefusedWhilePeriodsInForceOrScheduledAreNotThree() {
+  void anOrdinaryPublicClassificationIsRefusedWhilePeriodsInForceAreNotThree() {
     UUID id = UUID.randomUUID();
-    addInstitution(id);
-    assertThat(parameters.save(id, version(TODAY.plusDays(40), 4, null, null), TODAY).allowed())
-        .isTrue();
+    addInstitution(id, 4);
 
     assertThat(classify(id, Funding.FISCAL, null))
         .isEqualTo(CorrectionVerdict.CLASSIFICATION_CONFLICTS_WITH_PERIODS);
@@ -238,5 +242,15 @@ class JdbcParameterStoreIT {
         .isEqualTo(Funding.PARTICULAR);
     assertThat(classify(id, Funding.FISCAL, EducationModel.INTERCULTURAL_BILINGUE))
         .isEqualTo(CorrectionVerdict.SAVED);
+  }
+
+  @Test
+  void aScheduledVersionDoesNotBlockTheClassification() {
+    UUID id = UUID.randomUUID();
+    addInstitution(id);
+    assertThat(parameters.save(id, version(TODAY.plusDays(40), 4, null, null), TODAY).allowed())
+        .isTrue();
+
+    assertThat(classify(id, Funding.FISCAL, null)).isEqualTo(CorrectionVerdict.SAVED);
   }
 }

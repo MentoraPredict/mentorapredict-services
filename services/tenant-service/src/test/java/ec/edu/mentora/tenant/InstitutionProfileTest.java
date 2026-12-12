@@ -20,12 +20,12 @@ class InstitutionProfileTest {
   private static final Location NO_LOCATION = new Location(null, null);
 
   @Test
-  void aNewInstitutionHasOnlyAName() {
+  void aNewInstitutionHasOnlyANameAndIsAPublicSchool() {
     InstitutionProfile profile = InstitutionProfile.named("  Colegio Central ");
 
     assertThat(profile.name()).isEqualTo("Colegio Central");
     assertThat(profile.amie()).isNull();
-    assertThat(profile.classification()).isEqualTo(NO_CLASSIFICATION);
+    assertThat(profile.classification()).isEqualTo(new Classification(Funding.FISCAL, null));
     assertThat(profile.location()).isEqualTo(NO_LOCATION);
   }
 

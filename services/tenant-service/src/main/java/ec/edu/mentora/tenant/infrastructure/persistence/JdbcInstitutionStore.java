@@ -66,9 +66,11 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
           InstitutionProfile profile = institution.profile();
           db.jdbc()
               .update(
-                  "insert into ten.institution (tenant_id, name, status) values (?, ?, ?)",
+                  "insert into ten.institution (tenant_id, name, funding, status)"
+                      + " values (?, ?, ?, ?)",
                   id,
                   profile.name(),
+                  name(profile.classification().funding()),
                   institution.status().name());
           db.jdbc()
               .batchUpdate(
@@ -81,20 +83,25 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
                                 id, module.code(), module.contracted(), module.enabled()
                               })
                       .toList());
-          for (ParameterCode code : ParameterCode.values()) {
-            ParameterRows.insert(
-                db,
-                id,
-                new ParameterVersion(
-                    code,
-                    ParameterCatalogue.initial(code),
-                    ParameterCatalogue.ORIGIN,
-                    null,
-                    Instant.now(),
-                    null));
-          }
+          insertInitialParameters(id);
           return Boolean.TRUE;
         });
+  }
+
+  /** Every parameter starts with its initial value, from the origin. */
+  private void insertInitialParameters(UUID id) {
+    for (ParameterCode code : ParameterCode.values()) {
+      ParameterRows.insert(
+          db,
+          id,
+          new ParameterVersion(
+              code,
+              ParameterCatalogue.initial(code),
+              ParameterCatalogue.ORIGIN,
+              null,
+              Instant.now(),
+              null));
+    }
   }
 
   @Override

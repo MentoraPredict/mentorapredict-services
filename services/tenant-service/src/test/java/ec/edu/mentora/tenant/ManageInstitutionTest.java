@@ -27,6 +27,7 @@ import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
 import ec.edu.mentora.tenant.domain.parameter.PeriodType;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -93,20 +94,43 @@ class ManageInstitutionTest {
     assertThat(store.history()).hasSize(1);
   }
 
+  /** Starts from a private school, since a new institution is a public one. */
+  private void startAsPrivate() {
+    store.install(
+        new Institution(
+            id,
+            new InstitutionProfile(
+                "Colegio",
+                null,
+                new Classification(Funding.PARTICULAR, null),
+                new Location(null, null)),
+            InstitutionStatus.ACTIVE),
+        ModuleCatalogue.initial());
+  }
+
+  @Test
+  void aNewInstitutionIsAPublicSchoolUntilItsAdministratorChangesIt() {
+    assertThat(institutions.read(id).profile().classification().funding())
+        .isEqualTo(Funding.FISCAL);
+  }
+
   @Test
   void aFundingThatForbidsAModuleThatIsOnIsRejectedAndNothingChanges() {
+    startAsPrivate();
     store.setModules(List.of(new InstitutionModule(ModuleCatalogue.PENSIONS, true, true)));
 
     CorrectionResult result = institutions.correct(id, author, funding(Funding.FISCAL));
 
     assertThat(result.outcome()).isEqualTo(Outcome.FUNDING_CONFLICTS_WITH_MODULE);
     assertThat(result.institution()).isNull();
-    assertThat(institutions.read(id).profile().classification().funding()).isNull();
+    assertThat(institutions.read(id).profile().classification().funding())
+        .isEqualTo(Funding.PARTICULAR);
     assertThat(store.history()).isEmpty();
   }
 
   @Test
   void aFundingThatAllowsPensionsIsAcceptedWhilePensionsAreOn() {
+    startAsPrivate();
     store.setModules(List.of(new InstitutionModule(ModuleCatalogue.PENSIONS, true, true)));
 
     CorrectionResult result = institutions.correct(id, author, funding(Funding.PARTICULAR));
@@ -148,18 +172,21 @@ class ManageInstitutionTest {
 
   @Test
   void anOrdinaryPublicClassificationIsRejectedWhilePeriodsAreNotThree() {
+    startAsPrivate();
     store.setPeriods(periods(4));
 
     CorrectionResult result =
         institutions.correct(id, author, classified(Funding.FISCAL, null, null));
 
     assertThat(result.outcome()).isEqualTo(Outcome.CLASSIFICATION_CONFLICTS_WITH_PERIODS);
-    assertThat(institutions.read(id).profile().classification().funding()).isNull();
+    assertThat(institutions.read(id).profile().classification().funding())
+        .isEqualTo(Funding.PARTICULAR);
     assertThat(store.history()).isEmpty();
   }
 
   @Test
   void anOrdinaryPublicClassificationIsAcceptedWhilePeriodsAreThree() {
+    startAsPrivate();
     store.setPeriods(periods(3));
 
     CorrectionResult result =
@@ -170,6 +197,7 @@ class ManageInstitutionTest {
 
   @Test
   void aBilingualPublicSchoolMayKeepFourPeriods() {
+    startAsPrivate();
     store.setPeriods(periods(4));
 
     CorrectionResult result =
@@ -177,5 +205,29 @@ class ManageInstitutionTest {
             id, author, classified(Funding.FISCAL, EducationModel.INTERCULTURAL_BILINGUE, null));
 
     assertThat(result.outcome()).isEqualTo(Outcome.CORRECTED);
+  }
+
+  @Test
+  void aScheduledVersionDoesNotBlockTheClassificationBecauseItCanStillBeReplaced() {
+    startAsPrivate();
+    store.setPeriods(
+        new ParameterHistory(
+            ParameterCode.GRADING_PERIODS,
+            List.of(version(ParameterCatalogue.ORIGIN, 3), version(LocalDate.of(2027, 9, 1), 4))));
+
+    CorrectionResult result =
+        institutions.correct(id, author, classified(Funding.FISCAL, null, null));
+
+    assertThat(result.outcome()).isEqualTo(Outcome.CORRECTED);
+  }
+
+  private static ParameterVersion version(LocalDate from, int count) {
+    return new ParameterVersion(
+        ParameterCode.GRADING_PERIODS,
+        new GradingPeriods(count, PeriodType.OTRO),
+        from,
+        null,
+        Instant.EPOCH,
+        null);
   }
 }

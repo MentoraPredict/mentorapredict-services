@@ -94,8 +94,13 @@ national model and the ordinary offer.
 The maximum of 12 is a technical limit, not a rule of the Ministry. A change of periods has to start
 after today (`VALID_FROM_NOT_AFTER_TODAY`): it rules a coming school year. The other way round,
 `PATCH /v1/institution` answers `409` with `CLASSIFICATION_CONFLICTS_WITH_PERIODS` when the new data
-makes the institution an ordinary public school while the periods in force or scheduled are not 3.
-Both rules are checked in the transaction that holds the lock of the institution.
+makes the institution an ordinary public school while the periods in force today are not 3; a
+scheduled version does not count. Both rules are checked in the transaction that holds the lock of
+the institution.
+
+A new institution starts as a public school (`FISCAL`), so it is an ordinary public school with the
+three terms it has from the start; its administrator changes the funding if it is another. Pensions
+(MOD-09) stay off until the funding is `FISCOMISIONAL` or `PARTICULAR`.
 
 ### Module events
 

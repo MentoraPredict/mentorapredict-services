@@ -393,7 +393,7 @@ components:
             FUNDING_CONFLICTS_WITH_MODULE: el sostenimiento no permite un módulo que está activo.
             CLASSIFICATION_CONFLICTS_WITH_PERIODS: la institución pasaría a ser fiscal ordinaria
             (sostenimiento FISCAL, modelo no intercultural bilingüe, oferta no extraordinaria) y
-            los periodos de calificación vigentes o programados no son 3.
+            los periodos de calificación que rigen hoy no son 3. Los programados no cuentan.
           enum: [FUNDING_CONFLICTS_WITH_MODULE, CLASSIFICATION_CONFLICTS_WITH_PERIODS]
     ParameterCode:
       type: string

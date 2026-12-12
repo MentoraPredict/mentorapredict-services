@@ -35,10 +35,13 @@ public record InstitutionProfile(
     amie = optional(amie, AMIE_MAX, "amie");
   }
 
-  /** A new institution that has only a name. */
+  /**
+   * A new institution that has only a name. It starts as a public school ({@link Funding#FISCAL}),
+   * the most common, and its administrator changes it if it is another.
+   */
   public static InstitutionProfile named(String name) {
     return new InstitutionProfile(
-        name, null, new Classification(null, null), new Location(null, null));
+        name, null, new Classification(Funding.FISCAL, null), new Location(null, null));
   }
 
   /**

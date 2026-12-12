@@ -152,6 +152,12 @@ class InstitutionApiTest {
             patch("/v1/institution")
                 .with(administrator())
                 .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"funding\":\"PARTICULAR\"}"))
+        .andExpect(status().isOk());
+    mvc.perform(
+            patch("/v1/institution")
+                .with(administrator())
+                .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"funding\":\"FISCAL\"}"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("CLASSIFICATION_CONFLICTS_WITH_PERIODS"));
