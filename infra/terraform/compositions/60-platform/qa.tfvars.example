@@ -1,0 +1,146 @@
+region                 = "us-east-1"
+owner                  = "plataforma"
+cost_center            = "replace-me"
+confidentiality        = "interno"
+infrastructure_version = "replace-me"
+
+vpc_id             = "<40-network: vpc_id>"
+subnet_ids         = ["<40-network: subnet_ids_by_tier.aplicacion, first>", "<second>"]
+execution_role_arn = "<ARN of LabRole>"
+
+services = {
+  identity-service = {
+    image  = "<registry>/identity-service@sha256:<digest>"
+    port   = 8080
+    cpu    = 512
+    memory = 1024
+
+    environment = {
+      SPRING_PROFILES_ACTIVE = "qa"
+      DB_URL                 = "jdbc:postgresql://<66-identity-data: database_address>:5432/idn?sslmode=require"
+      DB_USER                = "idn_app"
+      DB_MIGRATION_USER      = "idn_migrator"
+
+      # A name, not an address: 70-edge must use the same value in identity_issuer.
+      IDN_ISSUER             = "https://identity.qa.mentorapredict.internal"
+      IDN_AUTHORIZER_ENABLED = "true"
+
+      IDN_FIRST_ADMINISTRATOR_USERNAME = "adminmentorapredict"
+      # The administrator signs in with a password alone until MPC-84 adds a second factor.
+      IDN_ADMIN_PASSWORD_SIGN_IN = "true"
+
+      # API Gateway and the ALB each add one address to X-Forwarded-For.
+      IDN_FORWARDED_HOPS      = "2"
+      IDN_SESSION_COOKIE_PATH = "/qa/v1/sessions"
+
+      # Fill these after applying 70-edge, with its outputs, and apply this layer again. Until
+      # then the browser cannot sign in.
+      IDN_WEB_ORIGINS          = ""
+      IDN_SIGN_IN_CALLBACK_URL = ""
+      IDN_SIGN_IN_RETURN_URLS  = ""
+
+      # Keycloak, deployed below: fill these in the same second apply. The first address goes
+      # through the internal ALB; the second is output keycloak_url of 70-edge.
+      IDN_KEYCLOAK_BASE_URL                     = "http://<this layer: alb.dns_name>/auth"
+      IDN_KEYCLOAK_ALLOWED_BASE_URLS            = "http://<this layer: alb.dns_name>/auth"
+      IDN_KEYCLOAK_PUBLIC_URL                   = "<70-edge: keycloak_url>"
+      IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME = "adminmentorapredict"
+    }
+
+    # The ARNs that scripts/qa-identity-secrets.ps1 prints.
+    secrets = {
+      DB_PASSWORD                      = "<ARN>"
+      DB_MIGRATION_PASSWORD            = "<ARN>"
+      IDN_SIGNING_KEY                  = "<ARN>"
+      IDN_EMERGENCY_KEY                = "<ARN>"
+      IDN_PROVIDER_SECRETS_KEY         = "<ARN>"
+      IDN_FIRST_ADMINISTRATOR_PASSWORD = "<ARN>"
+      IDN_VALKEY_URL                   = "<66-identity-data: valkey_secret_arn>:url::"
+      # The ARN that scripts/qa-keycloak-secrets.ps1 prints.
+      IDN_KEYCLOAK_CLIENT_SECRET = "<ARN>"
+    }
+  }
+
+  # Keycloak. Remove the comment marks of its three blocks (here, alb.routes and data_connections)
+  # in the second apply, once 70-edge gives its public address: the realm keeps the addresses of its
+  # first start.
+  /*
+  keycloak = {
+    image  = "<registry>/keycloak@sha256:<digest>"
+    port   = 8080
+    cpu    = 1024
+    memory = 2048
+    # The first start prepares the database and imports the realm.
+    health_check_grace_seconds = 300
+
+    environment = {
+      KC_DB_URL      = "jdbc:postgresql://<67-keycloak-data: database_address>:5432/keycloak?sslmode=require"
+      KC_DB_USERNAME = "keycloak"
+
+      # The ALB speaks HTTP; API Gateway gives the browser HTTPS and says so in the header
+      # Forwarded. X-Forwarded-Proto would not do: the ALB writes http in it.
+      KC_HTTP_ENABLED  = "true"
+      KC_PROXY_HEADERS = "forwarded"
+      KC_HOSTNAME      = "<70-edge: keycloak_url>"
+      # The console is opened through a tunnel to the ALB, on this local port.
+      KC_HOSTNAME_ADMIN = "http://localhost:8180/auth"
+      # identity-service calls Keycloak through the ALB, while tokens name the public address.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC = "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME     = "admin"
+
+      # Read only when the realm is imported, on the first start.
+      MENTORA_IDENTITY_REDIRECT_URI  = "<70-edge: public_url>/v1/redirect-sign-ins/callback"
+      MENTORA_ADMINISTRATOR_USERNAME = "adminmentorapredict"
+    }
+
+    # The ARNs that scripts/qa-keycloak-secrets.ps1 prints.
+    secrets = {
+      KC_DB_PASSWORD                 = "<ARN>"
+      KC_BOOTSTRAP_ADMIN_PASSWORD    = "<ARN>"
+      MENTORA_IDENTITY_CLIENT_SECRET = "<ARN>"
+      MENTORA_ADMINISTRATOR_PASSWORD = "<ARN>"
+    }
+  }
+  */
+}
+
+alb = {
+  listener_port = 80
+  routes = {
+    identity-service = {
+      path_patterns = ["/v1/*", "/oauth2/*"]
+      priority      = 10
+    }
+    /*
+    keycloak = {
+      path_patterns     = ["/auth/*"]
+      priority          = 20
+      health_check_path = "/auth/realms/mentora"
+    }
+    */
+  }
+}
+
+# identity-service reaches Keycloak through the ALB, and the bastion reaches its console.
+alb_callers               = ["identity-service"]
+bastion_security_group_id = "<57-connectivity: security_group_id>"
+
+data_connections = {
+  identity-database = {
+    service           = "identity-service"
+    security_group_id = "<66-identity-data: database_security_group_id>"
+    port              = 5432
+  }
+  identity-valkey = {
+    service           = "identity-service"
+    security_group_id = "<66-identity-data: valkey_security_group_id>"
+    port              = 6379
+  }
+  /*
+  keycloak-database = {
+    service           = "keycloak"
+    security_group_id = "<67-keycloak-data: database_security_group_id>"
+    port              = 5432
+  }
+  */
+}
