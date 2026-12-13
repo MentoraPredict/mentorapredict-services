@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
  * keeps the identifier of the first attempt. A broker failure leaves the row pending with one more
  * attempt and stops that tenant until the next tick.
  */
-@SuppressWarnings("checkstyle:ClassFanOutComplexity")
+@SuppressWarnings({"checkstyle:ClassFanOutComplexity", "checkstyle:ParameterNumber"})
 public final class OutboxAsistenciaRelay {
 
   private static final int MAX_EVENTOS_POR_TENANT = 1_000;
@@ -54,6 +54,7 @@ public final class OutboxAsistenciaRelay {
   private final KafkaTemplate<String, String> kafka;
   private final ObjectMapper json;
   private final PropiedadesEventosAtt topics;
+  private final OutboxMetrics metrics;
 
   @SuppressFBWarnings(
       value = "EI_EXPOSE_REP2",
@@ -63,11 +64,13 @@ public final class OutboxAsistenciaRelay {
       DSLContext dsl,
       KafkaTemplate<String, String> kafka,
       ObjectMapper json,
-      PropiedadesEventosAtt topics) {
+      PropiedadesEventosAtt topics,
+      OutboxMetrics metrics) {
     this.dsl = dsl;
     this.kafka = kafka;
     this.json = json;
     this.topics = topics;
+    this.metrics = metrics;
   }
 
   @Scheduled(fixedDelayString = "${mentora.events.outbox-delay-ms:1000}")
@@ -120,12 +123,15 @@ public final class OutboxAsistenciaRelay {
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       marcarFallo(transaction, tenantId, evento.id());
+      metrics.recordFailure();
       return -1;
     } catch (ExecutionException | TimeoutException | RuntimeException failed) {
       marcarFallo(transaction, tenantId, evento.id());
+      metrics.recordFailure();
       return -1;
     }
     transaction.execute(MARCAR_PUBLICADO, tenantId, evento.id());
+    metrics.recordPublished();
     return 1;
   }
 

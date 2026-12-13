@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     compileOnly(libs.spotbugs.annotations)
+    "integrationTestCompileOnly"(libs.spotbugs.annotations)
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -22,4 +23,6 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
     testImplementation(project(":libs:arch-rules"))
     testImplementation(project(":libs:testing"))
+    // Actuator metrics are exercised over the web layer by the outbox integration test.
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
 }

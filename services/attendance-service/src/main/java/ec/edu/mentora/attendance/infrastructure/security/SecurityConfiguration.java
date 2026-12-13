@@ -19,7 +19,8 @@ class SecurityConfiguration {
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers("/actuator/health/**", "/actuator/info")
+                auth.requestMatchers(
+                        "/actuator/health/**", "/actuator/info", "/actuator/metrics/**")
                     .permitAll()
                     .anyRequest()
                     .authenticated())
