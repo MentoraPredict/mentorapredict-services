@@ -90,7 +90,7 @@ class PersonasApiIT {
     }
   }
 
-  private RequestPostProcessor usuario(UUID tenantId) {
+  static RequestPostProcessor usuario(UUID tenantId) {
     return jwt()
         .jwt(token -> token.claim("tid", tenantId.toString()))
         .authorities(new SimpleGrantedAuthority("ROLE_ADM"));

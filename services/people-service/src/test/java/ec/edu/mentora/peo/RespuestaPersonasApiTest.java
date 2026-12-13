@@ -39,7 +39,9 @@ class RespuestaPersonasApiTest extends ContextoPersonasApi {
   void errorDePersistenciaNoExponeDetalleNiTraza() throws Exception {
     UUID personaId = UUID.randomUUID();
     when(gestion().consultar(personaId))
-        .thenThrow(new DataIntegrityViolationException("datos-sensibles"));
+        .thenThrow(
+            new DataIntegrityViolationException(
+                "datos-sensibles SELECT clave FROM tabla_interna credencial-sintetica"));
     var respuesta =
         mvc()
             .perform(
@@ -52,6 +54,14 @@ class RespuestaPersonasApiTest extends ContextoPersonasApi {
             .andReturn()
             .getResponse()
             .getContentAsString();
-    assertThat(respuesta).doesNotContain("datos-sensibles", "DataIntegrityViolationException");
+    assertThat(respuesta)
+        .doesNotContain(
+            "datos-sensibles",
+            "SELECT",
+            "tabla_interna",
+            "credencial-sintetica",
+            "DataIntegrityViolationException",
+            "stackTrace",
+            "at ec.edu.");
   }
 }

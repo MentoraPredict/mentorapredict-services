@@ -32,13 +32,14 @@ class RelayKafkaPeoTest {
     KafkaTemplate<Object, Object> kafka = mock(KafkaTemplate.class);
     UUID id = UUID.randomUUID();
     UUID tenant = UUID.randomUUID();
+    String payload = "jwt-sintetico credencial-sintetica payload-privado";
     when(outbox.reservar(any(), eq(120)))
         .thenReturn(
             Optional.of(
-                new OutboxEventoPeoAdapter.EventoPendiente(id, tenant, "mp.b.persona.v1", "{}")))
+                new OutboxEventoPeoAdapter.EventoPendiente(id, tenant, "mp.b.persona.v1", payload)))
         .thenReturn(Optional.empty());
-    when(kafka.send("mp.b.persona.v1", tenant.toString(), "{}"))
-        .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("datos-sensibles")));
+    when(kafka.send("mp.b.persona.v1", tenant.toString(), payload))
+        .thenReturn(CompletableFuture.failedFuture(new IllegalStateException(payload)));
 
     Logger logger = (Logger) LoggerFactory.getLogger(RelayKafkaPeo.class);
     ListAppender<ILoggingEvent> registros = new ListAppender<>();
@@ -49,7 +50,7 @@ class RelayKafkaPeoTest {
       assertThat(registros.list).hasSize(1);
       assertThat(registros.list.get(0).getFormattedMessage())
           .contains(id.toString())
-          .doesNotContain("datos-sensibles");
+          .doesNotContain("jwt-sintetico", "credencial-sintetica", "payload-privado");
       assertThat(registros.list.get(0).getThrowableProxy()).isNull();
     } finally {
       logger.detachAppender(registros);
