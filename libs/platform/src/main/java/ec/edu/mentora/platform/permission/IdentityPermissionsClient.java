@@ -1,5 +1,6 @@
 package ec.edu.mentora.platform.permission;
 
+import ec.edu.mentora.platform.correlation.CorrelationContext;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -65,13 +66,16 @@ final class IdentityPermissionsClient {
   private Optional<String> answerTo(String token) {
     CompletableFuture<HttpResponse<String>> exchange = null;
     try {
-      HttpRequest request =
+      HttpRequest.Builder request =
           HttpRequest.newBuilder(address)
               .header("Authorization", "Bearer " + token)
               .header("Accept", "application/json")
-              .GET()
-              .build();
-      exchange = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+              .GET();
+      // An id set from somewhere else, such as an event, could not be written in a header.
+      CorrelationContext.current()
+          .filter(CorrelationContext::isValid)
+          .ifPresent(id -> request.header(CorrelationContext.HEADER, id));
+      exchange = http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
       // Bounds the whole exchange, the body included.
       HttpResponse<String> response =
           exchange.get(ANSWER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
