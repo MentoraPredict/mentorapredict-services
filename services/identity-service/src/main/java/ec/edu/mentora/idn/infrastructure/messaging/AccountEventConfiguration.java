@@ -8,6 +8,7 @@ import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEve
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.PermissionChange;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -102,13 +103,14 @@ class AccountEventConfiguration {
     }
 
     private static Map<String, Object> permissionChange(PermissionChange change) {
+      String role = change.role();
       return Map.of(
           "personId",
           change.event().personId(),
           "accountId",
           change.event().accountId(),
-          "role",
-          change.role());
+          role != null ? "role" : "permission",
+          role != null ? role : Objects.requireNonNull(change.permission()));
     }
 
     /** The data of a revocation, which happened at the moment up to which tokens are rejected. */

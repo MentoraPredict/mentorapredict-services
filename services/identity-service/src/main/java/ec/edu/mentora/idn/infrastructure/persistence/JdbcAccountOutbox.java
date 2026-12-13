@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Account outboxes of one institution. Each delivery locks the oldest pending event and marks it
@@ -55,7 +56,7 @@ public final class JdbcAccountOutbox {
               db.jdbc()
                   .query(
                       """
-                      select c.event_id, u.person_id, c.user_id, c.occurred_at, c.role
+                      select c.event_id, u.person_id, c.user_id, c.occurred_at, c.role, c.permission
                       from idn.permission_change_outbox c
                       join idn.institution_users u
                         on u.tenant_id = c.tenant_id and u.user_id = c.user_id
@@ -63,7 +64,8 @@ public final class JdbcAccountOutbox {
                       order by c.occurred_at, c.event_id
                       limit 1 for update of c skip locked
                       """,
-                      (row, index) -> new PermissionChange(event(row), row.getString(5)),
+                      (row, index) ->
+                          new PermissionChange(event(row), row.getString(5), row.getString(6)),
                       institutionId);
           if (pending.isEmpty()) {
             return false;
@@ -168,6 +170,7 @@ public final class JdbcAccountOutbox {
   /** An account event waiting in an outbox. The event ID stays the same on a retry. */
   public record OutboxEvent(UUID eventId, UUID personId, UUID accountId, String occurredAt) {}
 
-  /** A role given to an account, or taken from it. */
-  public record PermissionChange(OutboxEvent event, String role) {}
+  /** A role or a direct permission of an account that changed: one of the two, never both. */
+  public record PermissionChange(
+      OutboxEvent event, @Nullable String role, @Nullable String permission) {}
 }

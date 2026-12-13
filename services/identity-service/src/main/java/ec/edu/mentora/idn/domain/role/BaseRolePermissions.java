@@ -43,7 +43,7 @@ public final class BaseRolePermissions {
       return code;
     }
 
-    static Scope of(char code) {
+    public static Scope of(char code) {
       for (Scope scope : values()) {
         if (scope.code == code) {
           return scope;

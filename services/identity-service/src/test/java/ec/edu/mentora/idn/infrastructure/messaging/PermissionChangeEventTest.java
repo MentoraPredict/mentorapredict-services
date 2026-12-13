@@ -34,7 +34,7 @@ class PermissionChangeEventTest {
     UUID account = UUID.randomUUID();
     PermissionChange change =
         new PermissionChange(
-            new OutboxEvent(event, person, account, "2026-12-13T10:00:00Z"), "DOC");
+            new OutboxEvent(event, person, account, "2026-12-13T10:00:00Z"), "DOC", null);
     JdbcAccountOutbox outbox = mock(JdbcAccountOutbox.class);
     doAnswer(
             call -> {
@@ -63,5 +63,37 @@ class PermissionChangeEventTest {
     assertThat(sent.path("data").path("personId").asString()).isEqualTo(person.toString());
     assertThat(sent.path("data").path("accountId").asString()).isEqualTo(account.toString());
     assertThat(sent.path("data").path("role").asString()).isEqualTo("DOC");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void namesTheDirectPermissionInPlaceOfARole() {
+    UUID institution = UUID.randomUUID();
+    PermissionChange change =
+        new PermissionChange(
+            new OutboxEvent(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "2026-12-13T10:00:00Z"),
+            null,
+            "grd.grade.update");
+    JdbcAccountOutbox outbox = mock(JdbcAccountOutbox.class);
+    doAnswer(
+            call -> {
+              Consumer<PermissionChange> delivery = call.getArgument(1);
+              delivery.accept(change);
+              return true;
+            })
+        .when(outbox)
+        .deliverPermissionChange(eq(institution), any());
+    KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+    when(kafka.send(anyString(), anyString(), anyString()))
+        .thenReturn(CompletableFuture.<SendResult<String, String>>completedFuture(null));
+
+    new AccountOutboxRelay(outbox, kafka, institution).publishPending();
+
+    ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+    verify(kafka).send(eq("mp.a.usuario.v1"), anyString(), payload.capture());
+    var data = JsonMapper.builder().build().readTree(payload.getValue()).path("data");
+    assertThat(data.size()).isEqualTo(3);
+    assertThat(data.path("permission").asString()).isEqualTo("grd.grade.update");
   }
 }

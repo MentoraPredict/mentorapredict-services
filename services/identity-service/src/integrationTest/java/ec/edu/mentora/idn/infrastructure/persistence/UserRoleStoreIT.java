@@ -3,10 +3,14 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Scope;
+import ec.edu.mentora.idn.domain.role.DirectPermission;
+import ec.edu.mentora.idn.domain.role.DirectPermission.Effect;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.PermissionChange;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -70,6 +74,70 @@ class UserRoleStoreIT {
   }
 
   @Test
+  void writesADirectPermissionOverTheValueItReplacesAndAnnouncesOnlyRealChanges() {
+    UUID institution = UUID.randomUUID();
+    UUID user = UUID.randomUUID();
+    DATABASE.seed(DATABASE.jdbc(), institution, UUID.randomUUID(), user);
+    JdbcUserRoleStore store = new JdbcUserRoleStore(DATABASE.jdbc());
+    DirectPermission denial = direct(Effect.DENY, Scope.TUTORED);
+    DirectPermission wider = direct(Effect.DENY);
+    DirectPermission grant = direct(Effect.GRANT, Scope.CLASSES);
+
+    TenantContext.set(institution);
+    try {
+      assertThat(store.keepDirect(institution, user, denial, null)).isTrue();
+      assertThat(store.keepDirect(institution, user, wider, null)).isFalse();
+      assertThat(store.keepDirect(institution, user, grant, null)).isTrue();
+      assertThat(store.findDirect(institution, user).orElseThrow()).containsExactly(denial, grant);
+
+      assertThat(store.keepDirect(institution, user, wider, denial)).isTrue();
+      assertThat(store.keepDirect(institution, user, denial, denial)).isFalse();
+      store.dropDirect(institution, user, Effect.GRANT, "grd.grade.read");
+      store.dropDirect(institution, user, Effect.GRANT, "grd.grade.read");
+      assertThat(store.findDirect(institution, user).orElseThrow()).containsExactly(wider);
+
+      assertThat(permissionChanges(institution))
+          .hasSize(4)
+          .allSatisfy(
+              change -> {
+                assertThat(change.role()).isNull();
+                assertThat(change.permission()).isEqualTo("grd.grade.read");
+              });
+    } finally {
+      TenantContext.clear();
+    }
+  }
+
+  @Test
+  void keepsDirectPermissionsInsideTheInstitutionEvenWithoutAFilter() {
+    UUID institution = UUID.randomUUID();
+    UUID user = UUID.randomUUID();
+    InstitutionJdbc db = DATABASE.jdbc();
+    DATABASE.seed(db, institution, UUID.randomUUID(), user);
+    JdbcUserRoleStore store = new JdbcUserRoleStore(db);
+
+    TenantContext.set(institution);
+    try {
+      store.keepDirect(institution, user, direct(Effect.GRANT, Scope.CLASSES), null);
+    } finally {
+      TenantContext.clear();
+    }
+    UUID other = UUID.randomUUID();
+    String all = "select count(*) from idn.user_permissions";
+    String foreign = "insert into idn.user_permissions values (?, ?, 'aud.log.read', 'GRANT', 'i')";
+    TenantContext.set(other);
+    try {
+      assertThat(store.findDirect(other, user)).isEmpty();
+      assertThat(db.run(other, () -> db.jdbc().queryForList(all, Integer.class)))
+          .containsExactly(0);
+      assertThatThrownBy(() -> db.run(other, () -> db.jdbc().update(foreign, institution, user)))
+          .hasStackTraceContaining("row-level security");
+    } finally {
+      TenantContext.clear();
+    }
+  }
+
+  @Test
   void keepsTheRolesOfAUserInsideTheInstitution() {
     UUID institution = UUID.randomUUID();
     UUID user = UUID.randomUUID();
@@ -93,5 +161,18 @@ class UserRoleStoreIT {
     } finally {
       TenantContext.clear();
     }
+  }
+
+  private static DirectPermission direct(Effect effect, Scope... scopes) {
+    return new DirectPermission(effect, "grd.grade.read", Set.of(scopes));
+  }
+
+  private static List<PermissionChange> permissionChanges(UUID institution) {
+    JdbcAccountOutbox outbox = new JdbcAccountOutbox(DATABASE.jdbc());
+    List<PermissionChange> delivered = new ArrayList<>();
+    while (outbox.deliverPermissionChange(institution, delivered::add)) {
+      assertThat(delivered).hasSizeLessThanOrEqualTo(10);
+    }
+    return delivered;
   }
 }
