@@ -1,6 +1,6 @@
 # Base role permissions v1 — proposal for MPC-718
 
-Status: **proposal, pending review of the open points in section 7.** The matrix is implemented in `identity-service` (MPC-721): `BaseRolePermissions` holds it, [permissions-v2.md](permissions-v2.md) lists the resulting catalogue, and tests keep both identical to this file. Nothing evaluates it yet: that is MPC-722 and MPC-724. [roles-v1.md](roles-v1.md) stays in force.
+Status: **proposal, pending review of the open points in section 7.** The matrix is implemented in `identity-service` (MPC-721): `BaseRolePermissions` holds it, [permissions-v2.md](permissions-v2.md) lists the resulting catalogue, and tests keep both identical to this file. `identity-service` computes the effective permissions of a user from it (`GET /v1/me/permissions`, MPC-722); no service enforces them yet: that is MPC-724. [roles-v1.md](roles-v1.md) stays in force.
 
 Source: section 5 of DOC-REQ-02 (the approved actor × service matrix), with rules RN-017, RN-023, RN-114, RN-201, RN-330, RN-335 and RN-337. Where this file splits or renames something of that matrix, section 6 says so. Who evaluates these grants is decided in [permission-evaluation-decision.md](permission-evaluation-decision.md).
 

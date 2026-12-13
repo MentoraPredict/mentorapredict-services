@@ -141,6 +141,19 @@ public final class BaseRolePermissions {
 
   private BaseRolePermissions() {}
 
+  /**
+   * What every member of the institution may do, with roles or without them: section 3.1 of the
+   * contract of the matrix.
+   */
+  public static List<Grant> baseline() {
+    return List.of(
+        new Grant("dcm.comment.create", Set.of(Scope.OWN)),
+        new Grant("dcm.content.read", Set.of(Scope.PUBLIC)),
+        new Grant("idn.profile.read", Set.of(Scope.OWN)),
+        new Grant("idn.profile.update", Set.of(Scope.OWN)),
+        new Grant("ten.module.read", Set.of(Scope.INSTITUTION)));
+  }
+
   /** The grants of a base role, in alphabetical order of permission. */
   public static List<Grant> of(BaseRole role) {
     return grantsOf(byRole(role));

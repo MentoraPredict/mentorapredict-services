@@ -228,6 +228,8 @@ class SecurityConfiguration {
           // Anybody signed in to this institution, whatever their roles.
           .requestMatchers(HttpMethod.POST, "/v1/password-changes")
           .hasAuthority(InstitutionRoles.MEMBER)
+          .requestMatchers(HttpMethod.GET, "/v1/me/permissions")
+          .hasAuthority(InstitutionRoles.MEMBER)
           .anyRequest()
           .denyAll();
     }

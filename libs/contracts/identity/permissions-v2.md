@@ -155,7 +155,7 @@ A code has the form `<service>.<resource>.<action>`, in lowercase. The service p
 
 ## How it relates to roles
 
-A custom role holds permission codes and no scope. Until the role editor can pick scopes, the scopes it gets are the ceiling of each permission. A custom role can be assigned to a person; putting it in effect in each service is the work of MPC-722 and MPC-724, so until then it grants nothing by itself.
+A custom role holds permission codes and no scope. Until the role editor can pick scopes, the scopes it gets are the ceiling of each permission. A custom role can be assigned to a person, and `GET /v1/me/permissions` answers its permissions (MPC-722); enforcing them in each service is the work of MPC-724, so until then it grants nothing by itself.
 
 ## Mapping from catalogue v1
 

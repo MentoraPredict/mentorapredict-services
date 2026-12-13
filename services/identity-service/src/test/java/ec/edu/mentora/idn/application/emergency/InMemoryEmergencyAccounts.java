@@ -32,6 +32,12 @@ final class InMemoryEmergencyAccounts implements EmergencyAccountStorePort {
   }
 
   @Override
+  public boolean isActive(UUID institutionId, UUID accountId) {
+    return accounts.values().stream()
+        .anyMatch(account -> account.id().equals(accountId) && account.active());
+  }
+
+  @Override
   public void save(UUID institutionId, EmergencyAccount account) {
     accounts.put(account.username(), account);
   }

@@ -2,12 +2,18 @@ package ec.edu.mentora.idn.interfaces.rest.role;
 
 import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase;
 import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult;
+import ec.edu.mentora.idn.application.port.in.role.EffectivePermissionsUseCase;
+import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Grant;
 import ec.edu.mentora.idn.domain.role.CustomRole;
 import ec.edu.mentora.idn.domain.role.CustomRole.PermissionCatalogue;
+import ec.edu.mentora.idn.domain.role.EffectivePermissions;
+import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.api.PermissionsApi;
 import ec.edu.mentora.idn.interfaces.rest.api.RolesApi;
 import ec.edu.mentora.idn.interfaces.rest.model.CreateRoleRequest;
+import ec.edu.mentora.idn.interfaces.rest.model.EffectivePermissionsResponse;
 import ec.edu.mentora.idn.interfaces.rest.model.PermissionCatalogueResponse;
+import ec.edu.mentora.idn.interfaces.rest.model.PermissionGrant;
 import ec.edu.mentora.idn.interfaces.rest.model.Role;
 import ec.edu.mentora.idn.interfaces.rest.model.RolesResponse;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -22,16 +28,21 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * REST adapter for the custom roles of the institution of the administrator and for the catalogue
- * of permissions they are made of.
+ * REST adapter for the custom roles of the institution of the administrator, for the catalogue of
+ * permissions they are made of and for the effective permissions of whoever asks.
  */
 @RestController
 public class RoleController implements RolesApi, PermissionsApi {
 
   private final CustomRoleUseCase roles;
+  private final EffectivePermissionsUseCase permissions;
+  private final SignedInUser user;
 
-  public RoleController(CustomRoleUseCase roles) {
+  public RoleController(
+      CustomRoleUseCase roles, EffectivePermissionsUseCase permissions, SignedInUser user) {
     this.roles = roles;
+    this.permissions = permissions;
+    this.user = user;
   }
 
   @Override
@@ -58,6 +69,24 @@ public class RoleController implements RolesApi, PermissionsApi {
   @Override
   public ResponseEntity<PermissionCatalogueResponse> listPermissions() {
     return ResponseEntity.ok(new PermissionCatalogueResponse(PermissionCatalogue.all()));
+  }
+
+  /** Only answers about the user of the token: no parameter names another one. */
+  @Override
+  public ResponseEntity<EffectivePermissionsResponse> readMyPermissions() {
+    EffectivePermissions effective = permissions.read(user.institutionId(), user.id());
+    return ResponseEntity.ok(
+        new EffectivePermissionsResponse(
+            effective.version(),
+            effective.grants().stream().map(RoleController::grant).toList(),
+            // Direct denials do not exist yet (MPC-147).
+            List.of()));
+  }
+
+  private static PermissionGrant grant(Grant grant) {
+    return new PermissionGrant(
+        grant.permission(),
+        grant.scopes().stream().map(scope -> String.valueOf(scope.code())).toList());
   }
 
   private static Role role(CustomRole role) {

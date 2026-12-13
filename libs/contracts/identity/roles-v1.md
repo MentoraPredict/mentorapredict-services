@@ -30,7 +30,8 @@ An administrator (`ADM`) assigns base institution roles and custom roles of the
 institution to a user, and removes them, through `identity-service`
 (`/v1/users/{userId}/roles`). Platform roles cannot be assigned. Removing a role
 revokes the sessions of the user. While Keycloak issues the tokens, these
-assignments do not change the `roles` claim yet.
+assignments do not change the `roles` claim yet. `GET /v1/me/permissions`
+(MPC-722) does read them.
 
 ## Custom roles
 

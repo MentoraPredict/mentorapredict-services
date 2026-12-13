@@ -1,0 +1,134 @@
+package ec.edu.mentora.idn.application.role;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
+import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
+import ec.edu.mentora.idn.domain.role.BaseRolePermissions;
+import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Grant;
+import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Scope;
+import ec.edu.mentora.idn.domain.role.CustomRole;
+import ec.edu.mentora.idn.domain.role.EffectivePermissions;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class ReadEffectivePermissionsTest {
+
+  private final UUID institution = UUID.randomUUID();
+  private final UUID user = UUID.randomUUID();
+  private final InMemoryUserRoleStore userRoles = new InMemoryUserRoleStore(institution);
+  private final CustomRoleStorePort customRoles = mock(CustomRoleStorePort.class);
+  private final EmergencyAccountStorePort emergency = mock(EmergencyAccountStorePort.class);
+  private final ReadEffectivePermissions useCase =
+      new ReadEffectivePermissions(userRoles, customRoles, emergency);
+
+  @Test
+  void aBaseRoleGivesItsColumnOfTheMatrix() {
+    userRoles.register(user, "DOC");
+
+    List<Grant> grants = read().grants();
+
+    assertThat(grants).isEqualTo(BaseRolePermissions.of(List.of("DOC")));
+    assertThat(grants)
+        .contains(
+            new Grant("grd.grade.read", Set.of(Scope.CLASSES, Scope.TUTORED)),
+            new Grant("grd.grade.update", Set.of(Scope.CLASSES)));
+  }
+
+  @Test
+  void severalRolesJoinTheScopesOfAPermissionOnce() {
+    userRoles.register(user, "DOC", "INS");
+
+    List<Grant> grants = read().grants();
+
+    assertThat(grants)
+        .filteredOn(grant -> grant.permission().equals("grd.grade.read"))
+        .containsExactly(
+            new Grant("grd.grade.read", Set.of(Scope.INSTITUTION, Scope.CLASSES, Scope.TUTORED)));
+    assertThat(grants).extracting(Grant::permission).isSorted().doesNotHaveDuplicates();
+  }
+
+  @Test
+  void aMemberWithoutRolesOnlyHasTheBaseline() {
+    userRoles.register(user);
+
+    assertThat(read().grants()).isEqualTo(BaseRolePermissions.baseline());
+  }
+
+  @Test
+  void aCustomRoleReachesTheWidestScopeOfItsPermissions() {
+    CustomRole coordinator = role("grd.grade.approve", "grd.grade.update");
+    when(customRoles.findAll(institution)).thenReturn(List.of(coordinator));
+    userRoles.register(user, coordinator.tokenValue());
+
+    assertThat(read().grants())
+        .contains(
+            new Grant("grd.grade.approve", Set.of(Scope.INSTITUTION)),
+            new Grant("grd.grade.update", Set.of(Scope.CLASSES)))
+        .hasSize(BaseRolePermissions.baseline().size() + 2);
+  }
+
+  @Test
+  void aCustomRoleOfAnotherInstitutionGrantsNothing() {
+    CustomRole foreign = role("grd.grade.approve");
+    when(customRoles.findAll(UUID.randomUUID())).thenReturn(List.of(foreign));
+    userRoles.register(user, foreign.tokenValue());
+
+    assertThat(read().grants()).isEqualTo(BaseRolePermissions.baseline());
+  }
+
+  @Test
+  void onlyTheCustomRolesTheUserHoldsAndTheInstitutionStillHasCount() {
+    when(customRoles.findAll(institution)).thenReturn(List.of(role("grd.grade.approve")));
+    userRoles.register(user, "CUSTOM:" + UUID.randomUUID());
+
+    assertThat(read().grants()).isEqualTo(BaseRolePermissions.baseline());
+  }
+
+  @Test
+  void anEmergencyAdministratorIsNotAUserAndAdministers() {
+    when(emergency.isActive(institution, user)).thenReturn(true);
+
+    assertThat(read().grants()).isEqualTo(BaseRolePermissions.of(List.of("ADM")));
+  }
+
+  @Test
+  void somebodyUnknownOnlyHasTheBaseline() {
+    assertThat(read().grants()).isEqualTo(BaseRolePermissions.baseline());
+  }
+
+  @Test
+  void theVersionOnlyChangesWithTheGrants() {
+    userRoles.register(user, "DOC", "INS");
+    String version = read().version();
+    UUID another = UUID.randomUUID();
+    userRoles.register(another, "INS", "DOC", "CUSTOM:" + UUID.randomUUID());
+
+    assertThat(useCase.read(institution, another).version()).isEqualTo(version);
+    assertThat(version).matches("[0-9a-f]{16}");
+
+    userRoles.register(user, "DOC");
+    assertThat(read().version()).isNotEqualTo(version);
+  }
+
+  @Test
+  void doesNotHideThatTheStorageIsDown() {
+    userRoles.goDown();
+
+    assertThatThrownBy(this::read).isInstanceOf(ServiceUnavailableException.class);
+  }
+
+  private EffectivePermissions read() {
+    return useCase.read(institution, user);
+  }
+
+  private static CustomRole role(String... permissions) {
+    return new CustomRole(UUID.randomUUID(), "Area coordinator", Set.of(permissions));
+  }
+}

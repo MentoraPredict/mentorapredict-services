@@ -92,6 +92,23 @@ class BaseRolePermissionsTest {
   }
 
   @Test
+  void everyBaseRoleHasTheBaselineOfEveryMember() {
+    List<Grant> baseline = BaseRolePermissions.baseline();
+
+    assertThat(baseline)
+        .extracting(Grant::permission)
+        .containsExactly(
+            "dcm.comment.create",
+            "dcm.content.read",
+            "idn.profile.read",
+            "idn.profile.update",
+            "ten.module.read");
+    for (BaseRole role : BaseRole.values()) {
+      assertThat(BaseRolePermissions.of(role)).as(role.name()).containsAll(baseline);
+    }
+  }
+
+  @Test
   void aUserWithSeveralRolesJoinsTheirScopesAndOtherCodesAddNothing() {
     List<Grant> grants =
         BaseRolePermissions.of(List.of("DOC", "REP", "CUSTOM:" + UUID.randomUUID()));

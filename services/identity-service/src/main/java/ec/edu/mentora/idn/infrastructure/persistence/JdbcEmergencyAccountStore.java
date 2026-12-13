@@ -63,6 +63,21 @@ final class JdbcEmergencyAccountStore implements EmergencyAccountStorePort {
   }
 
   @Override
+  public boolean isActive(UUID institutionId, UUID accountId) {
+    return db.run(
+        institutionId,
+        () ->
+            Boolean.TRUE.equals(
+                db.jdbc()
+                    .queryForObject(
+                        "select exists (select 1 from idn.emergency_accounts"
+                            + " where tenant_id = ? and account_id = ? and active)",
+                        Boolean.class,
+                        institutionId,
+                        accountId)));
+  }
+
+  @Override
   public void save(UUID institutionId, EmergencyAccount account) {
     db.run(institutionId, () -> EmergencyStatements.save(db.jdbc(), institutionId, account));
   }
