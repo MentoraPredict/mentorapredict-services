@@ -193,9 +193,8 @@ message Justification {
   string representative_id = 3;
   // Declared reason.
   string reason = 4;
-  // Deprecated by MPC-643: the legacy object key is no longer stored. Kept for wire
-  // compatibility; ATT ignores it and callers must send evidence_file_id instead.
-  string evidence_object_key = 5;
+  // Deprecated: evidence is referenced through evidence_file_id. Retained for wire compatibility.
+  string evidence_object_key = 5 [deprecated = true];
   // Current state.
   JustificationState state = 6;
   // Request instant as Unix epoch milliseconds.
@@ -452,9 +451,8 @@ message RequestJustificationRequest {
   string record_id = 1;
   // Declared reason.
   string reason = 2;
-  // Deprecated by MPC-643: evidence always travels as the file-service identifier. Kept for
-  // wire compatibility; ATT ignores it and callers must send evidence_file_id instead.
-  string evidence_object_key = 3;
+  // Deprecated: evidence is referenced through evidence_file_id. Retained for wire compatibility.
+  string evidence_object_key = 3 [deprecated = true];
   // File identifier issued by the Module A file service.
   string evidence_file_id = 4;
   // Optional Idempotency-Key; a replay returns the original justification.

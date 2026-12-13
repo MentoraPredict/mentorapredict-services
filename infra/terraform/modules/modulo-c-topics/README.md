@@ -24,7 +24,7 @@ The source of truth is `libs/contracts/events/module-c-topics.json`; producer an
 | `mp.rpt.reporte.v1` | RPT | 6 | 30 days | pending-owner-schema |
 | `mp.rsk.riesgo.v1` | RSK | 6 | 90 days | pending-owner-schema |
 
-The topic module derives partitions and retention from the contract. QA overrides only the replication factor to `1` because the shared broker has one node; production MSK uses three replicas. `min.insync.replicas` follows the selected replication factor.
+The topic module derives partitions and retention from the contract. QA overrides only the replication factor to `1` because the shared broker has one node; broker de producción uses three replicas. `min.insync.replicas` follows the selected replication factor.
 
 
 ## QA and production

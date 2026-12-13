@@ -31,7 +31,7 @@ The composition consumes outputs from Module A. Fill `qa.tfvars` with:
 | `content_bucket_arns` | S3 buckets used by CNT, ASG, ANL and RPT |
 | `content_kms_key_arns` | KMS keys used by those buckets |
 | `additional_kafka_read_topics` | Upstream Module A/B topics consumed by a service, keyed by service code |
-| `service_overrides` | Consumer-group prefix per service plus documented exceptions such as the ATT evidence bucket |
+| `service_overrides` | Consumer-group prefix per service |
 
 `account_id` is required so IAM policies can be built without calling STS during plan.
 
