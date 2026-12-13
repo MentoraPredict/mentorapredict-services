@@ -185,6 +185,9 @@ message AttendanceRecord {
 
 // One attendance justification.
 message Justification {
+  reserved 5;
+  reserved "evidence_object_key";
+
   // Justification identifier.
   string id = 1;
   // Attendance record identifier.
@@ -448,6 +451,9 @@ message RegisterRollCallResponse {
 
 // Requests a justification.
 message RequestJustificationRequest {
+  reserved 3;
+  reserved "evidence_object_key";
+
   // Attendance record identifier.
   string record_id = 1;
   // Declared reason.
