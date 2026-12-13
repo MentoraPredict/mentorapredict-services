@@ -35,10 +35,11 @@ public class ConsultarCursoActivoService implements ConsultarCursoActivoUseCase 
             .buscarParaValidar(id)
             .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("grade or course"));
     if (!curso.nivelEducativoId().equals(nivel.id())) {
-      throw new ConflictoAcademicoException("The course changed concurrently");
+      throw new CambioConcurrenteException("The course changed concurrently");
     }
     if (!curso.puedeRecibirGrupos() || !nivel.puedeRecibirCursos()) {
-      throw new ConflictoAcademicoException("An inactive course or level cannot receive groups");
+      throw new EstadoAcademicoIncompatibleException(
+          "An inactive course or level cannot receive groups");
     }
     return curso;
   }

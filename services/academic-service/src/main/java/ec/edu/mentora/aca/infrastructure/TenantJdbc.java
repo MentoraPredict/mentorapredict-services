@@ -1,9 +1,11 @@
 package ec.edu.mentora.aca.infrastructure;
 
+import ec.edu.mentora.aca.application.DuplicidadAcademicaException;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +32,10 @@ public class TenantJdbc {
     Object[] parameters = new Object[arguments.length + 1];
     parameters[0] = tenantId;
     System.arraycopy(arguments, 0, parameters, 1, arguments.length);
-    return jdbc.update(sql, parameters);
+    try {
+      return jdbc.update(sql, parameters);
+    } catch (DuplicateKeyException ex) {
+      throw new DuplicidadAcademicaException("An academic record already exists");
+    }
   }
 }

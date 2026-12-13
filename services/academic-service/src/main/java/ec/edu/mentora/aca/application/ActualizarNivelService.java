@@ -30,7 +30,7 @@ public class ActualizarNivelService implements ActualizarNivelUseCase {
     if (command.estado() == EstadoNivelEducativo.INACTIVO
         && existente.estado() == EstadoNivelEducativo.ACTIVO
         && cursos.existeActivoEnNivel(command.id())) {
-      throw new ConflictoAcademicoException(
+      throw new DependenciasActivasException(
           "An education level with active courses cannot be deactivated");
     }
     NivelEducativo nivel =

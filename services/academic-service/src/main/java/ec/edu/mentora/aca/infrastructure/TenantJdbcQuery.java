@@ -1,5 +1,6 @@
 package ec.edu.mentora.aca.infrastructure;
 
+import ec.edu.mentora.aca.application.port.in.SolicitudPagina;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -40,5 +41,21 @@ public class TenantJdbcQuery {
   @Transactional(propagation = Propagation.MANDATORY)
   public <T> List<T> queryParaValidar(String sql, RowMapper<T> mapper, Object... arguments) {
     return query(sql, mapper, arguments);
+  }
+
+  @Transactional(readOnly = true)
+  public <T> List<T> pagina(
+      String sql, RowMapper<T> mapper, SolicitudPagina solicitud, Object... filtros) {
+    var despuesDe = solicitud.despuesDe();
+    Object[] parametros = new Object[filtros.length + (despuesDe.isPresent() ? 2 : 1)];
+    System.arraycopy(filtros, 0, parametros, 0, filtros.length);
+    if (despuesDe.isPresent()) {
+      parametros[filtros.length] = despuesDe.orElseThrow();
+    }
+    parametros[parametros.length - 1] = solicitud.tamano() + 1;
+    return query(
+        sql + (despuesDe.isPresent() ? " and id > ?" : "") + " order by id limit ?",
+        mapper,
+        parametros);
   }
 }

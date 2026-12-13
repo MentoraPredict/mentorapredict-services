@@ -77,4 +77,32 @@ public record PeriodoAcademico(
   public boolean permiteGestionDeGrupos() {
     return estado == EstadoPeriodoAcademico.PLANIFICADO || estado == EstadoPeriodoAcademico.ACTIVO;
   }
+
+  public PeriodoAcademico cerrar() {
+    if (estado != EstadoPeriodoAcademico.ACTIVO) {
+      throw new ExcepcionDominioAcademico("Only an active period can be closed");
+    }
+    return new PeriodoAcademico(
+        id,
+        codigo,
+        nombre,
+        fechaInicio,
+        fechaFin,
+        EstadoPeriodoAcademico.CERRADO,
+        Math.addExact(version, 1));
+  }
+
+  public PeriodoAcademico anular() {
+    if (estado != EstadoPeriodoAcademico.PLANIFICADO) {
+      throw new ExcepcionDominioAcademico("Only a planned period can be cancelled");
+    }
+    return new PeriodoAcademico(
+        id,
+        codigo,
+        nombre,
+        fechaInicio,
+        fechaFin,
+        EstadoPeriodoAcademico.ANULADO,
+        Math.addExact(version, 1));
+  }
 }

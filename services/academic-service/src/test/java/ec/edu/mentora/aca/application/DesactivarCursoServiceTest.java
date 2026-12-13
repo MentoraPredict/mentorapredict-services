@@ -41,7 +41,7 @@ class DesactivarCursoServiceTest {
     try {
       var servicio = new ActualizarCursoService(cursos, niveles, grupos);
       assertThatThrownBy(() -> servicio.actualizar(comando))
-          .isInstanceOf(ConflictoAcademicoException.class);
+          .isInstanceOf(DependenciasActivasException.class);
       assertThat(servicio.actualizar(comando).estado()).isEqualTo(EstadoCurso.INACTIVO);
     } finally {
       TenantContext.clear();

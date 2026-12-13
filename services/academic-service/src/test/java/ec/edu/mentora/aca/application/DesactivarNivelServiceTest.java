@@ -30,7 +30,7 @@ class DesactivarNivelServiceTest {
     try {
       var servicio = new ActualizarNivelService(niveles, cursos);
       assertThatThrownBy(() -> servicio.actualizar(comando))
-          .isInstanceOf(ConflictoAcademicoException.class);
+          .isInstanceOf(DependenciasActivasException.class);
       assertThat(servicio.actualizar(comando).estado()).isEqualTo(EstadoNivelEducativo.INACTIVO);
     } finally {
       TenantContext.clear();

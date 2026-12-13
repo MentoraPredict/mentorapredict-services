@@ -3,6 +3,7 @@ package ec.edu.mentora.aca;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.edu.mentora.aca.application.DuplicidadAcademicaException;
 import ec.edu.mentora.aca.application.port.out.GradoCursoRepositoryPort;
 import ec.edu.mentora.aca.application.port.out.NivelEducativoRepositoryPort;
 import ec.edu.mentora.aca.application.port.out.PeriodoAcademicoRepositoryPort;
@@ -54,6 +55,18 @@ class IntegridadEstructuraIT {
         .isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> tx.executeWithoutResult(s -> periodos.buscarParaValidar(periodo)))
         .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void repositorioTraduceDuplicidadSinRevelarDatosSql() {
+    UUID tenant = UUID.randomUUID();
+    enTenant(tenant, () -> niveles.guardar(DatosCatalogo.nivel(UUID.randomUUID())));
+    enTenant(
+        tenant,
+        () ->
+            assertThatThrownBy(() -> niveles.guardar(DatosCatalogo.nivel(UUID.randomUUID())))
+                .isInstanceOf(DuplicidadAcademicaException.class)
+                .hasMessage("An academic record already exists"));
   }
 
   @Test

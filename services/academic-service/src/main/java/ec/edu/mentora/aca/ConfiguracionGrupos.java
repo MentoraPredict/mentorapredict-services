@@ -1,10 +1,14 @@
 package ec.edu.mentora.aca;
 
+import ec.edu.mentora.aca.application.AbrirGrupoService;
 import ec.edu.mentora.aca.application.ActualizarCupoService;
+import ec.edu.mentora.aca.application.CerrarGrupoService;
 import ec.edu.mentora.aca.application.ConsultarGruposService;
 import ec.edu.mentora.aca.application.CrearGrupoService;
 import ec.edu.mentora.aca.application.ValidarCreacionGrupoService;
+import ec.edu.mentora.aca.application.port.in.AbrirGrupoUseCase;
 import ec.edu.mentora.aca.application.port.in.ActualizarCupoUseCase;
+import ec.edu.mentora.aca.application.port.in.CerrarGrupoUseCase;
 import ec.edu.mentora.aca.application.port.in.ConsultarCursoActivoUseCase;
 import ec.edu.mentora.aca.application.port.in.ConsultarGruposUseCase;
 import ec.edu.mentora.aca.application.port.in.CrearGrupoUseCase;
@@ -50,7 +54,22 @@ class ConfiguracionConsultarGrupos {
 @Profile("!test")
 class ConfiguracionActualizarCupo {
   @Bean
-  ActualizarCupoUseCase actualizarCupo(ParaleloGrupoRepositoryPort grupos) {
-    return new ActualizarCupoService(grupos);
+  ActualizarCupoUseCase actualizarCupo(
+      ParaleloGrupoRepositoryPort grupos, PeriodoAcademicoRepositoryPort periodos) {
+    return new ActualizarCupoService(grupos, periodos);
+  }
+
+  @Bean
+  AbrirGrupoUseCase abrirGrupo(
+      PeriodoAcademicoRepositoryPort periodos,
+      ParaleloGrupoRepositoryPort grupos,
+      ConsultarCursoActivoUseCase cursos) {
+    return new AbrirGrupoService(periodos, grupos, cursos);
+  }
+
+  @Bean
+  CerrarGrupoUseCase cerrarGrupo(
+      PeriodoAcademicoRepositoryPort periodos, ParaleloGrupoRepositoryPort grupos) {
+    return new CerrarGrupoService(periodos, grupos);
   }
 }

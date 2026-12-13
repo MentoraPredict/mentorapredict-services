@@ -22,7 +22,8 @@ public class ValidarNivelActivoService implements ValidarNivelActivoUseCase {
             .buscarParaValidar(nivelId)
             .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("education level"));
     if (!nivel.puedeRecibirCursos()) {
-      throw new ConflictoAcademicoException("An inactive education level cannot receive courses");
+      throw new EstadoAcademicoIncompatibleException(
+          "An inactive education level cannot receive courses");
     }
   }
 }

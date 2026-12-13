@@ -5,6 +5,6 @@ public class EstadoPeriodoIncompatibleException extends ConflictoAcademicoExcept
   private static final long serialVersionUID = 1L;
 
   public EstadoPeriodoIncompatibleException() {
-    super("The academic period is not planned");
+    super("The academic period state does not allow this operation");
   }
 }

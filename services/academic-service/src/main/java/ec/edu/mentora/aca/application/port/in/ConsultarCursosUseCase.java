@@ -10,4 +10,8 @@ public interface ConsultarCursosUseCase {
   List<GradoCurso> listar(UUID nivelEducativoId);
 
   List<GradoCurso> listarTodos();
+
+  PaginaAcademica<GradoCurso> pagina(SolicitudPagina solicitud);
+
+  PaginaAcademica<GradoCurso> paginaPorNivel(UUID nivelId, SolicitudPagina solicitud);
 }

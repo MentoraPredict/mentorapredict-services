@@ -1,5 +1,6 @@
 package ec.edu.mentora.aca.application.port.out;
 
+import ec.edu.mentora.aca.application.port.in.SolicitudPagina;
 import ec.edu.mentora.aca.domain.NivelEducativo;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +19,8 @@ public interface NivelEducativoRepositoryPort {
   Optional<NivelEducativo> buscarParaActualizar(UUID id);
 
   List<NivelEducativo> listar();
+
+  List<NivelEducativo> pagina(SolicitudPagina solicitud);
 
   int actualizar(NivelEducativo nivel);
 }

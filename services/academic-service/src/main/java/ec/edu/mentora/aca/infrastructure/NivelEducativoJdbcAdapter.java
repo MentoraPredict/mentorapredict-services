@@ -1,5 +1,6 @@
 package ec.edu.mentora.aca.infrastructure;
 
+import ec.edu.mentora.aca.application.port.in.SolicitudPagina;
 import ec.edu.mentora.aca.application.port.out.NivelEducativoRepositoryPort;
 import ec.edu.mentora.aca.domain.NivelEducativo;
 import java.util.List;
@@ -66,6 +67,14 @@ public class NivelEducativoJdbcAdapter implements NivelEducativoRepositoryPort {
             id)
         .stream()
         .findFirst();
+  }
+
+  @Override
+  public List<NivelEducativo> pagina(SolicitudPagina solicitud) {
+    return consultas.pagina(
+        "select id, codigo, nombre, orden, estado from nivel_educativo where tenant_id = ?",
+        NivelEducativoMapper.ROW_MAPPER,
+        solicitud);
   }
 
   @Override

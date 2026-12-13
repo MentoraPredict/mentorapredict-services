@@ -10,4 +10,8 @@ public interface ConsultarGruposUseCase {
   List<ParaleloGrupo> listar(UUID periodoId);
 
   List<ParaleloGrupo> listarTodos();
+
+  PaginaAcademica<ParaleloGrupo> pagina(SolicitudPagina solicitud);
+
+  PaginaAcademica<ParaleloGrupo> paginaPorPeriodo(UUID periodoId, SolicitudPagina solicitud);
 }

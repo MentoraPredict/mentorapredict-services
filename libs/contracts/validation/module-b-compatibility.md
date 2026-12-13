@@ -5,7 +5,7 @@ Status: PENDING APPROVAL. The baseline is origin/dev `26cb503c64231088b49dd371ef
 | Contract | Syntax | Structure | Transport | Semantics | Functional integration |
 | --- | --- | --- | --- | --- | --- |
 | PEO OpenAPI | COMPATIBLE: OpenAPI validator | COMPATIBLE with dev: annotations and examples only; nine operations | NOT VERIFIED | NOT VERIFIED: auth, errors and pagination need runtime checks | NOT VERIFIED |
-| ACA gRPC candidate | COMPATIBLE: protoc | NOT VERIFIED against deployed clients; current ACA ports provide corresponding operations | NOT VERIFIED; server and clients not implemented | NOT VERIFIED: tenant, identity, permissions, errors and range mapping pending | NOT IMPLEMENTED |
+| ACA gRPC candidate | NOT VERIFIED for the revised candidate | Changed ActivatePeriod request type and required expected-version behavior; deployed or external clients not verified | NOT VERIFIED; server and clients not implemented | NOT VERIFIED: identity, authorization, tenant, errors and rollout pending | NOT IMPLEMENTED |
 | PEO to IDN snapshot | COMPATIBLE: canonical IDL compiles | INCOMPATIBLE: distinct event and fields | INCOMPATIBLE: JSON envelope and Kafka key differ | NOT VERIFIED: estado is not established as registered; monotonic revision missing | NOT VERIFIED |
 | ACA period and parallel to classroom | COMPATIBLE: active IDLs compile | COMPATIBLE with current classroom payload fields by static comparison; date serialization still needs testing | NOT VERIFIED end to end; classroom consumes JSON | NOT VERIFIED with an ACA publisher | NOT VERIFIED |
 | Historical ACA structure proposal | Historical IDL compiles in isolation | INCOMPATIBLE with active ACA records of the same full names | NOT VERIFIED | NOT VERIFIED | NOT IMPLEMENTED; excluded from active schemas |
@@ -22,7 +22,7 @@ The active `mp.aca.periodo.v1.avdl` and `mp.aca.paralelo.v1.avdl` are unchanged 
 
 The PEO OpenAPI diff from dev only adds descriptive text and examples. Current PEO controllers implement the generated interfaces and protect operations with ADM, AUT and SEC; exception handlers use generic ProblemDetail responses. This is static evidence, not an authorization, error, paging, encryption or tenant isolation test. Base64 alone does not prove encryption. See [PEO notes](../openapi/people-service-notes.md).
 
-All 17 candidate RPCs correspond to ACA application ports; none has an implemented gRPC adapter or client. Identity of service, authorization, trustworthy tenant propagation, status mapping, pagination and int64/int32 capacity version conversion remain open. The proto is not wired into Gradle or CI automatic generation. See [ACA candidate](../proto/academic-service/v1/README.md).
+All 17 candidate RPCs correspond to ACA application ports; none has an implemented gRPC adapter or client. The shared Gradle contract source set now includes ACA and ATT generation; execution and CI results for the revised candidate remain unverified. Period and capacity versions use `int64` / Java `long`. The period version fields are additive at the message level, but requiring presence changes behavior and changing the ActivatePeriod request changes the generated RPC API. External consumers are not confirmed. ACA Buf lint/breaking is not enabled: the existing base proto would expose the deliberate RPC type break; owners must agree a baseline and rollout before enabling a breaking gate. Identity, tenant, authorization, error mapping and pagination remain open. See [ACA candidate](../proto/academic-service/v1/README.md).
 
 ## Reproducible local checks
 

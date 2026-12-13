@@ -36,7 +36,8 @@ public class ActualizarCursoService implements ActualizarCursoUseCase {
             .buscarParaValidar(command.nivelEducativoId())
             .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("education level"));
     if (!nivel.puedeRecibirCursos() && command.requiereNivelActivo()) {
-      throw new ConflictoAcademicoException("An active course requires an active education level");
+      throw new EstadoAcademicoIncompatibleException(
+          "An active course requires an active education level");
     }
     GradoCurso existente =
         cursos
@@ -45,7 +46,7 @@ public class ActualizarCursoService implements ActualizarCursoUseCase {
     if (command.estado() == EstadoCurso.INACTIVO
         && existente.estado() == EstadoCurso.ACTIVO
         && grupos.existeOperativoEnPeriodoVigente(command.id())) {
-      throw new ConflictoAcademicoException(
+      throw new DependenciasActivasException(
           "A course with operational groups cannot be deactivated");
     }
     GradoCurso curso = GradoCurso.restaurar(command.id(), nivel.id(), command.datosDominio());

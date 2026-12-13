@@ -5,4 +5,6 @@ import java.util.List;
 
 public interface ConsultarNivelesUseCase {
   List<NivelEducativo> listar();
+
+  PaginaAcademica<NivelEducativo> pagina(SolicitudPagina solicitud);
 }

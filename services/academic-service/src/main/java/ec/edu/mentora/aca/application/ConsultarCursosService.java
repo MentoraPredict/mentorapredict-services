@@ -1,6 +1,8 @@
 package ec.edu.mentora.aca.application;
 
 import ec.edu.mentora.aca.application.port.in.ConsultarCursosUseCase;
+import ec.edu.mentora.aca.application.port.in.PaginaAcademica;
+import ec.edu.mentora.aca.application.port.in.SolicitudPagina;
 import ec.edu.mentora.aca.application.port.out.GradoCursoRepositoryPort;
 import ec.edu.mentora.aca.application.port.out.NivelEducativoRepositoryPort;
 import ec.edu.mentora.aca.domain.GradoCurso;
@@ -39,5 +41,21 @@ public class ConsultarCursosService implements ConsultarCursosUseCase {
   public List<GradoCurso> listarTodos() {
     TenantContext.require();
     return cursos.listar();
+  }
+
+  @Override
+  public PaginaAcademica<GradoCurso> pagina(SolicitudPagina solicitud) {
+    TenantContext.require();
+    return PaginasAcademicas.crear(cursos.pagina(solicitud), solicitud, GradoCurso::id);
+  }
+
+  @Override
+  public PaginaAcademica<GradoCurso> paginaPorNivel(UUID nivelId, SolicitudPagina solicitud) {
+    TenantContext.require();
+    if (niveles.buscar(nivelId).isEmpty()) {
+      throw new RecursoAcademicoNoEncontradoException("education level");
+    }
+    return PaginasAcademicas.crear(
+        cursos.paginaPorNivel(nivelId, solicitud), solicitud, GradoCurso::id);
   }
 }

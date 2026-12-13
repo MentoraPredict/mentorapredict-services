@@ -1,5 +1,6 @@
 package ec.edu.mentora.aca.infrastructure;
 
+import ec.edu.mentora.aca.application.port.in.SolicitudPagina;
 import ec.edu.mentora.aca.application.port.out.GradoCursoRepositoryPort;
 import ec.edu.mentora.aca.domain.GradoCurso;
 import java.util.List;
@@ -87,6 +88,24 @@ public class GradoCursoJdbcAdapter implements GradoCursoRepositoryPort {
             + " and nivel_id = ? order by orden",
         GradoCursoMapper.ROW_MAPPER,
         nivelEducativoId);
+  }
+
+  @Override
+  public List<GradoCurso> pagina(SolicitudPagina solicitud) {
+    return consultas.pagina(
+        "select id, nivel_id, codigo, nombre, orden, estado from grado_curso where tenant_id = ?",
+        GradoCursoMapper.ROW_MAPPER,
+        solicitud);
+  }
+
+  @Override
+  public List<GradoCurso> paginaPorNivel(UUID nivelId, SolicitudPagina solicitud) {
+    return consultas.pagina(
+        "select id, nivel_id, codigo, nombre, orden, estado from grado_curso where tenant_id = ?"
+            + " and nivel_id = ?",
+        GradoCursoMapper.ROW_MAPPER,
+        solicitud,
+        nivelId);
   }
 
   @Override

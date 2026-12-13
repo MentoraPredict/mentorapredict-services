@@ -41,10 +41,46 @@ A level cannot be deactivated while it has active courses; deactivation exclusiv
 checking its courses. A course cannot be deactivated while it has planned or open groups in planned
 or active periods; deactivation locks the level and then exclusively locks the course before
 checking groups. Creation and activation paths share these locks. Historical records are retained.
-The group check does not lock periods in reverse order; the only current period state change is
-planned to active, and both are considered current. Any future close, reopen or group-state
-operation must define a compatible locking protocol. Do not make remote calls in these transactions.
+Period close and cancellation take an exclusive period lock before checking operational groups;
+group creation, opening, planned closure and capacity changes take a shared period lock first.
+Opening also locks level then course before the group; group state and capacity writes serialize on
+the group and check its expected version. Do not make remote calls in these transactions.
 Period edits use expected versions to reject concurrent stale updates.
+
+### Pagination and complete structure
+
+The internal period, level, course and group query ports provide keyset pagination by UUID ascending
+within the current tenant. `SolicitudPagina` contains a typed optional last UUID and a size: zero
+means 50; values from 1 through 200 are accepted. External adapters must translate an absent size
+to zero. SQL applies the tenant and optional level/period filters before `id > cursor`, uses
+`ORDER BY id LIMIT pageSize + 1`, and never loads the complete collection to slice it. The extra row
+only indicates whether a next cursor is available; no count query is issued.
+
+Keyset pagination is not a snapshot across calls: inserts after the cursor can appear, inserts at or
+before it are not revisited, and deleted rows disappear. The typed cursor does not authenticate a
+tenant or bind filters. A future external token must be opaque and integrity-protected and bind the
+format version, query type, authenticated tenant, filters and last ID; key management and Protobuf
+fields are pending agreement and are not implemented here.
+
+The complete structure operation uses its own read-only `REPEATABLE READ` transaction and bounded
+pages on the same transaction-bound JDBC connection. It rejects the entire result with
+`EstructuraAcademicaExcedeLimiteException` when the total exceeds `aca.estructura.max-registros`
+(default 5000, provisional and configurable). This bound is a starting point, not a proven payload
+size or production capacity: choose it with consumers and operational measurements. A nested call
+uses `REQUIRES_NEW` and cannot see uncommitted writes from a suspended outer transaction; it also
+requires a separate pooled connection. Do not invoke it while holding locks in a caller transaction.
+
+The `(tenant_id, id)` primary keys support unfiltered keyset scans. Filtered course and group scans
+can use existing tenant/parent indexes or the primary key with filtering, potentially with sorting;
+the optimal plan depends on data distribution. No new index or V5 is introduced without measured
+`EXPLAIN` evidence.
+
+Internal lifecycle ports close active periods and cancel planned periods only when there are no
+planned or open groups. They open planned groups only in active periods with an active course and
+level. Only planned groups with zero recorded occupancy may be closed locally. Zero occupancy does
+not establish that ENR has no enrollment or reservation; closing open groups and any distributed
+coordination remain pending agreement with ENR. Capacity cannot change for closed groups or groups
+in closed/cancelled periods. These ports do not provide public or gRPC endpoints.
 
 ## Local development
 
@@ -151,3 +187,22 @@ tenant isolation, and composite relationship constraints. Docker must be running
 The contract and Outbox gaps are recorded rather than filled with guessed topic names, payloads,
 authorization rules, or transaction behavior. The requested event and security contract tests cannot
 be considered complete until those shared contracts and mechanisms are available.
+
+
+### Candidate gRPC listener (MPC-499)
+
+The listener is disabled by default. Enabling it requires externally supplied TLS certificate and
+private key paths (`aca.grpc.tls.certificate`, `aca.grpc.tls.private-key`), HTTPS issuer and JWK
+endpoint (`aca.grpc.jwt.issuer`, `aca.grpc.jwt.jwk-set-uri`), audience (`aca.grpc.jwt.audience`),
+and a Base64 HMAC key (`aca.grpc.cursor.hmac-key-base64`, at least 32 random bytes). No secret is
+included in the repository. The default bind address is `127.0.0.1:9091`.
+
+ACA requires an externally supplied `PoliticaAutorizacionAcademica` bean; the listener cannot start
+without it. The policy must implement the reviewed method-to-role matrix and verify the subject's
+membership in the authenticated tenant. Unknown methods are denied. Claims `jti`, `sub`, `sid`,
+`roles`, `azp`, `idp`, `tid`, `iat` and `exp` follow the PEO pattern provisionally, pending an ACA
+identity agreement. Neither these claim assumptions nor role and delegation policies are approved
+for operational deployment. Do not enable the listener before agreement, security review, TLS
+trust provisioning, key rotation and validation tests. Health requests also require authorization.
+HMAC cursors bind format, tenant, query, filter and last ID; rotating the sole key invalidates
+existing cursors. They provide integrity, not confidentiality or expiration.

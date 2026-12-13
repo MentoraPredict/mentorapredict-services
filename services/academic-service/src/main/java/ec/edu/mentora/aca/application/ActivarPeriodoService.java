@@ -24,7 +24,8 @@ public class ActivarPeriodoService implements ActivarPeriodoUseCase {
         .anyMatch(
             periodo ->
                 !periodo.id().equals(id) && periodo.estado() == EstadoPeriodoAcademico.ACTIVO)) {
-      throw new ConflictoAcademicoException("This institution already has an active period");
+      throw new EstadoAcademicoIncompatibleException(
+          "This institution already has an active period");
     }
     PeriodoAcademico activo = existente.activar();
     if (periodos.activarSiPlanificado(activo.id(), versionEsperada) != 1) {

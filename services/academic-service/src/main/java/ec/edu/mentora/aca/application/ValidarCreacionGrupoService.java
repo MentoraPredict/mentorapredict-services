@@ -26,7 +26,8 @@ public class ValidarCreacionGrupoService implements ValidarCreacionGrupoUseCase 
             .buscarParaValidar(periodoId)
             .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("academic period"));
     if (!periodo.permiteGestionDeGrupos()) {
-      throw new ConflictoAcademicoException("Groups cannot be changed for a closed period");
+      throw new EstadoAcademicoIncompatibleException(
+          "Groups cannot be changed for a closed period");
     }
     cursos.obtenerActivo(cursoId);
   }

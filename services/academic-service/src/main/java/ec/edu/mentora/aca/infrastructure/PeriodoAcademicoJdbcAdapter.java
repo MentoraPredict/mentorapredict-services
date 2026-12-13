@@ -1,13 +1,15 @@
 package ec.edu.mentora.aca.infrastructure;
 
-import ec.edu.mentora.aca.application.ConflictoAcademicoException;
+import ec.edu.mentora.aca.application.DuplicidadAcademicaException;
+import ec.edu.mentora.aca.application.EstadoAcademicoIncompatibleException;
+import ec.edu.mentora.aca.application.port.in.SolicitudPagina;
 import ec.edu.mentora.aca.application.port.out.PeriodoAcademicoRepositoryPort;
+import ec.edu.mentora.aca.domain.EstadoPeriodoAcademico;
 import ec.edu.mentora.aca.domain.PeriodoAcademico;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 /** PostgreSQL persistence adapter for academic periods. */
@@ -60,6 +62,27 @@ public class PeriodoAcademicoJdbcAdapter implements PeriodoAcademicoRepositoryPo
   }
 
   @Override
+  public Optional<PeriodoAcademico> buscarParaActualizar(UUID id) {
+    return consultas
+        .queryParaValidar(
+            "select id, codigo, nombre, fecha_inicio, fecha_fin, estado, version from"
+                + " periodo_academico where tenant_id = ? and id = ? for update",
+            PeriodoAcademicoMapper.ROW_MAPPER,
+            id)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public List<PeriodoAcademico> pagina(SolicitudPagina solicitud) {
+    return consultas.pagina(
+        "select id, codigo, nombre, fecha_inicio, fecha_fin, estado, version from periodo_academico"
+            + " where tenant_id = ?",
+        PeriodoAcademicoMapper.ROW_MAPPER,
+        solicitud);
+  }
+
+  @Override
   public List<PeriodoAcademico> listar() {
     return consultas.query(
         "select id, codigo, nombre, fecha_inicio, fecha_fin, estado, version from periodo_academico"
@@ -92,8 +115,25 @@ public class PeriodoAcademicoJdbcAdapter implements PeriodoAcademicoRepositoryPo
               + " and p.id = ? and p.estado = 'PLANIFICADO' and p.version = ?",
           id,
           versionEsperada);
-    } catch (DuplicateKeyException ex) {
-      throw new ConflictoAcademicoException("This institution already has an active period");
+    } catch (DuplicidadAcademicaException ex) {
+      throw new EstadoAcademicoIncompatibleException(
+          "This institution already has an active period");
     }
+  }
+
+  @Override
+  public int cambiarEstado(
+      UUID id,
+      EstadoPeriodoAcademico estadoAnterior,
+      EstadoPeriodoAcademico estadoNuevo,
+      long versionEsperada) {
+    return jdbc.update(
+        "with tenant as (select ?::uuid as tenant_id) update periodo_academico p set estado = ?,"
+            + " version = version + 1 from tenant where p.tenant_id = tenant.tenant_id and p.id = ?"
+            + " and p.estado = ? and p.version = ?",
+        estadoNuevo.name(),
+        id,
+        estadoAnterior.name(),
+        versionEsperada);
   }
 }
