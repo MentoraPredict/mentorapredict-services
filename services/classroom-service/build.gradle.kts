@@ -1,6 +1,8 @@
 import net.ltgt.gradle.errorprone.errorprone
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
+
 plugins {
     id("mentora.servicio")
     id("mentora.openapi")
@@ -111,4 +113,32 @@ spotbugs {
 
 tasks.withType<JavaCompile>().configureEach {
     options.errorprone.excludedPaths = ".*(build/generated|src/jooq|src/jooqGen).*"
+}
+
+
+// MPC-418: enforce the minimum line coverage on the AUL domain model only.
+val domainCoverageVerification =
+    tasks.register<JacocoCoverageVerification>("jacocoDomainCoverageVerification") {
+        group = "verification"
+        description = "Verifies at least 80% line coverage for the AUL domain package."
+        dependsOn(tasks.named("test"))
+        executionData(tasks.named("test").get())
+        classDirectories.setFrom(
+            sourceSets.main.get().output.classesDirs.asFileTree.matching {
+                include("ec/edu/mentora/classroom/domain/**")
+            },
+        )
+        violationRules {
+            rule {
+                limit {
+                    counter = "LINE"
+                    value = "COVEREDRATIO"
+                    minimum = "0.80".toBigDecimal()
+                }
+            }
+        }
+    }
+
+tasks.named("check") {
+    dependsOn(domainCoverageVerification)
 }
