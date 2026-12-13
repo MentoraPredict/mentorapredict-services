@@ -4,6 +4,7 @@ import ec.edu.mentora.aca.application.port.in.ValidarNivelActivoUseCase;
 import ec.edu.mentora.aca.application.port.out.NivelEducativoRepositoryPort;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
 
 public class ValidarNivelActivoService implements ValidarNivelActivoUseCase {
   private final NivelEducativoRepositoryPort niveles;
@@ -13,11 +14,12 @@ public class ValidarNivelActivoService implements ValidarNivelActivoUseCase {
   }
 
   @Override
+  @Transactional
   public void validar(UUID nivelId) {
     TenantContext.require();
     var nivel =
         niveles
-            .buscar(nivelId)
+            .buscarParaValidar(nivelId)
             .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("education level"));
     if (!nivel.puedeRecibirCursos()) {
       throw new ConflictoAcademicoException("An inactive education level cannot receive courses");

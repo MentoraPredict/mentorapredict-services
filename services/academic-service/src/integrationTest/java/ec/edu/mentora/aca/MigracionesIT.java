@@ -1,10 +1,12 @@
 package ec.edu.mentora.aca;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The migrations apply on an empty database and leave a safe schema (DOC-ARQ-06 section 11). */
@@ -18,7 +20,7 @@ class MigracionesIT {
   void lasMigracionesSeAplicanAlArrancarSobreUnaBaseVacia() {
     assertThat(flyway.info().applied())
         .extracting(migracion -> migracion.getVersion().getVersion())
-        .containsExactly("1", "2");
+        .containsExactly("1", "2", "3", "4");
     assertThat(flyway.info().pending()).isEmpty();
     assertThat(
             jdbc.queryForObject(
@@ -69,5 +71,42 @@ class MigracionesIT {
             jdbc.queryForObject(
                 "select has_schema_privilege(current_user, 'public', 'CREATE')", Boolean.class))
         .isFalse();
+  }
+
+  @Test
+  void rolAplicacionTienePermisosDeTablasPeroNoDdlNiHistorial() {
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from pg_roles where rolname = 'svc_app'", Integer.class))
+        .isZero();
+    for (String tabla :
+        new String[] {"periodo_academico", "nivel_educativo", "grado_curso", "paralelo_grupo"}) {
+      for (String permiso : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE"}) {
+        assertThat(
+                jdbc.queryForObject(
+                    "select has_table_privilege(current_user, ?, ?)",
+                    Boolean.class,
+                    tabla,
+                    permiso))
+            .as("%s en %s", permiso, tabla)
+            .isTrue(); // DELETE comes from the unchanged fresh V1, not V3.
+      }
+    }
+    assertThatThrownBy(() -> jdbc.execute("create table aca_ddl_prohibido (id integer)"))
+        .isInstanceOf(DataAccessException.class);
+    assertThatThrownBy(() -> jdbc.queryForList("select * from flyway_schema_history"))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void rechazaRaizHistoricaEnBaseCreadaConFresh() {
+    Flyway incorrecta =
+        Flyway.configure()
+            .dataSource(flyway.getConfiguration().getDataSource())
+            .locations("classpath:db/migration", "classpath:db/aca-common")
+            .load();
+    assertThatThrownBy(incorrecta::validate)
+        .isInstanceOf(org.flywaydb.core.api.FlywayException.class)
+        .hasMessageContaining("checksum mismatch");
   }
 }

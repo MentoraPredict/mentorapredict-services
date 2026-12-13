@@ -6,6 +6,7 @@ import ec.edu.mentora.aca.application.port.in.ValidarNivelActivoUseCase;
 import ec.edu.mentora.aca.application.port.out.GradoCursoRepositoryPort;
 import ec.edu.mentora.aca.domain.GradoCurso;
 import ec.edu.mentora.platform.id.IdGenerator;
+import org.springframework.transaction.annotation.Transactional;
 
 public class CrearCursoService implements CrearCursoUseCase {
   private final ValidarNivelActivoUseCase validador;
@@ -20,6 +21,7 @@ public class CrearCursoService implements CrearCursoUseCase {
   }
 
   @Override
+  @Transactional
   public GradoCurso crear(CrearCursoCommand command) {
     validador.validar(command.nivelEducativoId());
     GradoCurso curso =

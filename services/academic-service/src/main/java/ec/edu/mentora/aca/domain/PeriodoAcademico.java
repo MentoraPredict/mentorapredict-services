@@ -11,7 +11,8 @@ public record PeriodoAcademico(
     String nombre,
     LocalDate fechaInicio,
     LocalDate fechaFin,
-    EstadoPeriodoAcademico estado) {
+    EstadoPeriodoAcademico estado,
+    long version) {
   public static PeriodoAcademico planificado(UUID id, DatosPeriodoAcademico datos) {
     return new PeriodoAcademico(
         id,
@@ -19,7 +20,8 @@ public record PeriodoAcademico(
         datos.nombre(),
         datos.fechaInicio(),
         datos.fechaFin(),
-        EstadoPeriodoAcademico.PLANIFICADO);
+        EstadoPeriodoAcademico.PLANIFICADO,
+        0);
   }
 
   public PeriodoAcademico {
@@ -30,12 +32,18 @@ public record PeriodoAcademico(
     if (nombre.isBlank()) {
       throw new ExcepcionDominioAcademico("Period name is required");
     }
+    if (nombre.codePointCount(0, nombre.length()) > 160) {
+      throw new ExcepcionDominioAcademico("Period name exceeds 160 characters");
+    }
     Objects.requireNonNull(fechaInicio, "Period start date is required");
     Objects.requireNonNull(fechaFin, "Period end date is required");
     if (fechaFin.isBefore(fechaInicio)) {
       throw new ExcepcionDominioAcademico("Period end date must not precede start date");
     }
     Objects.requireNonNull(estado, "Period state is required");
+    if (version < 0) {
+      throw new ExcepcionDominioAcademico("Period version cannot be negative");
+    }
   }
 
   public PeriodoAcademico actualizar(DatosPeriodoAcademico datos) {
@@ -43,7 +51,13 @@ public record PeriodoAcademico(
       throw new ExcepcionDominioAcademico("Only a planned period can be updated");
     }
     return new PeriodoAcademico(
-        id, datos.codigo(), datos.nombre(), datos.fechaInicio(), datos.fechaFin(), estado);
+        id,
+        datos.codigo(),
+        datos.nombre(),
+        datos.fechaInicio(),
+        datos.fechaFin(),
+        estado,
+        Math.addExact(version, 1));
   }
 
   public PeriodoAcademico activar() {
@@ -51,7 +65,13 @@ public record PeriodoAcademico(
       throw new ExcepcionDominioAcademico("Only a planned period can be activated");
     }
     return new PeriodoAcademico(
-        id, codigo, nombre, fechaInicio, fechaFin, EstadoPeriodoAcademico.ACTIVO);
+        id,
+        codigo,
+        nombre,
+        fechaInicio,
+        fechaFin,
+        EstadoPeriodoAcademico.ACTIVO,
+        Math.addExact(version, 1));
   }
 
   public boolean permiteGestionDeGrupos() {

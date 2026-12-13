@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -34,5 +35,10 @@ public class TenantJdbcQuery {
     parameters[0] = tenantId;
     System.arraycopy(arguments, 0, parameters, 1, arguments.length);
     return jdbc.query(sql, mapper, parameters);
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public <T> List<T> queryParaValidar(String sql, RowMapper<T> mapper, Object... arguments) {
+    return query(sql, mapper, arguments);
   }
 }

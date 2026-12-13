@@ -11,6 +11,12 @@ public interface NivelEducativoRepositoryPort {
 
   Optional<NivelEducativo> buscar(UUID id);
 
+  /** Requires a transaction; holds a shared row lock until it completes. */
+  Optional<NivelEducativo> buscarParaValidar(UUID id);
+
+  /** Requires a transaction; serializes state changes against dependent creations. */
+  Optional<NivelEducativo> buscarParaActualizar(UUID id);
+
   List<NivelEducativo> listar();
 
   int actualizar(NivelEducativo nivel);

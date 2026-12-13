@@ -17,6 +17,7 @@ final class DatosPeriodo {
         "Periodo 2026-A",
         LocalDate.parse("2026-09-01"),
         LocalDate.parse("2027-06-30"),
-        EstadoPeriodoAcademico.PLANIFICADO);
+        EstadoPeriodoAcademico.PLANIFICADO,
+        0);
   }
 }

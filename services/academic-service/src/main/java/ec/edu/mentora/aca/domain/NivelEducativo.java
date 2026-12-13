@@ -23,6 +23,9 @@ public record NivelEducativo(
     if (nombre.isBlank()) {
       throw new ExcepcionDominioAcademico("Education level name is required");
     }
+    if (nombre.codePointCount(0, nombre.length()) > 160) {
+      throw new ExcepcionDominioAcademico("Education level name exceeds 160 characters");
+    }
     if (orden < 1) {
       throw new ExcepcionDominioAcademico("Education level order must be positive");
     }

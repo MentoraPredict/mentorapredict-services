@@ -15,5 +15,7 @@ public interface ParaleloGrupoRepositoryPort {
 
   List<ParaleloGrupo> listar();
 
-  int actualizarCupo(UUID id, int capacidad, int versionEsperada);
+  boolean existeOperativoEnPeriodoVigente(UUID cursoId);
+
+  int actualizarCupo(UUID id, int capacidad, long versionEsperada);
 }

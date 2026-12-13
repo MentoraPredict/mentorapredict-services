@@ -7,9 +7,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 /**
- * Real PostgreSQL with the same roles as compose.yml. It does not use {@code @ServiceConnection},
- * which would connect the service as the administrator of the container and skip row-level
- * security: the service and Flyway connect with their own role.
+ * Real PostgreSQL with independent ACA roles. It does not use {@code @ServiceConnection}, which
+ * would connect the service as the administrator of the container and skip row-level security: the
+ * service and Flyway connect with their own role.
  *
  * <p>It is an initializer, and not a bean, because Spring reads the Flyway properties before it
  * creates any bean. The container is shared by the test run and Testcontainers removes it at the
@@ -32,7 +32,7 @@ class PostgresPorRoles implements ApplicationContextInitializer<ConfigurableAppl
             "DB_PASSWORD=aca_app",
             "DB_MIGRATION_USER=aca_migrator",
             "DB_MIGRATION_PASSWORD=aca_migrator",
-            "spring.flyway.locations=classpath:db/aca-fresh")
+            "spring.flyway.locations=classpath:db/aca-fresh,classpath:db/aca-common")
         .applyTo(contexto);
   }
 }

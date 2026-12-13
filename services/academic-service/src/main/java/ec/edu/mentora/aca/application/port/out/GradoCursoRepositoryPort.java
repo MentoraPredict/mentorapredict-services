@@ -11,6 +11,13 @@ public interface GradoCursoRepositoryPort {
 
   Optional<GradoCurso> buscar(UUID id);
 
+  /** Requires a transaction; holds a shared row lock until it completes. */
+  Optional<GradoCurso> buscarParaValidar(UUID id);
+
+  Optional<GradoCurso> buscarParaActualizar(UUID id);
+
+  boolean existeActivoEnNivel(UUID nivelId);
+
   List<GradoCurso> listarPorNivel(UUID nivelEducativoId);
 
   List<GradoCurso> listar();

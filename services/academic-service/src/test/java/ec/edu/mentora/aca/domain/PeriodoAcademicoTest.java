@@ -17,9 +17,25 @@ class PeriodoAcademicoTest {
             "  Año lectivo 2026  ",
             LocalDate.parse("2026-09-01"),
             LocalDate.parse("2026-09-01"),
-            EstadoPeriodoAcademico.PLANIFICADO);
+            EstadoPeriodoAcademico.PLANIFICADO,
+            0);
 
     assertThat(periodo.nombre()).isEqualTo("Año lectivo 2026");
+  }
+
+  @Test
+  void rechazaVersionNegativa() {
+    assertThatThrownBy(
+            () ->
+                new PeriodoAcademico(
+                    UUID.randomUUID(),
+                    new CodigoInstitucional("2026"),
+                    "Periodo",
+                    LocalDate.parse("2026-01-01"),
+                    LocalDate.parse("2026-12-31"),
+                    EstadoPeriodoAcademico.PLANIFICADO,
+                    -1))
+        .isInstanceOf(ExcepcionDominioAcademico.class);
   }
 
   @Test
@@ -32,7 +48,8 @@ class PeriodoAcademicoTest {
                     "Periodo 2026",
                     LocalDate.parse("2027-06-30"),
                     LocalDate.parse("2026-09-01"),
-                    EstadoPeriodoAcademico.PLANIFICADO))
+                    EstadoPeriodoAcademico.PLANIFICADO,
+                    0))
         .isInstanceOf(ExcepcionDominioAcademico.class);
   }
 
@@ -41,6 +58,7 @@ class PeriodoAcademicoTest {
     PeriodoAcademico periodo = periodo(EstadoPeriodoAcademico.PLANIFICADO);
 
     assertThat(periodo.activar().estado()).isEqualTo(EstadoPeriodoAcademico.ACTIVO);
+    assertThat(periodo.activar().version()).isEqualTo(1);
     assertThatThrownBy(
             () -> {
               PeriodoAcademico activado = periodo(EstadoPeriodoAcademico.ACTIVO).activar();
@@ -60,6 +78,7 @@ class PeriodoAcademicoTest {
             LocalDate.parse("2028-06-30"));
 
     assertThat(planificado.actualizar(nuevosDatos).codigo().valor()).isEqualTo("2027-A");
+    assertThat(planificado.actualizar(nuevosDatos).version()).isEqualTo(1);
     assertThatThrownBy(
             () -> {
               PeriodoAcademico actualizado =
@@ -76,6 +95,7 @@ class PeriodoAcademicoTest {
         "Periodo 2026",
         LocalDate.parse("2026-09-01"),
         LocalDate.parse("2027-06-30"),
-        estado);
+        estado,
+        0);
   }
 }

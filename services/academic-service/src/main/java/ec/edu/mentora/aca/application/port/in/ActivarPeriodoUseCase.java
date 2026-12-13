@@ -4,5 +4,5 @@ import ec.edu.mentora.aca.domain.PeriodoAcademico;
 import java.util.UUID;
 
 public interface ActivarPeriodoUseCase {
-  PeriodoAcademico activar(UUID id);
+  PeriodoAcademico activar(UUID id, long versionEsperada);
 }

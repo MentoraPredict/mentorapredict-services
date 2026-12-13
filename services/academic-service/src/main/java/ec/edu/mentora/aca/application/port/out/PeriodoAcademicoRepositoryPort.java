@@ -11,7 +11,12 @@ public interface PeriodoAcademicoRepositoryPort {
 
   Optional<PeriodoAcademico> buscar(UUID id);
 
+  /** Requires a transaction; holds a shared row lock until it completes. */
+  Optional<PeriodoAcademico> buscarParaValidar(UUID id);
+
   List<PeriodoAcademico> listar();
 
-  int actualizarSiPlanificado(PeriodoAcademico periodo);
+  int actualizarSiPlanificado(PeriodoAcademico periodo, long versionEsperada);
+
+  int activarSiPlanificado(UUID id, long versionEsperada);
 }

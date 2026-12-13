@@ -30,6 +30,9 @@ public record GradoCurso(
     if (nombre.isBlank()) {
       throw new ExcepcionDominioAcademico("Grade/course name is required");
     }
+    if (nombre.codePointCount(0, nombre.length()) > 160) {
+      throw new ExcepcionDominioAcademico("Grade/course name exceeds 160 characters");
+    }
     if (orden < 1) {
       throw new ExcepcionDominioAcademico("Grade/course order must be positive");
     }

@@ -17,12 +17,9 @@ public class ActivarPeriodoService implements ActivarPeriodoUseCase {
 
   @Override
   @Transactional
-  public PeriodoAcademico activar(UUID id) {
+  public PeriodoAcademico activar(UUID id, long versionEsperada) {
     TenantContext.require();
-    PeriodoAcademico existente =
-        periodos
-            .buscar(id)
-            .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("academic period"));
+    PeriodoAcademico existente = ValidacionPeriodo.planificado(periodos, id, versionEsperada);
     if (periodos.listar().stream()
         .anyMatch(
             periodo ->
@@ -30,9 +27,12 @@ public class ActivarPeriodoService implements ActivarPeriodoUseCase {
       throw new ConflictoAcademicoException("This institution already has an active period");
     }
     PeriodoAcademico activo = existente.activar();
-    if (periodos.actualizarSiPlanificado(activo) != 1) {
-      throw new ConflictoAcademicoException("The academic period changed concurrently");
+    if (periodos.activarSiPlanificado(activo.id(), versionEsperada) != 1) {
+      ValidacionPeriodo.planificado(periodos, id, versionEsperada);
+      throw new VersionPeriodoObsoletaException();
     }
-    return activo;
+    return periodos
+        .buscar(activo.id())
+        .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("academic period"));
   }
 }
