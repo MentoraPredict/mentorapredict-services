@@ -75,11 +75,16 @@ service AttendanceService {
   // Rejects a pending justification with a reason.
   rpc RejectJustification(RejectJustificationRequest) returns (RejectJustificationResponse);
 
-  // Issues a pre-signed upload grant for the evidence object.
+  // Deprecated by MPC-643: ATT no longer issues evidence grants. The Module A file service owns
+  // uploads and downloads, and ATT answers this method with UNIMPLEMENTED. It stays in the
+  // contract only to keep the Protobuf file compatible; do not implement or call it.
   rpc CreateEvidenceUpload(CreateEvidenceUploadRequest) returns (CreateEvidenceUploadResponse);
 
-  // Issues a pre-signed download grant for the evidence object.
-  rpc CreateEvidenceDownload(CreateEvidenceDownloadRequest) returns (CreateEvidenceDownloadResponse);
+  // Deprecated by MPC-643: ATT no longer issues evidence grants. The Module A file service owns
+  // uploads and downloads, and ATT answers this method with UNIMPLEMENTED. It stays in the
+  // contract only to keep the Protobuf file compatible; do not implement or call it.
+  rpc CreateEvidenceDownload(CreateEvidenceDownloadRequest)
+      returns (CreateEvidenceDownloadResponse);
 }
 
 // Explicit attendance states. A missing record is not an absence and never becomes a zero.
@@ -188,7 +193,8 @@ message Justification {
   string representative_id = 3;
   // Declared reason.
   string reason = 4;
-  // Object key of the evidence in the private bucket.
+  // Deprecated by MPC-643: the legacy object key is no longer stored. Kept for wire
+  // compatibility; ATT ignores it and callers must send evidence_file_id instead.
   string evidence_object_key = 5;
   // Current state.
   JustificationState state = 6;
@@ -446,7 +452,8 @@ message RequestJustificationRequest {
   string record_id = 1;
   // Declared reason.
   string reason = 2;
-  // Object key returned by the upload grant. Ignored when evidence_file_id is set.
+  // Deprecated by MPC-643: evidence always travels as the file-service identifier. Kept for
+  // wire compatibility; ATT ignores it and callers must send evidence_file_id instead.
   string evidence_object_key = 3;
   // File identifier issued by the Module A file service.
   string evidence_file_id = 4;
@@ -498,7 +505,8 @@ message RejectJustificationResponse {
   Justification justification = 1;
 }
 
-// Requests an evidence upload grant.
+// Deprecated by MPC-643. Kept only because the breaking-change check forbids deleting a message.
+// ATT answers CreateEvidenceUpload with UNIMPLEMENTED; do not implement or call this request.
 message CreateEvidenceUploadRequest {
   // Attendance record identifier.
   string record_id = 1;
@@ -508,7 +516,7 @@ message CreateEvidenceUploadRequest {
   int64 size = 3;
 }
 
-// Pre-signed upload grant.
+// Deprecated by MPC-643. Kept only for Protobuf compatibility; ATT never returns it.
 message CreateEvidenceUploadResponse {
   // Object key that must be sent back in the justification.
   string object_key = 1;
@@ -520,13 +528,14 @@ message CreateEvidenceUploadResponse {
   string required_content_type = 4;
 }
 
-// Requests an evidence download grant.
+// Deprecated by MPC-643. Kept only because the breaking-change check forbids deleting a message.
+// ATT answers CreateEvidenceDownload with UNIMPLEMENTED; do not implement or call this request.
 message CreateEvidenceDownloadRequest {
   // Justification identifier.
   string justification_id = 1;
 }
 
-// Pre-signed download grant.
+// Deprecated by MPC-643. Kept only for Protobuf compatibility; ATT never returns it.
 message CreateEvidenceDownloadResponse {
   // Pre-signed URL.
   string url = 1;

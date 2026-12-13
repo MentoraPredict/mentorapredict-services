@@ -23,7 +23,7 @@ class JustificationTest {
   }
 
   @Test
-  void acceptsFileServiceEvidenceWithoutALegacyObjectKey() {
+  void acceptsAFileServiceEvidenceIdentifier() {
     Justification item =
         new Justification(
             ID,
@@ -31,7 +31,6 @@ class JustificationTest {
             RECORD_ID,
             REPRESENTATIVE_ID,
             "Reason",
-            null,
             Justification.Status.REQUESTED,
             REQUESTED_AT,
             null,
@@ -40,7 +39,6 @@ class JustificationTest {
             "file-123",
             "request-123");
 
-    assertThat(item.evidenceObjectKey()).isNull();
     assertThat(item.evidenceFileId()).isEqualTo("file-123");
     assertThat(item.idempotencyKey()).isEqualTo("request-123");
   }
@@ -54,11 +52,12 @@ class JustificationTest {
             RECORD_ID,
             REPRESENTATIVE_ID,
             "Reason",
-            "tenants/evidence.pdf",
             Justification.Status.APPROVED,
             REQUESTED_AT,
             UUID.randomUUID(),
             REQUESTED_AT.plusSeconds(60),
+            null,
+            "file-123",
             null);
     assertThat(item.status()).isEqualTo(Justification.Status.APPROVED);
   }
@@ -72,17 +71,18 @@ class JustificationTest {
             RECORD_ID,
             REPRESENTATIVE_ID,
             "Reason",
-            "tenants/evidence.pdf",
             Justification.Status.REJECTED,
             REQUESTED_AT,
             UUID.randomUUID(),
             REQUESTED_AT.plusSeconds(60),
-            "Evidence is unreadable");
+            "Evidence is unreadable",
+            "file-123",
+            null);
     assertThat(item.rejectionReason()).isEqualTo("Evidence is unreadable");
   }
 
   @Test
-  void rejectsBlankReasonOrEvidenceKey() {
+  void rejectsABlankReason() {
     assertThatIllegalArgumentException()
         .isThrownBy(
             () ->
@@ -92,26 +92,12 @@ class JustificationTest {
                     RECORD_ID,
                     REPRESENTATIVE_ID,
                     " ",
-                    "tenants/evidence.pdf",
                     Justification.Status.REQUESTED,
                     REQUESTED_AT,
                     null,
                     null,
-                    null));
-    assertThatIllegalArgumentException()
-        .isThrownBy(
-            () ->
-                new Justification(
-                    ID,
-                    TENANT_ID,
-                    RECORD_ID,
-                    REPRESENTATIVE_ID,
-                    "Reason",
-                    " ",
-                    Justification.Status.REQUESTED,
-                    REQUESTED_AT,
                     null,
-                    null,
+                    "file-123",
                     null));
   }
 
@@ -126,11 +112,12 @@ class JustificationTest {
                     RECORD_ID,
                     REPRESENTATIVE_ID,
                     "Reason",
-                    "tenants/evidence.pdf",
                     Justification.Status.REQUESTED,
                     REQUESTED_AT,
                     UUID.randomUUID(),
                     null,
+                    null,
+                    "file-123",
                     null));
   }
 
@@ -145,11 +132,12 @@ class JustificationTest {
                     RECORD_ID,
                     REPRESENTATIVE_ID,
                     "Reason",
-                    "tenants/evidence.pdf",
                     Justification.Status.APPROVED,
                     REQUESTED_AT,
                     null,
                     null,
+                    null,
+                    "file-123",
                     null));
   }
 
@@ -164,12 +152,13 @@ class JustificationTest {
                     RECORD_ID,
                     REPRESENTATIVE_ID,
                     "Reason",
-                    "tenants/evidence.pdf",
                     Justification.Status.REJECTED,
                     REQUESTED_AT,
                     UUID.randomUUID(),
                     REQUESTED_AT.plusSeconds(60),
-                    " "));
+                    " ",
+                    "file-123",
+                    null));
   }
 
   @Test
@@ -183,12 +172,13 @@ class JustificationTest {
                     RECORD_ID,
                     REPRESENTATIVE_ID,
                     "Reason",
-                    "tenants/evidence.pdf",
                     Justification.Status.APPROVED,
                     REQUESTED_AT,
                     UUID.randomUUID(),
                     REQUESTED_AT.plusSeconds(60),
-                    "Not approved"));
+                    "Not approved",
+                    "file-123",
+                    null));
   }
 
   private static Justification requested() {
@@ -198,11 +188,12 @@ class JustificationTest {
         RECORD_ID,
         REPRESENTATIVE_ID,
         "Reason",
-        "tenants/evidence.pdf",
         Justification.Status.REQUESTED,
         REQUESTED_AT,
         null,
         null,
+        null,
+        "file-123",
         null);
   }
 }

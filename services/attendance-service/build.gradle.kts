@@ -12,8 +12,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
-    implementation(platform(libs.aws.sdk.bom))
-    implementation("software.amazon.awssdk:s3")
     implementation(project(":libs:platform"))
     // The internal gRPC contract and the generated stubs shared with classroom-service.
     implementation(project(":libs:contracts"))

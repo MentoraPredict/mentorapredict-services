@@ -41,7 +41,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
           + " dispositivo_registrado_en, dispositivo_offset_minutos";
   private static final String JUSTIFICATION_COLUMNS =
       "j.tenant_id, j.id, j.attendance_record_id, j.representative_id, j.reason,"
-          + " j.evidence_object_key, j.status, j.requested_at, j.reviewer_id, j.reviewed_at,"
+          + " j.status, j.requested_at, j.reviewer_id, j.reviewed_at,"
           + " j.rejection_reason, j.evidence_file_id, j.idempotency_key";
 
   private final DSLContext sql;
@@ -315,10 +315,10 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
               """
               insert into attendance_justification
                 (tenant_id, id, attendance_record_id, representative_id, reason,
-                 evidence_object_key, evidence_file_id, idempotency_key, status, requested_at)
-              values (?, ?, ?, ?, ?, ?, ?, ?, 'REQUESTED', cast(? as timestamptz))
+                 evidence_file_id, idempotency_key, status, requested_at)
+              values (?, ?, ?, ?, ?, ?, ?, 'REQUESTED', cast(? as timestamptz))
               returning tenant_id, id, attendance_record_id, representative_id, reason,
-                evidence_object_key, status, requested_at, reviewer_id, reviewed_at,
+                status, requested_at, reviewer_id, reviewed_at,
                 rejection_reason, evidence_file_id, idempotency_key
               """,
               item.tenantId(),
@@ -326,7 +326,6 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
               item.attendanceRecordId(),
               item.representativeId(),
               item.reason(),
-              item.evidenceObjectKey(),
               item.evidenceFileId(),
               item.idempotencyKey(),
               item.requestedAt());
@@ -361,7 +360,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
             .fetchOne(
                 """
                 select tenant_id, id, attendance_record_id, representative_id, reason,
-                  evidence_object_key, status, requested_at, reviewer_id, reviewed_at,
+                  status, requested_at, reviewer_id, reviewed_at,
                   rejection_reason, evidence_file_id, idempotency_key
                 from attendance_justification where tenant_id = ? and id = ?
                 """,
@@ -381,7 +380,7 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
             .fetchOne(
                 """
                 select tenant_id, id, attendance_record_id, representative_id, reason,
-                  evidence_object_key, status, requested_at, reviewer_id, reviewed_at,
+                  status, requested_at, reviewer_id, reviewed_at,
                   rejection_reason, evidence_file_id, idempotency_key
                 from attendance_justification
                 where tenant_id = ? and idempotency_key = ?
@@ -687,7 +686,6 @@ public class AsistenciaJooqRepository implements AsistenciaRepositoryPort {
         row.get("attendance_record_id", UUID.class),
         row.get("representative_id", UUID.class),
         row.get("reason", String.class),
-        row.get("evidence_object_key", String.class),
         Justification.Status.valueOf(row.get("status", String.class)),
         row.get("requested_at", Instant.class),
         reviewer,

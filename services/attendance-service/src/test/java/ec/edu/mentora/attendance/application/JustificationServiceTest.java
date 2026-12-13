@@ -14,8 +14,6 @@ import ec.edu.mentora.attendance.application.port.out.ActorProvider.Actor;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider.Role;
 import ec.edu.mentora.attendance.application.port.out.AsistenciaRepositoryPort;
 import ec.edu.mentora.attendance.application.port.out.AuditPort.AuditEntry;
-import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort;
-import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort.DownloadGrant;
 import ec.edu.mentora.attendance.application.port.out.JustificationEventsPort;
 import ec.edu.mentora.attendance.application.port.out.OutboxEvent;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
@@ -43,14 +41,12 @@ class JustificationServiceTest {
   private static final UUID EVENT = UUID.fromString("00000000-0000-4000-8000-000000000007");
   private static final UUID AULA = UUID.fromString("00000000-0000-4000-8000-000000000008");
   private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
-  private static final String EVIDENCE_KEY =
-      "tenants/" + TENANT + "/attendance/" + RECORD + "/evidence";
+  private static final String EVIDENCE_FILE_ID = "file-123";
   private static final String REASON = "Medical appointment";
 
   private final AsistenciaRepositoryPort attendance = mock(AsistenciaRepositoryPort.class);
   private final ContextoAsistencia contexto = mock(ContextoAsistencia.class);
   private final AutorizacionAsistencia autorizacion = mock(AutorizacionAsistencia.class);
-  private final EvidenceStoragePort storage = mock(EvidenceStoragePort.class);
   private final JustificationEventsPort events = mock(JustificationEventsPort.class);
 
   @BeforeEach
@@ -59,7 +55,7 @@ class JustificationServiceTest {
   }
 
   private JustificationService service() {
-    return new JustificationService(attendance, contexto, storage, events);
+    return new JustificationService(attendance, contexto, events);
   }
 
   @Test
@@ -70,28 +66,19 @@ class JustificationServiceTest {
         .when(autorizacion)
         .exigirRepresentanteDe(actor, STUDENT);
 
-    assertThatThrownBy(() -> service().request(TENANT, RECORD, REASON, EVIDENCE_KEY))
+    assertThatThrownBy(() -> service().request(TENANT, RECORD, REASON, EVIDENCE_FILE_ID, null))
         .isInstanceOf(SecurityException.class);
 
-    verify(storage, never()).inspect(EVIDENCE_KEY);
+    verify(events, never()).publish(any(OutboxEvent.class));
   }
 
   @Test
-  void requestRequiresBothReasonAndEvidence() {
-    assertThatThrownBy(() -> service().request(TENANT, RECORD, " ", EVIDENCE_KEY))
+  void requestRequiresBothReasonAndEvidenceFileId() {
+    assertThatThrownBy(() -> service().request(TENANT, RECORD, " ", EVIDENCE_FILE_ID, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> service().request(TENANT, RECORD, REASON, " "))
+    assertThatThrownBy(() -> service().request(TENANT, RECORD, REASON, " ", null))
         .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  void rejectsEvidenceThatHasNotBeenUploadedToS3() {
-    givenActor(Role.REPRESENTATIVE);
-    when(attendance.obtenerRegistro(RECORD)).thenReturn(attendanceRecord());
-    when(storage.inspect(EVIDENCE_KEY))
-        .thenReturn(new EvidenceStoragePort.EvidenceMetadata(false, null, 0));
-
-    assertThatThrownBy(() -> service().request(TENANT, RECORD, REASON, EVIDENCE_KEY))
+    assertThatThrownBy(() -> service().request(TENANT, RECORD, REASON, null, null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -101,8 +88,6 @@ class JustificationServiceTest {
     when(contexto.now()).thenReturn(NOW);
     when(contexto.newId()).thenReturn(JUSTIFICATION, EVENT);
     when(attendance.obtenerRegistro(RECORD)).thenReturn(attendanceRecord());
-    when(storage.inspect(EVIDENCE_KEY))
-        .thenReturn(new EvidenceStoragePort.EvidenceMetadata(true, "application/pdf", 1024));
     Justification expected =
         new Justification(
             JUSTIFICATION,
@@ -110,15 +95,16 @@ class JustificationServiceTest {
             RECORD,
             ACTOR,
             REASON,
-            EVIDENCE_KEY,
             Justification.Status.REQUESTED,
             NOW,
             null,
             null,
+            null,
+            EVIDENCE_FILE_ID,
             null);
     when(attendance.createJustification(any(Justification.class))).thenReturn(expected);
 
-    Justification created = service().request(TENANT, RECORD, REASON, EVIDENCE_KEY);
+    Justification created = service().request(TENANT, RECORD, REASON, EVIDENCE_FILE_ID, null);
 
     assertThat(created).isEqualTo(expected);
     verify(attendance).createJustification(expected);
@@ -203,33 +189,15 @@ class JustificationServiceTest {
   }
 
   @Test
-  void teacherCannotRequestAnEvidenceUploadUrl() {
+  void actorOtherThanTheRepresentativeCannotRequestAJustification() {
     Actor teacher = givenActor(Role.TEACHER);
     when(attendance.obtenerRegistro(RECORD)).thenReturn(attendanceRecord());
     doThrow(new SecurityException("not a representative"))
         .when(autorizacion)
         .exigirRepresentanteDe(teacher, STUDENT);
 
-    assertThatThrownBy(
-            () -> service().createEvidenceUploadGrant(TENANT, RECORD, "application/pdf", 512))
+    assertThatThrownBy(() -> service().request(TENANT, RECORD, REASON, EVIDENCE_FILE_ID, null))
         .isInstanceOf(SecurityException.class);
-  }
-
-  @Test
-  void issuingAnEvidenceDownloadUrlCreatesAnAuditRecord() {
-    givenActor(Role.TEACHER);
-    givenJustificationContext();
-    when(attendance.findJustificationById(JUSTIFICATION)).thenReturn(requestedJustification());
-    DownloadGrant grant = new DownloadGrant("https://example.test/signed", NOW.plusSeconds(600));
-    when(storage.createDownloadGrant(EVIDENCE_KEY)).thenReturn(grant);
-    when(contexto.now()).thenReturn(NOW);
-
-    assertThat(service().createEvidenceDownloadGrant(TENANT, JUSTIFICATION)).isEqualTo(grant);
-
-    ArgumentCaptor<AuditEntry> audit = ArgumentCaptor.forClass(AuditEntry.class);
-    verify(events).audit(audit.capture());
-    assertThat(audit.getValue().action()).isEqualTo("EVIDENCE_DOWNLOAD_URL_ISSUED");
-    verify(events, never()).publish(any(OutboxEvent.class));
   }
 
   private Actor givenActor(Role role) {
@@ -272,11 +240,12 @@ class JustificationServiceTest {
         RECORD,
         ACTOR,
         REASON,
-        EVIDENCE_KEY,
         Justification.Status.REQUESTED,
         NOW.minusSeconds(60),
         null,
         null,
+        null,
+        EVIDENCE_FILE_ID,
         null);
   }
 
@@ -288,11 +257,12 @@ class JustificationServiceTest {
         RECORD,
         ACTOR,
         REASON,
-        EVIDENCE_KEY,
         status,
         NOW.minusSeconds(60),
         ACTOR,
         NOW,
-        rejectionReason);
+        rejectionReason,
+        EVIDENCE_FILE_ID,
+        null);
   }
 }

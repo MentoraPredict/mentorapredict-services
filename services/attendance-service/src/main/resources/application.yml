@@ -42,10 +42,6 @@ mentora:
     jwt:
       # ATT accepts its own audience and the classroom-service audience forwarded by the facade.
       audience: ${JWT_AUDIENCE:attendance-service,classroom-service}
-  attendance:
-    evidence:
-      bucket: ${ATTENDANCE_EVIDENCE_BUCKET:mentora-attendance-evidence}
-      region: ${AWS_REGION:us-east-1}
   events:
     # The relay bean is always present; the scheduler only runs when this flag is on.
     enabled: ${ATT_EVENTS_ENABLED:false}
