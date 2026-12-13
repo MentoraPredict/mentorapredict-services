@@ -67,22 +67,6 @@ abstract class AttendanceGrpcServiceBase extends AttendanceServiceGrpc.Attendanc
     this.resumenes = resumenes;
   }
 
-  protected final AsistenciaService asistencia() {
-    return asistencia;
-  }
-
-  protected final JustificationService justificaciones() {
-    return justificaciones;
-  }
-
-  protected final ReglasInasistenciaService reglas() {
-    return reglas;
-  }
-
-  protected final ResumenAsistenciaService resumenes() {
-    return resumenes;
-  }
-
   @Override
   public void openSession(
       OpenSessionRequest request, StreamObserver<OpenSessionResponse> observer) {

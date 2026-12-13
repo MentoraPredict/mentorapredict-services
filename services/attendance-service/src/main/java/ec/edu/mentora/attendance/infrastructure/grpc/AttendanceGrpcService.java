@@ -39,12 +39,19 @@ import org.springframework.stereotype.Component;
 @Component
 class AttendanceGrpcService extends AttendanceGrpcServiceBase {
 
+  private final JustificationService justificaciones;
+  private final ReglasInasistenciaService reglas;
+  private final ResumenAsistenciaService resumenes;
+
   AttendanceGrpcService(
       AsistenciaService asistencia,
       JustificationService justificaciones,
       ReglasInasistenciaService reglas,
       ResumenAsistenciaService resumenes) {
     super(asistencia, justificaciones, reglas, resumenes);
+    this.justificaciones = justificaciones;
+    this.reglas = reglas;
+    this.resumenes = resumenes;
   }
 
   @Override
@@ -54,7 +61,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
         observer,
         () -> {
           Justification item =
-              justificaciones().request(
+              justificaciones.request(
                   null,
                   MapeadorGrpc.aUuid(request.getRecordId(), "record id"),
                   request.getReason(),
@@ -76,7 +83,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
             GetJustificationResponse.newBuilder()
                 .setJustification(
                     MapeadorGrpc.aProto(
-                        justificaciones().get(
+                        justificaciones.get(
                             null,
                             MapeadorGrpc.aUuid(request.getJustificationId(), "justification id"))))
                 .build());
@@ -89,7 +96,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
         observer,
         () -> {
           PaginaJustificaciones pagina =
-              justificaciones().listar(
+              justificaciones.listar(
                   null,
                   new ConsultaJustificacionesComando(
                       request.hasState() ? MapeadorGrpc.aDominio(request.getState()) : null,
@@ -98,7 +105,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
                       request.getPageToken()));
           return ListJustificationsResponse.newBuilder()
               .addAllJustifications(
-                  pagina.justificaciones().stream().map(MapeadorGrpc::aProto).toList())
+                  pagina.justificaciones.stream().map(MapeadorGrpc::aProto).toList())
               .setNextPageToken(pagina.siguiente())
               .build();
         });
@@ -110,7 +117,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
     responder(
         observer,
         () -> {
-          ReglaInasistencia actual = reglas().obtener(null);
+          ReglaInasistencia actual = reglas.obtener(null);
           return GetAttendanceRulesResponse.newBuilder()
               .setRules(MapeadorGrpc.aProto(actual))
               .build();
@@ -125,7 +132,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
         observer,
         () -> {
           ReglaInasistencia actual =
-              reglas().actualizar(
+              reglas.actualizar(
                   null,
                   new ActualizarReglasCommand(
                       request.getCorrectionWindowDays(),
@@ -146,7 +153,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
         observer,
         () -> {
           ResumenAsistencia resumen =
-              resumenes().obtener(
+              resumenes.obtener(
                   null,
                   new ConsultaResumenComando(
                       MapeadorGrpc.aUuid(request.getStudentId(), "student id"),
@@ -167,7 +174,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
         observer,
         () -> {
           PaginaResumenes pagina =
-              resumenes().listar(
+              resumenes.listar(
                   null,
                   new ListaResumenComando(
                       uuidOpcional(request.getStudentId(), "student id"),
@@ -177,7 +184,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
                       request.getPageSize(),
                       request.getPageToken()));
           return ListAttendanceSummariesResponse.newBuilder()
-              .addAllSummaries(pagina.resumenes().stream().map(MapeadorGrpc::aProto).toList())
+              .addAllSummaries(pagina.resumenes.stream().map(MapeadorGrpc::aProto).toList())
               .setNextPageToken(pagina.siguiente())
               .build();
         });
@@ -192,7 +199,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
             ApproveJustificationResponse.newBuilder()
                 .setJustification(
                     MapeadorGrpc.aProto(
-                        justificaciones().approve(
+                        justificaciones.approve(
                             null,
                             MapeadorGrpc.aUuid(request.getJustificationId(), "justification id"))))
                 .build());
@@ -207,7 +214,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
             RejectJustificationResponse.newBuilder()
                 .setJustification(
                     MapeadorGrpc.aProto(
-                        justificaciones().reject(
+                        justificaciones.reject(
                             null,
                             MapeadorGrpc.aUuid(request.getJustificationId(), "justification id"),
                             request.getRejectionReason())))
