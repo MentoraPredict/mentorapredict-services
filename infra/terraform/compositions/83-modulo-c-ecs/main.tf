@@ -126,7 +126,7 @@ locals {
 
 check "production_requires_aul_and_att" {
   assert {
-    condition = var.environment != "production" || var.enabled_services == toset(["AUL", "ATT"])
+    condition     = var.environment != "production" || var.enabled_services == toset(["AUL", "ATT"])
     error_message = "Production promotion scope is restricted to the functional AUL and ATT services until the remaining Module C services are implemented."
   }
 }
