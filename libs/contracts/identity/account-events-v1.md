@@ -39,10 +39,10 @@ Published when a role is given to a user or taken from one (MPC-723). The key is
 | Field of `data` | Value |
 | --- | --- |
 | `personId` | The person of the user. For an administrator account, which belongs to no person, it equals `accountId` |
-| `accountId` | The identifier of the user, the `sub` claim of its tokens |
+| `accountId` | The identifier of the user, the `sub` claim of the tokens identity-service issues |
 | `role` | The role given or taken: a base code or `CUSTOM:<uuid>` |
 
-It carries no personal data and does not say what the user may do now: a consumer forgets what it keeps for (`tenantid`, `accountId`) and asks `GET /v1/me/permissions` again. Identity commits the event in the transaction that changes the role and retries until Kafka acknowledges it, so consumers deduplicate by the event ID; forgetting twice is harmless. A request that changes nothing publishes nothing. Taking a role also publishes `EVT-IDN-SesionesRevocadas`, which is what stops the tokens already issued.
+It carries no personal data and does not say what the user may do now: a consumer forgets what it keeps for (`tenantid`, `accountId`) and asks `GET /v1/me/permissions` again. Identity commits the event in the transaction that changes the role and retries until Kafka acknowledges it, so consumers deduplicate by the event ID; forgetting twice is harmless. A token of a Keycloak account linked to the user may carry another `sub`: what a consumer keeps for it is not found by `accountId` and lasts until it expires (60 seconds). A request that changes nothing publishes nothing. Taking a role also publishes `EVT-IDN-SesionesRevocadas`, which is what stops the tokens already issued.
 
 Not published:
 

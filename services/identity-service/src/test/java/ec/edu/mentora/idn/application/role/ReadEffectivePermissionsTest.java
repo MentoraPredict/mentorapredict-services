@@ -6,14 +6,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
+import ec.edu.mentora.idn.domain.access.AccessProviders;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Grant;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Scope;
 import ec.edu.mentora.idn.domain.role.CustomRole;
 import ec.edu.mentora.idn.domain.role.EffectivePermissions;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -25,8 +29,9 @@ class ReadEffectivePermissionsTest {
   private final InMemoryUserRoleStore userRoles = new InMemoryUserRoleStore(institution);
   private final CustomRoleStorePort customRoles = mock(CustomRoleStorePort.class);
   private final EmergencyAccountStorePort emergency = mock(EmergencyAccountStorePort.class);
+  private final UserIdentityStorePort identities = mock(UserIdentityStorePort.class);
   private final ReadEffectivePermissions useCase =
-      new ReadEffectivePermissions(userRoles, customRoles, emergency);
+      new ReadEffectivePermissions(userRoles, customRoles, emergency, identities);
 
   @Test
   void aBaseRoleGivesItsColumnOfTheMatrix() {
@@ -115,6 +120,29 @@ class ReadEffectivePermissionsTest {
 
     userRoles.register(user, "DOC");
     assertThat(read().version()).isNotEqualTo(version);
+  }
+
+  @Test
+  void anAccountOfKeycloakHasTheRolesOfTheUserItIsLinkedTo() {
+    UUID account = UUID.randomUUID();
+    when(identities.findUser(institution, linked(account))).thenReturn(Optional.of(user));
+    userRoles.register(user, "DOC");
+
+    assertThat(useCase.readForAccount(institution, account).grants())
+        .isEqualTo(BaseRolePermissions.of(List.of("DOC")));
+  }
+
+  @Test
+  void anUnlinkedAccountDoesNotKeepTheRolesOfTheUserWithItsIdentifier() {
+    userRoles.register(user, "ADM");
+    when(identities.findUser(institution, linked(user))).thenReturn(Optional.empty());
+
+    assertThat(useCase.readForAccount(institution, user).grants())
+        .isEqualTo(BaseRolePermissions.baseline());
+  }
+
+  private ExternalIdentity linked(UUID account) {
+    return new ExternalIdentity(AccessProviders.ownAccountsId(institution), account.toString());
   }
 
   @Test

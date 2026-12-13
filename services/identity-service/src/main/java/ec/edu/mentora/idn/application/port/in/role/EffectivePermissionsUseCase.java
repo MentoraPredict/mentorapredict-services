@@ -13,4 +13,12 @@ public interface EffectivePermissionsUseCase {
    * @throws ServiceUnavailableException when the roles cannot be read
    */
   EffectivePermissions read(UUID institutionId, UUID userId);
+
+  /**
+   * The same for a token of Keycloak, whose subject names the account and not the user. An account
+   * linked to no user only has what every member has.
+   *
+   * @throws ServiceUnavailableException when the link or the roles cannot be read
+   */
+  EffectivePermissions readForAccount(UUID institutionId, UUID accountId);
 }

@@ -45,7 +45,7 @@ class MyPermissionsRoutesTest {
   void signIn() {
     claims.put("sub", user.toString());
     claims.put("roles", List.of("DOC"));
-    when(permissions.read(any(), any()))
+    when(permissions.readForAccount(any(), any()))
         .thenReturn(
             new EffectivePermissions(
                 "7f3c0a",
@@ -66,7 +66,7 @@ class MyPermissionsRoutesTest {
                  "grants": [{"permission": "grd.grade.read", "scopes": ["c", "t"]}],
                  "denials": []}
                 """));
-    verify(permissions).read(institution, user);
+    verify(permissions).readForAccount(institution, user);
     assertThat(TenantContext.current()).isEmpty();
   }
 
@@ -82,7 +82,7 @@ class MyPermissionsRoutesTest {
             Map.of("X-Tenant-Id", other));
 
     assertThat(reply.status()).isEqualTo(200);
-    verify(permissions).read(institution, user);
+    verify(permissions).readForAccount(institution, user);
   }
 
   @ParameterizedTest
@@ -135,7 +135,8 @@ class MyPermissionsRoutesTest {
 
   @Test
   void aStorageFailureAnswers503() {
-    when(permissions.read(any(), any())).thenThrow(new ServiceUnavailableException("down"));
+    when(permissions.readForAccount(any(), any()))
+        .thenThrow(new ServiceUnavailableException("down"));
 
     assertThat(api.call("GET", ROUTE, TestAuthority.token(claims)).status()).isEqualTo(503);
   }

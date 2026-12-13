@@ -74,7 +74,10 @@ public class RoleController implements RolesApi, PermissionsApi {
   /** Only answers about the user of the token: no parameter names another one. */
   @Override
   public ResponseEntity<EffectivePermissionsResponse> readMyPermissions() {
-    EffectivePermissions effective = permissions.read(user.institutionId(), user.id());
+    EffectivePermissions effective =
+        user.signedByThisService()
+            ? permissions.read(user.institutionId(), user.id())
+            : permissions.readForAccount(user.institutionId(), user.id());
     return ResponseEntity.ok(
         new EffectivePermissionsResponse(
             effective.version(),

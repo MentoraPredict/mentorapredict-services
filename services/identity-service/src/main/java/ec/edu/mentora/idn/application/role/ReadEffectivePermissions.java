@@ -1,12 +1,16 @@
 package ec.edu.mentora.idn.application.role;
 
 import ec.edu.mentora.idn.application.port.in.role.EffectivePermissionsUseCase;
+import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.emergency.EmergencyAccountStorePort;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
+import ec.edu.mentora.idn.domain.access.AccessProviders;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 import ec.edu.mentora.idn.domain.role.EffectivePermissions;
 import ec.edu.mentora.platform.stereotype.UseCase;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,10 +26,14 @@ public final class ReadEffectivePermissions implements EffectivePermissionsUseCa
   private final CustomRoleStorePort customRoles;
   private final EmergencyAccountStorePort emergencyAccounts;
 
+  private final UserIdentityStorePort identities;
+
   public ReadEffectivePermissions(
       UserRoleStorePort userRoles,
       CustomRoleStorePort customRoles,
-      EmergencyAccountStorePort emergencyAccounts) {
+      EmergencyAccountStorePort emergencyAccounts,
+      UserIdentityStorePort identities) {
+    this.identities = identities;
     this.userRoles = userRoles;
     this.customRoles = customRoles;
     this.emergencyAccounts = emergencyAccounts;
@@ -36,6 +44,16 @@ public final class ReadEffectivePermissions implements EffectivePermissionsUseCa
     Set<String> held =
         userRoles.find(institutionId, userId).orElseGet(() -> rolesOfNoUser(institutionId, userId));
     return EffectivePermissions.of(held, customRoles.findAll(institutionId));
+  }
+
+  @Override
+  public EffectivePermissions readForAccount(UUID institutionId, UUID accountId) {
+    ExternalIdentity account =
+        new ExternalIdentity(AccessProviders.ownAccountsId(institutionId), accountId.toString());
+    return identities
+        .findUser(institutionId, account)
+        .map(userId -> read(institutionId, userId))
+        .orElseGet(() -> EffectivePermissions.of(Set.of(), List.of()));
   }
 
   private Set<String> rolesOfNoUser(UUID institutionId, UUID accountId) {
