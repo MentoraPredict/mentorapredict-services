@@ -8,22 +8,49 @@ import java.util.Optional;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "mentora.events.enabled", havingValue = "true")
 class PersonRegistrationConfiguration {
+  private static final Logger LOG = LoggerFactory.getLogger(PersonRegistrationConfiguration.class);
+
   @Bean
   @DependsOnDatabaseInitialization
   PersonRegistrationListener personRegistrationListener(
       PersonAccountUseCase registrations, ReadInstallationUseCase installation) {
     return new PersonRegistrationListener(registrations, installation.institutionId());
+  }
+
+  /**
+   * Retries an event as Spring does by default and, when it is skipped, writes it once: where it
+   * was and the kind of failure, never its key, its content or the message of the failure.
+   */
+  @Bean
+  DefaultErrorHandler kafkaErrorHandler() {
+    DefaultErrorHandler handler =
+        new DefaultErrorHandler(
+            (event, failure) ->
+                LOG.error(
+                    "Event skipped after retries: topic={} partition={} offset={} cause={}",
+                    event.topic(),
+                    event.partition(),
+                    event.offset(),
+                    NestedExceptionUtils.getMostSpecificCause(failure).getClass().getSimpleName()));
+    // The retries themselves are not news.
+    handler.setLogLevel(KafkaException.Level.DEBUG);
+    return handler;
   }
 
   /** Ingests versioned person registration snapshots from the institution's Kafka installation. */
