@@ -1,0 +1,14 @@
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  except:
+    # The shared contracts repository groups schemas by service and major version, so the
+    # physical directory is attendance-service/v1 while the Protobuf package is
+    # mentora.attendance.v1. This is the one documented exception to the default rule.
+    - PACKAGE_DIRECTORY_MATCH
+breaking:
+  use:
+    - FILE
