@@ -54,7 +54,11 @@ public final class PermissionsAutoConfiguration {
           && !tenantId.isBlank()
           && !userId.isBlank()) {
         return Optional.of(
-            new CachedPermissionEvaluator.Caller(tenantId, userId, token.getTokenValue()));
+            new CachedPermissionEvaluator.Caller(
+                String.valueOf(token.getClaims().get("iss")),
+                tenantId,
+                userId,
+                token.getTokenValue()));
       }
     }
     return Optional.empty();

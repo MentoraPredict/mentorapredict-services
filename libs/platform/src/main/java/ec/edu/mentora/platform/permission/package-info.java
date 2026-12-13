@@ -1,7 +1,7 @@
 /**
  * Checks the permissions of the current user (MPC-724). identity-service decides them; this library
- * asks it with the token of the user and remembers the answer 60 seconds per institution and user.
- * The decision is in {@code libs/contracts/identity/permission-evaluation-decision.md}.
+ * asks it with the token of the user and remembers the answer 60 seconds per issuer, institution
+ * and user. The decision is in {@code libs/contracts/identity/permission-evaluation-decision.md}.
  *
  * <h2>Turning it on</h2>
  *
@@ -40,8 +40,9 @@
  * listens to {@code EVT-IDN-PermisosModificados} on the topic {@code mp.a.usuario.v1} ({@code
  * libs/contracts/identity/account-events-v1.md}) and calls {@code evict(tenantid, accountId)} with
  * the {@code tenantid} of the envelope and the {@code accountId} of its data, which is the {@code
- * sub} of the tokens of that user. An event without {@code accountId}, about a role itself, calls
- * {@code evictAll()}. Each instance has its own cache, so each one must receive the event (a
+ * sub} of the tokens identity-service issues (a token of a linked Keycloak account may carry
+ * another one, and what is kept for it lasts until it expires). An event without {@code accountId}
+ * calls {@code evictAll()}. Each instance has its own cache, so each one must receive the event (a
  * consumer group of its own). Without the listener a permission taken away can also last up to 60
  * seconds, even for a token issued after the change.
  *

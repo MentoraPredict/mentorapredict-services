@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import ec.edu.mentora.platform.correlation.CorrelationContext;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -45,6 +46,7 @@ class CachedPermissionEvaluatorTest {
   private int status = 200;
   private String answer = GRADES;
   private Runnable beforeAnswer = () -> {};
+  private String correlationId = "";
   private Optional<CachedPermissionEvaluator.Caller> caller = callerOf(TENANT, USER, "token-a");
   private CachedPermissionEvaluator permissions;
 
@@ -69,6 +71,22 @@ class CachedPermissionEvaluatorTest {
     assertThat(permissions.allows("grd.grade.create")).isFalse();
     assertThat(permissions.scopesOf("grd.grade.create")).isEmpty();
     assertThat(requests).containsExactly("GET /v1/me/permissions Bearer token-a");
+  }
+
+  @Test
+  void forwardsTheCorrelationIdOfTheRequest() {
+    CorrelationContext.callWith("corr-7", () -> permissions.allows("grd.grade.read"));
+
+    assertThat(correlationId).isEqualTo("corr-7");
+  }
+
+  @Test
+  void stillAsksWhenTheCorrelationIdCouldNotBeSent() {
+    boolean allowed =
+        CorrelationContext.callWith("two\nlines", () -> permissions.allows("grd.grade.read"));
+
+    assertThat(allowed).isTrue();
+    assertThat(correlationId).isEqualTo("null");
   }
 
   @Test
@@ -148,8 +166,37 @@ class CachedPermissionEvaluatorTest {
     assertThat(permissions.allows("grd.grade.read")).isFalse();
 
     answer = GRADES;
+    clock.advance(CachedPermissionEvaluator.FAILURE_TIME_TO_LIVE);
 
     assertThat(permissions.allows("grd.grade.read")).isTrue();
+  }
+
+  @Test
+  void remembersAFailureBrieflyAndOnlyForTheTokenThatMetIt() {
+    status = 503;
+    assertThat(permissions.allows("grd.grade.read")).isFalse();
+    assertThat(permissions.allows("grd.grade.read")).isFalse();
+    assertThat(requests).hasSize(1);
+    status = 200;
+
+    caller = callerOf(TENANT, USER, "token-new");
+
+    assertThat(permissions.allows("grd.grade.read")).isTrue();
+    assertThat(requests).hasSize(2);
+  }
+
+  @Test
+  void neverSharesAnAnswerBetweenIssuers() {
+    assertThat(permissions.allows("grd.grade.read")).isTrue();
+    answer = NOTHING;
+
+    caller =
+        Optional.of(
+            new CachedPermissionEvaluator.Caller(
+                "https://keycloak", TENANT.toString(), USER.toString(), "token-k"));
+
+    assertThat(permissions.allows("grd.grade.read")).isFalse();
+    assertThat(requests).hasSize(2);
   }
 
   @Test
@@ -249,6 +296,8 @@ class CachedPermissionEvaluatorTest {
             + exchange.getRequestURI().getPath()
             + " "
             + exchange.getRequestHeaders().getFirst("Authorization"));
+    correlationId =
+        String.valueOf(exchange.getRequestHeaders().getFirst(CorrelationContext.HEADER));
     beforeAnswer.run();
     byte[] body = answer.getBytes(StandardCharsets.UTF_8);
     // -1 says that there is no body.
@@ -272,7 +321,8 @@ class CachedPermissionEvaluatorTest {
   private static Optional<CachedPermissionEvaluator.Caller> callerOf(
       UUID tenantId, UUID userId, String token) {
     return Optional.of(
-        new CachedPermissionEvaluator.Caller(tenantId.toString(), userId.toString(), token));
+        new CachedPermissionEvaluator.Caller(
+            "https://identity", tenantId.toString(), userId.toString(), token));
   }
 
   /** A clock that only moves when the test says so. */

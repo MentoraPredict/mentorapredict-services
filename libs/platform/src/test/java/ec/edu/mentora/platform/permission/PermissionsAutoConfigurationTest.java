@@ -83,7 +83,7 @@ class PermissionsAutoConfigurationTest {
     signIn(token().claim("tid", tenantId).build());
 
     assertThat(PermissionsAutoConfiguration.currentCaller())
-        .contains(new CachedPermissionEvaluator.Caller(tenantId, "user-1", "token-a"));
+        .contains(new CachedPermissionEvaluator.Caller("null", tenantId, "user-1", "token-a"));
   }
 
   @Test
