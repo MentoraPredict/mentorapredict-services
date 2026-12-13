@@ -136,7 +136,7 @@ final class AsistenciaGrpcMapper {
   }
 
   static List<RegistroAsistenciaRemoto> aRegistros(List<AttendanceRecord> records) {
-    return records.stream().map(AsistenciaGrpcClient::aRegistro).toList();
+    return records.stream().map(AsistenciaGrpcMapper::aRegistro).toList();
   }
 
   static ResultadoItemRemoto aResultado(SyncAttendanceResult result) {

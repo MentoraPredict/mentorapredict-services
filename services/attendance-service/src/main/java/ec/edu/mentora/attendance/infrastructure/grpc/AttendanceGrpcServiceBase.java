@@ -250,7 +250,7 @@ abstract class AttendanceGrpcServiceBase extends AttendanceServiceGrpc.Attendanc
                   new SincronizacionCommand(
                       MapeadorGrpc.aUuid(request.getSessionId(), "session id"),
                       request.getIdempotencyKey(),
-                      request.getItemsList().stream().map(AttendanceGrpcService::aItem).toList()));
+                      request.getItemsList().stream().map(AttendanceGrpcServiceBase::aItem).toList()));
           return SyncRollCallResponse.newBuilder()
               .addAllResults(MapeadorGrpc.aProto(resultado))
               .setReplayed(resultado.replayed())
@@ -281,7 +281,7 @@ abstract class AttendanceGrpcServiceBase extends AttendanceServiceGrpc.Attendanc
                       MapeadorGrpc.aFecha(request.getDate()),
                       request.getIdempotencyKey(),
                       request.getItemsList().stream()
-                          .map(AttendanceGrpcService::aPaseItem)
+                          .map(AttendanceGrpcServiceBase::aPaseItem)
                           .toList()));
           return RegisterRollCallResponse.newBuilder()
               .setSession(MapeadorGrpc.aProto(pase.sesion()))

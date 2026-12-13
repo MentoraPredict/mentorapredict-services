@@ -201,7 +201,8 @@ class AsistenciaGrpcClient implements AsistenciaRemota {
                       .setSessionId(sesionId.toString())
                       .setPageSize(PAGE_SIZE_DETALLE)
                       .build());
-          return new PaseDeListaDetalleRemoto(pase, AsistenciaGrpcMapper.aRegistros(registros.getRecordsList()));
+          return new PaseDeListaDetalleRemoto(
+              pase, AsistenciaGrpcMapper.aRegistros(registros.getRecordsList()));
         });
   }
 
@@ -256,7 +257,8 @@ class AsistenciaGrpcClient implements AsistenciaRemota {
                 ApproveJustificationRequest.newBuilder()
                     .setJustificationId(comando.id().toString())
                     .build();
-            return AsistenciaGrpcMapper.aJustificacion(cliente.approveJustification(request).getJustification());
+            return AsistenciaGrpcMapper.aJustificacion(
+                cliente.approveJustification(request).getJustification());
           }
           RejectJustificationRequest request =
               RejectJustificationRequest.newBuilder()
@@ -264,7 +266,8 @@ class AsistenciaGrpcClient implements AsistenciaRemota {
                   .setRejectionReason(
                       comando.motivoRechazo() == null ? "" : comando.motivoRechazo())
                   .build();
-          return AsistenciaGrpcMapper.aJustificacion(cliente.rejectJustification(request).getJustification());
+          return AsistenciaGrpcMapper.aJustificacion(
+                cliente.rejectJustification(request).getJustification());
         });
   }
 
