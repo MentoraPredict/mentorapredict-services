@@ -1,6 +1,6 @@
 # Who evaluates permissions — decision for MPC-718
 
-Status: **option 1 chosen by the identity-service owner on 2026-12-12; pending review by a second person** (a condition of MPC-718). The matrix and the catalogue are implemented (MPC-721); the evaluation is not. The permissions themselves are in [base-role-permissions-v1.md](base-role-permissions-v1.md).
+Status: **option 1 chosen by the identity-service owner on 2026-12-12; pending review by a second person** (a condition of MPC-718). The matrix and the catalogue (MPC-721), `GET /v1/me/permissions` (MPC-722) and the event (MPC-723) are implemented in `identity-service`; no service evaluates them yet (MPC-724). The permissions themselves are in [base-role-permissions-v1.md](base-role-permissions-v1.md).
 
 ## Context
 
@@ -46,6 +46,8 @@ Reasons: it keeps roles and sessions in one transaction; it does not add a servi
 ```
 
    The answer already has the denials applied to the grants: `denials` is informative, for audit and screens. `version` is a hash of the content.
+
+   As implemented (MPC-722): the roles are the ones `identity-service` keeps for (`tid`, `sub`), not the `roles` claim; the baseline of section 3.1 of the matrix is always included; an emergency administrator, who is not a user, gets the grants of `ADM`; and `denials` is always empty until MPC-147. Rules 8 (confidentiality agreement) and 9 (modules switched off) of the matrix are not applied yet, because `identity-service` does not have that data.
 3. **Library.** `PermissionEvaluator` in `libs/platform`: `allows(permission)`, `scopesOf(permission)` and a Spring Security expression `@permissions.has('aud.log.read')`. It keeps the answer 60 seconds per `(tid, sub)`, with a bounded size.
 4. **Event.** `EVT-IDN-PermisosModificados` on the existing topic `mp.a.usuario.v1`, with the user or the role concerned. A service that listens evicts its cache at once. A service that does not listen sees the change within 60 seconds.
 5. **Scopes.** The library returns the scope letters; the service turns them into records: `c` through its teaching assignments, `t` through the tutor assignment, `h` through the links of people-service, `p` through the `sub`, `i` with the `tid`.

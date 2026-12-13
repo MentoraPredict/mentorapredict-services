@@ -5,6 +5,7 @@ import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCa
 import ec.edu.mentora.idn.infrastructure.persistence.InstitutionJdbc;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEvent;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.PermissionChange;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
 import java.util.UUID;
@@ -55,6 +56,10 @@ class AccountEventConfiguration {
         // Revocations first: a failure with the other events must not delay them.
         outbox.deliverRevocation(
             institutionId, event -> send(event, "EVT-IDN-SesionesRevocadas", revocation(event)));
+        outbox.deliverPermissionChange(
+            institutionId,
+            change ->
+                send(change.event(), "EVT-IDN-PermisosModificados", permissionChange(change)));
         outbox.deliverAccount(
             institutionId, event -> send(event, "EVT-IDN-UsuarioCreado", account(event)));
         outbox.deliverInvitation(
@@ -66,6 +71,16 @@ class AccountEventConfiguration {
 
     private static Map<String, Object> account(OutboxEvent event) {
       return Map.of("personId", event.personId(), "accountId", event.accountId());
+    }
+
+    private static Map<String, Object> permissionChange(PermissionChange change) {
+      return Map.of(
+          "personId",
+          change.event().personId(),
+          "accountId",
+          change.event().accountId(),
+          "role",
+          change.role());
     }
 
     /** The data of a revocation, which happened at the moment up to which tokens are rejected. */

@@ -7,7 +7,10 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** User roles in PostgreSQL, isolated by row-level security. */
+/**
+ * User roles in PostgreSQL, isolated by row-level security. A change of roles and the event that
+ * announces it are written in the same transaction.
+ */
 @Component
 final class JdbcUserRoleStore implements UserRoleStorePort {
   private final InstitutionJdbc db;
@@ -45,8 +48,28 @@ final class JdbcUserRoleStore implements UserRoleStorePort {
         role);
   }
 
+  /** A statement that changes nothing announces nothing. */
   private void change(UUID institutionId, String statement, UUID userId, String role) {
-    db.run(institutionId, () -> db.jdbc().update(statement, institutionId, userId, role));
+    db.run(
+        institutionId,
+        () -> {
+          int changed = db.jdbc().update(statement, institutionId, userId, role);
+          if (changed > 0) {
+            announce(institutionId, userId, role);
+          }
+          return changed;
+        });
+  }
+
+  private void announce(UUID institutionId, UUID userId, String role) {
+    db.jdbc()
+        .update(
+            "insert into idn.permission_change_outbox (tenant_id, event_id, user_id, role)"
+                + " values (?, ?, ?, ?)",
+            institutionId,
+            UUID.randomUUID(),
+            userId,
+            role);
   }
 
   private boolean exists(UUID institutionId, UUID userId) {
