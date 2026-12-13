@@ -206,6 +206,7 @@ class SecurityConfiguration {
       "/v1/permissions",
       "/v1/roles",
       "/v1/users/{userId}/roles",
+      "/v1/users/{userId}/permissions",
       "/v1/access-providers",
       "/v1/keycloak-configuration",
       "/v1/keycloak-configuration/history",
@@ -262,12 +263,16 @@ class SecurityConfiguration {
               HttpMethod.PUT,
               "/v1/access-providers",
               "/v1/users/{userId}/roles/{role}",
+              "/v1/users/{userId}/permissions/grants/{permission}",
+              "/v1/users/{userId}/permissions/denials/{permission}",
               "/v1/keycloak-configuration",
               "/v1/users/{userId}/keycloak-account")
           .hasRole("ADM")
           .requestMatchers(
               HttpMethod.DELETE,
               "/v1/users/{userId}/roles/{role}",
+              "/v1/users/{userId}/permissions/grants/{permission}",
+              "/v1/users/{userId}/permissions/denials/{permission}",
               "/v1/keycloak-configuration",
               "/v1/users/{userId}/keycloak-account")
           .hasRole("ADM")

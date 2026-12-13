@@ -468,11 +468,20 @@ arrives.
 ## Effective permissions
 
 `GET /v1/me/permissions` answers what the user of the token may do in their
-institution: the baseline of every member, the grants of their base roles and
-those of their custom roles, from the
+institution: the baseline of every member, the grants of their base roles, those
+of their custom roles and their direct permissions, minus what is denied to them,
+within the
 [permission matrix](../../libs/contracts/identity/base-role-permissions-v1.md).
-It reads the roles stored here, not the `roles` claim, and `version` only changes
-when the grants do. Giving or taking a role publishes
+It reads what is stored here, not the `roles` claim, and `version` only changes
+when the grants or the denials do.
+
+An `ADM` gives and denies permissions to one user under
+`/v1/users/{userId}/permissions`. A denial wins over everything else; a grant
+names its scopes, and a denial without scopes takes them all. A change that takes
+access away ends the sessions of the user first. The routes of identity-service
+itself still decide by role, so a denial does not block them yet.
+
+Giving or taking a role, and changing a direct permission, publish
 `EVT-IDN-PermisosModificados` (see
 [account-events-v1](../../libs/contracts/identity/account-events-v1.md)).
 
