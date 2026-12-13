@@ -27,3 +27,17 @@ openApiGenerate {
     apiPackage = "ec.edu.mentora.peo.interfaces.rest.api"
     modelPackage = "ec.edu.mentora.peo.interfaces.rest.model"
 }
+
+tasks.register<JavaExec>("verificarContratoAvroPeo") {
+    group = "verification"
+    description = "Contrasta eventos PEO reales con el IDL Avro y escenarios de evolución."
+    dependsOn(tasks.named("testClasses"))
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "ec.edu.mentora.peo.ValidacionAvroPeoPrueba"
+    workingDir = rootProject.projectDir
+    val avroTools = providers.gradleProperty("avroToolsJar")
+    val python = providers.gradleProperty("pythonExecutable").orElse("python3")
+    doFirst {
+        args(python.get(), avroTools.orNull ?: error("Indique -PavroToolsJar con la ruta de Avro Tools"))
+    }
+}

@@ -1,8 +1,10 @@
 package ec.edu.mentora.peo.infrastructure.outbox;
 
 import ec.edu.mentora.peo.application.evento.EventoPeo;
+import ec.edu.mentora.peo.application.evento.ValidacionEventoPeo;
 import ec.edu.mentora.peo.application.port.out.OutboxEventPort;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -25,6 +27,7 @@ public class OutboxEventoPeoAdapter implements OutboxEventPort {
 
   @Override
   public void registrar(EventoPeo evento) {
+    ValidacionEventoPeo.validar(evento);
     String payload;
     try {
       payload = json.writeValueAsString(evento);
@@ -53,6 +56,36 @@ public class OutboxEventoPeoAdapter implements OutboxEventPort {
                     rs.getString("payload")),
             limite)
         .toArray(EventoPendiente[]::new);
+  }
+
+  public Optional<EventoPendiente> reservar(UUID reserva, int segundos) {
+    return jdbc
+        .query(
+            "select * from peo_outbox_reservar(?, ?)",
+            (rs, row) ->
+                new EventoPendiente(
+                    rs.getObject("id", UUID.class),
+                    rs.getObject("tenant_id", UUID.class),
+                    rs.getString("topic"),
+                    rs.getString("payload")),
+            reserva,
+            segundos)
+        .stream()
+        .findFirst();
+  }
+
+  public boolean confirmarReserva(UUID id, UUID reserva) {
+    return Integer.valueOf(1)
+        .equals(
+            jdbc.queryForObject(
+                "select peo_outbox_confirmar_reserva(?, ?)", Integer.class, id, reserva));
+  }
+
+  public boolean fallarReserva(UUID id, UUID reserva) {
+    return Integer.valueOf(1)
+        .equals(
+            jdbc.queryForObject(
+                "select peo_outbox_fallar_reserva(?, ?)", Integer.class, id, reserva));
   }
 
   public void marcarPublicado(UUID id) {

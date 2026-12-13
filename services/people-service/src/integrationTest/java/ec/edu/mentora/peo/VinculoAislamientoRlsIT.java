@@ -1,5 +1,6 @@
 package ec.edu.mentora.peo;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.peo.domain.PerfilEstudiante;
@@ -27,6 +28,30 @@ class VinculoAislamientoRlsIT {
   @AfterEach
   void limpiarTenant() {
     TenantContext.clear();
+  }
+
+  @Test
+  void impideRelacionarPerfilesDeInstitucionesDistintas() {
+    UUID estudiante = UUID.randomUUID();
+    UUID representante = UUID.randomUUID();
+    TenantContext.set(tenantA);
+    comandos.crear(Persona.registrar(estudiante, new byte[] {1}));
+    perfiles.guardar(PerfilEstudiante.registrar(estudiante, "ALU-2"));
+    TenantContext.set(tenantB);
+    comandos.crear(Persona.registrar(representante, new byte[] {2}));
+    perfiles.guardar(PerfilRepresentante.registrar(representante));
+
+    TenantContext.set(tenantA);
+    assertThatThrownBy(
+            () ->
+                vinculos.guardar(
+                    new VinculoEstudianteRepresentante(
+                        estudiante,
+                        representante,
+                        VinculoEstudianteRepresentante.TipoVinculo.TUTOR_LEGAL,
+                        true)))
+        .isInstanceOf(DataAccessException.class);
+    assertThat(vinculos.porEstudiante(estudiante)).isEmpty();
   }
 
   @Test

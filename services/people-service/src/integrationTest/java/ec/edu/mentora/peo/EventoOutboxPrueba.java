@@ -11,7 +11,15 @@ final class EventoOutboxPrueba {
   private EventoOutboxPrueba() {}
 
   static EventoPeo crear(UUID eventId, UUID tenant) {
-    return new EventoPeo(eventId, tenant, "synthetic", "test", "test", 1, Instant.now(), Map.of());
+    return new EventoPeo(
+        eventId,
+        tenant,
+        "synthetic",
+        "EVT-PEO-PersonaRegistrada",
+        "synthetic",
+        1,
+        Instant.now(),
+        Map.of("personaId", "synthetic", "estado", "ACTIVA"));
   }
 
   static Persona persona(UUID id) {

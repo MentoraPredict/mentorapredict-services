@@ -1,6 +1,12 @@
 spring:
   application:
     name: people-service
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: true
   threads:
     virtual:
       enabled: true
