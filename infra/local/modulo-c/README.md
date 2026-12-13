@@ -82,11 +82,10 @@ docker compose -f compose.yml -f compose.modulo-c.yml exec postgres \
 make seed
 ```
 
-To remove the LocalStack bucket and its data, remove the `mentora-local_localstack-data` volume.
 `make down -v` also deletes the Module A volumes, so use it only when you want to start from zero.
 
 ## Limitations
 
 - The other eight planned Module C services remain placeholders in `dev` and are not part of this QA promotion.
-- The local environment uses one `modulo_c` database for all ten services. QA uses one database per
-  service; see `infra/terraform/compositions/80-modulo-c`.
+- The local overlay uses the shared `modulo_c` database for AUL and ATT. QA provisions a separate
+  database for each service; see `infra/terraform/compositions/80-modulo-c`.

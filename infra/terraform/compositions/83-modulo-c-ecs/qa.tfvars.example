@@ -26,7 +26,6 @@ service_profiles = {
   ATT = {
     port        = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
     target_cpu  = 60, target_memory = 70, db_pool_max = 5,
-    environment = { ATTENDANCE_EVIDENCE_BUCKET = "replace-with-qa-attendance-evidence" }
   }
 }
 common_environment = {
@@ -44,7 +43,6 @@ kafka_port              = 9092
 
 # Bucket ARNs, consumer-group prefixes and other IAM details belong to 80-modulo-c.
 # This layer only needs the S3 gateway prefix list for the task security groups.
-s3_prefix_list_id = "pl-00000000000000000"
 
 vpc_endpoint_security_group_ids = []
 alb_security_group_id           = null

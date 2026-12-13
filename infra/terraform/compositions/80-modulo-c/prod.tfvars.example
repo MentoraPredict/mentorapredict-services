@@ -63,7 +63,5 @@ service_overrides = {
   ATT = { kafka_consumer_group_prefix = "modulo-c.attendance-service.consumidor." }
 }
 
-content_bucket_arns  = ["arn:aws:s3:::replace-with-module-c-content-bucket"]
-content_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/replace-with-content-key"]
 
 rotation_lambda_arn = null
