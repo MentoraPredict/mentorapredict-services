@@ -1,7 +1,9 @@
 package ec.edu.mentora.peo.infrastructure.outbox;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -36,9 +38,12 @@ public class RelayKafkaPeo {
             .send(evento.topic(), evento.tenantId().toString(), evento.payload())
             .get(10, TimeUnit.SECONDS);
         outbox.marcarPublicado(evento.id());
-      } catch (Exception error) {
+      } catch (InterruptedException
+          | ExecutionException
+          | TimeoutException
+          | RuntimeException error) {
         outbox.registrarFallo(evento.id());
-        LOG.warn("No se publicó evento PEO id={}; se reintentará", evento.id(), error);
+        LOG.warn("No se publicó evento PEO id={}; se reintentará", evento.id());
       }
     }
   }

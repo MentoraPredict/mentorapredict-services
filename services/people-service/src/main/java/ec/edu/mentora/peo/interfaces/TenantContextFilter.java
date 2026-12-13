@@ -13,18 +13,14 @@ public class TenantContextFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    boolean authenticated;
+    TenantContext.clear();
     try {
-      authenticated = TenantJwtContext.begin();
-    } catch (IllegalArgumentException invalidTenant) {
-      response.sendError(HttpServletResponse.SC_FORBIDDEN, invalidTenant.getMessage());
-      return;
-    }
-    if (!authenticated) {
-      chain.doFilter(request, response);
-      return;
-    }
-    try {
+      try {
+        TenantJwtContext.begin();
+      } catch (IllegalArgumentException invalidTenant) {
+        response.sendError(HttpServletResponse.SC_FORBIDDEN, invalidTenant.getMessage());
+        return;
+      }
       chain.doFilter(request, response);
     } finally {
       TenantContext.clear();

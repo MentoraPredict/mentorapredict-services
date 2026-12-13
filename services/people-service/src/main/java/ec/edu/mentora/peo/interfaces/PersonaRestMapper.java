@@ -5,7 +5,9 @@ import ec.edu.mentora.peo.application.PersonaResumen;
 import ec.edu.mentora.peo.domain.EstadoPersona;
 import ec.edu.mentora.peo.domain.RolInstitucional;
 import ec.edu.mentora.peo.interfaces.rest.model.PersonasFiltro;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 final class PersonaRestMapper {
@@ -20,17 +22,38 @@ final class PersonaRestMapper {
         roles);
   }
 
-  static FiltroPersonas filtro(@Nullable PersonasFiltro filtro) {
+  static FiltroPersonas filtro(@Nullable PersonasFiltro filtro, HttpServletRequest request) {
+    PersonasFiltro valores = filtro == null ? new PersonasFiltro() : filtro;
+    aplicarParametros(valores, request);
     return new FiltroPersonas(
-        filtro == null ? null : filtro.getId(),
-        filtro == null || filtro.getRol() == null
-            ? null
-            : RolInstitucional.valueOf(filtro.getRol().name()),
-        filtro == null || filtro.getEstado() == null
-            ? null
-            : EstadoPersona.valueOf(filtro.getEstado().name()),
-        filtro == null || filtro.getPagina() == null ? 0 : filtro.getPagina(),
-        filtro == null || filtro.getTamano() == null ? 20 : filtro.getTamano());
+        valores.getId(),
+        valores.getRol() == null ? null : RolInstitucional.valueOf(valores.getRol().name()),
+        valores.getEstado() == null ? null : EstadoPersona.valueOf(valores.getEstado().name()),
+        valores.getPagina() == null ? 0 : valores.getPagina(),
+        valores.getTamano() == null ? 20 : valores.getTamano());
+  }
+
+  private static void aplicarParametros(PersonasFiltro valores, HttpServletRequest request) {
+    String id = request.getParameter("filtro[id]");
+    String rol = request.getParameter("filtro[rol]");
+    String estado = request.getParameter("filtro[estado]");
+    String pagina = request.getParameter("filtro[pagina]");
+    String tamano = request.getParameter("filtro[tamano]");
+    if (id != null) {
+      valores.setId(UUID.fromString(id));
+    }
+    if (rol != null) {
+      valores.setRol(ec.edu.mentora.peo.interfaces.rest.model.RolInstitucional.valueOf(rol));
+    }
+    if (estado != null) {
+      valores.setEstado(ec.edu.mentora.peo.interfaces.rest.model.EstadoPersona.valueOf(estado));
+    }
+    if (pagina != null) {
+      valores.setPagina(Integer.parseInt(pagina));
+    }
+    if (tamano != null) {
+      valores.setTamano(Integer.parseInt(tamano));
+    }
   }
 
   private PersonaRestMapper() {}

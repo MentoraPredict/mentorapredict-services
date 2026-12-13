@@ -22,7 +22,8 @@ final class JwtPeoClaims {
 
   static OAuth2TokenValidator<Jwt> required() {
     return jwt -> {
-      List<String> required = List.of("jti", "sub", "sid", "roles", "azp", "idp", "tid", "iat");
+      List<String> required =
+          List.of("jti", "sub", "sid", "roles", "azp", "idp", "tid", "iat", "exp");
       boolean complete =
           required.stream()
               .allMatch(

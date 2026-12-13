@@ -2,7 +2,7 @@ package ec.edu.mentora.peo.domain;
 
 import java.util.Arrays;
 
-/** Opaque authenticated ciphertext; plaintext personal attributes never enter this aggregate. */
+/** Opaque nonempty bytes submitted as ciphertext; their authenticity is not verified here. */
 public final class DatosPersonalesCifrados {
   private final byte[] valor;
 

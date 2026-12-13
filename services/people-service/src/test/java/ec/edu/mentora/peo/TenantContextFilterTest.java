@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.edu.mentora.peo.interfaces.TenantContextFilter;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import jakarta.servlet.ServletException;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -55,6 +56,7 @@ class TenantContextFilterTest {
 
   @Test
   void invalidTenantIsRejectedWithoutCallingTheChain() throws Exception {
+    TenantContext.set(UUID.randomUUID());
     TenantFilterJwt.authenticated("not-a-uuid");
     MockHttpServletResponse response = new MockHttpServletResponse();
     filter.doFilter(
@@ -69,11 +71,23 @@ class TenantContextFilterTest {
 
   @Test
   void unauthenticatedJwtDoesNotEstablishTenant() throws Exception {
+    TenantContext.set(UUID.randomUUID());
     TenantFilterJwt.unauthenticated("018f0000-0000-7000-8000-000000000001");
     filter.doFilter(
         new MockHttpServletRequest(),
         new MockHttpServletResponse(),
         (request, response) -> assertThat(TenantContext.current()).isEmpty());
+    assertThat(TenantContext.current()).isEmpty();
+  }
+
+  @Test
+  void unauthenticatedChainCannotLeaveTenantBehind() throws Exception {
+    TenantFilterJwt.clear();
+    filter.doFilter(
+        new MockHttpServletRequest(),
+        new MockHttpServletResponse(),
+        (request, response) -> TenantContext.set(UUID.randomUUID()));
+    assertThat(TenantContext.current()).isEmpty();
   }
 
   @Test
