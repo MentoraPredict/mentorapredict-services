@@ -105,7 +105,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
                       request.getPageToken()));
           return ListJustificationsResponse.newBuilder()
               .addAllJustifications(
-                  pagina.justificaciones.stream().map(MapeadorGrpc::aProto).toList())
+                  pagina.justificaciones().stream().map(MapeadorGrpc::aProto).toList())
               .setNextPageToken(pagina.siguiente())
               .build();
         });
@@ -184,7 +184,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
                       request.getPageSize(),
                       request.getPageToken()));
           return ListAttendanceSummariesResponse.newBuilder()
-              .addAllSummaries(pagina.resumenes.stream().map(MapeadorGrpc::aProto).toList())
+              .addAllSummaries(pagina.resumenes().stream().map(MapeadorGrpc::aProto).toList())
               .setNextPageToken(pagina.siguiente())
               .build();
         });
