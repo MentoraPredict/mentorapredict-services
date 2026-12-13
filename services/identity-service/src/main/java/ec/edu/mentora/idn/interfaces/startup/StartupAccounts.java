@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.interfaces.startup;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.account.LocalAccountUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -51,10 +52,14 @@ final class StartupAccounts implements ApplicationRunner {
       UUID institution = installation.institutionId();
       TenantContext.set(institution);
       if (creation.create(institution, username, chosen)) {
-        LOG.info("{} created: {}", what, username);
+        LOG.info("{} created", what);
       }
-    } catch (RuntimeException failure) {
+    } catch (IllegalArgumentException | ServiceUnavailableException failure) {
+      // Messages written here, which name no account.
       LOG.error("{} not created: {}", what, failure.getMessage());
+    } catch (RuntimeException failure) {
+      // Any other message, such as one of the database, could repeat the user name.
+      LOG.error("{} not created: {}", what, failure.getClass().getSimpleName());
     } finally {
       TenantContext.clear();
       Arrays.fill(chosen, '\0');

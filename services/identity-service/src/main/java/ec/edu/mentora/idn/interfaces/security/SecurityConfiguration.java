@@ -17,10 +17,13 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
@@ -31,7 +34,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -58,7 +63,10 @@ class SecurityConfiguration {
             management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(new RouteRules())
         .oauth2ResourceServer(
-            server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
+            server ->
+                server
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication))
+                    .accessDeniedHandler(new LoggedDenial()))
         .addFilterAfter(new TenantContextFilter(), AuthorizationFilter.class)
         .addFilterAfter(new RevokedSessionFilter(sessions), TenantContextFilter.class)
         .build();
@@ -69,6 +77,7 @@ class SecurityConfiguration {
    * revocation, so it applies at once; when it cannot be read the request is not served.
    */
   private static final class RevokedSessionFilter extends OncePerRequestFilter {
+    private static final Logger LOG = LoggerFactory.getLogger(RevokedSessionFilter.class);
     private final RequestRevocation revocation;
 
     RevokedSessionFilter(SessionRevocationUseCase sessions) {
@@ -83,10 +92,12 @@ class SecurityConfiguration {
       try {
         revoked = revocation.applies();
       } catch (ServiceUnavailableException unavailable) {
+        LOG.warn("Request refused, revocations cannot be read: {}", unavailable.getMessage());
         response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         return;
       }
       if (revoked) {
+        LOG.info("Access denied: reason=SESSION_ENDED actorId={}", LoggedDenial.actorId());
         response.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         return;
@@ -140,6 +151,48 @@ class SecurityConfiguration {
           return null;
         }
       }
+    }
+  }
+
+  /**
+   * Writes down the requests of a valid token that may not call a route, and answers them as a
+   * resource server does. A request without a valid token is not written: tokens expire all the
+   * time.
+   */
+  private static final class LoggedDenial implements AccessDeniedHandler {
+    private static final Logger LOG = LoggerFactory.getLogger(LoggedDenial.class);
+    private static final int MAX_PATH_LENGTH = 200;
+
+    private final AccessDeniedHandler answer = new BearerTokenAccessDeniedHandler();
+
+    @Override
+    public void handle(
+        HttpServletRequest request, HttpServletResponse response, AccessDeniedException denied)
+        throws IOException, ServletException {
+      LOG.warn(
+          "Access denied: reason=MISSING_AUTHORITY method={} path={} actorId={}",
+          request.getMethod(),
+          printable(request.getRequestURI()),
+          actorId());
+      answer.handle(request, response, denied);
+    }
+
+    /** The account of the token, or unknown when its subject is not one. */
+    static String actorId() {
+      if (SecurityContextHolder.getContext().getAuthentication()
+          instanceof JwtAuthenticationToken authentication) {
+        String subject = authentication.getToken().getSubject();
+        if (subject != null && InstitutionClaim.UUID_TEXT.matcher(subject).matches()) {
+          return subject;
+        }
+      }
+      return "unknown";
+    }
+
+    /** The path is what the client sent, so only plain characters of a bounded length are kept. */
+    private static String printable(String path) {
+      String plain = path.replaceAll("[^A-Za-z0-9/_.~-]", "?");
+      return plain.length() <= MAX_PATH_LENGTH ? plain : plain.substring(0, MAX_PATH_LENGTH);
     }
   }
 

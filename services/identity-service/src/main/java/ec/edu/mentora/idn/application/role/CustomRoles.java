@@ -9,11 +9,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** A role can only combine permissions that exist in the catalogue. */
 @UseCase
 public final class CustomRoles implements CustomRoleUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(CustomRoles.class);
   private final CustomRoleStorePort store;
 
   public CustomRoles(CustomRoleStorePort store) {
@@ -32,9 +35,11 @@ public final class CustomRoles implements CustomRoleUseCase {
     } catch (IllegalArgumentException invalid) {
       return CreateResult.of(CreateResult.Status.INVALID);
     }
-    return store.save(institutionId, role)
-        ? CreateResult.created(role)
-        : CreateResult.of(CreateResult.Status.NAME_TAKEN);
+    if (!store.save(institutionId, role)) {
+      return CreateResult.of(CreateResult.Status.NAME_TAKEN);
+    }
+    LOG.info("Custom role created: roleId={} permissions={}", role.id(), role.permissions().size());
+    return CreateResult.created(role);
   }
 
   @Override

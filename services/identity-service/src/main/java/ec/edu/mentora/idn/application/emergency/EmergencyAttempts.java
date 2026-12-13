@@ -13,6 +13,8 @@ import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Checks both factors of an emergency account, counts failures, locks and records every attempt. It
@@ -20,6 +22,7 @@ import org.jspecify.annotations.Nullable;
  */
 @UseCase
 public final class EmergencyAttempts {
+  private static final Logger LOG = LoggerFactory.getLogger(EmergencyAttempts.class);
   private final EmergencyAccountStorePort store;
   private final PasswordHashPort passwords;
   private final SecondFactorPort codes;
@@ -51,8 +54,16 @@ public final class EmergencyAttempts {
           passwords.matches(
               password, account != null && !locked ? account.factors().passwordHash() : null);
       if (account == null || locked) {
+        // Uses that are recorded are logged by the store; text that is no user name is not one.
         EmergencyLookup.unjudged(credentials, account, action)
-            .ifPresent(use -> store.record(institutionId, use));
+            .ifPresentOrElse(
+                use -> store.record(institutionId, use),
+                () ->
+                    LOG.warn(
+                        "Emergency access refused: reason=NOT_A_USERNAME action={}"
+                            + " institutionId={}",
+                        action,
+                        institutionId));
         return Optional.empty();
       }
       return judge(institutionId, account, passwordRight ? step(account, code) : 0, action);
