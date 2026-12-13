@@ -30,6 +30,14 @@ spring:
     clean-disabled: true
     validate-migration-naming: true
 
+# Readable logs with the ids of each request; the qa and prod profiles write them as JSON instead.
+logging:
+  pattern:
+    level: "%5p [corr=%X{correlationId:-} tenant=%X{tenantId:-} actor=%X{actorId:-}]"
+  level:
+    # It repeats the content of a message that could not be sent; the relay already writes it.
+    org.springframework.kafka.support.LoggingProducerListener: "OFF"
+
 management:
   endpoints:
     web:
@@ -51,6 +59,10 @@ management:
 # business routes cannot be used. The JWKS address is optional: set it when the service reaches
 # Keycloak through another address than the one in the tokens.
 mentora:
+  # X-Correlation-Id of each request, and the ids of its token, in every log line.
+  logging:
+    correlation:
+      enabled: true
   keycloak:
     base-url: ${IDN_KEYCLOAK_BASE_URL:http://localhost:8180}
     realm: ${IDN_KEYCLOAK_REALM:mentora}

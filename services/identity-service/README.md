@@ -557,6 +557,31 @@ docker compose --profile authorizer up -d --build identity-valkey identity-servi
 docker compose --profile authorizer exec identity-valkey valkey-cli get mp:authz:v1:installation
 ```
 
+## Logs
+
+Text locally, with the ids of the request in every line; one JSON object per line
+(ECS, built into Spring Boot) with the `qa` and `prod` profiles.
+
+| Field | Content |
+| --- | --- |
+| `correlationId` | `X-Correlation-Id` of the request: the one received when it is valid (up to 64 letters, digits, `.`, `_` or `-`), otherwise a new one. The response returns it |
+| `tenantId` | `tid` of the access token, on requests that carry one |
+| `actorId` | `sub` of the access token: who made the request |
+
+The filter comes from `libs/platform` (`ec.edu.mentora.platform.logging`, whose
+package documentation says how another service turns it on).
+
+| Level | Events |
+| --- | --- |
+| `INFO` | Accepted sign-in; password change; session closed or ended; sessions revoked; account created or temporary password issued; role given or taken; custom role created; access method added or arranged; Keycloak configuration saved or restored; Keycloak account linked or unlinked; refused token of an ended session; unknown or expired return of a provider |
+| `WARN` | Refused sign-in, sign-in code or password change; a renewal token used twice; every use of an emergency account; refused Keycloak configuration; account not created because of a conflict; access denied; a request that could not be served because a dependency is down |
+| `ERROR` | Account events or authorizer state that cannot be published (once until it works again); a consumed event skipped after its retries; a startup account that could not be created |
+
+Logs carry identifiers, role codes and reasons only. Never add passwords, tokens,
+codes, secrets, cookies, user names, names, emails, national ids or addresses.
+Text a client sent is only written after it is checked against a plain form.
+Token renewals, health checks and requests without a valid token are not logged.
+
 ## Local Swagger UI
 
 With the `dev` profile, open `http://localhost:8081/swagger-ui.html` when using
