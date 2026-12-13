@@ -49,7 +49,8 @@ class MyPermissionsRoutesTest {
         .thenReturn(
             new EffectivePermissions(
                 "7f3c0a",
-                List.of(new Grant("grd.grade.read", Set.of(Scope.TUTORED, Scope.CLASSES)))));
+                List.of(new Grant("grd.grade.read", Set.of(Scope.TUTORED, Scope.CLASSES))),
+                List.of(new Grant("grd.grade.update", Set.of(Scope.CLASSES)))));
   }
 
   @Test
@@ -64,7 +65,7 @@ class MyPermissionsRoutesTest {
                 """
                 {"version": "7f3c0a",
                  "grants": [{"permission": "grd.grade.read", "scopes": ["c", "t"]}],
-                 "denials": []}
+                 "denials": [{"permission": "grd.grade.update", "scopes": ["c"]}]}
                 """));
     verify(permissions).readForAccount(institution, user);
     assertThat(TenantContext.current()).isEmpty();

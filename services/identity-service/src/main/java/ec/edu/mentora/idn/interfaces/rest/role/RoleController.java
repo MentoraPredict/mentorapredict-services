@@ -82,11 +82,10 @@ public class RoleController implements RolesApi, PermissionsApi {
         new EffectivePermissionsResponse(
             effective.version(),
             effective.grants().stream().map(RoleController::grant).toList(),
-            // Direct denials do not exist yet (MPC-147).
-            List.of()));
+            effective.denials().stream().map(RoleController::grant).toList()));
   }
 
-  private static PermissionGrant grant(Grant grant) {
+  static PermissionGrant grant(Grant grant) {
     return new PermissionGrant(
         grant.permission(),
         grant.scopes().stream().map(scope -> String.valueOf(scope.code())).toList());

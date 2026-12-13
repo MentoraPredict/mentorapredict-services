@@ -15,6 +15,8 @@ import ec.edu.mentora.idn.domain.role.BaseRolePermissions;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Grant;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Scope;
 import ec.edu.mentora.idn.domain.role.CustomRole;
+import ec.edu.mentora.idn.domain.role.DirectPermission;
+import ec.edu.mentora.idn.domain.role.DirectPermission.Effect;
 import ec.edu.mentora.idn.domain.role.EffectivePermissions;
 import java.util.List;
 import java.util.Optional;
@@ -146,6 +148,52 @@ class ReadEffectivePermissionsTest {
   }
 
   @Test
+  void aDenialWinsOverWhatTheRoleGives() {
+    userRoles.register(user, "DOC");
+    deny("grd.grade.update");
+
+    EffectivePermissions effective = read();
+
+    assertThat(effective.grants())
+        .extracting(Grant::permission)
+        .doesNotContain("grd.grade.update")
+        .contains("grd.grade.read");
+    assertThat(effective.denials())
+        .containsExactly(new Grant("grd.grade.update", Set.of(Scope.CLASSES)));
+  }
+
+  @Test
+  void aDenialOfOneScopeKeepsTheOthers() {
+    userRoles.register(user, "DOC");
+    deny("grd.grade.read", Scope.TUTORED);
+
+    assertThat(read().grants()).contains(new Grant("grd.grade.read", Set.of(Scope.CLASSES)));
+  }
+
+  @Test
+  void aDirectGrantAddsToTheRolesAndADenialWinsOverIt() {
+    userRoles.register(user, "DOC");
+    userRoles.keepDirect(
+        institution, user, direct(Effect.GRANT, "aud.log.read", Scope.INSTITUTION), null);
+
+    assertThat(read().grants()).contains(new Grant("aud.log.read", Set.of(Scope.INSTITUTION)));
+
+    deny("aud.log.read");
+
+    assertThat(read().grants()).extracting(Grant::permission).doesNotContain("aud.log.read");
+  }
+
+  @Test
+  void theVersionChangesWithADenialThatTakesNothingAway() {
+    userRoles.register(user, "DOC");
+    String version = read().version();
+
+    deny("aud.log.read");
+
+    assertThat(read().version()).isNotEqualTo(version);
+  }
+
+  @Test
   void doesNotHideThatTheStorageIsDown() {
     userRoles.goDown();
 
@@ -154,6 +202,14 @@ class ReadEffectivePermissionsTest {
 
   private EffectivePermissions read() {
     return useCase.read(institution, user);
+  }
+
+  private void deny(String permission, Scope... scopes) {
+    userRoles.keepDirect(institution, user, direct(Effect.DENY, permission, scopes), null);
+  }
+
+  private static DirectPermission direct(Effect effect, String permission, Scope... scopes) {
+    return new DirectPermission(effect, permission, Set.of(scopes));
   }
 
   private static CustomRole role(String... permissions) {

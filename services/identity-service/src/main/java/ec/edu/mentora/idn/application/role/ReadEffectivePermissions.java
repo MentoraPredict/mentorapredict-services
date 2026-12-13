@@ -15,9 +15,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Computes what a member may do from the roles kept here, not from those of their token, so a role
- * just given counts without a new token. An emergency administrator is not a user and holds no
- * stored role: it administers its institution, as its token says.
+ * Computes what a member may do from the roles and direct permissions kept here, not from the roles
+ * of their token, so a change counts without a new token. An emergency administrator is not a user
+ * and holds no stored role: it administers its institution, as its token says.
  */
 @UseCase
 public final class ReadEffectivePermissions implements EffectivePermissionsUseCase {
@@ -43,7 +43,10 @@ public final class ReadEffectivePermissions implements EffectivePermissionsUseCa
   public EffectivePermissions read(UUID institutionId, UUID userId) {
     Set<String> held =
         userRoles.find(institutionId, userId).orElseGet(() -> rolesOfNoUser(institutionId, userId));
-    return EffectivePermissions.of(held, customRoles.findAll(institutionId));
+    return EffectivePermissions.of(
+        held,
+        customRoles.findAll(institutionId),
+        userRoles.findDirect(institutionId, userId).orElse(List.of()));
   }
 
   @Override
@@ -53,7 +56,7 @@ public final class ReadEffectivePermissions implements EffectivePermissionsUseCa
     return identities
         .findUser(institutionId, account)
         .map(userId -> read(institutionId, userId))
-        .orElseGet(() -> EffectivePermissions.of(Set.of(), List.of()));
+        .orElseGet(() -> EffectivePermissions.of(Set.of(), List.of(), List.of()));
   }
 
   private Set<String> rolesOfNoUser(UUID institutionId, UUID accountId) {
