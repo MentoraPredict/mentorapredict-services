@@ -15,11 +15,13 @@ import tools.jackson.databind.ObjectMapper;
 class EventosAsistenciaConfiguration {
 
   @Bean
+  @SuppressWarnings("checkstyle:ParameterNumber")
   OutboxAsistenciaRelay outboxAsistenciaRelay(
       DSLContext dsl,
       KafkaTemplate<String, String> kafka,
       ObjectMapper json,
-      PropiedadesEventosAtt topics) {
-    return new OutboxAsistenciaRelay(dsl, kafka, json, topics);
+      PropiedadesEventosAtt topics,
+      OutboxMetrics metrics) {
+    return new OutboxAsistenciaRelay(dsl, kafka, json, topics, metrics);
   }
 }
