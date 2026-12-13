@@ -6,8 +6,7 @@
 #
 # The `make up-c`, `make seed` and `make down` targets wrap these commands.
 #
-# Every value below is for local development only and is not a secret. The S3 credentials are
-# dummy values that LocalStack accepts; no AWS account is needed.
+# Every value below is for local development only and is not a secret.
 name: mentora-local
 
 x-modulo-c-build: &modulo-c-build
@@ -30,12 +29,6 @@ x-modulo-c-environment: &modulo-c-environment
   VALKEY_PORT: "6379"
   # classroom-service caches its classroom views in Valkey; without it the no-op adapter is used.
   CACHE_ENABLED: "true"
-  S3_ENDPOINT: http://localstack:4566
-  S3_BUCKET: ${S3_BUCKET:-mentora-local-content}
-  AWS_ACCESS_KEY_ID: test
-  AWS_SECRET_ACCESS_KEY: test
-  AWS_DEFAULT_REGION: us-east-1
-  AWS_EC2_METADATA_DISABLED: "true"
   ANTIVIRUS_URL: http://antivirus-stub:8080
   # Empty by default. On a small machine, cap every service JVM from .env, for example:
   # MODULO_C_JAVA_TOOL_OPTIONS=-Xmx128m -XX:MaxMetaspaceSize=96m
@@ -114,54 +107,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Local S3. It is not AWS and needs no account: LocalStack accepts any credentials.
-  localstack:
-    profiles: [modulo-c]
-    image: localstack/localstack:4
-    environment:
-      SERVICES: s3
-      DEBUG: "0"
-      PERSISTENCE: "1"
-      AWS_DEFAULT_REGION: us-east-1
-    ports:
-      - "127.0.0.1:${LOCALSTACK_PORT:-4566}:4566"
-    volumes:
-      - localstack-data:/var/lib/localstack
-    healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health')\""]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 30s
 
-  # Creates the content bucket. It is idempotent: an existing bucket is left untouched.
-  s3-init:
-    profiles: [modulo-c]
-    image: amazon/aws-cli:2.15.0
-    environment:
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_DEFAULT_REGION: us-east-1
-      AWS_EC2_METADATA_DISABLED: "true"
-      S3_BUCKET: ${S3_BUCKET:-mentora-local-content}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -eu
-        for attempt in 1 2 3 4 5 6 7 8 9 10; do
-          if aws --endpoint-url=http://localstack:4566 s3api head-bucket --bucket "$$S3_BUCKET" >/dev/null 2>&1; then
-            exit 0
-          fi
-          if aws --endpoint-url=http://localstack:4566 s3 mb "s3://$$S3_BUCKET" >/dev/null 2>&1; then
-            exit 0
-          fi
-          sleep 2
-        done
-        exit 1
-    depends_on:
-      localstack:
-        condition: service_healthy
-    restart: "no"
 
   # Local stub for the antivirus verdict. It never scans bytes: it always answers "clean".
   # Never use it outside local development.
@@ -241,5 +187,3 @@ services:
       retries: 20
       start_period: 60s
 
-volumes:
-  localstack-data:
