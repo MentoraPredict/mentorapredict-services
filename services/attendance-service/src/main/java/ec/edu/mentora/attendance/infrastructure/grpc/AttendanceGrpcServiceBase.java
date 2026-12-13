@@ -4,14 +4,11 @@ import ec.edu.mentora.attendance.application.AsistenciaService;
 import ec.edu.mentora.attendance.application.ConsultaAsistenciaCommand;
 import ec.edu.mentora.attendance.application.ConsultaSesionCommand;
 import ec.edu.mentora.attendance.application.CorreccionAsistenciaCommand;
-import ec.edu.mentora.attendance.application.JustificationService;
 import ec.edu.mentora.attendance.application.PaginaAsistencia;
 import ec.edu.mentora.attendance.application.PaseDeListaCommand;
 import ec.edu.mentora.attendance.application.PaseRegistrado;
 import ec.edu.mentora.attendance.application.RegistroAsistenciaCommand;
-import ec.edu.mentora.attendance.application.ReglasInasistenciaService;
 import ec.edu.mentora.attendance.application.ResultadoSincronizacion;
-import ec.edu.mentora.attendance.application.ResumenAsistenciaService;
 import ec.edu.mentora.attendance.application.SincronizacionCommand;
 import ec.edu.mentora.attendance.application.SincronizacionCommand.ItemSincronizacion;
 import ec.edu.mentora.attendance.domain.RegistroAsistencia;
@@ -52,19 +49,9 @@ import org.jspecify.annotations.Nullable;
 abstract class AttendanceGrpcServiceBase extends AttendanceServiceGrpc.AttendanceServiceImplBase {
 
   private final AsistenciaService asistencia;
-  private final JustificationService justificaciones;
-  private final ReglasInasistenciaService reglas;
-  private final ResumenAsistenciaService resumenes;
 
-  AttendanceGrpcServiceBase(
-      AsistenciaService asistencia,
-      JustificationService justificaciones,
-      ReglasInasistenciaService reglas,
-      ResumenAsistenciaService resumenes) {
+  AttendanceGrpcServiceBase(AsistenciaService asistencia) {
     this.asistencia = asistencia;
-    this.justificaciones = justificaciones;
-    this.reglas = reglas;
-    this.resumenes = resumenes;
   }
 
   @Override

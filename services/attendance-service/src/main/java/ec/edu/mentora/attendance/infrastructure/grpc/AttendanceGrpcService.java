@@ -48,7 +48,7 @@ class AttendanceGrpcService extends AttendanceGrpcServiceBase {
       JustificationService justificaciones,
       ReglasInasistenciaService reglas,
       ResumenAsistenciaService resumenes) {
-    super(asistencia, justificaciones, reglas, resumenes);
+    super(asistencia);
     this.justificaciones = justificaciones;
     this.reglas = reglas;
     this.resumenes = resumenes;
