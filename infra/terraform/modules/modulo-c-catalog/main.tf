@@ -86,6 +86,6 @@ output "services" {
 }
 
 output "topics" {
-  description = "Only the 17 Module C-owned topics from the canonical contract, including ownership, restricted readers and schema metadata."
+  description = "Only the Module C-owned topics required by the currently enabled AUL and ATT services, with ownership and schema metadata."
   value       = local.topics
 }
