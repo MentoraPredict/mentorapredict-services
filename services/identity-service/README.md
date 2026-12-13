@@ -92,9 +92,23 @@ docker compose stop identity-service
 
 The service is exposed on port `8081` by default; set `IDENTITY_PORT` in the
 local `.env` file to use another host port. Compose waits for the dedicated
-PostgreSQL container; Kafka is not required. The Dockerfile builds from the repository root because the Gradle
-wrapper, convention plugins and shared libraries live there. It runs the
-application as a non-root user.
+PostgreSQL container and for Kafka. The Dockerfile builds from the repository root
+because the Gradle wrapper, convention plugins and shared libraries live there. It
+runs the application as a non-root user.
+
+With Compose the [events](../../libs/contracts/identity/account-events-v1.md) are
+on: identity-service publishes to `mp.a.usuario.v1` and consumes
+`mp.b.persona.v1` through `kafka:29092`, and the broker creates the topics on
+first use. To read what it publishes, for example after giving a user a role:
+
+```powershell
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092 --topic mp.a.usuario.v1 --from-beginning
+```
+
+Set `IDN_EVENTS_ENABLED=false` in `.env` to turn them off; the pending events stay
+in the database and are published when they are turned on again. Run with Gradle,
+the service has them off unless `IDN_EVENTS_ENABLED=true`, and reaches Kafka at
+`localhost:9092`.
 
 Before the service, Compose runs `identity-keys` once: it creates the signing
 key and the key of the second factors in the `identity-keys` volume, and exits.
@@ -125,8 +139,8 @@ by the people module. The invitation request is published asynchronously; its
 consumer, activation link and delivery confirmation are pending the n8n
 integration. Publishing to Kafka does not confirm email delivery.
 
-Set `IDN_EVENTS_ENABLED=true` and `IDN_KAFKA_BOOTSTRAP_SERVERS` to enable the
-people consumer and event relay. Events carry the identifier of the installation,
+Outside Compose, set `IDN_EVENTS_ENABLED=true` and `IDN_KAFKA_BOOTSTRAP_SERVERS`
+to enable the people consumer and event relay. Events carry the identifier of the installation,
 and the people events must use it too. Configure Keycloak through `IDN_KEYCLOAK_BASE_URL`,
 `IDN_KEYCLOAK_REALM`, `IDN_KEYCLOAK_CLIENT_ID` and
 `IDN_KEYCLOAK_CLIENT_SECRET`. The event format and replay requirements are in
@@ -427,7 +441,7 @@ passed (with Spring's default tolerance of 60 seconds).
 | `POST /v1/accounts` | Role `ADM` and the institution of the installation in the validated token |
 | `POST /v1/local-accounts` | Role `ADM`, as above |
 | `GET /v1/login-methods`, the three emergency routes, `POST /v1/sessions` and its `renewal` and `closure`, the three `/v1/redirect-sign-ins` routes | Open |
-| `POST /v1/password-changes` | Any valid token of the institution of the installation |
+| `POST /v1/password-changes`, `GET /v1/me/permissions` | Any valid token of the institution of the installation |
 | Anything else | Denied |
 
 Without valid credentials a protected route answers `401`; with a valid token that
@@ -450,6 +464,17 @@ is not allowed, `403`.
 The `dev` profile and `compose.yml` point to the local Keycloak. It does not need
 to be running for the service to start: the keys are read when the first token
 arrives.
+
+## Effective permissions
+
+`GET /v1/me/permissions` answers what the user of the token may do in their
+institution: the baseline of every member, the grants of their base roles and
+those of their custom roles, from the
+[permission matrix](../../libs/contracts/identity/base-role-permissions-v1.md).
+It reads the roles stored here, not the `roles` claim, and `version` only changes
+when the grants do. Giving or taking a role publishes
+`EVT-IDN-PermisosModificados` (see
+[account-events-v1](../../libs/contracts/identity/account-events-v1.md)).
 
 ## Signing keys
 
