@@ -21,8 +21,6 @@ import ec.edu.mentora.attendance.application.ResumenAsistencia;
 import ec.edu.mentora.attendance.application.ResumenAsistenciaService;
 import ec.edu.mentora.attendance.application.SincronizacionCommand;
 import ec.edu.mentora.attendance.application.SincronizacionCommand.ItemSincronizacion;
-import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort.DownloadGrant;
-import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort.UploadGrant;
 import ec.edu.mentora.attendance.domain.Justification;
 import ec.edu.mentora.attendance.domain.RegistroAsistencia;
 import ec.edu.mentora.attendance.domain.ReglaInasistencia;
@@ -34,10 +32,6 @@ import ec.edu.mentora.contracts.attendance.v1.CloseSessionRequest;
 import ec.edu.mentora.contracts.attendance.v1.CloseSessionResponse;
 import ec.edu.mentora.contracts.attendance.v1.CorrectAttendanceRequest;
 import ec.edu.mentora.contracts.attendance.v1.CorrectAttendanceResponse;
-import ec.edu.mentora.contracts.attendance.v1.CreateEvidenceDownloadRequest;
-import ec.edu.mentora.contracts.attendance.v1.CreateEvidenceDownloadResponse;
-import ec.edu.mentora.contracts.attendance.v1.CreateEvidenceUploadRequest;
-import ec.edu.mentora.contracts.attendance.v1.CreateEvidenceUploadResponse;
 import ec.edu.mentora.contracts.attendance.v1.GetAttendanceRequest;
 import ec.edu.mentora.contracts.attendance.v1.GetAttendanceResponse;
 import ec.edu.mentora.contracts.attendance.v1.GetAttendanceRulesRequest;
@@ -347,8 +341,6 @@ class AttendanceGrpcService extends AttendanceServiceGrpc.AttendanceServiceImplB
                   MapeadorGrpc.aUuid(request.getRecordId(), "record id"),
                   request.getReason(),
                   textoOpcional(
-                      !request.getEvidenceObjectKey().isBlank(), request.getEvidenceObjectKey()),
-                  textoOpcional(
                       !request.getEvidenceFileId().isBlank(), request.getEvidenceFileId()),
                   textoOpcional(request.hasIdempotencyKey(), request.getIdempotencyKey()));
           return RequestJustificationResponse.newBuilder()
@@ -502,44 +494,6 @@ class AttendanceGrpcService extends AttendanceServiceGrpc.AttendanceServiceImplB
                             MapeadorGrpc.aUuid(request.getJustificationId(), "justification id"),
                             request.getRejectionReason())))
                 .build());
-  }
-
-  @Override
-  public void createEvidenceUpload(
-      CreateEvidenceUploadRequest request, StreamObserver<CreateEvidenceUploadResponse> observer) {
-    responder(
-        observer,
-        () -> {
-          UploadGrant grant =
-              justificaciones.createEvidenceUploadGrant(
-                  null,
-                  MapeadorGrpc.aUuid(request.getRecordId(), "record id"),
-                  request.getContentType(),
-                  request.getSize());
-          return CreateEvidenceUploadResponse.newBuilder()
-              .setObjectKey(grant.objectKey())
-              .setUrl(grant.url())
-              .setExpiresAt(grant.expiresAt().toEpochMilli())
-              .setRequiredContentType(grant.requiredContentType())
-              .build();
-        });
-  }
-
-  @Override
-  public void createEvidenceDownload(
-      CreateEvidenceDownloadRequest request,
-      StreamObserver<CreateEvidenceDownloadResponse> observer) {
-    responder(
-        observer,
-        () -> {
-          DownloadGrant grant =
-              justificaciones.createEvidenceDownloadGrant(
-                  null, MapeadorGrpc.aUuid(request.getJustificationId(), "justification id"));
-          return CreateEvidenceDownloadResponse.newBuilder()
-              .setUrl(grant.url())
-              .setExpiresAt(grant.expiresAt().toEpochMilli())
-              .build();
-        });
   }
 
   private static <T> void responder(StreamObserver<T> observer, Supplier<T> trabajo) {

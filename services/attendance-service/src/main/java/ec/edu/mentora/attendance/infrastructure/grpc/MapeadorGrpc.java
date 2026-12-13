@@ -78,7 +78,6 @@ final class MapeadorGrpc {
             .setAttendanceRecordId(item.attendanceRecordId().toString())
             .setRepresentativeId(item.representativeId().toString())
             .setReason(item.reason())
-            .setEvidenceObjectKey(item.evidenceObjectKey() == null ? "" : item.evidenceObjectKey())
             .setState(aProto(item.status()))
             .setRequestedAt(item.requestedAt().toEpochMilli())
             .setEvidenceFileId(item.evidenceFileId() == null ? "" : item.evidenceFileId())

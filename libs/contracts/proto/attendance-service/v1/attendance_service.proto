@@ -75,11 +75,9 @@ service AttendanceService {
   // Rejects a pending justification with a reason.
   rpc RejectJustification(RejectJustificationRequest) returns (RejectJustificationResponse);
 
-  // Issues a pre-signed upload grant for the evidence object.
-  rpc CreateEvidenceUpload(CreateEvidenceUploadRequest) returns (CreateEvidenceUploadResponse);
-
-  // Issues a pre-signed download grant for the evidence object.
-  rpc CreateEvidenceDownload(CreateEvidenceDownloadRequest) returns (CreateEvidenceDownloadResponse);
+  // Reserved by MPC-643. ATT no longer issues evidence grants; the Module A file service owns
+  // uploads and downloads. The removed RPC names CreateEvidenceUpload and CreateEvidenceDownload,
+  // and their request/response messages, must not be reused.
 }
 
 // Explicit attendance states. A missing record is not an absence and never becomes a zero.
@@ -188,8 +186,9 @@ message Justification {
   string representative_id = 3;
   // Declared reason.
   string reason = 4;
-  // Object key of the evidence in the private bucket.
-  string evidence_object_key = 5;
+  // Removed by MPC-643: the legacy object key is no longer stored.
+  reserved 5;
+  reserved "evidence_object_key";
   // Current state.
   JustificationState state = 6;
   // Request instant as Unix epoch milliseconds.
@@ -446,8 +445,9 @@ message RequestJustificationRequest {
   string record_id = 1;
   // Declared reason.
   string reason = 2;
-  // Object key returned by the upload grant. Ignored when evidence_file_id is set.
-  string evidence_object_key = 3;
+  // Removed by MPC-643: evidence always travels as the file-service identifier.
+  reserved 3;
+  reserved "evidence_object_key";
   // File identifier issued by the Module A file service.
   string evidence_file_id = 4;
   // Optional Idempotency-Key; a replay returns the original justification.
@@ -496,42 +496,6 @@ message RejectJustificationRequest {
 message RejectJustificationResponse {
   // Justification details.
   Justification justification = 1;
-}
-
-// Requests an evidence upload grant.
-message CreateEvidenceUploadRequest {
-  // Attendance record identifier.
-  string record_id = 1;
-  // Allowed content type (application/pdf, image/jpeg or image/png).
-  string content_type = 2;
-  // Object size in bytes.
-  int64 size = 3;
-}
-
-// Pre-signed upload grant.
-message CreateEvidenceUploadResponse {
-  // Object key that must be sent back in the justification.
-  string object_key = 1;
-  // Pre-signed URL.
-  string url = 2;
-  // Expiration instant as Unix epoch milliseconds.
-  int64 expires_at = 3;
-  // Content type the upload must use.
-  string required_content_type = 4;
-}
-
-// Requests an evidence download grant.
-message CreateEvidenceDownloadRequest {
-  // Justification identifier.
-  string justification_id = 1;
-}
-
-// Pre-signed download grant.
-message CreateEvidenceDownloadResponse {
-  // Pre-signed URL.
-  string url = 1;
-  // Expiration instant as Unix epoch milliseconds.
-  int64 expires_at = 2;
 }
 
 // Lists the justifications visible to the actor.

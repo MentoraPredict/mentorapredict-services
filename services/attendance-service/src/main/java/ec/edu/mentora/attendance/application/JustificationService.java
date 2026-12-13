@@ -5,9 +5,6 @@ import ec.edu.mentora.attendance.application.port.out.ActorProvider.Actor;
 import ec.edu.mentora.attendance.application.port.out.ActorProvider.Role;
 import ec.edu.mentora.attendance.application.port.out.AsistenciaRepositoryPort;
 import ec.edu.mentora.attendance.application.port.out.AuditPort.AuditEntry;
-import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort;
-import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort.DownloadGrant;
-import ec.edu.mentora.attendance.application.port.out.EvidenceStoragePort.UploadGrant;
 import ec.edu.mentora.attendance.application.port.out.JustificationEventsPort;
 import ec.edu.mentora.attendance.application.port.out.OutboxEvent;
 import ec.edu.mentora.attendance.domain.EstadoAsistencia;
@@ -28,51 +25,17 @@ import org.springframework.transaction.annotation.Transactional;
 @SuppressWarnings("checkstyle:ClassFanOutComplexity")
 @Service
 public class JustificationService {
-  private static final long MAX_BYTES = 10 * 1024 * 1024;
   private final AsistenciaRepositoryPort repository;
   private final ContextoAsistencia context;
-  private final EvidenceStoragePort storage;
   private final JustificationEventsPort events;
 
   public JustificationService(
       AsistenciaRepositoryPort repository,
       ContextoAsistencia context,
-      EvidenceStoragePort storage,
       JustificationEventsPort events) {
     this.repository = repository;
     this.context = context;
-    this.storage = storage;
     this.events = events;
-  }
-
-  @Transactional
-  public UploadGrant createEvidenceUploadGrant(
-      @Nullable UUID tenantDeclarado, UUID recordId, String contentType, long size) {
-    validateContentType(contentType);
-    validateEvidenceSize(size);
-    Actor actor = context.actor(tenantDeclarado);
-    return TenantScope.enTenant(
-        actor.tenantId(), () -> uploadGrant(actor, recordId, contentType, size));
-  }
-
-  private UploadGrant uploadGrant(Actor actor, UUID recordId, String contentType, long size) {
-    RegistroAsistencia record = repository.obtenerRegistro(recordId);
-    context.autorizacion().exigirRepresentanteDe(actor, record.estudianteId());
-    requireUnjustifiedAbsence(record);
-    String key = "tenants/" + actor.tenantId() + "/attendance/" + recordId + "/" + context.newId();
-    UploadGrant grant = storage.createUploadGrant(key, contentType, size);
-    audit(
-        actor,
-        null,
-        "EVIDENCE_UPLOAD_URL_ISSUED",
-        Map.of("attendanceRecordId", recordId, "objectKey", key));
-    return grant;
-  }
-
-  @Transactional
-  public Justification request(
-      @Nullable UUID tenantDeclarado, UUID recordId, String reason, String evidenceKey) {
-    return request(tenantDeclarado, recordId, reason, evidenceKey, null, null);
   }
 
   @Transactional
@@ -81,16 +44,15 @@ public class JustificationService {
       @Nullable UUID tenantDeclarado,
       UUID recordId,
       String reason,
-      @Nullable String evidenceKey,
       @Nullable String evidenceFileId,
       @Nullable String idempotencyKey) {
-    validateSubmission(reason, evidenceKey, evidenceFileId);
+    validateSubmission(reason, evidenceFileId);
     Actor actor = context.actor(tenantDeclarado);
     String trimmedReason = reason.trim();
     String trimmedKey = trimToNull(idempotencyKey);
     return TenantScope.enTenant(
         actor.tenantId(),
-        () -> solicitar(actor, recordId, trimmedReason, evidenceKey, evidenceFileId, trimmedKey));
+        () -> solicitar(actor, recordId, trimmedReason, evidenceFileId, trimmedKey));
   }
 
   @SuppressWarnings("checkstyle:ParameterNumber")
@@ -98,7 +60,6 @@ public class JustificationService {
       Actor actor,
       UUID recordId,
       String reason,
-      @Nullable String evidenceKey,
       @Nullable String evidenceFileId,
       @Nullable String idempotencyKey) {
     if (idempotencyKey != null) {
@@ -113,29 +74,16 @@ public class JustificationService {
     RegistroAsistencia record = repository.obtenerRegistro(recordId);
     context.autorizacion().exigirRepresentanteDe(actor, record.estudianteId());
     requireUnjustifiedAbsence(record);
-    if (evidenceFileId == null) {
-      validateUploadedEvidence(actor.tenantId(), recordId, evidenceKey);
-    }
     return persistRequest(
         new SubmissionContext(
-            actor.tenantId(),
-            recordId,
-            actor,
-            reason,
-            evidenceKey,
-            evidenceFileId,
-            idempotencyKey));
+            actor.tenantId(), recordId, actor, reason, evidenceFileId, idempotencyKey));
   }
 
-  private static void validateSubmission(
-      String reason, @Nullable String evidenceKey, @Nullable String evidenceFileId) {
+  private static void validateSubmission(String reason, @Nullable String evidenceFileId) {
     if (reason == null || reason.isBlank()) {
       throw new IllegalArgumentException("A reason is required");
     }
-    boolean sinEvidencia =
-        (evidenceKey == null || evidenceKey.isBlank())
-            && (evidenceFileId == null || evidenceFileId.isBlank());
-    if (sinEvidencia) {
+    if (evidenceFileId == null || evidenceFileId.isBlank()) {
       throw new IllegalArgumentException("Evidence is required");
     }
   }
@@ -143,34 +91,6 @@ public class JustificationService {
   @Nullable
   private static String trimToNull(@Nullable String value) {
     return value == null || value.isBlank() ? null : value.trim();
-  }
-
-  private static void validateEvidenceSize(long size) {
-    if (size <= 0 || size > MAX_BYTES) {
-      throw new IllegalArgumentException("Evidence must be 1 byte to 10 MiB");
-    }
-  }
-
-  private void validateUploadedEvidence(
-      UUID tenantId, UUID recordId, @Nullable String evidenceKey) {
-    if (evidenceKey == null || evidenceKey.isBlank()) {
-      throw new IllegalArgumentException("Evidence is required");
-    }
-    String prefix = "tenants/" + tenantId + "/attendance/" + recordId + "/";
-    if (!evidenceKey.startsWith(prefix)) {
-      throw new IllegalArgumentException("Evidence key is not scoped to this record");
-    }
-    EvidenceStoragePort.EvidenceMetadata metadata = storage.inspect(evidenceKey);
-    if (!metadata.exists()
-        || metadata.contentLength() <= 0
-        || metadata.contentLength() > MAX_BYTES) {
-      throw new IllegalArgumentException("Uploaded evidence is missing or exceeds the size limit");
-    }
-    String contentType = metadata.contentType();
-    if (contentType == null) {
-      throw new IllegalArgumentException("Uploaded evidence must declare a content type");
-    }
-    validateContentType(contentType);
   }
 
   private Justification persistRequest(SubmissionContext submission) {
@@ -182,7 +102,6 @@ public class JustificationService {
             submission.recordId(),
             submission.actor().actorId(),
             submission.reason(),
-            submission.evidenceKey(),
             Justification.Status.REQUESTED,
             now,
             null,
@@ -313,24 +232,6 @@ public class JustificationService {
     return item;
   }
 
-  @Transactional
-  public DownloadGrant createEvidenceDownloadGrant(@Nullable UUID tenantDeclarado, UUID id) {
-    Actor actor = context.actor(tenantDeclarado);
-    return TenantScope.enTenant(actor.tenantId(), () -> download(actor, id));
-  }
-
-  private DownloadGrant download(Actor actor, UUID id) {
-    Justification item = repository.findJustificationById(id);
-    RegistroAsistencia record = repository.obtenerRegistro(item.attendanceRecordId());
-    SesionAsistencia sesion = repository.obtenerSesion(record.sesionId());
-    context
-        .autorizacion()
-        .exigirLecturaDeJustificacion(actor, sesion.aulaId(), record.estudianteId());
-    DownloadGrant grant = storage.createDownloadGrant(requireObjectKey(item));
-    audit(actor, id, "EVIDENCE_DOWNLOAD_URL_ISSUED", Map.of("attendanceRecordId", record.id()));
-    return grant;
-  }
-
   private Justification decide(
       @Nullable UUID tenantDeclarado,
       UUID id,
@@ -430,7 +331,6 @@ public class JustificationService {
       UUID recordId,
       Actor actor,
       String reason,
-      @Nullable String evidenceKey,
       @Nullable String evidenceFileId,
       @Nullable String idempotencyKey) {}
 
@@ -445,22 +345,6 @@ public class JustificationService {
   private static void requireUnjustifiedAbsence(RegistroAsistencia record) {
     if (record.estado() != EstadoAsistencia.FALTA_INJUSTIFICADA) {
       throw new ConflictoAsistenciaException("Only an unjustified absence can be justified");
-    }
-  }
-
-  private static String requireObjectKey(Justification item) {
-    if (item.evidenceObjectKey() == null || item.evidenceObjectKey().isBlank()) {
-      throw new IllegalArgumentException(
-          "File-service evidence is downloaded through the Module A file service");
-    }
-    return item.evidenceObjectKey();
-  }
-
-  private static void validateContentType(String contentType) {
-    if (!(contentType.equals("application/pdf")
-        || contentType.equals("image/jpeg")
-        || contentType.equals("image/png"))) {
-      throw new IllegalArgumentException("Evidence must be a PDF, JPEG or PNG file");
     }
   }
 
