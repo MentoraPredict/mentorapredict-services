@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ec.edu.mentora.attendance.infrastructure.outbox.OutboxAsistenciaRelay;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -271,7 +272,7 @@ class OutboxKafkaIT {
                   aggregateId,
                   eventType,
                   payload,
-                  occurredAt);
+                  Timestamp.from(occurredAt));
             });
   }
 
