@@ -4,18 +4,18 @@ run "exposes_canonical_catalogue" {
   command = plan
 
   assert {
-    condition     = length(output.services) == 10
-    error_message = "Module C has ten services."
+    condition     = length(output.services) == 2
+    error_message = "The QA catalogue enables only the functional AUL and ATT services."
   }
 
   assert {
-    condition     = length(output.topics) == 17
-    error_message = "Module C owns the 17 topics defined by the canonical event contract."
+    condition     = length(output.topics) == 6
+    error_message = "The QA catalogue provisions only the six topics owned by AUL and ATT."
   }
 
   assert {
-    condition     = output.services["AUL"].level == 1 && output.services["ANL"].level == 2
-    error_message = "AUL is level 1 and ANL is level 2."
+    condition     = output.services["AUL"].level == 1 && output.services["ATT"].level == 1
+    error_message = "AUL and ATT are level 1 services."
   }
 
   assert {
@@ -86,22 +86,8 @@ run "declares_aul_and_att_topic_access" {
   }
 
   assert {
-    condition     = !contains(output.services["ANL"].consumed_topics, "mp.aul.actividad.v1")
-    error_message = "ANL must not receive direct access to the restricted activity topic."
-  }
-
-  assert {
-    condition     = output.services["ANL"].lake_ingestion_topics == ["mp.aul.actividad.v1"]
-    error_message = "ANL may receive the restricted activity event only through its declared lake-ingestion path."
-  }
-
-  assert {
-    condition     = contains(output.services["RSK"].consumed_topics, "mp.aul.actividad.v1")
-    error_message = "RSK is the only direct service consumer of the restricted activity topic."
-  }
-
-  assert {
-    condition     = output.topics["mp.aul.actividad.v1"].consumers == ["RSK"] && output.topics["mp.aul.actividad.v1"].lake_ingestion_consumers == ["ANL"]
-    error_message = "The topic output must distinguish direct consumers from lake ingestion."
+    condition = output.topics["mp.aul.actividad.v1"].consumers == [] &&
+      output.topics["mp.aul.actividad.v1"].lake_ingestion_consumers == []
+    error_message = "Unimplemented RSK and ANL services must not be provisioned as consumers in this promotion."
   }
 }

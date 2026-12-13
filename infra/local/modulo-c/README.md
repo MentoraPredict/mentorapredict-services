@@ -6,8 +6,8 @@ This directory holds the assets of the `modulo-c` Compose profile. The profile i
 
 ## What it adds
 
-- The ten Module C services, built from one parameterized Dockerfile.
-- Valkey for `classroom-service` and `content-service`.
+- The functional AUL and ATT services, built from one parameterized Dockerfile.
+- Valkey for `classroom-service` (AUL).
 - LocalStack S3 and a bucket for the services that store files.
 - An antivirus stub that always answers `clean`.
 - `db-init`, which creates the `modulo_c` database in the Module A PostgreSQL instance.
@@ -28,8 +28,7 @@ The same commands without `make`:
 
 ```bash
 docker compose -f compose.yml -f compose.modulo-c.yml --profile modulo-c up -d --build \
-  classroom-service content-service assignment-service quiz-service grading-service \
-  attendance-service attendance-compliance-service analytics-service reporting-service risk-service
+  classroom-service attendance-service
 docker compose -f compose.yml -f compose.modulo-c.yml --profile modulo-c ps
 docker compose -f compose.yml -f compose.modulo-c.yml --profile modulo-c down
 ```
@@ -90,7 +89,6 @@ To remove the LocalStack bucket and its data, remove the `mentora-local_localsta
 
 ## Limitations
 
-- The ten services are skeletons. Their endpoints, migrations and Kafka consumers come with their
-  implementation stories.
+- The other eight planned Module C services remain placeholders in `dev` and are not part of this QA promotion.
 - The local environment uses one `modulo_c` database for all ten services. QA uses one database per
   service; see `infra/terraform/compositions/80-modulo-c`.

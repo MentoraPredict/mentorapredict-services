@@ -32,7 +32,7 @@ Every Module C service owns a multi-stage `services/<name>/Dockerfile` and a `Do
 
 ## QA
 
-The QA example enables all ten catalogue services because each one now has a versioned Dockerfile and its task-definition inputs. QA reuses the per-service databases, secrets and KMS keys already created by `80-modulo-c` and `81-modulo-c-databases`, the shared Module A ECS cluster and the single QA Kafka broker. It uses two private AZ subnets, one task per service, 512/1024 for level-1 services, 256/512 for level-2 services, a Hikari pool of five per service (ten services fit the 50-connection budget) and the single-broker plaintext Kafka listener. The attendance evidence bucket and the shared content bucket must already exist or be provisioned by the approved owner; this composition creates neither.
+The QA example enables only the functional AUL (`classroom-service`) and ATT (`attendance-service`) services. The other eight Module C services remain in `dev` as placeholders and are deliberately excluded from this promotion. QA reuses the per-service databases, secrets and KMS keys already created by `80-modulo-c` and `81-modulo-c-databases`, the shared Module A ECS cluster and the single QA Kafka broker. It uses two private AZ subnets, one task per service, 512/1024 Fargate sizing, a Hikari pool of five per service (the two services fit the 10-connection budget) and the single-broker plaintext Kafka listener. The attendance evidence bucket and the shared content bucket must already exist or be provisioned by the approved owner; this composition creates neither.
 
 ## Production
 
@@ -47,7 +47,7 @@ The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey repli
 - Broker security group and, in production, TLS/IAM bootstrap servers and cluster ARN. The QA broker is the shared `62-brokers` node, which is plaintext and uses no IAM authentication. The platform owner must allow inbound broker traffic from the C task security groups.
 - S3 gateway endpoint prefix list and interface endpoint security groups. The platform owner must allow inbound HTTPS from C task security groups to the shared interface endpoints.
 - Existing ALB security group and approved target-group ARN for AUL, with target type `ip` and health check path `/actuator/health/readiness`.
-- Data state bucket/key and actual ECR image URIs for every enabled service.
+- Data state bucket/key and actual ECR image URIs for AUL and ATT only.
 - Execution-role permission to retrieve each C runtime and migration secret and decrypt its KMS key.
 - Actual JWT issuer/JWKS endpoints and the attendance evidence bucket name used by the container environment. Bucket ARNs, KMS keys, Kafka consumer-group prefixes and upstream topic grants are inputs of `80-modulo-c`.
 
