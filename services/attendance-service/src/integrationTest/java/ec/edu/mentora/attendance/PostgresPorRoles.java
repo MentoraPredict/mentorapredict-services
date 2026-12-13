@@ -11,9 +11,9 @@ import org.testcontainers.utility.MountableFile;
 class PostgresPorRoles implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
   private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:16-alpine")
+      new PostgreSQLContainer("postgres:16-alpine").withDatabaseName("attendance")
           .withCopyFileToContainer(
-              MountableFile.forHostPath(Path.of("../../infra/local/sample-postgres/01-roles.sql")),
+              MountableFile.forHostPath(Path.of("../../infra/local/attendance-postgres/01-roles.sql")),
               "/docker-entrypoint-initdb.d/01-roles.sql");
 
   @Override

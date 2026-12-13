@@ -124,13 +124,10 @@ locals {
   }
 }
 
-check "production_requires_full_catalogue" {
+check "production_requires_aul_and_att" {
   assert {
-    condition = var.environment != "production" || (
-      length(setsubtract(toset(keys(module.catalog.services)), var.enabled_services)) == 0 &&
-      length(setsubtract(var.enabled_services, toset(keys(module.catalog.services)))) == 0
-    )
-    error_message = "Production must include all ten services from the Module C catalogue."
+    condition = var.environment != "production" || var.enabled_services == toset(["AUL", "ATT"])
+    error_message = "Production promotion scope is restricted to the functional AUL and ATT services until the remaining Module C services are implemented."
   }
 }
 check "profiles_match_enabled_services" {

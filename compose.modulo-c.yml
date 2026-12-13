@@ -1,5 +1,4 @@
-# Module C local environment: the ten Module C services and the dependencies that Module A does
-# not provide (Valkey, local S3 and an antivirus stub).
+# Module C local environment: the functional AUL and ATT services and their local dependencies.
 #
 # It is an overlay: compose.yml is not modified. Use it with:
 #
@@ -47,7 +46,7 @@ x-modulo-c-healthcheck: &modulo-c-healthcheck
   interval: 10s
   timeout: 10s
   retries: 18
-  # Ten JVMs on a small machine start slowly; a cold first start can take more than a minute.
+  # The two service JVMs may need more time on a small machine during a cold start.
   start_period: 120s
 
 x-modulo-c-depends: &modulo-c-depends
@@ -81,76 +80,6 @@ services:
         condition: service_healthy
     healthcheck: *modulo-c-healthcheck
 
-  content-service:
-    profiles: [modulo-c]
-    build:
-      <<: *modulo-c-build
-      args:
-        SERVICE: content-service
-    image: mentorapredict/content-service:local
-    environment: *modulo-c-environment
-    ports:
-      - "${CONTENT_PORT:-8091}:8080"
-    depends_on:
-      <<: *modulo-c-depends
-      valkey:
-        condition: service_healthy
-      localstack:
-        condition: service_healthy
-      s3-init:
-        condition: service_completed_successfully
-      antivirus-stub:
-        condition: service_healthy
-    healthcheck: *modulo-c-healthcheck
-
-  assignment-service:
-    profiles: [modulo-c]
-    build:
-      <<: *modulo-c-build
-      args:
-        SERVICE: assignment-service
-    image: mentorapredict/assignment-service:local
-    environment: *modulo-c-environment
-    ports:
-      - "${ASSIGNMENT_PORT:-8092}:8080"
-    depends_on:
-      <<: *modulo-c-depends
-      localstack:
-        condition: service_healthy
-      s3-init:
-        condition: service_completed_successfully
-      antivirus-stub:
-        condition: service_healthy
-    healthcheck: *modulo-c-healthcheck
-
-  quiz-service:
-    profiles: [modulo-c]
-    build:
-      <<: *modulo-c-build
-      args:
-        SERVICE: quiz-service
-    image: mentorapredict/quiz-service:local
-    environment: *modulo-c-environment
-    ports:
-      - "${QUIZ_PORT:-8093}:8080"
-    depends_on:
-      <<: *modulo-c-depends
-    healthcheck: *modulo-c-healthcheck
-
-  grading-service:
-    profiles: [modulo-c]
-    build:
-      <<: *modulo-c-build
-      args:
-        SERVICE: grading-service
-    image: mentorapredict/grading-service:local
-    environment: *modulo-c-environment
-    ports:
-      - "${GRADING_PORT:-8094}:8080"
-    depends_on:
-      <<: *modulo-c-depends
-    healthcheck: *modulo-c-healthcheck
-
   attendance-service:
     profiles: [modulo-c]
     build:
@@ -173,71 +102,6 @@ services:
         condition: service_healthy
     healthcheck: *modulo-c-healthcheck
 
-  attendance-compliance-service:
-    profiles: [modulo-c]
-    build:
-      <<: *modulo-c-build
-      args:
-        SERVICE: attendance-compliance-service
-    image: mentorapredict/attendance-compliance-service:local
-    environment: *modulo-c-environment
-    ports:
-      - "${ATTENDANCE_COMPLIANCE_PORT:-8096}:8080"
-    depends_on:
-      <<: *modulo-c-depends
-    healthcheck: *modulo-c-healthcheck
-
-  analytics-service:
-    profiles: [modulo-c]
-    build:
-      <<: *modulo-c-build
-      args:
-        SERVICE: analytics-service
-    image: mentorapredict/analytics-service:local
-    environment: *modulo-c-environment
-    ports:
-      - "${ANALYTICS_PORT:-8097}:8080"
-    depends_on:
-      <<: *modulo-c-depends
-      localstack:
-        condition: service_healthy
-      s3-init:
-        condition: service_completed_successfully
-    healthcheck: *modulo-c-healthcheck
-
-  reporting-service:
-    profiles: [modulo-c]
-    build:
-      <<: *modulo-c-build
-      args:
-        SERVICE: reporting-service
-    image: mentorapredict/reporting-service:local
-    environment: *modulo-c-environment
-    ports:
-      - "${REPORTING_PORT:-8098}:8080"
-    depends_on:
-      <<: *modulo-c-depends
-      localstack:
-        condition: service_healthy
-      s3-init:
-        condition: service_completed_successfully
-    healthcheck: *modulo-c-healthcheck
-
-  risk-service:
-    profiles: [modulo-c]
-    build:
-      <<: *modulo-c-build
-      args:
-        SERVICE: risk-service
-    image: mentorapredict/risk-service:local
-    environment: *modulo-c-environment
-    ports:
-      - "${RISK_PORT:-8099}:8080"
-    depends_on:
-      <<: *modulo-c-depends
-    healthcheck: *modulo-c-healthcheck
-
-  # Cache for classroom-service and content-service (catalog: valkey_enabled).
   valkey:
     profiles: [modulo-c]
     image: valkey/valkey:8-alpine
