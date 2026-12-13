@@ -20,6 +20,12 @@ A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners
 
 Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and explicitly declared service-to-service calls. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so the layer 80 task policy temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
 
+## Service Connect and the QA task role
+
+Service-to-service traffic uses the C-owned AWS Cloud Map namespace and Service Connect services created by this layer. A caller resolves the target service by its catalogue name and port instead of going through the ALB; the shared platform does not create this namespace or these services.
+
+The layer attaches the task role read from `service_role_arns`: layer 80 owns the role and its policy, and this composition never creates a second one. In QA the Learner Lab cannot create IAM roles, so `service_role_arns` resolves to the shared `LabRole`. `LabRole` is broader than a per-service policy and gives no isolation between Module C services; use it only with synthetic QA data. In production every task uses its dedicated role from layer 80.
+
 ## Images
 
 Every Module C service owns a multi-stage `services/<name>/Dockerfile` and a `Dockerfile.dockerignore`. They use the pinned `eclipse-temurin:21-jdk`/`21-jre` images, the Module A Gradle packaging (`:services:<name>:bootJar`), run as UID/GID `10001` and expose port `8080` with a `/actuator/health/readiness` health check. The shared `build-images.yml` workflow builds them for `linux/amd64`/`X86_64`, scans them, starts them with the Compose dependencies and publishes only SHA-tagged images to the existing ECR repositories. No `latest` tag is used and no second pipeline, ECR, cluster or ALB is created.
@@ -38,7 +44,7 @@ The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey repli
 
 - Shared ECS cluster name and task execution role ARN.
 - VPC ID and two QA / three production private application subnets.
-- Broker security group and, in production, MSK TLS/IAM bootstrap servers and cluster ARN. The platform owner must allow inbound broker traffic from the C task security groups.
+- Broker security group and, in production, TLS/IAM bootstrap servers and cluster ARN. The QA broker is the shared `62-brokers` node, which is plaintext and uses no IAM authentication. The platform owner must allow inbound broker traffic from the C task security groups.
 - S3 gateway endpoint prefix list and interface endpoint security groups. The platform owner must allow inbound HTTPS from C task security groups to the shared interface endpoints.
 - Existing ALB security group and approved target-group ARN for AUL, with target type `ip` and health check path `/actuator/health/readiness`.
 - Data state bucket/key and actual ECR image URIs for every enabled service.

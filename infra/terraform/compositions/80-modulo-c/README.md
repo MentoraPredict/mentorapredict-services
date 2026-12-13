@@ -25,7 +25,7 @@ The composition consumes outputs from Module A. Fill `qa.tfvars` with:
 | `postgres_client_security_group_ids` | All ten existing Fargate task security groups from `60-platform` output `task_security_group_ids` |
 | `valkey_client_security_group_ids` | Only the AUL and CNT task security groups from the same `60-platform` output |
 | `kafka_bootstrap_brokers` | `62-brokers` output `kafka_bootstrap_servers` (plaintext NLB on port 9092) |
-| `kafka_cluster_arn` | Empty in QA; the approved MSK cluster ARN in production, used to scope IAM grants |
+| `kafka_cluster_arn` | Empty in QA, where the shared QA broker is plaintext; in production, the approved broker cluster ARN used to scope IAM grants |
 | `create_service_roles` | `false` in the Learner Lab, which only provides `LabRole`; `true` in production |
 | `existing_service_role_arn` | `LabRole` ARN when `create_service_roles` is `false` |
 | `content_bucket_arns` | S3 buckets used by CNT, ASG, ANL and RPT |
