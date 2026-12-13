@@ -11,20 +11,20 @@ locals {
 
   service_definitions = {
     AUL = {
-      name = "classroom-service"
-      level = 1
-      database_name = "aula_db"
+      name           = "classroom-service"
+      level          = 1
+      database_name  = "aula_db"
       valkey_enabled = true
-      s3_enabled = false
-      extensions = ["pgcrypto"]
+      s3_enabled     = false
+      extensions     = ["pgcrypto"]
     }
     ATT = {
-      name = "attendance-service"
-      level = 1
-      database_name = "asistencia_db"
+      name           = "attendance-service"
+      level          = 1
+      database_name  = "asistencia_db"
       valkey_enabled = false
-      s3_enabled = false
-      extensions = ["pgcrypto"]
+      s3_enabled     = false
+      extensions     = ["pgcrypto"]
     }
   }
 
