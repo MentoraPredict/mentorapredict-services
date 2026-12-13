@@ -86,8 +86,7 @@ run "declares_aul_and_att_topic_access" {
   }
 
   assert {
-    condition = output.topics["mp.aul.actividad.v1"].consumers == [] &&
-      output.topics["mp.aul.actividad.v1"].lake_ingestion_consumers == []
+    condition     = output.topics["mp.aul.actividad.v1"].consumers == [] && output.topics["mp.aul.actividad.v1"].lake_ingestion_consumers == []
     error_message = "Unimplemented RSK and ANL services must not be provisioned as consumers in this promotion."
   }
 }
