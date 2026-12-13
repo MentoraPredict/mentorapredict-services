@@ -232,7 +232,8 @@ class OutboxKafkaIT {
         start.plusSeconds(1));
 
     try (Probe probe = new Probe()) {
-      assertThat(relay.publicarAhora()).isEqualTo(3);
+      assertThat(relay.publicarAhora()).isGreaterThanOrEqualTo(3);
+      assertThat(publishedCount(tenant)).isEqualTo(3);
       List<ConsumerRecord<String, String>> records = probe.read(tenant, 3);
       assertThat(records).hasSize(3);
       assertThat(records).extracting(ConsumerRecord::key).containsOnly(aggregateId.toString());
