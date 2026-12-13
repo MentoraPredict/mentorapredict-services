@@ -16,7 +16,7 @@ class EsquemaRlsIT {
 
   @Test
   void flywayInstalaElEsquemaYPoliticasRls() {
-    assertThat(flyway.info().applied()).hasSize(3);
+    assertThat(flyway.info().applied()).hasSize(4);
     assertThat(flyway.info().pending()).isEmpty();
     assertThat(
             jdbc.queryForObject(

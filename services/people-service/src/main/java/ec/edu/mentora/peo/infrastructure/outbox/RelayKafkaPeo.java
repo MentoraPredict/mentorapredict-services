@@ -1,6 +1,7 @@
 package ec.edu.mentora.peo.infrastructure.outbox;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -32,17 +33,26 @@ public class RelayKafkaPeo {
 
   @Scheduled(fixedDelayString = "${peo.events.relay-delay-ms:1000}")
   public void publicarPendientes() {
-    for (var evento : outbox.pendientes(100)) {
+    for (int cantidad = 0; cantidad < 1000; cantidad++) {
+      UUID reserva = UUID.randomUUID();
+      var pendiente = outbox.reservar(reserva, 120);
+      if (pendiente.isEmpty()) {
+        return;
+      }
+      var evento = pendiente.get();
       try {
         kafka
             .send(evento.topic(), evento.tenantId().toString(), evento.payload())
             .get(10, TimeUnit.SECONDS);
-        outbox.marcarPublicado(evento.id());
-      } catch (InterruptedException
-          | ExecutionException
-          | TimeoutException
-          | RuntimeException error) {
-        outbox.registrarFallo(evento.id());
+        if (!outbox.confirmarReserva(evento.id(), reserva)) {
+          LOG.warn("La reserva del evento PEO id={} ya no pertenece a este relay", evento.id());
+        }
+      } catch (InterruptedException error) {
+        outbox.fallarReserva(evento.id(), reserva);
+        Thread.currentThread().interrupt();
+        return;
+      } catch (ExecutionException | TimeoutException | RuntimeException error) {
+        outbox.fallarReserva(evento.id(), reserva);
         LOG.warn("No se publicó evento PEO id={}; se reintentará", evento.id());
       }
     }
