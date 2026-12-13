@@ -11,7 +11,8 @@ import org.testcontainers.utility.MountableFile;
 class PostgresPorRoles implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
   private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:16-alpine").withDatabaseName("attendance")
+      new PostgreSQLContainer("postgres:16-alpine")
+          .withDatabaseName("attendance")
           .withCopyFileToContainer(
               MountableFile.forHostPath(
                   Path.of("../../infra/local/attendance-postgres/01-roles.sql")),
