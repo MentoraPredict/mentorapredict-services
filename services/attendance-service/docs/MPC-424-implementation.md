@@ -23,6 +23,8 @@ A blank reason or a missing evidence file identifier is rejected with an invalid
 
 ATT stores the opaque file identifier issued by the Module A file service. It does not accept, proxy or inspect file bytes, and it does not issue signed URLs. There is no `mp.fil.*` contract in this repository, so ATT does not validate content type, size or analysis state. The identifier is tenant- and attendance-record-scoped by the calling workflow, not by ATT storage.
 
+The legacy evidence-grant RPCs and the legacy object-key fields remain in the Protobuf contract marked deprecated because the breaking-change check forbids deleting them. ATT ignores the fields and answers the RPCs with `UNIMPLEMENTED`; new callers must use the file-service identifier.
+
 ## Event delivery
 
 JustificacionSolicitada, JustificacionAprobada and JustificacionRechazada are written to the transactional outbox in the same transaction as their state changes. Kafka delivery remains the responsibility of the shared outbox dispatcher; the gRPC request path does not publish directly to Kafka.

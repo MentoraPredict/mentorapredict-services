@@ -31,6 +31,8 @@ ATT has no public REST API. classroom-service (AUL) publishes the public REST fa
 | ApproveJustification | Approve a pending justification |
 | RejectJustification | Reject a pending justification with a reason |
 
+The legacy `CreateEvidenceUpload` and `CreateEvidenceDownload` RPCs stay in the contract marked deprecated so the Protobuf file remains compatible. ATT does not implement them and answers with `UNIMPLEMENTED`; callers must use the Module A file service.
+
 The OpenAPI file `libs/contracts/openapi/attendance-service.yaml` is an internal composition fragment used to document the operations AUL exposes for ATT. It is not a deployed REST API.
 
 ## Authentication and authorization
