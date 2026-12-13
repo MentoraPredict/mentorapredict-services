@@ -267,7 +267,7 @@ class AsistenciaGrpcClient implements AsistenciaRemota {
                       comando.motivoRechazo() == null ? "" : comando.motivoRechazo())
                   .build();
           return AsistenciaGrpcMapper.aJustificacion(
-                cliente.rejectJustification(request).getJustification());
+            cliente.rejectJustification(request).getJustification());
         });
   }
 

@@ -51,10 +51,10 @@ import org.jspecify.annotations.Nullable;
 @SuppressWarnings("checkstyle:ClassFanOutComplexity")
 abstract class AttendanceGrpcServiceBase extends AttendanceServiceGrpc.AttendanceServiceImplBase {
 
-  protected final AsistenciaService asistencia;
-  protected final JustificationService justificaciones;
-  protected final ReglasInasistenciaService reglas;
-  protected final ResumenAsistenciaService resumenes;
+  private final AsistenciaService asistencia;
+  private final JustificationService justificaciones;
+  private final ReglasInasistenciaService reglas;
+  private final ResumenAsistenciaService resumenes;
 
   AttendanceGrpcServiceBase(
       AsistenciaService asistencia,
@@ -65,6 +65,22 @@ abstract class AttendanceGrpcServiceBase extends AttendanceServiceGrpc.Attendanc
     this.justificaciones = justificaciones;
     this.reglas = reglas;
     this.resumenes = resumenes;
+  }
+
+  protected final AsistenciaService asistencia() {
+    return asistencia;
+  }
+
+  protected final JustificationService justificaciones() {
+    return justificaciones;
+  }
+
+  protected final ReglasInasistenciaService reglas() {
+    return reglas;
+  }
+
+  protected final ResumenAsistenciaService resumenes() {
+    return resumenes;
   }
 
   @Override
@@ -250,7 +266,9 @@ abstract class AttendanceGrpcServiceBase extends AttendanceServiceGrpc.Attendanc
                   new SincronizacionCommand(
                       MapeadorGrpc.aUuid(request.getSessionId(), "session id"),
                       request.getIdempotencyKey(),
-                      request.getItemsList().stream().map(AttendanceGrpcServiceBase::aItem).toList()));
+                      request.getItemsList().stream()
+                          .map(AttendanceGrpcServiceBase::aItem)
+                          .toList()));
           return SyncRollCallResponse.newBuilder()
               .addAllResults(MapeadorGrpc.aProto(resultado))
               .setReplayed(resultado.replayed())
