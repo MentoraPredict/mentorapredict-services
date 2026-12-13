@@ -34,18 +34,18 @@ The payload contains `personId`, `accountId` (the identifier of the user) and `r
 
 ## Permission changes
 
-Published when a role is given to a user or taken from one (MPC-723). The key is `<tenant UUID>:<person UUID>`, as for the other events of a user.
+Published when a role is given to a user or taken from one (MPC-723), and when a direct permission or denial of a user changes (MPC-147). The key is `<tenant UUID>:<person UUID>`, as for the other events of a user.
 
 | Field of `data` | Value |
 | --- | --- |
 | `personId` | The person of the user. For an administrator account, which belongs to no person, it equals `accountId` |
 | `accountId` | The identifier of the user, the `sub` claim of the tokens identity-service issues |
-| `role` | The role given or taken: a base code or `CUSTOM:<uuid>` |
+| `role` | Only for a change of roles: the role given or taken, a base code or `CUSTOM:<uuid>` |
+| `permission` | Only for a direct permission or denial: its code. The event carries `role` or `permission`, never both |
 
-It carries no personal data and does not say what the user may do now: a consumer forgets what it keeps for (`tenantid`, `accountId`) and asks `GET /v1/me/permissions` again. Identity commits the event in the transaction that changes the role and retries until Kafka acknowledges it, so consumers deduplicate by the event ID; forgetting twice is harmless. A token of a Keycloak account linked to the user may carry another `sub`: what a consumer keeps for it is not found by `accountId` and lasts until it expires (60 seconds). A request that changes nothing publishes nothing. Taking a role also publishes `EVT-IDN-SesionesRevocadas`, which is what stops the tokens already issued.
+It carries no personal data and does not say what the user may do now: a consumer forgets what it keeps for (`tenantid`, `accountId`) and asks `GET /v1/me/permissions` again. Identity commits the event in the transaction that changes the role and retries until Kafka acknowledges it, so consumers deduplicate by the event ID; forgetting twice is harmless. A token of a Keycloak account linked to the user may carry another `sub`: what a consumer keeps for it is not found by `accountId` and lasts until it expires (60 seconds). A request that changes nothing publishes nothing. A change that takes access away (taking a role, removing or narrowing a direct grant, adding or widening a denial) also publishes `EVT-IDN-SesionesRevocadas`, which is what stops the tokens already issued.
 
 Not published:
 
 - Creating a custom role, because nobody holds it yet. Custom roles cannot be changed or deleted today; when they can, the event will carry only `role`, without `personId` or `accountId`, and a consumer then forgets every answer of that institution. Its key will be `<tenant UUID>:<role UUID>`.
 - Creating an administrative account with its role, because nobody can have asked for the permissions of an account that did not exist.
-- Direct permissions and denials, which do not exist yet (MPC-147).

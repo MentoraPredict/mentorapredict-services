@@ -958,6 +958,223 @@ paths:
           description: Token de acceso ausente o inválido
         "403":
           description: El token no autoriza la consulta en una institución
+  /v1/users/{userId}/permissions:
+    get:
+      tags: [user-permissions]
+      operationId: readUserPermissions
+      summary: Lista los permisos directos y denegaciones de un usuario
+      description: |
+        Requiere el rol ADM. No incluye lo que dan sus roles.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Permisos directos y denegaciones
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectPermissionsResponse"
+        "400":
+          description: Identificador o cuerpo inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/users/{userId}/permissions/grants/{permission}:
+    put:
+      tags: [user-permissions]
+      operationId: putUserPermissionGrant
+      summary: Da un permiso directo a un usuario
+      description: |
+        Requiere el rol ADM. Sustituye lo que se le hubiera dado antes de ese permiso. Debe
+        nombrar al menos un alcance. No admite los permisos que solo tiene un rol base
+        (peo.person-sensitive y wel.case) ni alcances fuera de la matriz. Si el usuario pierde
+        algún alcance, antes se revocan sus sesiones.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: permission
+          in: path
+          required: true
+          description: Código <servicio>.<recurso>.<acción> de la matriz
+          schema:
+            type: string
+            maxLength: 80
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PermissionScopesRequest"
+      responses:
+        "200":
+          description: Permiso directo guardado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectPermissionsResponse"
+        "400":
+          description: Identificador o cuerpo inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: El permiso no se puede dar a una persona, o faltan alcances o no son suyos
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+    delete:
+      tags: [user-permissions]
+      operationId: removeUserPermissionGrant
+      summary: Retira un permiso directo a un usuario
+      description: |
+        Requiere el rol ADM. Antes de retirarlo revoca las sesiones y los tokens del usuario.
+        Si la revocación no se puede completar, responde 503 y el permiso se conserva.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: permission
+          in: path
+          required: true
+          description: Código <servicio>.<recurso>.<acción> de la matriz
+          schema:
+            type: string
+            maxLength: 80
+      responses:
+        "200":
+          description: Permiso directo retirado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectPermissionsResponse"
+        "400":
+          description: Identificador o cuerpo inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: Ningún rol tiene ese permiso
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+  /v1/users/{userId}/permissions/denials/{permission}:
+    put:
+      tags: [user-permissions]
+      operationId: putUserPermissionDenial
+      summary: Deniega un permiso a un usuario
+      description: |
+        Requiere el rol ADM. La denegación gana sobre lo que den sus roles y sus permisos
+        directos. Sin alcances deniega todos. Si la denegación quita algún alcance que antes no
+        estaba denegado, antes se revocan sus sesiones.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: permission
+          in: path
+          required: true
+          description: Código <servicio>.<recurso>.<acción> de la matriz
+          schema:
+            type: string
+            maxLength: 80
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PermissionScopesRequest"
+      responses:
+        "200":
+          description: Denegación guardada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectPermissionsResponse"
+        "400":
+          description: Identificador o cuerpo inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: Ningún rol tiene el permiso, o no llega a ese alcance
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
+    delete:
+      tags: [user-permissions]
+      operationId: removeUserPermissionDenial
+      summary: Retira la denegación de un permiso
+      description: |
+        Requiere el rol ADM. Solo devuelve acceso, así que no revoca sesiones.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: permission
+          in: path
+          required: true
+          description: Código <servicio>.<recurso>.<acción> de la matriz
+          schema:
+            type: string
+            maxLength: 80
+      responses:
+        "200":
+          description: Denegación retirada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectPermissionsResponse"
+        "400":
+          description: Identificador o cuerpo inválido
+        "401":
+          description: Token de acceso ausente, inválido o revocado
+        "403":
+          description: El token no autoriza la operación en una institución
+        "404":
+          description: La institución no tiene ese usuario
+        "422":
+          description: Ningún rol tiene ese permiso
+        "503":
+          description: No se pudo completar la operación. Reintente con la misma solicitud.
   /v1/me/permissions:
     get:
       tags: [permissions]
@@ -969,8 +1186,8 @@ paths:
         Se calculan con los roles guardados en identity-service, no con la declaración roles: lo que
         todo miembro puede hacer, más los permisos de sus roles base y de sus roles personalizados.
         Los roles de plataforma quedan fuera. Un rol personalizado no nombra alcances y llega hasta
-        el más amplio de cada permiso. Todavía no hay permisos directos ni denegaciones por persona,
-        así que denials siempre viene vacío.
+        el más amplio de cada permiso. También cuentan los permisos directos de la persona y sus
+        denegaciones: una denegación gana sobre lo que den sus roles.
 
         Los alcances son i (la institución), c (clases que dicta), t (paralelo del que es tutor),
         h (estudiantes que representa), p (lo propio), b (bachillerato técnico) y g (público). Cada
@@ -1640,7 +1857,7 @@ components:
             $ref: "#/components/schemas/PermissionGrant"
         denials:
           type: array
-          description: Informativo, para auditoría y pantallas; hoy siempre vacío
+          description: Lo que se le denegó a la persona; informativo, ya está aplicado en grants
           items:
             $ref: "#/components/schemas/PermissionGrant"
     PermissionGrant:
@@ -1655,6 +1872,34 @@ components:
           description: Letras de alcance, entre i, c, t, h, p, b y g
           items:
             type: string
+    PermissionScopesRequest:
+      type: object
+      properties:
+        scopes:
+          type: array
+          description: |
+            Letras de alcance entre i, c, t, h, p, b y g. Al dar un permiso se exige al menos
+            una. Al denegarlo, sin ninguna se deniegan todos los que la matriz tiene para él
+          items:
+            type: string
+          maxItems: 7
+    DirectPermissionsResponse:
+      type: object
+      required: [userId, grants, denials]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        grants:
+          type: array
+          description: Permisos que se le dieron a la persona, aparte de sus roles
+          items:
+            $ref: "#/components/schemas/PermissionGrant"
+        denials:
+          type: array
+          description: Permisos que se le denegaron
+          items:
+            $ref: "#/components/schemas/PermissionGrant"
     CreateRoleRequest:
       type: object
       required: [name, permissions]
