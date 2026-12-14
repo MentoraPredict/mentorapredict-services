@@ -12,7 +12,7 @@ The Kafka key is `<tenant UUID>:<person UUID>`. The value is a UTF-8 JSON CloudE
 | `mp.a.usuario.v1` | `EVT-IDN-SesionesRevocadas` | `urn:mentora:identity-service` |
 | `mp.a.usuario.v1` | `EVT-IDN-PermisosModificados` | `urn:mentora:identity-service` |
 
-The envelope carries `specversion` (`1.0`), event `id`, `type`, `source`, `tenantid`, `time` (UTC instant) and `data`. The Kafka deployment grants write access to each topic to its respective producer.
+The envelope carries `specversion` (`1.0`), event `id`, `type`, `source`, `tenantid`, `time` (UTC instant) and `data`. `EVT-IDN-PermisosModificados` also carries `actor`, the subject of the token of who made the change, when somebody was signed in. The Kafka deployment grants write access to each topic to its respective producer.
 
 ## Person registration
 
@@ -42,6 +42,9 @@ Published when a role is given to a user or taken from one (MPC-723), and when a
 | `accountId` | The identifier of the user, the `sub` claim of the tokens identity-service issues |
 | `role` | Only for a change of roles: the role given or taken, a base code or `CUSTOM:<uuid>` |
 | `permission` | Only for a direct permission or denial: its code. The event carries `role` or `permission`, never both |
+| `effect` | Only for a direct permission or denial: `GRANT` or `DENY` |
+| `before` | What was held before the change: the role, or the letters of the scopes covered. Absent when nothing was held |
+| `after` | What is held after it, the same way. Absent when it was taken away |
 
 It carries no personal data and does not say what the user may do now: a consumer forgets what it keeps for (`tenantid`, `accountId`) and asks `GET /v1/me/permissions` again. Identity commits the event in the transaction that changes the role and retries until Kafka acknowledges it, so consumers deduplicate by the event ID; forgetting twice is harmless. A token of a Keycloak account linked to the user may carry another `sub`: what a consumer keeps for it is not found by `accountId` and lasts until it expires (60 seconds). A request that changes nothing publishes nothing. A change that takes access away (taking a role, removing or narrowing a direct grant, adding or widening a denial) also publishes `EVT-IDN-SesionesRevocadas`, which is what stops the tokens already issued.
 

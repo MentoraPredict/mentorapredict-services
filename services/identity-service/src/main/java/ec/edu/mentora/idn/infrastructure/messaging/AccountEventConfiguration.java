@@ -7,12 +7,14 @@ import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEvent;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.PermissionChange;
 import ec.edu.mentora.platform.tenant.TenantContext;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -88,7 +90,11 @@ class AccountEventConfiguration {
         outbox.deliverPermissionChange(
             institutionId,
             change ->
-                send(change.event(), "EVT-IDN-PermisosModificados", permissionChange(change)));
+                send(
+                    change.event(),
+                    "EVT-IDN-PermisosModificados",
+                    permissionChange(change),
+                    change.actor()));
         outbox.deliverAccount(
             institutionId, event -> send(event, "EVT-IDN-UsuarioCreado", account(event)));
         outbox.deliverInvitation(
@@ -104,13 +110,23 @@ class AccountEventConfiguration {
 
     private static Map<String, Object> permissionChange(PermissionChange change) {
       String role = change.role();
-      return Map.of(
-          "personId",
-          change.event().personId(),
-          "accountId",
-          change.event().accountId(),
+      Map<String, Object> data = new LinkedHashMap<>();
+      data.put("personId", change.event().personId());
+      data.put("accountId", change.event().accountId());
+      data.put(
           role != null ? "role" : "permission",
           role != null ? role : Objects.requireNonNull(change.permission()));
+      putIfPresent(data, "effect", change.effect());
+      putIfPresent(data, "before", change.before());
+      putIfPresent(data, "after", change.after());
+      return data;
+    }
+
+    private static void putIfPresent(
+        Map<String, Object> target, String key, @Nullable Object value) {
+      if (value != null) {
+        target.put(key, value);
+      }
     }
 
     /** The data of a revocation, which happened at the moment up to which tokens are rejected. */
@@ -125,24 +141,22 @@ class AccountEventConfiguration {
     }
 
     private void send(OutboxEvent event, String eventType, Map<String, Object> data) {
-      String payload =
-          json.writeValueAsString(
-              Map.of(
-                  "specversion",
-                  "1.0",
-                  "id",
-                  event.eventId(),
-                  "type",
-                  eventType,
-                  "source",
-                  "urn:mentora:identity-service",
-                  "tenantid",
-                  institutionId,
-                  "time",
-                  event.occurredAt(),
-                  "data",
-                  data));
-      publication.send(TOPIC, institutionId + ":" + event.personId(), payload);
+      send(event, eventType, data, null);
+    }
+
+    private void send(
+        OutboxEvent event, String eventType, Map<String, Object> data, @Nullable UUID actor) {
+      Map<String, Object> envelope = new LinkedHashMap<>();
+      envelope.put("specversion", "1.0");
+      envelope.put("id", event.eventId());
+      envelope.put("type", eventType);
+      envelope.put("source", "urn:mentora:identity-service");
+      envelope.put("tenantid", institutionId);
+      envelope.put("time", event.occurredAt());
+      putIfPresent(envelope, "actor", actor);
+      envelope.put("data", data);
+      publication.send(
+          TOPIC, institutionId + ":" + event.personId(), json.writeValueAsString(envelope));
     }
 
     /** Sends a message and returns only when the broker has acknowledged it. */

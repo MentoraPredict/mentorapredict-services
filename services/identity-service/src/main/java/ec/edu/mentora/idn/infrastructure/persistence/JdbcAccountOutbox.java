@@ -52,21 +52,7 @@ public final class JdbcAccountOutbox {
     return db.run(
         institutionId,
         () -> {
-          List<PermissionChange> pending =
-              db.jdbc()
-                  .query(
-                      """
-                      select c.event_id, u.person_id, c.user_id, c.occurred_at, c.role, c.permission
-                      from idn.permission_change_outbox c
-                      join idn.institution_users u
-                        on u.tenant_id = c.tenant_id and u.user_id = c.user_id
-                      where c.tenant_id = ? and c.published_at is null
-                      order by c.occurred_at, c.event_id
-                      limit 1 for update of c skip locked
-                      """,
-                      (row, index) ->
-                          new PermissionChange(event(row), row.getString(5), row.getString(6)),
-                      institutionId);
+          List<PermissionChange> pending = pendingPermissionChanges(institutionId);
           if (pending.isEmpty()) {
             return false;
           }
@@ -81,6 +67,31 @@ public final class JdbcAccountOutbox {
               change.event().eventId());
           return true;
         });
+  }
+
+  private List<PermissionChange> pendingPermissionChanges(UUID institutionId) {
+    return db.jdbc()
+        .query(
+            """
+            select c.event_id, u.person_id, c.user_id, c.occurred_at, c.role, c.permission,
+                   c.effect, c.value_before, c.value_after, c.actor_id
+            from idn.permission_change_outbox c
+            join idn.institution_users u
+              on u.tenant_id = c.tenant_id and u.user_id = c.user_id
+            where c.tenant_id = ? and c.published_at is null
+            order by c.occurred_at, c.event_id
+            limit 1 for update of c skip locked
+            """,
+            (row, index) ->
+                new PermissionChange(
+                    event(row),
+                    row.getString(5),
+                    row.getString(6),
+                    row.getString(7),
+                    row.getString(8),
+                    row.getString(9),
+                    row.getObject(10, UUID.class)),
+            institutionId);
   }
 
   public boolean deliverAccount(UUID institutionId, Consumer<OutboxEvent> delivery) {
@@ -170,7 +181,20 @@ public final class JdbcAccountOutbox {
   /** An account event waiting in an outbox. The event ID stays the same on a retry. */
   public record OutboxEvent(UUID eventId, UUID personId, UUID accountId, String occurredAt) {}
 
-  /** A role or a direct permission of an account that changed: one of the two, never both. */
+  /**
+   * A role or a direct permission of an account that changed: one of the two, never both.
+   *
+   * @param effect of a direct permission: {@code GRANT} or {@code DENY}
+   * @param before the role held, or the letters of the scopes covered, before the change
+   * @param after the same after it; empty when it is no longer held
+   * @param actor who made the change, when somebody was signed in
+   */
   public record PermissionChange(
-      OutboxEvent event, @Nullable String role, @Nullable String permission) {}
+      OutboxEvent event,
+      @Nullable String role,
+      @Nullable String permission,
+      @Nullable String effect,
+      @Nullable String before,
+      @Nullable String after,
+      @Nullable UUID actor) {}
 }
