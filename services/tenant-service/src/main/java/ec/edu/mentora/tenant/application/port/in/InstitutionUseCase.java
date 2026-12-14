@@ -15,6 +15,12 @@ public interface InstitutionUseCase {
    */
   Institution read(UUID institutionId);
 
+  /** The logo of the institution, or null when it has none. */
+  @Nullable String logo(UUID institutionId);
+
+  /** Keeps the logo; an empty one removes it. It must be acceptable to {@code Logo}. */
+  void changeLogo(UUID institutionId, @Nullable UUID authorId, String logo);
+
   /**
    * Applies the correction and records each changed field in the history. The correction that
    * leaves the AMIE, funding, regime, district and area written also registers the institution,

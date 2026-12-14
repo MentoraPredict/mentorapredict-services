@@ -11,6 +11,7 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
+import ec.edu.mentora.tenant.domain.institution.Logo;
 import ec.edu.mentora.tenant.domain.institution.OfferType;
 import ec.edu.mentora.tenant.domain.institution.Regime;
 import ec.edu.mentora.tenant.interfaces.rest.api.InstitutionApi;
@@ -25,10 +26,12 @@ import ec.edu.mentora.tenant.interfaces.rest.model.RegimeCode;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** REST adapter for the data of the institution of the installation. */
 @RestController
@@ -42,15 +45,29 @@ public class InstitutionController implements InstitutionApi {
 
   @Override
   public ResponseEntity<InstitutionData> readInstitution() {
-    return ResponseEntity.ok(data(institutions.read(TenantContext.require())));
+    UUID institution = TenantContext.require();
+    return ResponseEntity.ok(
+        data(institutions.read(institution)).logo(institutions.logo(institution)));
   }
 
   @Override
   public ResponseEntity<InstitutionData> correctInstitution(InstitutionCorrection request) {
+    UUID institution = TenantContext.require();
+    String logo = request.getLogo();
+    // Refused before anything is corrected, so a bad logo leaves the institution as it was.
+    if (logo != null && !Logo.acceptable(logo)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    }
     CorrectionResult result =
-        institutions.correct(TenantContext.require(), SignedInUser.id(), correction(request));
+        institutions.correct(institution, SignedInUser.id(), correction(request));
+    if (result.outcome() == CorrectionResult.Outcome.CORRECTED && logo != null) {
+      institutions.changeLogo(institution, SignedInUser.id(), logo);
+    }
     return switch (result.outcome()) {
-      case CORRECTED -> ResponseEntity.ok(data(Objects.requireNonNull(result.institution())));
+      case CORRECTED ->
+          ResponseEntity.ok(
+              data(Objects.requireNonNull(result.institution()))
+                  .logo(institutions.logo(institution)));
       case FUNDING_CONFLICTS_WITH_MODULE ->
           throw rejection(
               "FUNDING_CONFLICTS_WITH_MODULE", "The funding does not allow a module that is on");

@@ -4,6 +4,7 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import ec.edu.mentora.tenant.application.ServiceUnavailableException;
 import ec.edu.mentora.tenant.application.port.in.ReadInstitutionIdUseCase;
 import ec.edu.mentora.tenant.application.port.out.InstitutionStorePort;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -13,6 +14,9 @@ import org.jspecify.annotations.Nullable;
  * installed nothing is kept, so a later request tries again.
  */
 @UseCase
+@SuppressFBWarnings(
+    value = "EI2",
+    justification = "The constructor receives collaborators (ports), not values that can leak.")
 public final class ReadInstitutionId implements ReadInstitutionIdUseCase {
   private final InstitutionStorePort store;
   private final AtomicReference<@Nullable UUID> known = new AtomicReference<>();

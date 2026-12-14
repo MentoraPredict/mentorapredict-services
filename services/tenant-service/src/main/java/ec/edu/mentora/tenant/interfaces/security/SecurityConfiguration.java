@@ -91,6 +91,8 @@ class SecurityConfiguration {
           .hasRole("ADM")
           .requestMatchers(HttpMethod.PATCH, "/v1/institution")
           .hasRole("ADM")
+          .requestMatchers("/v1/institution/history", "/v1/modules/*/history")
+          .hasRole("ADM")
           // The names of the active modules: anybody of the institution, whatever their roles.
           .requestMatchers(HttpMethod.GET, "/v1/modules")
           .hasAuthority(InstitutionRoles.MEMBER)

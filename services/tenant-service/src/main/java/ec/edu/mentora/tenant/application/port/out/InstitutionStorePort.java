@@ -26,6 +26,15 @@ public interface InstitutionStorePort {
 
   List<InstitutionModule> modules(UUID institutionId);
 
+  /** The logo, or empty when the institution has none. */
+  Optional<String> logo(UUID institutionId);
+
+  /**
+   * Keeps or, when it is null, removes the logo, with its history entry, which never holds the
+   * image. Nothing changes and nothing is written when it is the one there already was.
+   */
+  void replaceLogo(UUID institutionId, @Nullable String logo, @Nullable UUID authorId, Instant at);
+
   /**
    * Replaces the data of the institution and adds one history entry per changed field, all or
    * nothing. With the institution, its modules and its grading periods locked, first checks that

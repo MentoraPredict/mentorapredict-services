@@ -28,6 +28,11 @@ class PersistenceConfiguration {
   }
 
   @Bean
+  JdbcHistoryStore historyStore(InstitutionJdbc db) {
+    return new JdbcHistoryStore(db);
+  }
+
+  @Bean
   JdbcParameterStore parameterStore(InstitutionJdbc db) {
     return new JdbcParameterStore(db);
   }

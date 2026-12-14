@@ -7,6 +7,7 @@ import ec.edu.mentora.tenant.application.port.out.InstitutionStorePort;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
 import ec.edu.mentora.tenant.domain.institution.ModuleChange;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules.Verdict;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,9 @@ import org.jspecify.annotations.Nullable;
  * Reads the modules of the institution and turns them on or off under the rules of the catalogue.
  */
 @UseCase
+@SuppressFBWarnings(
+    value = "EI2",
+    justification = "The constructor receives collaborators (ports), not values that can leak.")
 public final class ManageModules implements ModuleUseCase {
   private final InstitutionStorePort store;
   private final Clock clock;

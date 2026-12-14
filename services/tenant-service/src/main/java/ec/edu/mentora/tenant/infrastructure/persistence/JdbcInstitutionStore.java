@@ -2,31 +2,23 @@ package ec.edu.mentora.tenant.infrastructure.persistence;
 
 import ec.edu.mentora.platform.tenant.TenantScope;
 import ec.edu.mentora.tenant.application.port.out.InstitutionStorePort;
-import ec.edu.mentora.tenant.domain.institution.Area;
 import ec.edu.mentora.tenant.domain.institution.CorrectionVerdict;
-import ec.edu.mentora.tenant.domain.institution.EducationModel;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
-import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
 import ec.edu.mentora.tenant.domain.institution.InstitutionRegistered;
-import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
 import ec.edu.mentora.tenant.domain.institution.ModuleChange;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules.Verdict;
-import ec.edu.mentora.tenant.domain.institution.OfferType;
-import ec.edu.mentora.tenant.domain.institution.Regime;
 import ec.edu.mentora.tenant.domain.institution.SchoolCalendar;
 import ec.edu.mentora.tenant.domain.parameter.GradingPeriodsRules;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
 import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -117,7 +109,7 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
                     "select tenant_id, name, amie, funding, regime, education_model, offer_type,"
                         + " district, area, status, registered_at"
                         + " from ten.institution where tenant_id = ?",
-                    JdbcInstitutionStore::institution,
+                    InstitutionRows::institution,
                     institutionId)
                 .stream()
                 .findFirst());
@@ -138,6 +130,45 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
                             row.getBoolean("contracted"),
                             row.getBoolean("enabled")),
                     institutionId));
+  }
+
+  @Override
+  public Optional<String> logo(UUID institutionId) {
+    return inInstitution(
+        institutionId,
+        () ->
+            db
+                .jdbc()
+                .query(
+                    "select coalesce(logo, '') from ten.institution where tenant_id = ?",
+                    (row, number) -> row.getString(1),
+                    institutionId)
+                .stream()
+                .filter(logo -> !logo.isEmpty())
+                .findFirst());
+  }
+
+  @Override
+  public void replaceLogo(
+      UUID institutionId, @Nullable String logo, @Nullable UUID authorId, Instant at) {
+    inInstitution(
+        institutionId,
+        () -> {
+          int changed =
+              db.jdbc()
+                  .update(
+                      "update ten.institution set logo = ?, updated_at = ?"
+                          + " where tenant_id = ? and logo is distinct from ?",
+                      logo,
+                      Timestamp.from(at),
+                      institutionId,
+                      logo);
+          if (changed > 0) {
+            recordChanges(
+                institutionId, List.of(new FieldChange("logo", null, null)), authorId, at);
+          }
+          return Boolean.TRUE;
+        });
   }
 
   @Override
@@ -339,26 +370,6 @@ final class JdbcInstitutionStore implements InstitutionStorePort {
   /** Runs the operation as the institution, whoever asks: an API request or the startup sync. */
   private <T> T inInstitution(UUID institutionId, Supplier<T> operation) {
     return TenantScope.enTenant(institutionId, () -> db.run(institutionId, operation));
-  }
-
-  private static Institution institution(ResultSet row, int number) throws SQLException {
-    return new Institution(
-        row.getObject("tenant_id", UUID.class),
-        new InstitutionProfile(
-            row.getString("name"),
-            row.getString("amie"),
-            new Classification(
-                parse(Funding.class, row.getString("funding")),
-                parse(Regime.class, row.getString("regime")),
-                parse(EducationModel.class, row.getString("education_model")),
-                parse(OfferType.class, row.getString("offer_type"))),
-            new Location(row.getString("district"), parse(Area.class, row.getString("area")))),
-        InstitutionStatus.valueOf(row.getString("status")),
-        instant(row.getTimestamp("registered_at")));
-  }
-
-  private static @Nullable Instant instant(@Nullable Timestamp value) {
-    return value == null ? null : value.toInstant();
   }
 
   static <E extends Enum<E>> @Nullable E parse(Class<E> type, @Nullable String value) {
