@@ -18,6 +18,7 @@ import ec.edu.mentora.aca.application.port.in.CrearNivelUseCase;
 import ec.edu.mentora.aca.application.port.in.ValidarNivelActivoUseCase;
 import ec.edu.mentora.aca.application.port.out.GradoCursoRepositoryPort;
 import ec.edu.mentora.aca.application.port.out.NivelEducativoRepositoryPort;
+import ec.edu.mentora.aca.application.port.out.ParaleloGrupoRepositoryPort;
 import ec.edu.mentora.platform.id.IdGenerator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,8 +46,9 @@ class ConfiguracionConsultarNiveles {
 @Profile("!test")
 class ConfiguracionActualizarNivel {
   @Bean
-  ActualizarNivelUseCase actualizarNivel(NivelEducativoRepositoryPort niveles) {
-    return new ActualizarNivelService(niveles);
+  ActualizarNivelUseCase actualizarNivel(
+      NivelEducativoRepositoryPort niveles, GradoCursoRepositoryPort cursos) {
+    return new ActualizarNivelService(niveles, cursos);
   }
 }
 
@@ -94,7 +96,9 @@ class ConfiguracionConsultarCursoActivo {
 class ConfiguracionActualizarCurso {
   @Bean
   ActualizarCursoUseCase actualizarCurso(
-      GradoCursoRepositoryPort cursos, NivelEducativoRepositoryPort niveles) {
-    return new ActualizarCursoService(cursos, niveles);
+      GradoCursoRepositoryPort cursos,
+      NivelEducativoRepositoryPort niveles,
+      ParaleloGrupoRepositoryPort grupos) {
+    return new ActualizarCursoService(cursos, niveles, grupos);
   }
 }

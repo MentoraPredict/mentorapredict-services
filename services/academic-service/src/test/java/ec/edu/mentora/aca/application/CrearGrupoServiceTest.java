@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 
 import ec.edu.mentora.aca.application.port.in.CrearGrupoCommand;
 import ec.edu.mentora.aca.application.port.in.ValidarCreacionGrupoUseCase;
+import ec.edu.mentora.aca.application.port.out.EventosAcademicosPort;
 import ec.edu.mentora.aca.application.port.out.ParaleloGrupoRepositoryPort;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ class CrearGrupoServiceTest {
     ValidarCreacionGrupoUseCase validador = mock(ValidarCreacionGrupoUseCase.class);
 
     var result =
-        new CrearGrupoService(grupos, validador, () -> GROUP_ID)
+        new CrearGrupoService(grupos, validador, () -> GROUP_ID, mock(EventosAcademicosPort.class))
             .crear(new CrearGrupoCommand(PERIOD_ID, COURSE_ID, "A", 30));
 
     verify(validador).validar(PERIOD_ID, COURSE_ID);

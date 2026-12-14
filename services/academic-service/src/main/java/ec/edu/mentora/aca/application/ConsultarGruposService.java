@@ -1,6 +1,8 @@
 package ec.edu.mentora.aca.application;
 
 import ec.edu.mentora.aca.application.port.in.ConsultarGruposUseCase;
+import ec.edu.mentora.aca.application.port.in.PaginaAcademica;
+import ec.edu.mentora.aca.application.port.in.SolicitudPagina;
 import ec.edu.mentora.aca.application.port.out.ParaleloGrupoRepositoryPort;
 import ec.edu.mentora.aca.application.port.out.PeriodoAcademicoRepositoryPort;
 import ec.edu.mentora.aca.domain.ParaleloGrupo;
@@ -39,5 +41,22 @@ public class ConsultarGruposService implements ConsultarGruposUseCase {
   public List<ParaleloGrupo> listarTodos() {
     TenantContext.require();
     return grupos.listar();
+  }
+
+  @Override
+  public PaginaAcademica<ParaleloGrupo> pagina(SolicitudPagina solicitud) {
+    TenantContext.require();
+    return PaginasAcademicas.crear(grupos.pagina(solicitud), solicitud, ParaleloGrupo::id);
+  }
+
+  @Override
+  public PaginaAcademica<ParaleloGrupo> paginaPorPeriodo(
+      UUID periodoId, SolicitudPagina solicitud) {
+    TenantContext.require();
+    if (periodos.buscar(periodoId).isEmpty()) {
+      throw new RecursoAcademicoNoEncontradoException("academic period");
+    }
+    return PaginasAcademicas.crear(
+        grupos.paginaPorPeriodo(periodoId, solicitud), solicitud, ParaleloGrupo::id);
   }
 }

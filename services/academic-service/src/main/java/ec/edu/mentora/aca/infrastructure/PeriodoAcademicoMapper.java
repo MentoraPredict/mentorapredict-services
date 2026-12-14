@@ -17,7 +17,8 @@ final class PeriodoAcademicoMapper {
               rs.getString("nombre"),
               rs.getObject("fecha_inicio", LocalDate.class),
               rs.getObject("fecha_fin", LocalDate.class),
-              EstadoPeriodoAcademico.valueOf(rs.getString("estado")));
+              EstadoPeriodoAcademico.valueOf(rs.getString("estado")),
+              rs.getLong("version"));
 
   private PeriodoAcademicoMapper() {}
 }

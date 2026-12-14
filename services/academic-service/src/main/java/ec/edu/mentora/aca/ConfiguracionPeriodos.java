@@ -2,12 +2,18 @@ package ec.edu.mentora.aca;
 
 import ec.edu.mentora.aca.application.ActivarPeriodoService;
 import ec.edu.mentora.aca.application.ActualizarPeriodoService;
+import ec.edu.mentora.aca.application.AnularPeriodoService;
+import ec.edu.mentora.aca.application.CerrarPeriodoService;
 import ec.edu.mentora.aca.application.ConsultarPeriodosService;
 import ec.edu.mentora.aca.application.CrearPeriodoService;
 import ec.edu.mentora.aca.application.port.in.ActivarPeriodoUseCase;
 import ec.edu.mentora.aca.application.port.in.ActualizarPeriodoUseCase;
+import ec.edu.mentora.aca.application.port.in.AnularPeriodoUseCase;
+import ec.edu.mentora.aca.application.port.in.CerrarPeriodoUseCase;
 import ec.edu.mentora.aca.application.port.in.ConsultarPeriodosUseCase;
 import ec.edu.mentora.aca.application.port.in.CrearPeriodoUseCase;
+import ec.edu.mentora.aca.application.port.out.EventosAcademicosPort;
+import ec.edu.mentora.aca.application.port.out.ParaleloGrupoRepositoryPort;
 import ec.edu.mentora.aca.application.port.out.PeriodoAcademicoRepositoryPort;
 import ec.edu.mentora.platform.id.IdGenerator;
 import org.springframework.context.annotation.Bean;
@@ -45,7 +51,22 @@ class ConfiguracionActualizarPeriodo {
 @Profile("!test")
 class ConfiguracionActivarPeriodo {
   @Bean
-  ActivarPeriodoUseCase activarPeriodo(PeriodoAcademicoRepositoryPort repositorio) {
-    return new ActivarPeriodoService(repositorio);
+  ActivarPeriodoUseCase activarPeriodo(
+      PeriodoAcademicoRepositoryPort repositorio, EventosAcademicosPort eventos) {
+    return new ActivarPeriodoService(repositorio, eventos);
+  }
+
+  @Bean
+  CerrarPeriodoUseCase cerrarPeriodo(
+      PeriodoAcademicoRepositoryPort periodos,
+      ParaleloGrupoRepositoryPort grupos,
+      EventosAcademicosPort eventos) {
+    return new CerrarPeriodoService(periodos, grupos, eventos);
+  }
+
+  @Bean
+  AnularPeriodoUseCase anularPeriodo(
+      PeriodoAcademicoRepositoryPort periodos, ParaleloGrupoRepositoryPort grupos) {
+    return new AnularPeriodoService(periodos, grupos);
   }
 }

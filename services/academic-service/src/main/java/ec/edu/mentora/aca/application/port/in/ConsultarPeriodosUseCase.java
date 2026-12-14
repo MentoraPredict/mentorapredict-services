@@ -8,4 +8,6 @@ public interface ConsultarPeriodosUseCase {
   PeriodoAcademico consultar(UUID id);
 
   List<PeriodoAcademico> listar();
+
+  PaginaAcademica<PeriodoAcademico> pagina(SolicitudPagina solicitud);
 }

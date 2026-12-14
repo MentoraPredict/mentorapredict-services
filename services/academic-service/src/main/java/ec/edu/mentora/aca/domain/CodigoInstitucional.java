@@ -11,5 +11,8 @@ public record CodigoInstitucional(String valor) {
     if (valor.isBlank()) {
       throw new ExcepcionDominioAcademico("Institutional code is required");
     }
+    if (valor.codePointCount(0, valor.length()) > 64) {
+      throw new ExcepcionDominioAcademico("Institutional code exceeds 64 characters");
+    }
   }
 }

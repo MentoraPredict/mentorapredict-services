@@ -17,12 +17,11 @@ public class ActualizarPeriodoService implements ActualizarPeriodoUseCase {
   public PeriodoAcademico actualizar(ActualizarPeriodoCommand command) {
     TenantContext.require();
     PeriodoAcademico existente =
-        periodos
-            .buscar(command.id())
-            .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("academic period"));
+        ValidacionPeriodo.planificado(periodos, command.id(), command.versionEsperada());
     PeriodoAcademico actualizado = existente.actualizar(command.datosDominio());
-    if (periodos.actualizarSiPlanificado(actualizado) != 1) {
-      throw new ConflictoAcademicoException("The academic period changed concurrently");
+    if (periodos.actualizarSiPlanificado(actualizado, command.versionEsperada()) != 1) {
+      ValidacionPeriodo.planificado(periodos, command.id(), command.versionEsperada());
+      throw new VersionPeriodoObsoletaException();
     }
     return actualizado;
   }

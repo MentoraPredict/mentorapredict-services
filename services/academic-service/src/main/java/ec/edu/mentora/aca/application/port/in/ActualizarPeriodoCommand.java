@@ -6,7 +6,18 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record ActualizarPeriodoCommand(
-    UUID id, String codigo, String nombre, LocalDate fechaInicio, LocalDate fechaFin) {
+    UUID id,
+    String codigo,
+    String nombre,
+    LocalDate fechaInicio,
+    LocalDate fechaFin,
+    long versionEsperada) {
+  public ActualizarPeriodoCommand {
+    if (versionEsperada < 0) {
+      throw new IllegalArgumentException("Expected version cannot be negative");
+    }
+  }
+
   public DatosPeriodoAcademico datosDominio() {
     return new DatosPeriodoAcademico(
         new CodigoInstitucional(codigo), nombre, fechaInicio, fechaFin);

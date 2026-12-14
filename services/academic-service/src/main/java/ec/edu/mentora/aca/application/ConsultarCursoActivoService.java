@@ -6,6 +6,7 @@ import ec.edu.mentora.aca.application.port.out.NivelEducativoRepositoryPort;
 import ec.edu.mentora.aca.domain.GradoCurso;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
 
 public class ConsultarCursoActivoService implements ConsultarCursoActivoUseCase {
   private final GradoCursoRepositoryPort cursos;
@@ -18,6 +19,7 @@ public class ConsultarCursoActivoService implements ConsultarCursoActivoUseCase 
   }
 
   @Override
+  @Transactional
   public GradoCurso obtenerActivo(UUID id) {
     TenantContext.require();
     GradoCurso curso =
@@ -26,10 +28,18 @@ public class ConsultarCursoActivoService implements ConsultarCursoActivoUseCase 
             .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("grade or course"));
     var nivel =
         niveles
-            .buscar(curso.nivelEducativoId())
+            .buscarParaValidar(curso.nivelEducativoId())
             .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("education level"));
+    curso =
+        cursos
+            .buscarParaValidar(id)
+            .orElseThrow(() -> new RecursoAcademicoNoEncontradoException("grade or course"));
+    if (!curso.nivelEducativoId().equals(nivel.id())) {
+      throw new CambioConcurrenteException("The course changed concurrently");
+    }
     if (!curso.puedeRecibirGrupos() || !nivel.puedeRecibirCursos()) {
-      throw new ConflictoAcademicoException("An inactive course or level cannot receive groups");
+      throw new EstadoAcademicoIncompatibleException(
+          "An inactive course or level cannot receive groups");
     }
     return curso;
   }
