@@ -13,6 +13,7 @@ LOAD_TEST_ACCOUNT = "pruebascarga"
 REALM = "mentora"
 # The database of identity-service in AWS: RDS reserves the word "identity".
 IDENTITY_DATABASE = "idn"
+TENANT_DATABASE = "ten"
 # The port of the tunnel to the administration console of Keycloak.
 CONSOLE_PORT = 8180
 # Production runs in the first region and is rebuilt in the second if the first one fails.
@@ -23,6 +24,7 @@ RECOVERY_VAULT = "mp-prod-usw2-recovery"
 DATABASES = {
     "identity": ":cluster:mp-prod-use1-idn-db",
     "keycloak": ":cluster:mp-prod-use1-kc-db",
+    "tenant": ":cluster:mp-prod-use1-ten-db",
     "n8n": ":db:mp-prod-use1-n8n-db",
 }
 # The client of Keycloak whose address of return is the public one of the environment.
@@ -35,6 +37,7 @@ SHARED_SOURCES = ("libs", "build-logic", "gradle", "config", "settings.gradle.kt
                   "build.gradle.kts", "gradle.properties", "gradlew")
 IMAGE_SOURCES = {
     "identity-service": ("services/identity-service",) + SHARED_SOURCES,
+    "tenant-service": ("services/tenant-service",) + SHARED_SOURCES,
     "eureka-server": ("services/eureka-server",) + SHARED_SOURCES,
     "keycloak": ("infra/keycloak",),
 }
@@ -46,6 +49,7 @@ STATE_KEYS = {
     "57-connectivity": "57-connectivity/terraform.tfstate",
     "60-platform": "60-platform/terraform.tfstate",
     "62-brokers": "62-brokers/terraform.tfstate",
+    "64-tenant-data": "64-tenant-data/terraform.tfstate",
     "65-n8n": "65-n8n/terraform.tfstate",
     "66-identity-data": "66-identity-data/terraform.tfstate",
     "67-keycloak-data": "67-keycloak-data/terraform.tfstate",
@@ -209,6 +213,41 @@ def identity_service(settings: Settings, image: str, identity: dict, secrets: di
     return service
 
 
+def tenant_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -> dict:
+    return keycloak_data(settings, net, bastion, backup)
+
+
+def tenant_service(settings: Settings, image: str, tenant: dict, identity: dict, secrets: dict,
+                   alb_dns: str) -> dict:
+    """It reaches identity-service through the internal ALB, for its keys and the denials.
+
+    Only the tokens of identity-service are accepted, as in the authorizer: Keycloak is not set.
+    """
+    return {
+        "image": image,
+        "port": 8080,
+        "cpu": 512,
+        "memory": 1024,
+        "desired_count": 2 if settings.production else 1,
+        "health_check_grace_seconds": 180,
+        "environment": {
+            "SPRING_PROFILES_ACTIVE": settings.name,
+            "DB_URL": f"jdbc:postgresql://{tenant['database_address']}:5432/{TENANT_DATABASE}?sslmode=require",
+            "DB_USER": "ten_app",
+            "DB_MIGRATION_USER": "ten_migrator",
+            "TEN_IDENTITY_ISSUER": settings.issuer,
+            "TEN_IDENTITY_JWKS_URI": f"http://{alb_dns}/oauth2/jwks",
+            "MENTORA_PERMISSIONS_IDENTITY_URL": f"http://{alb_dns}",
+        },
+        "secrets": {
+            "DB_PASSWORD": secrets["TEN_DB_PASSWORD"],
+            "DB_MIGRATION_PASSWORD": secrets["TEN_DB_MIGRATION_PASSWORD"],
+            # The same Valkey identity-service writes to, which the authorizer reads.
+            "TEN_VALKEY_URL": f"{identity['valkey_secret_arn']}:url::",
+        },
+    }
+
+
 def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: dict,
                      public: dict) -> dict:
     return {
@@ -239,12 +278,13 @@ def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: di
 
 
 def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycloak: dict,
-             images: dict, secrets: dict, public: dict | None = None,
+             tenant: dict, images: dict, secrets: dict, public: dict | None = None,
              alb_dns: str | None = None) -> dict:
     """60-platform. Without the public addresses only identity-service and the ALB are created.
 
     Keycloak needs the address API Gateway gives, and API Gateway needs the ALB: the first start
-    goes through this function twice.
+    goes through this function twice. tenant-service waits for the second too: it needs the
+    address of the ALB to reach identity-service.
     """
     services = {"identity-service": identity_service(
         settings, images["identity-service"], identity, secrets)}
@@ -272,13 +312,26 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
         connections["keycloak-database"] = {
             "service": "keycloak", "port": 5432,
             "security_group_id": keycloak["database_security_group_id"]}
+        services["tenant-service"] = tenant_service(
+            settings, images["tenant-service"], tenant, identity, secrets, alb_dns)
+        # Before the /v1/* of identity-service. A rule of the ALB takes five patterns at most.
+        routes["tenant-service"] = {
+            "path_patterns": ["/v1/institution", "/v1/modules*", "/v1/module-settings",
+                              "/v1/parameters*"],
+            "priority": 5}
+        connections["tenant-database"] = {
+            "service": "tenant-service", "port": 5432,
+            "security_group_id": tenant["database_security_group_id"]}
+        connections["tenant-valkey"] = {
+            "service": "tenant-service", "port": 6379,
+            "security_group_id": identity["valkey_security_group_id"]}
     return platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
         "execution_role_arn": settings.lab_role,
         "services": services,
         "alb": {"listener_port": 80, "routes": routes},
-        "alb_callers": ["identity-service"],
+        "alb_callers": ["identity-service"] + (["tenant-service"] if public else []),
         "bastion_security_group_id": bastion["security_group_id"],
         "data_connections": connections,
     }
