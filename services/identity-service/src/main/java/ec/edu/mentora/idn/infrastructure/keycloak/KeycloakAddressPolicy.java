@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 final class KeycloakAddressPolicy {
+  // The fixed address of the metadata service of AWS, which must be refused.
+  @SuppressWarnings("java:S1313")
   private static final String AWS_METADATA_IPV6 = "fd00:ec2:0:0:0:0:0:254";
 
   private final Set<String> listed;
@@ -24,7 +26,7 @@ final class KeycloakAddressPolicy {
   KeycloakAddressPolicy(@Value("${mentora.keycloak.allowed-base-urls:}") String listed) {
     this.listed =
         Arrays.stream(listed.split(",", -1))
-            .map(value -> value.strip().replaceAll("/+$", ""))
+            .map(value -> KeycloakConnection.withoutTrailingSlashes(value.strip()))
             .filter(value -> !value.isEmpty())
             .collect(Collectors.toUnmodifiableSet());
   }

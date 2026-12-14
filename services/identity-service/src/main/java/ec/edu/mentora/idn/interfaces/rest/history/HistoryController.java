@@ -74,8 +74,9 @@ public class HistoryController implements HistoryApi {
       if (entry.author().username() != null) {
         item.setAuthorName(entry.author().username());
       }
-      if (content.action() != null) {
-        item.setAction(HistoryItem.ActionEnum.valueOf(content.action().name()));
+      var action = content.action();
+      if (action != null) {
+        item.setAction(HistoryItem.ActionEnum.valueOf(action.name()));
       }
       if (content.note() != null) {
         item.setNote(content.note());

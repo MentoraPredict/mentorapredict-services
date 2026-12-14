@@ -39,6 +39,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
 
+  // Why CSRF is off is said where it is turned off.
+  @SuppressWarnings("java:S4502")
   @Bean
   SecurityFilterChain apiSecurity(
       HttpSecurity http,

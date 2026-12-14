@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+@SuppressWarnings("java:S2187") // Its tests are in the @Nested classes.
 class ManageAccessProvidersTest {
 
   private final UUID institution = UUID.randomUUID();
