@@ -23,6 +23,14 @@ dependencies {
     implementation(libs.grpc.stub)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
+
+    // Security: raises the compression libraries of the Kafka client. Remove them, with their
+    // entries of the catalog, when Spring Boot brings these versions or later ones.
+    constraints {
+        runtimeOnly(libs.lz4.java)
+        runtimeOnly(libs.snappy.java)
+    }
+
     testImplementation(project(":libs:arch-rules"))
     testImplementation(project(":libs:testing"))
     // Actuator metrics are exercised over the web layer by the outbox integration test.
