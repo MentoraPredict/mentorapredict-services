@@ -128,8 +128,11 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           # The libraries are mounted on the same path, so that the analysis resolves their types.
+          # The work folder goes in the repository: the one of the image belongs to its own user, and
+          # the summary reads report-task.txt from there.
           docker run --rm --user "$(id -u):$(id -g)" \
             --env SONAR_HOST_URL --env SONAR_TOKEN --env SONAR_USER_HOME=/tmp/sonar \
+            --env SCANNER_WORKDIR_PATH=/usr/src/.scannerwork \
             --volume "$GITHUB_WORKSPACE:/usr/src" --volume "$HOME/.gradle:$HOME/.gradle:ro" \
             sonarsource/sonar-scanner-cli:12.3.1.4302_8.3.1 \
             -Dsonar.java.libraries="$HOME/.gradle/caches/**/*.jar" \
