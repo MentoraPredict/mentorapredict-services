@@ -98,18 +98,34 @@ class JwtJwksPostgresIT extends BaseGrpcPostgresIT {
   }
 
   private static String token(KeyPair clave, UUID tenant, String aud, long exp) throws Exception {
+    return tokenConDatos(clave, tenant, new DatosToken(aud, "TEST", exp));
+  }
+
+  static String tokenConRol(KeyPair clave, UUID tenant, String rol) throws Exception {
+    return tokenConDatos(
+        clave,
+        tenant,
+        new DatosToken(AUDIENCIA, rol, Instant.now().plusSeconds(600).getEpochSecond()));
+  }
+
+  private record DatosToken(String audiencia, String rol, long expiracion) {}
+
+  private static String tokenConDatos(KeyPair clave, UUID tenant, DatosToken datos)
+      throws Exception {
     long iat = Instant.now().minusSeconds(5).getEpochSecond();
     String claims =
         "{\"iss\":\""
             + ISSUER
             + "\",\"aud\":[\""
-            + aud
+            + datos.audiencia()
             + "\"],\"sub\":\"actor\",\"tid\":\""
             + tenant
-            + "\",\"roles\":[\"TEST\"],\"jti\":\"j\",\"sid\":\"s\",\"azp\":\"a\",\"idp\":\"i\",\"iat\":"
+            + "\",\"roles\":[\""
+            + datos.rol()
+            + "\"],\"jti\":\"j\",\"sid\":\"s\",\"azp\":\"a\",\"idp\":\"i\",\"iat\":"
             + iat
             + ",\"exp\":"
-            + exp
+            + datos.expiracion()
             + "}";
     String entrada =
         codificar("{\"alg\":\"RS256\",\"typ\":\"JWT\",\"kid\":\"test\"}") + "." + codificar(claims);
