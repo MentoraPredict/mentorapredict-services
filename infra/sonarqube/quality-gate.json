@@ -1,15 +1,26 @@
 {
-  "project": {
-    "key": "mentorapredict-services",
-    "name": "MentoraPredict services"
-  },
+  "projects": [
+    { "key": "mentorapredict-services", "name": "MentoraPredict services" },
+    { "key": "mentorapredict-clients", "name": "MentoraPredict clients" }
+  ],
   "newCodeDays": 30,
+  "complexity": {
+    "profile": "Mentora",
+    "limit": 10,
+    "rules": {
+      "java": "java:S1541",
+      "js": "javascript:S1541",
+      "ts": "typescript:S1541",
+      "py": "python:FunctionComplexity"
+    }
+  },
   "gate": {
     "name": "Mentora",
     "conditions": [
       { "metric": "new_coverage", "op": "LT", "error": "80" },
       { "metric": "new_duplicated_lines_density", "op": "GT", "error": "3" },
       { "metric": "new_vulnerabilities", "op": "GT", "error": "0" },
+      { "metric": "new_blocker_violations", "op": "GT", "error": "0" },
       { "metric": "new_reliability_rating", "op": "GT", "error": "1" },
       { "metric": "new_maintainability_rating", "op": "GT", "error": "1" }
     ]

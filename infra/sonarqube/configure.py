@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Loads into a SonarQube server what quality-gate.json defines.
 
-It changes the default password of the administrator, creates the project, leaves the quality gate
-exactly as the file says and, with --token, prints a new analysis token. It can be run again: it only
-changes what differs.
+It changes the default password of the administrator, creates the projects (one for each
+repository), leaves the quality gate exactly as the file says, creates the user that analyzes and,
+with --token, prints a new token of that user. Last, it loads the quality profiles that limit the
+cyclomatic complexity of a function. It can be run again: it only changes what differs.
 
 Environment: SONAR_ADMIN_PASSWORD (required) and SONAR_URL (default http://localhost:9000).
 Only the standard library, so it runs on a new server.
@@ -13,6 +14,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import secrets
 import sys
 import time
 import urllib.error
@@ -21,6 +23,8 @@ import urllib.request
 
 DEFINITION = Path(__file__).resolve().parent / "quality-gate.json"
 TOKEN_NAME = "github-actions"
+# The user that CI analyzes with. It can only analyze and read: a leaked token does not administer.
+CI_USER = "ci"
 DEFAULT_PASSWORD = "admin"
 
 
@@ -89,7 +93,7 @@ def gate_changes(current: list[dict], wanted: list[dict]) -> list[tuple[str, dic
     return changes
 
 
-def ensure_gate(server: Server, gate: dict, project_key: str) -> None:
+def ensure_gate(server: Server, gate: dict) -> None:
     name = gate["name"]
     listed = server.call("api/qualitygates/list").get("qualitygates", [])
     if all(item["name"] != name for item in listed):
@@ -99,25 +103,71 @@ def ensure_gate(server: Server, gate: dict, project_key: str) -> None:
         if action == "create_condition":
             data = {"gateName": name, **data}
         server.call(f"api/qualitygates/{action}", data)
-    server.call("api/qualitygates/select", {"gateName": name, "projectKey": project_key})
 
 
-def new_token(server: Server, project_key: str) -> str:
-    """Replaces the previous token: only one is valid, and it can only analyze this project."""
+def ensure_ci_user(server: Server) -> None:
+    try:
+        # The password is never used: CI signs in with the token.
+        server.call("api/users/create", {"login": CI_USER, "name": "GitHub Actions",
+                                         "password": f"Aa1-{secrets.token_hex(24)}"})
+    except urllib.error.HTTPError as error:
+        if "already exists" not in error.read().decode(errors="replace"):
+            raise
+    server.call("api/permissions/add_user", {"login": CI_USER, "permission": "scan"})
+
+
+def new_token(server: Server) -> str:
+    """Replaces the previous token: only one is valid, and both repositories use it."""
+    # The first one is of a server loaded when the token was of the administrator.
     server.call("api/user_tokens/revoke", {"name": TOKEN_NAME})
+    server.call("api/user_tokens/revoke", {"login": CI_USER, "name": TOKEN_NAME})
     return server.call("api/user_tokens/generate", {
-        "name": TOKEN_NAME, "type": "PROJECT_ANALYSIS_TOKEN", "projectKey": project_key})["token"]
+        "login": CI_USER, "name": TOKEN_NAME, "type": "USER_TOKEN"})["token"]
+
+
+def ensure_profile(server: Server, name: str, language: str, rule: str, limit: int) -> None:
+    """A profile of the language, child of the default one, where the complexity rule is a blocker."""
+    query = urllib.parse.urlencode({"language": language})
+    profiles = server.call(f"api/qualityprofiles/search?{query}").get("profiles", [])
+    profile = next((item for item in profiles if item["name"] == name), None)
+    if profile is None:
+        parent = next(item["name"] for item in profiles if item.get("isDefault"))
+        profile = server.call("api/qualityprofiles/create", {"language": language, "name": name})["profile"]
+        server.call("api/qualityprofiles/change_parent", {
+            "language": language, "qualityProfile": name, "parentQualityProfile": parent})
+    # The name of the parameter changes between languages: the server says it.
+    shown = server.call("api/rules/show?" + urllib.parse.urlencode({"key": rule}))["rule"]
+    server.call("api/qualityprofiles/activate_rule", {
+        "key": profile["key"], "rule": rule, "severity": "BLOCKER",
+        "params": f"{shown['params'][0]['key']}={limit}"})
+    server.call("api/qualityprofiles/set_default", {"language": language, "qualityProfile": name})
+
+
+def load_profiles(server: Server, complexity: dict) -> list[str]:
+    """Answers what could not be loaded, so that the rest of the server stays usable."""
+    problems = []
+    for language, rule in complexity["rules"].items():
+        try:
+            ensure_profile(server, complexity["profile"], language, rule, complexity["limit"])
+        except urllib.error.HTTPError as error:
+            problems.append(f"{rule}: {error.code} {error.read().decode(errors='replace')[:300]}")
+        except (KeyError, IndexError, StopIteration) as error:
+            problems.append(f"{rule}: unexpected answer of the server ({error!r})")
+    return problems
 
 
 def load(server: Server, definition: dict, with_token: bool) -> str | None:
     wait_until_up(server)
     set_password(server)
-    project = definition["project"]
-    ensure_project(server, project)
-    ensure_gate(server, definition["gate"], project["key"])
-    server.call("api/new_code_periods/set", {"project": project["key"], "type": "NUMBER_OF_DAYS",
-                                             "value": str(definition["newCodeDays"])})
-    return new_token(server, project["key"]) if with_token else None
+    ensure_gate(server, definition["gate"])
+    for project in definition["projects"]:
+        ensure_project(server, project)
+        server.call("api/qualitygates/select",
+                    {"gateName": definition["gate"]["name"], "projectKey": project["key"]})
+        server.call("api/new_code_periods/set", {"project": project["key"], "type": "NUMBER_OF_DAYS",
+                                                 "value": str(definition["newCodeDays"])})
+    ensure_ci_user(server)
+    return new_token(server) if with_token else None
 
 
 def main(arguments: list[str]) -> None:
@@ -125,14 +175,19 @@ def main(arguments: list[str]) -> None:
     if not password:
         raise SystemExit("SONAR_ADMIN_PASSWORD is required.")
     server = Server(os.environ.get("SONAR_URL", "http://localhost:9000"), password)
+    definition = json.loads(DEFINITION.read_text(encoding="utf-8"))
     try:
-        token = load(server, json.loads(DEFINITION.read_text(encoding="utf-8")), "--token" in arguments)
+        token = load(server, definition, "--token" in arguments)
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")[:500]
         raise SystemExit(f"SonarQube answered {error.code} to {error.url}: {detail}") from None
-    print("Project and quality gate loaded.")
+    print("Projects and quality gate loaded.")
     if token:
-        print(f"SONAR_TOKEN (shown only now): {token}")
+        print(f"SONAR_TOKEN, the same for both repositories (shown only now): {token}")
+    problems = load_profiles(server, definition["complexity"])
+    if problems:
+        raise SystemExit("The complexity limit is NOT checked for:\n  " + "\n  ".join(problems))
+    print("Cyclomatic complexity limit loaded.")
 
 
 if __name__ == "__main__":
