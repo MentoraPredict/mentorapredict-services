@@ -1,0 +1,28 @@
+package ec.edu.mentora.attendance.infrastructure.outbox;
+
+import ec.edu.mentora.attendance.application.port.out.AuditPort;
+import ec.edu.mentora.attendance.application.port.out.EventoOutboxPort;
+import ec.edu.mentora.attendance.application.port.out.EventosAsistenciaPort;
+import ec.edu.mentora.attendance.application.port.out.OutboxEvent;
+import org.springframework.stereotype.Component;
+
+@Component
+class AsistenciaEventsAdapter implements EventosAsistenciaPort {
+  private final AuditPort audit;
+  private final EventoOutboxPort outbox;
+
+  AsistenciaEventsAdapter(AuditPort audit, EventoOutboxPort outbox) {
+    this.audit = audit;
+    this.outbox = outbox;
+  }
+
+  @Override
+  public void audit(AuditPort.AuditEntry entry) {
+    audit.record(entry);
+  }
+
+  @Override
+  public void publish(OutboxEvent event) {
+    outbox.guardar(event);
+  }
+}

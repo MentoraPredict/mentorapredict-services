@@ -1,0 +1,67 @@
+region                  = "us-east-1"
+environment             = "production"
+account_id              = "123456789012"
+owner                   = "module-c"
+cost_center            = "engineering"
+infrastructure_version = "replace-with-commit-sha"
+
+# Shared production network outputs. Provide three distinct data subnets in the approved VPC.
+vpc_id          = "vpc-00000000000000000"
+data_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002", "subnet-00000000000000003"]
+postgres_client_security_group_ids = [
+  "sg-replace-with-classroom-service-task",
+  "sg-replace-with-attendance-service-task"
+]
+valkey_client_security_group_ids = [
+  "sg-replace-with-classroom-service-task"
+]
+
+# Production creates one least-privilege ECS task role per service. Composition 83 only
+# consumes the ARNs from this layer's state and never creates a second role.
+create_service_roles      = true
+existing_service_role_arn = null
+
+role_name_prefix = "mentora-prod"
+ssm_prefix       = "/mentora/production/modulo-c"
+
+kms_deletion_window_in_days = 30
+
+# Initial sizing hypothesis only; replace after institution-specific load and database tests.
+rds_instance_class          = "db.r7g.large"
+rds_allocated_storage       = 200
+rds_max_allocated_storage   = 1000
+rds_backup_retention_period = 35
+rds_multi_az                = true
+rds_deletion_protection     = true
+rds_skip_final_snapshot     = false
+rds_master_username         = "mentora_admin"
+rds_ca_cert_identifier      = "rds-ca-rsa2048-g1"
+
+valkey_node_type                = "cache.r7g.large"
+valkey_num_cache_clusters       = 3
+valkey_engine_version           = "7.2"
+valkey_snapshot_retention_limit = 35
+
+# Replace with approved production MSK bootstrap servers and cluster ARN.
+kafka_bootstrap_brokers = "replace-with-production-msk-bootstrap:9098"
+kafka_cluster_arn       = "arn:aws:kafka:us-east-1:123456789012:cluster/replace-with-cluster-name/replace-with-cluster-uuid"
+
+additional_kafka_read_topics = {
+  AUL = [
+    "mp.peo.persona.v1",
+    "mp.enr.matricula.v1",
+    "mp.aca.paralelo.v1",
+    "mp.aca.distributivo.v1",
+    "mp.aca.periodo.v1",
+    "mp.aca.horario.v1"
+  ]
+}
+
+# Every Kafka-enabled service declares its exact consumer-group prefix.
+service_overrides = {
+  AUL = { kafka_consumer_group_prefix = "modulo-c.classroom-service.consumidor." }
+  ATT = { kafka_consumer_group_prefix = "modulo-c.attendance-service.consumidor." }
+}
+
+
+rotation_lambda_arn = null

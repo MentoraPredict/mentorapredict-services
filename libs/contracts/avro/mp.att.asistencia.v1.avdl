@@ -1,0 +1,51 @@
+// Attendance event payloads for topic mp.att.asistencia.v1.
+// Event metadata (id, type, tenantId and occurredAt) belongs to the common envelope.
+@namespace("mentora.att.v1")
+protocol AsistenciaEvents {
+
+  /** A teacher opened the attendance session for a classroom and date. */
+  record SesionAbierta {
+    string sesionId;
+    string aulaId;
+    string fecha;
+    timestamp_ms abiertaEn;
+  }
+
+  /** An explicit attendance state was recorded for one student. */
+  record AsistenciaRegistrada {
+    string sesionId;
+    string registroId;
+    string estudianteId;
+    string estado;
+    timestamp_ms registradaEn;
+  }
+
+  /** The attendance session was closed. */
+  record SesionCerrada {
+    string sesionId;
+    timestamp_ms cerradaEn;
+  }
+  /** A representative submitted a justification with an evidence object reference. */
+  record JustificacionSolicitada {
+    string justificationId;
+    string attendanceRecordId;
+    string representativeId;
+    string evidenceObjectKey;
+    timestamp_ms requestedAt;
+  }
+  /** A teacher or tutor approved a pending justification. */
+  record JustificacionAprobada {
+    string justificationId;
+    string attendanceRecordId;
+    string reviewerId;
+    timestamp_ms reviewedAt;
+  }
+  /** A teacher or tutor rejected a pending justification. */
+  record JustificacionRechazada {
+    string justificationId;
+    string attendanceRecordId;
+    string reviewerId;
+    string rejectionReason;
+    timestamp_ms reviewedAt;
+  }
+}

@@ -1,0 +1,22 @@
+region                          = "us-east-1"
+account_id                      = "replace-with-the-12-digit-account-id"
+environment                     = "staging"
+owner                           = "plataforma"
+cost_center                     = "replace-with-the-budget-code"
+infrastructure_version          = "replace-with-the-repository-version-tag"
+vpc_id                          = "replace-with-the-module-a-vpc-id"
+data_subnet_ids                 = ["replace-with-data-subnet-a", "replace-with-data-subnet-b"]
+postgres_client_security_group_ids = [
+  "replace-with-classroom-service-task-security-group-id",
+  "replace-with-attendance-service-task-security-group-id"
+]
+valkey_client_security_group_ids = [
+  "replace-with-classroom-service-task-security-group-id"
+]
+kafka_bootstrap_brokers           = "replace-with-the-62-brokers-kafka_bootstrap_servers"
+# QA Kafka is a single plaintext node without IAM authentication.
+kafka_cluster_arn                 = ""
+# The Learner Lab only provides LabRole. Remove these two lines on a full account.
+create_service_roles              = false
+existing_service_role_arn         = "arn:aws:iam::replace-with-the-account-id:role/LabRole"
+additional_kafka_read_topics      = {}
