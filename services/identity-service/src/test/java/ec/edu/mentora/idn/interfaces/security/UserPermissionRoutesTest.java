@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,6 +39,12 @@ class UserPermissionRoutesTest {
 
   private final UUID institution = TestInstallation.INSTITUTION;
   private final Map<String, Object> claims = TestAuthority.claims(institution);
+  private final UUID administrator = UUID.randomUUID();
+
+  @BeforeEach
+  void signIn() {
+    claims.put("sub", administrator.toString());
+  }
 
   @Test
   void listsGrantsAndDenialsApartWithTheScopesTheyCover() {
@@ -76,11 +83,20 @@ class UserPermissionRoutesTest {
     assertThat(send("DELETE", DENIAL, "").status()).isEqualTo(200);
 
     verify(permissions)
-        .put(institution, USER, new Requested(Effect.GRANT, "grd.grade.read", Set.of("c", "t")));
+        .put(
+            institution,
+            USER,
+            new Requested(Effect.GRANT, "grd.grade.read", Set.of("c", "t"), administrator));
     verify(permissions)
-        .put(institution, USER, new Requested(Effect.DENY, "grd.grade.read", Set.of()));
+        .put(
+            institution,
+            USER,
+            new Requested(Effect.DENY, "grd.grade.read", Set.of(), administrator));
     verify(permissions)
-        .put(institution, USER, new Requested(Effect.GRANT, "grd.grade.read", Set.of()));
+        .put(
+            institution,
+            USER,
+            new Requested(Effect.GRANT, "grd.grade.read", Set.of(), administrator));
     verify(permissions).remove(institution, USER, Effect.GRANT, "grd.grade.read");
     verify(permissions).remove(institution, USER, Effect.DENY, "grd.grade.read");
   }

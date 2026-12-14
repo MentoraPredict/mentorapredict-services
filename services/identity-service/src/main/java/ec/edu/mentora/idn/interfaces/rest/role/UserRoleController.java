@@ -8,6 +8,7 @@ import ec.edu.mentora.idn.application.port.in.role.UserRoleUseCase.RolesResult;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Grant;
 import ec.edu.mentora.idn.domain.role.DirectPermission;
 import ec.edu.mentora.idn.domain.role.DirectPermission.Effect;
+import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.api.UserPermissionsApi;
 import ec.edu.mentora.idn.interfaces.rest.api.UserRoleAssignmentsApi;
 import ec.edu.mentora.idn.interfaces.rest.api.UserRolesApi;
@@ -36,9 +37,13 @@ public class UserRoleController
   private final UserRoleUseCase userRoles;
   private final UserPermissionUseCase userPermissions;
 
-  public UserRoleController(UserRoleUseCase userRoles, UserPermissionUseCase userPermissions) {
+  private final SignedInUser user;
+
+  public UserRoleController(
+      UserRoleUseCase userRoles, UserPermissionUseCase userPermissions, SignedInUser user) {
     this.userRoles = userRoles;
     this.userPermissions = userPermissions;
+    this.user = user;
   }
 
   @Override
@@ -95,7 +100,8 @@ public class UserRoleController
             new Requested(
                 effect,
                 permission,
-                new HashSet<>(Objects.requireNonNullElse(request.getScopes(), List.of())))));
+                new HashSet<>(Objects.requireNonNullElse(request.getScopes(), List.of())),
+                user.id())));
   }
 
   private ResponseEntity<DirectPermissionsResponse> remove(
@@ -120,6 +126,9 @@ public class UserRoleController
       case INVALID_SCOPE ->
           throw new ResponseStatusException(
               HttpStatus.UNPROCESSABLE_CONTENT, "The scopes are not valid for the permission");
+      case OWN_PERMISSION ->
+          throw new ResponseStatusException(
+              HttpStatus.UNPROCESSABLE_CONTENT, "Nobody denies a permission to themselves");
       case USER_NOT_FOUND -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     };
   }

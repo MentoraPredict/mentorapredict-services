@@ -2,6 +2,8 @@ package ec.edu.mentora.idn.application.role;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.UserPermissionUseCase.DirectPermissionsResult;
@@ -9,12 +11,14 @@ import ec.edu.mentora.idn.application.port.in.role.UserPermissionUseCase.DirectP
 import ec.edu.mentora.idn.application.port.in.role.UserPermissionUseCase.Requested;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Scope;
 import ec.edu.mentora.idn.domain.role.DirectPermission;
 import ec.edu.mentora.idn.domain.role.DirectPermission.Effect;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -31,7 +35,10 @@ class UserPermissionsTest {
   private final InMemoryUserRoleStore store = new InMemoryUserRoleStore(institution);
   private final List<UUID> revoked = new ArrayList<>();
   private boolean unreachable;
-  private final UserPermissions permissions = new UserPermissions(store, new RecordedRevocation());
+  private final UUID administrator = UUID.randomUUID();
+  private final UserIdentityStorePort identities = mock(UserIdentityStorePort.class);
+  private final UserPermissions permissions =
+      new UserPermissions(store, new RecordedRevocation(), identities);
 
   @Test
   void aNewDenialEndsTheSessionsAndRepeatingItDoesNot() {
@@ -165,7 +172,10 @@ class UserPermissionsTest {
     UUID other = UUID.randomUUID();
 
     assertThat(permissions.read(other, user).status()).isEqualTo(Status.USER_NOT_FOUND);
-    assertThat(permissions.put(other, user, new Requested(Effect.DENY, READ, Set.of())).status())
+    assertThat(
+            permissions
+                .put(other, user, new Requested(Effect.DENY, READ, Set.of(), administrator))
+                .status())
         .isEqualTo(Status.USER_NOT_FOUND);
     assertThat(permissions.remove(other, user, Effect.DENY, READ).status())
         .isEqualTo(Status.USER_NOT_FOUND);
@@ -180,8 +190,28 @@ class UserPermissionsTest {
         .containsExactly(new DirectPermission(Effect.GRANT, READ, Set.of(Scope.INSTITUTION)));
   }
 
+  @Test
+  void nobodyDeniesAPermissionToThemselves() {
+    store.register(user, "ADM");
+    UUID account = UUID.randomUUID();
+    when(identities.findUser(
+            institution, ReadEffectivePermissions.ownAccount(institution, account)))
+        .thenReturn(Optional.of(user));
+
+    for (UUID self : List.of(user, account)) {
+      assertThat(
+              permissions
+                  .put(institution, user, new Requested(Effect.DENY, READ, Set.of(), self))
+                  .status())
+          .isEqualTo(Status.OWN_PERMISSION);
+    }
+    assertThat(permissions.read(institution, user).permissions()).isEmpty();
+    assertThat(revoked).isEmpty();
+  }
+
   private DirectPermissionsResult put(Effect effect, String permission, String... scopes) {
-    return permissions.put(institution, user, new Requested(effect, permission, Set.of(scopes)));
+    return permissions.put(
+        institution, user, new Requested(effect, permission, Set.of(scopes), administrator));
   }
 
   /** Records the users whose sessions were ended, and fails when the sessions cannot be reached. */

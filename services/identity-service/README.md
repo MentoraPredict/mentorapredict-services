@@ -478,8 +478,12 @@ when the grants or the denials do.
 An `ADM` gives and denies permissions to one user under
 `/v1/users/{userId}/permissions`. A denial wins over everything else; a grant
 names its scopes, and a denial without scopes takes them all. A change that takes
-access away ends the sessions of the user first. The routes of identity-service
-itself still decide by role, so a denial does not block them yet.
+access away ends the sessions of the user first.
+
+The administrator routes of identity-service need the role `ADM`, and each one
+also has a permission of the matrix: denying it closes that route to the person.
+Nobody can deny a permission to themselves. An emergency administrator is not a
+user, so it has no denials and can undo any of them.
 
 Giving or taking a role, and changing a direct permission, publish
 `EVT-IDN-PermisosModificados` (see

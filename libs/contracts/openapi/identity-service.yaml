@@ -1091,8 +1091,9 @@ paths:
       summary: Deniega un permiso a un usuario
       description: |
         Requiere el rol ADM. La denegación gana sobre lo que den sus roles y sus permisos
-        directos. Sin alcances deniega todos. Si la denegación quita algún alcance que antes no
-        estaba denegado, antes se revocan sus sesiones.
+        directos, también en las rutas de administración. Sin alcances deniega todos. Si la
+        denegación quita algún alcance que antes no estaba denegado, antes se revocan sus
+        sesiones. Nadie puede denegarse permisos a sí mismo.
       security:
         - bearerAuth: []
       parameters:
@@ -1131,7 +1132,9 @@ paths:
         "404":
           description: La institución no tiene ese usuario
         "422":
-          description: Ningún rol tiene el permiso, o no llega a ese alcance
+          description: |
+            Ningún rol tiene el permiso, no llega a ese alcance, o quien lo pide se lo estaría
+            denegando a sí mismo
         "503":
           description: No se pudo completar la operación. Reintente con la misma solicitud.
     delete:

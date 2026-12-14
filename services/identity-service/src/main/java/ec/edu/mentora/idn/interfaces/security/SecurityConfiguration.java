@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.interfaces.security;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
+import ec.edu.mentora.idn.application.port.in.role.PermissionDenialUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import jakarta.servlet.DispatcherType;
@@ -44,6 +45,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
 
+  private final PermissionDenialUseCase denials;
+
+  SecurityConfiguration(PermissionDenialUseCase denials) {
+    this.denials = denials;
+  }
+
   // Why CSRF is off is said where it is turned off.
   @Bean
   SecurityFilterChain apiSecurity(
@@ -69,6 +76,8 @@ class SecurityConfiguration {
                     .accessDeniedHandler(new LoggedDenial()))
         .addFilterAfter(new TenantContextFilter(), AuthorizationFilter.class)
         .addFilterAfter(new RevokedSessionFilter(sessions), TenantContextFilter.class)
+        .addFilterAfter(
+            new AdministratorRoutes.DeniedPermissionFilter(denials), RevokedSessionFilter.class)
         .build();
   }
 
@@ -202,30 +211,6 @@ class SecurityConfiguration {
           AuthorizeHttpRequestsConfigurer<HttpSecurity>
               .AuthorizationManagerRequestMatcherRegistry> {
 
-    private static final String[] ADMINISTRATOR_READS = {
-      "/v1/permissions",
-      "/v1/roles",
-      "/v1/users/{userId}/roles",
-      "/v1/users/{userId}/permissions",
-      "/v1/access-providers",
-      "/v1/keycloak-configuration",
-      "/v1/keycloak-configuration/history",
-      "/v1/keycloak-accounts",
-      "/v1/users",
-      "/v1/users/{userId}/keycloak-account",
-      "/v1/users/{userId}/history"
-    };
-    private static final String[] ADMINISTRATOR_POSTS = {
-      "/v1/accounts",
-      "/v1/administrative-accounts",
-      "/v1/local-accounts",
-      "/v1/roles",
-      "/v1/users/{userId}/session-revocations",
-      "/v1/access-providers",
-      "/v1/keycloak-configuration/test",
-      "/v1/keycloak-configuration/history",
-      "/v1/users/{userId}/history"
-    };
     private static final String[] ENTRY = {
       "/v1/emergency-sessions",
       "/v1/emergency-activations",
@@ -247,6 +232,9 @@ class SecurityConfiguration {
     public void customize(
         AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
             routes) {
+      for (AdministratorRoutes.Route route : AdministratorRoutes.ALL) {
+        routes.requestMatchers(route.method(), route.path()).hasRole("ADM");
+      }
       routes
           .dispatcherTypeMatchers(DispatcherType.ERROR)
           .permitAll()
@@ -255,27 +243,6 @@ class SecurityConfiguration {
           // Only served with the dev profile; elsewhere these answer 404.
           .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
           .permitAll()
-          .requestMatchers(HttpMethod.GET, ADMINISTRATOR_READS)
-          .hasRole("ADM")
-          .requestMatchers(HttpMethod.POST, ADMINISTRATOR_POSTS)
-          .hasRole("ADM")
-          .requestMatchers(
-              HttpMethod.PUT,
-              "/v1/access-providers",
-              "/v1/users/{userId}/roles/{role}",
-              "/v1/users/{userId}/permissions/grants/{permission}",
-              "/v1/users/{userId}/permissions/denials/{permission}",
-              "/v1/keycloak-configuration",
-              "/v1/users/{userId}/keycloak-account")
-          .hasRole("ADM")
-          .requestMatchers(
-              HttpMethod.DELETE,
-              "/v1/users/{userId}/roles/{role}",
-              "/v1/users/{userId}/permissions/grants/{permission}",
-              "/v1/users/{userId}/permissions/denials/{permission}",
-              "/v1/keycloak-configuration",
-              "/v1/users/{userId}/keycloak-account")
-          .hasRole("ADM")
           .requestMatchers(HttpMethod.GET, OPEN_READS)
           .permitAll()
           // How somebody gets, renews and gives up a token, so these cannot ask for one: they check

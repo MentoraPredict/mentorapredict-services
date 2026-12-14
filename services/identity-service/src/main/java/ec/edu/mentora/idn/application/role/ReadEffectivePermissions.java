@@ -51,12 +51,15 @@ public final class ReadEffectivePermissions implements EffectivePermissionsUseCa
 
   @Override
   public EffectivePermissions readForAccount(UUID institutionId, UUID accountId) {
-    ExternalIdentity account =
-        new ExternalIdentity(AccessProviders.ownAccountsId(institutionId), accountId.toString());
     return identities
-        .findUser(institutionId, account)
+        .findUser(institutionId, ownAccount(institutionId, accountId))
         .map(userId -> read(institutionId, userId))
         .orElseGet(() -> EffectivePermissions.of(Set.of(), List.of(), List.of()));
+  }
+
+  /** How an account of the Keycloak of the institution is known among the identities of a user. */
+  static ExternalIdentity ownAccount(UUID institutionId, UUID accountId) {
+    return new ExternalIdentity(AccessProviders.ownAccountsId(institutionId), accountId.toString());
   }
 
   private Set<String> rolesOfNoUser(UUID institutionId, UUID accountId) {

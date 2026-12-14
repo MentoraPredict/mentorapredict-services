@@ -25,8 +25,10 @@ public interface UserPermissionUseCase {
    *
    * @param scopes letters of the scopes; a grant names them, and a denial without any takes every
    *     scope the matrix has for the permission
+   * @param requestedBy the subject of the token of who asks
    */
-  record Requested(DirectPermission.Effect effect, String permission, Set<String> scopes) {
+  record Requested(
+      DirectPermission.Effect effect, String permission, Set<String> scopes, UUID requestedBy) {
     public Requested {
       scopes = Set.copyOf(scopes);
     }
@@ -53,7 +55,9 @@ public interface UserPermissionUseCase {
       /** No role has the permission, or only a base role may hold it and it was to be given. */
       UNKNOWN_PERMISSION,
       /** The matrix does not reach one of the scopes, or a grant names none. */
-      INVALID_SCOPE
+      INVALID_SCOPE,
+      /** Nobody denies a permission to themselves: they could not take it back. */
+      OWN_PERMISSION
     }
   }
 }

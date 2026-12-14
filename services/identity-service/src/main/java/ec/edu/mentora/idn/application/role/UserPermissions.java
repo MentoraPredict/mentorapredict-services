@@ -4,6 +4,7 @@ import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.UserPermissionUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase.RevokeUserSessionsResult;
+import ec.edu.mentora.idn.application.port.out.account.UserIdentityStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions;
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Scope;
@@ -33,10 +34,15 @@ public final class UserPermissions implements UserPermissionUseCase {
   private static final int ATTEMPTS = 3;
   private final UserRoleStorePort store;
   private final SessionRevocationUseCase sessions;
+  private final UserIdentityStorePort identities;
 
-  public UserPermissions(UserRoleStorePort store, SessionRevocationUseCase sessions) {
+  public UserPermissions(
+      UserRoleStorePort store,
+      SessionRevocationUseCase sessions,
+      UserIdentityStorePort identities) {
     this.store = store;
     this.sessions = sessions;
+    this.identities = identities;
   }
 
   @Override
@@ -72,7 +78,20 @@ public final class UserPermissions implements UserPermissionUseCase {
     if (named.size() != scopes.size() || (effect == Effect.GRANT && named.isEmpty())) {
       return of(DirectPermissionsResult.Status.INVALID_SCOPE);
     }
+    if (effect == Effect.DENY && isSelf(institutionId, userId, requested.requestedBy())) {
+      return of(DirectPermissionsResult.Status.OWN_PERMISSION);
+    }
     return keep(institutionId, userId, new DirectPermission(effect, permission, named), held);
+  }
+
+  /** Whether who asks is that user, directly or through the account of Keycloak linked to them. */
+  private boolean isSelf(UUID institutionId, UUID userId, UUID requestedBy) {
+    return requestedBy.equals(userId)
+        || identities
+            .findUser(
+                institutionId, ReadEffectivePermissions.ownAccount(institutionId, requestedBy))
+            .filter(userId::equals)
+            .isPresent();
   }
 
   /**
