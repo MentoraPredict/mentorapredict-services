@@ -1,5 +1,13 @@
 # Service image builds
 
+PEO and ACA use the existing image smoke-test entry point with unique, isolated
+GitHub Actions projects and an ephemeral PostgreSQL instance. The smoke reuses
+the Module B Compose definitions and database provisioning SQL; ACA receives a
+small synthetic fixture. Only the randomly named projects and their own volumes
+are removed. This checks migrations and HTTP readiness for the selected image;
+it does not activate the candidate facade, validate JWT or prove PEO–ACA TLS.
+The Module B smoke refuses to run outside a GitHub Actions CI environment.
+
 `cd.yml`, the workflow `CD`, builds on every push to `qa` each service that has a
 Dockerfile, and Keycloak from `infra/keycloak`: a merge deploys the whole
 environment (see [continuous delivery](DEPLOY.md)). It does not repeat the tests:

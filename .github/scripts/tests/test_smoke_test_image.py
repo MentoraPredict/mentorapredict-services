@@ -3,6 +3,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "smoke-test-image.py"
@@ -55,6 +56,29 @@ class SmokeTestImageTest(unittest.TestCase):
 
     def test_an_unreachable_address_is_not_ready(self):
         self.assertFalse(SMOKE.is_ready("http://127.0.0.1:1/actuator/health/readiness"))
+
+    def test_module_b_refuses_non_ci_before_calling_docker(self):
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "false", "CI": "false"}), \
+                patch.object(SMOKE.subprocess, "check_call") as docker:
+            with self.assertRaisesRegex(RuntimeError, "isolated GitHub Actions"):
+                SMOKE.smoke_module_b("people-service", None, 10)
+            docker.assert_not_called()
+
+    def test_module_b_uses_separate_projects_and_only_its_own_cleanup(self):
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true"}), \
+                patch.object(SMOKE.subprocess, "check_call"), \
+                patch.object(SMOKE.subprocess, "run") as run, \
+                patch.object(SMOKE.subprocess, "check_output", return_value="127.0.0.1:12345"), \
+                patch.object(SMOKE.subprocess, "call") as cleanup, \
+                patch.object(SMOKE, "is_ready", return_value=True):
+            SMOKE.smoke_module_b("academic-service", None, 10)
+            self.assertEqual(run.call_count, 2)  # Provisioning and synthetic ACA seed.
+            commands = [item.args[0] for item in cleanup.call_args_list]
+            self.assertEqual(len(commands), 2)
+            projects = [command[command.index("--project-name") + 1] for command in commands]
+            self.assertNotEqual(*projects)
+            self.assertTrue(all(project.startswith("mpc574ci") for project in projects))
+            self.assertTrue(all("--remove-orphans" not in command for command in commands))
 
 
 if __name__ == "__main__":

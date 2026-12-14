@@ -14,7 +14,11 @@ final class TransporteSeguroPersonasFilter extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     String ruta = request.getRequestURI().substring(request.getContextPath().length());
-    if ((ruta.equals("/v2/personas") || ruta.startsWith("/v2/personas/")) && !request.isSecure()) {
+    if ((ruta.equals("/v2/personas")
+            || ruta.startsWith("/v2/personas/")
+            || ruta.equals("/v1/academico")
+            || ruta.startsWith("/v1/academico/"))
+        && !request.isSecure()) {
       response.sendError(HttpServletResponse.SC_FORBIDDEN);
       return;
     }

@@ -1,0 +1,14 @@
+# Optional synthetic-only Identity HTTPS transport; the existing issuer is unchanged.
+services:
+  identity-service:
+    environment:
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_CERTIFICATE: file:${B_IDENTITY_TLS_CERT_FILE:?Run the MPC-574 preparation script}
+      SERVER_SSL_CERTIFICATE_PRIVATE_KEY: file:${B_IDENTITY_TLS_KEY_FILE:?Run the MPC-574 preparation script}
+      SERVER_FORWARD_HEADERS_STRATEGY: none
+    volumes:
+      - mpc574-identity-tls:/run/identity-tls:ro
+volumes:
+  mpc574-identity-tls:
+    external: true
+    name: mentora-mpc574-identity-tls

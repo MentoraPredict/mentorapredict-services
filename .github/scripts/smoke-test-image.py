@@ -7,13 +7,16 @@ own Compose project, which is removed at the end together with its data.
 import argparse
 import http.client
 import json
+import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+import uuid
 
 
 READINESS = "/actuator/health/readiness"
@@ -65,6 +68,8 @@ def load_archive(archive: Path, image: str) -> None:
 
 
 def smoke_test(service: str, archive: Path | None, timeout: float) -> None:
+    if service in {"people-service", "academic-service"}:
+        return smoke_module_b(service, archive, timeout)
     # Every profile: an optional service must be found, and also removed at the end.
     compose = ["docker", "compose", "--project-name", f"smoke-{service}", "--file", "compose.yml",
                "--profile", "*"]
@@ -88,6 +93,77 @@ def smoke_test(service: str, archive: Path | None, timeout: float) -> None:
         raise
     finally:
         subprocess.call([*compose, "down", "--volumes", "--remove-orphans"])
+
+
+def smoke_module_b(service: str, archive: Path | None, timeout: float) -> None:
+    """Use two uniquely named CI-only projects and delete only their own resources."""
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("CI") != "true":
+        raise RuntimeError("Module B smoke test requires an isolated GitHub Actions runner")
+    is_peo = service == "people-service"
+    code = "PEO" if is_peo else "ACA"
+    role = "peo" if is_peo else "aca"
+    database = "people" if is_peo else "academic"
+    profile = "peo" if is_peo else "aca"
+    project = "mpc574ci" + uuid.uuid4().hex
+    infra_name = project + "infra"
+    network = infra_name + "_default"
+    app_pass, migration_pass, admin_pass = (secrets.token_hex(24) for _ in range(3))
+    env = os.environ.copy()
+    env.update({"B_SHARED_NETWORK": network, code + "_DB_PASSWORD": app_pass,
+                code + "_DB_MIGRATION_PASSWORD": migration_pass,
+                code + "_DB_NAME": database, code + "_DB_USER": role + "_app",
+                code + "_DB_MIGRATION_USER": role + "_migrator", "B_SPRING_PROFILE": "dev",
+                "PEO_PORT": "0", "ACA_PORT": "0",
+                "ACA_FLYWAY_LOCATIONS": "classpath:db/aca-fresh,classpath:db/aca-common"})
+    image = f"mentorapredict/{service}:local"
+    env[code + "_IMAGE"] = image
+    env["MPC573_APP_PASSWORD"] = app_pass
+    env["MPC573_MIGRATOR_PASSWORD"] = migration_pass
+    env["PGPASSWORD"] = app_pass
+    if archive:
+        load_archive(archive, image)
+    subprocess.check_call(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL)
+    with tempfile.TemporaryDirectory(prefix="mpc574-ci-") as directory:
+        infra_file = Path(directory) / "infra.json"
+        infra_file.write_text(json.dumps({"services": {"db": {
+            "image": "postgres:17-alpine",
+            "environment": {"POSTGRES_USER": "ci_admin", "POSTGRES_PASSWORD": admin_pass,
+                            "POSTGRES_DB": "postgres"},
+            "healthcheck": {"test": ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ci_admin -d postgres"],
+                            "interval": "5s", "timeout": "3s", "retries": 30},
+            "networks": {"default": {"aliases": ["people-postgres" if is_peo else "academic-postgres"]}},
+            "volumes": ["db-data:/var/lib/postgresql/data"]}},
+            "volumes": {"db-data": {}}}), encoding="utf-8")
+        infra = ["docker", "compose", "--project-name", infra_name, "-f", str(infra_file)]
+        app = ["docker", "compose", "--project-name", project, "-f", "compose.modulo-b.yml",
+               "-f", f"compose.modulo-b.{profile}.yml", "--profile", profile]
+        try:
+            subprocess.check_call([*infra, "up", "-d", "--wait"], env=env)
+            sql = Path("infra/local/modulo-b/provision-database.sql").read_text(encoding="utf-8")
+            subprocess.run([*infra, "exec", "-T", "-e", "MPC573_APP_PASSWORD",
+                            "-e", "MPC573_MIGRATOR_PASSWORD", "db", "psql", "-X", "-q",
+                            "-U", "ci_admin", "-d", "postgres", "-v", f"db_name={database}",
+                            "-v", f"app_role={role}_app", "-v", f"migrator_role={role}_migrator"],
+                           input=sql, text=True, env=env, check=True, stdout=subprocess.DEVNULL)
+            subprocess.check_call([*app, "up", "-d", "--no-build", "--no-deps", service], env=env)
+            address = subprocess.check_output([*app, "port", service, "8080"], env=env,
+                                              text=True, encoding="utf-8").strip()
+            url = f"http://127.0.0.1:{address.rsplit(':', 1)[1]}{READINESS}"
+            wait_until_ready(lambda: is_ready(url),
+                             lambda: bool(subprocess.check_output(
+                                 [*app, "ps", "--status", "running", "--quiet", service],
+                                 env=env, text=True).strip()), timeout)
+            if not is_peo:
+                seed = Path("infra/local/modulo-b/seed-aca-tenant.sql").read_text(encoding="utf-8")
+                subprocess.run([*infra, "exec", "-T", "-e", "PGPASSWORD", "db",
+                                "psql", "-X", "-h", "127.0.0.1", "-U", "aca_app", "-d", database,
+                                "-v", "ON_ERROR_STOP=1", "-v",
+                                "tenant=018f0000-0000-7000-8000-000000000001"],
+                               input=seed, text=True, env=env, check=True, stdout=subprocess.DEVNULL)
+            print(f"{service} readiness passed with isolated PostgreSQL")
+        finally:
+            subprocess.call([*app, "down", "--volumes"], env=env)
+            subprocess.call([*infra, "down", "--volumes"], env=env)
 
 
 def main() -> None:
