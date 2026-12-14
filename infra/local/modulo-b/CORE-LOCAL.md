@@ -15,6 +15,12 @@ PostgreSQL and Kafka were healthy; the shared network was available; ACA applied
 six migrations; and PEO started after a safe rotation of existing credentials.
 These results do not establish JWT, event delivery, gRPC or CI integration.
 
+Subsequently, the user confirmed Identity authentication with TOTP, strict TLS,
+and PEO v2 synthetic registration and update. The envelope header and change
+were observed, but those checks do not authenticate ciphertext. Consolidated
+MPC-573 evidence and remaining MPC-576 work are in [SEEDS-LOCAL.md](SEEDS-LOCAL.md).
+Event delivery, gRPC and CI integration remain unverified.
+
 ## Recover existing PEO credentials
 
 The initialization scripts do not update roles in an existing PostgreSQL volume.

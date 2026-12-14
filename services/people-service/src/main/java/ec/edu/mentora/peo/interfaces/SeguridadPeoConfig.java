@@ -51,6 +51,8 @@ public class SeguridadPeoConfig {
             resourceServer ->
                 resourceServer.jwt(
                     jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
+        .addFilterBefore(
+            new TransporteSeguroPersonasFilter(), BearerTokenAuthenticationFilter.class)
         .addFilterAfter(tenantContextFilter, BearerTokenAuthenticationFilter.class);
     return http.build();
   }

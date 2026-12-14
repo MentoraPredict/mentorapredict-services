@@ -24,7 +24,11 @@ public class RegistrarPersonaService implements RegistrarPersonaUseCase {
   @Override
   @Transactional
   public PersonaResumen crear(byte[] datosCifrados) {
-    UUID id = ids.newId();
+    return crearConId(ids.newId(), datosCifrados);
+  }
+
+  @Transactional
+  public PersonaResumen crearConId(UUID id, byte[] datosCifrados) {
     Persona persona = Persona.registrar(id, datosCifrados);
     personas.crear(persona);
     eventos.personaRegistrada(id, persona.estado().name());

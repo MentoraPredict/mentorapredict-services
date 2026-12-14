@@ -1,0 +1,64 @@
+openapi: 3.1.0
+info:
+  title: People Service - candidate backend encryption
+  version: 2.0.0-candidate
+  description: >-
+    Disabled by default. TLS and an authorized JWT are required. The tenant comes
+    only from the validated JWT. No decrypted personal data is returned. This
+    candidate does not change the existing v1 encrypted-input contract.
+security:
+  - bearerAuth: []
+paths:
+  /v2/personas:
+    post:
+      operationId: crearPersonaConCifradoBackend
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DatosPersonales'}
+      responses:
+        '201':
+          description: Created; only a non-sensitive summary is returned.
+          content:
+            application/json:
+              schema: {$ref: 'people-service.yaml#/components/schemas/PersonaResumen'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: TLS or authorization required}
+        '500': {description: Encryption unavailable}
+  /v2/personas/{personaId}:
+    put:
+      operationId: actualizarPersonaConCifradoBackend
+      parameters:
+        - {name: personaId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DatosPersonales'}
+      responses:
+        '200':
+          description: Updated; only a non-sensitive summary is returned.
+          content:
+            application/json:
+              schema: {$ref: 'people-service.yaml#/components/schemas/PersonaResumen'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: TLS or authorization required}
+        '404': {description: Person not found}
+        '500': {description: Encryption unavailable}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    DatosPersonales:
+      type: object
+      additionalProperties: false
+      required: [datosPersonales]
+      properties:
+        datosPersonales:
+          type: string
+          minLength: 1
+          maxLength: 262144
+          description: Sensitive UTF-8 text, encrypted by PEO before persistence.
