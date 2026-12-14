@@ -67,6 +67,8 @@ SECRET_NAMES = (
     "identity-service/provider-secrets-key", "identity-service/db-app-password",
     "identity-service/db-migration-password", "identity-service/first-administrator-password",
     "tenant-service/db-app-password", "tenant-service/db-migration-password",
+    "audit-service/db-app-password", "audit-service/db-migration-password",
+    "audit-service/signing-key", "audit-service/signing-public-key",
     "keycloak/db-password", "keycloak/console-password", "keycloak/identity-client-secret",
     "keycloak/first-administrator-password", "rabbitmq/user", "rabbitmq/password",
     "rabbitmq/erlang-cookie", "n8n/encryption-key", "n8n/db-password")
@@ -617,6 +619,17 @@ def signing_key(cloud: Cloud):
                                   "-pkeyopt", "rsa_keygen_bits:3072"], "openssl genpkey") + "\n"
 
 
+def audit_signing_key(cloud: Cloud):
+    return lambda: cloud.command(["openssl", "genpkey", "-algorithm", "ED25519"],
+                                 "openssl genpkey") + "\n"
+
+
+def public_key_of(cloud: Cloud, private_key_arn: str):
+    """Taken from the stored private key, so the two secrets always belong together."""
+    return lambda: cloud.command(["openssl", "pkey", "-pubout"], "openssl pkey",
+                                 stdin=cloud.read_secret(private_key_arn) + "\n") + "\n"
+
+
 def random_key() -> str:
     return base64.b64encode(random_source.token_bytes(32)).decode()
 
@@ -654,6 +667,15 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
         "n8n_db_password": cloud.secret(f"{prefix}/n8n/db-password", password),
     }
     secrets["IDN_KEYCLOAK_CLIENT_SECRET"] = secrets["MENTORA_IDENTITY_CLIENT_SECRET"]
+    secrets["AUD_DB_PASSWORD"] = cloud.secret(
+        f"{prefix}/audit-service/db-app-password", password)
+    secrets["AUD_DB_MIGRATION_PASSWORD"] = cloud.secret(
+        f"{prefix}/audit-service/db-migration-password", password)
+    secrets["AUD_SIGNING_KEY"] = cloud.secret(
+        f"{prefix}/audit-service/signing-key", audit_signing_key(cloud))
+    secrets["AUD_SIGNING_PUBLIC_KEY"] = cloud.secret(
+        f"{prefix}/audit-service/signing-public-key",
+        public_key_of(cloud, secrets["AUD_SIGNING_KEY"]))
     add_load_test_password(cloud, env, secrets)
 
     name = f"{prefix}-installation"
@@ -815,13 +837,16 @@ def psql(cloud: Cloud, user: str, secret: str, port: int, database: str, sql: st
 
 
 def create_database_roles(cloud: Cloud, bastion: str, identity: dict, keycloak: dict,
-                          tenant: dict, secrets: dict) -> None:
+                          services: dict, secrets: dict) -> None:
+    """services: the outputs of the database layers of tenant-service and audit-service."""
     databases = (
         (identity, layers.IDENTITY_DATABASE, "identity-roles.sql",
          {"__APP__": "DB_PASSWORD", "__MIGRATION__": "DB_MIGRATION_PASSWORD"}),
         (keycloak, "keycloak", "keycloak-roles.sql", {"__PASSWORD__": "KC_DB_PASSWORD"}),
-        (tenant, layers.TENANT_DATABASE, "tenant-roles.sql",
+        (services["tenant"], layers.TENANT_DATABASE, "tenant-roles.sql",
          {"__APP__": "TEN_DB_PASSWORD", "__MIGRATION__": "TEN_DB_MIGRATION_PASSWORD"}),
+        (services["audit"], layers.AUDIT_DATABASE, "audit-roles.sql",
+         {"__APP__": "AUD_DB_PASSWORD", "__MIGRATION__": "AUD_DB_MIGRATION_PASSWORD"}),
     )
     for data, database, file, placeholders in databases:
         master = json.loads(cloud.read_secret(data["database_master_secret_arn"]))
@@ -941,7 +966,7 @@ def wait_for_services(cloud: Cloud, cluster: str, images: dict) -> None:
     # One wait of ECS lasts ten minutes; a first start can need more.
     until("the services to be stable", stable, 900)
     # ECS rolls a failed deployment back and stays stable, so the running image is compared.
-    for service in ("identity-service", "tenant-service", "keycloak"):
+    for service in ("identity-service", "tenant-service", "audit-service", "keycloak"):
         definition = cloud.aws("ecs", "describe-services", "--cluster", cluster,
                                "--services", service,
                                "--query", "services[0].taskDefinition", "--output", "text")
@@ -1462,17 +1487,23 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
                         layers.keycloak_data(s, net, bastion, saved.get("keycloak", "")))
     tenant = database("64-tenant-data",
                       layers.tenant_data(s, net, bastion, saved.get("tenant", "")))
+    audit = database("63-audit-data",
+                     layers.audit_data(s, net, bastion, saved.get("audit", "")))
     step(4, "secrets, bucket of the web and database roles")
     secrets, api_key_id = ensure_secrets(cloud, env, identity["valkey_secret_arn"])
     if s.replicates:
         replicate_secrets(cloud, secrets)
     ensure_web_bucket(cloud)
     wait_for_bastion(cloud, instance)
-    create_database_roles(cloud, instance, identity, keycloak, tenant, secrets)
+    create_database_roles(cloud, instance, identity, keycloak,
+                          {"tenant": tenant, "audit": audit}, secrets)
+    # Empty on a first start: the brokers need the security groups that 60-platform creates.
+    kafka = cloud.outputs("62-brokers").get("kafka_bootstrap_servers")
 
     def platform(public=None, alb_dns=None):
         return cloud.apply("60-platform", layers.platform(
-            s, net, bastion, identity, keycloak, tenant, images, secrets, public, alb_dns))
+            s, net, bastion, identity, keycloak, tenant, audit, images, secrets, public, alb_dns,
+            kafka))
 
     def edge(alb):
         return cloud.apply("70-edge", layers.edge(
@@ -1490,7 +1521,11 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     public = edge(cluster["alb"])
 
     step(6, "Kafka, RabbitMQ, Eureka and n8n")
-    cloud.apply("62-brokers", layers.brokers(s, net, cluster, images["eureka-server"], secrets))
+    brokers = cloud.apply(
+        "62-brokers", layers.brokers(s, net, cluster, images["eureka-server"], secrets))
+    if brokers["kafka_bootstrap_servers"] != kafka:
+        kafka = brokers["kafka_bootstrap_servers"]
+        cluster = platform(public, cluster["alb"]["dns_name"])
     certificate = cloud.work / "rds-ca.pem"
     with urllib.request.urlopen(f"https://truststore.pki.rds.amazonaws.com/{s.region}/"
                                 f"{s.region}-bundle.pem", timeout=60) as response:
@@ -1512,7 +1547,7 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     if s.production:
         cloud.apply("68-backups", layers.backups(s, [
             identity["database_arn"], keycloak["database_arn"], automation["database_arn"],
-            tenant["database_arn"]]))
+            tenant["database_arn"], audit["database_arn"]]))
     say(f"Environment {s.name} is deployed.")
 
 

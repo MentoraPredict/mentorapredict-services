@@ -39,10 +39,11 @@ Production uses the layers and the order of QA, each with its own state and vari
 | `40-network` | `entorno = "produccion"` and two `zonas`: a NAT gateway in each zone |
 | `57-connectivity`, `60-platform`, `62-brokers`, `65-n8n`, `70-edge` | `environment = "produccion"`, which also names the resources `mp-prod-*` |
 | `62-brokers`, brokers | `kafka = { nodes = 3 }` and `rabbitmq` with `nodes = 3` and `cookie_secret_arn` ([three nodes](../terraform/compositions/62-brokers/README.md#three-nodes)) |
-| `68-backups` | `database_arns` of `64`, `65`, `66` and `67`, `role_arn` and `copy_region = "us-west-2"` |
+| `68-backups` | `database_arns` of `63`, `64`, `65`, `66` and `67`, `role_arn` and `copy_region = "us-west-2"` |
 | `66-identity-data` | [`prod.tfvars.example`](../terraform/compositions/66-identity-data/prod.tfvars.example): Aurora and a Valkey replica |
 | `67-keycloak-data` | [`prod.tfvars.example`](../terraform/compositions/67-keycloak-data/prod.tfvars.example): Aurora |
 | `64-tenant-data` | [`prod.tfvars.example`](../terraform/compositions/64-tenant-data/prod.tfvars.example): Aurora |
+| `63-audit-data` | [`prod.tfvars.example`](../terraform/compositions/63-audit-data/prod.tfvars.example): Aurora |
 | `60-platform`, Keycloak | Two tasks or more, with `cluster_ports = [7800, 57800]` so they share their sessions |
 
 Aurora is created with deletion protection, a final snapshot and seven days of backups. The delivery

@@ -14,6 +14,9 @@ REALM = "mentora"
 # The database of identity-service in AWS: RDS reserves the word "identity".
 IDENTITY_DATABASE = "idn"
 TENANT_DATABASE = "ten"
+AUDIT_DATABASE = "aud"
+# The services that publish or read events, and the prefix of the variables that turn them on.
+EVENT_SERVICES = {"identity-service": "IDN", "tenant-service": "TEN", "audit-service": "AUD"}
 # The port of the tunnel to the administration console of Keycloak.
 CONSOLE_PORT = 8180
 # Production runs in the first region and is rebuilt in the second if the first one fails.
@@ -25,6 +28,7 @@ DATABASES = {
     "identity": ":cluster:mp-prod-use1-idn-db",
     "keycloak": ":cluster:mp-prod-use1-kc-db",
     "tenant": ":cluster:mp-prod-use1-ten-db",
+    "audit": ":cluster:mp-prod-use1-aud-db",
     "n8n": ":db:mp-prod-use1-n8n-db",
 }
 # The client of Keycloak whose address of return is the public one of the environment.
@@ -38,6 +42,7 @@ SHARED_SOURCES = ("libs", "build-logic", "gradle", "config", "settings.gradle.kt
 IMAGE_SOURCES = {
     "identity-service": ("services/identity-service",) + SHARED_SOURCES,
     "tenant-service": ("services/tenant-service",) + SHARED_SOURCES,
+    "audit-service": ("services/audit-service",) + SHARED_SOURCES,
     "eureka-server": ("services/eureka-server",) + SHARED_SOURCES,
     "keycloak": ("infra/keycloak",),
 }
@@ -49,6 +54,7 @@ STATE_KEYS = {
     "57-connectivity": "57-connectivity/terraform.tfstate",
     "60-platform": "60-platform/terraform.tfstate",
     "62-brokers": "62-brokers/terraform.tfstate",
+    "63-audit-data": "63-audit-data/terraform.tfstate",
     "64-tenant-data": "64-tenant-data/terraform.tfstate",
     "65-n8n": "65-n8n/terraform.tfstate",
     "66-identity-data": "66-identity-data/terraform.tfstate",
@@ -248,6 +254,50 @@ def tenant_service(settings: Settings, image: str, tenant: dict, identity: dict,
     }
 
 
+def audit_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -> dict:
+    return keycloak_data(settings, net, bastion, backup)
+
+
+def audit_service(settings: Settings, image: str, audit: dict, secrets: dict,
+                  alb_dns: str) -> dict:
+    """It only reads: the events of the other services and the keys of identity-service."""
+    return {
+        "image": image,
+        "port": 8080,
+        "cpu": 512,
+        "memory": 1024,
+        # Several instances may run the jobs at once.
+        "desired_count": 2 if settings.production else 1,
+        "health_check_grace_seconds": 180,
+        "environment": {
+            "SPRING_PROFILES_ACTIVE": settings.name,
+            "DB_URL": f"jdbc:postgresql://{audit['database_address']}:5432/{AUDIT_DATABASE}?sslmode=require",
+            "DB_USER": "aud_app",
+            "DB_MIGRATION_USER": "aud_migrator",
+            "AUD_IDENTITY_ISSUER": settings.issuer,
+            "AUD_IDENTITY_JWKS_URI": f"http://{alb_dns}/oauth2/jwks",
+            "AUD_JOBS_ENABLED": "true",
+            "AUD_SIGNING_KEY_ID": "audit-1",
+        },
+        "secrets": {
+            "DB_PASSWORD": secrets["AUD_DB_PASSWORD"],
+            "DB_MIGRATION_PASSWORD": secrets["AUD_DB_MIGRATION_PASSWORD"],
+            "AUD_SIGNING_KEY": secrets["AUD_SIGNING_KEY"],
+            "AUD_SIGNING_PUBLIC_KEY": secrets["AUD_SIGNING_PUBLIC_KEY"],
+        },
+    }
+
+
+def connect_events(services: dict, kafka: str) -> None:
+    """Turns the events on, once there is a broker to reach."""
+    for name, prefix in EVENT_SERVICES.items():
+        if name in services:
+            services[name]["environment"].update({
+                f"{prefix}_EVENTS_ENABLED": "true",
+                f"{prefix}_KAFKA_BOOTSTRAP_SERVERS": kafka,
+            })
+
+
 def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: dict,
                      public: dict) -> dict:
     return {
@@ -278,13 +328,14 @@ def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: di
 
 
 def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycloak: dict,
-             tenant: dict, images: dict, secrets: dict, public: dict | None = None,
-             alb_dns: str | None = None) -> dict:
+             tenant: dict, audit: dict, images: dict, secrets: dict, public: dict | None = None,
+             alb_dns: str | None = None, kafka: str | None = None) -> dict:
     """60-platform. Without the public addresses only identity-service and the ALB are created.
 
     Keycloak needs the address API Gateway gives, and API Gateway needs the ALB: the first start
-    goes through this function twice. tenant-service waits for the second too: it needs the
-    address of the ALB to reach identity-service.
+    goes through this function twice. tenant-service and audit-service wait for the second too:
+    they need the address of the ALB to reach identity-service. The events are turned on when the
+    address of Kafka is known, after 62-brokers.
     """
     services = {"identity-service": identity_service(
         settings, images["identity-service"], identity, secrets)}
@@ -325,13 +376,24 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
         connections["tenant-valkey"] = {
             "service": "tenant-service", "port": 6379,
             "security_group_id": identity["valkey_security_group_id"]}
+        services["audit-service"] = audit_service(
+            settings, images["audit-service"], audit, secrets, alb_dns)
+        routes["audit-service"] = {
+            "path_patterns": ["/v1/audit-records*", "/v1/integrity-*", "/v1/anomaly-alerts"],
+            "priority": 4}
+        connections["audit-database"] = {
+            "service": "audit-service", "port": 5432,
+            "security_group_id": audit["database_security_group_id"]}
+    if kafka:
+        connect_events(services, kafka)
     return platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
         "execution_role_arn": settings.lab_role,
         "services": services,
         "alb": {"listener_port": 80, "routes": routes},
-        "alb_callers": ["identity-service"] + (["tenant-service"] if public else []),
+        "alb_callers": ["identity-service"]
+        + (["tenant-service", "audit-service"] if public else []),
         "bastion_security_group_id": bastion["security_group_id"],
         "data_connections": connections,
     }
@@ -380,7 +442,8 @@ def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
         "execution_role_arn": settings.lab_role,
         "instance_profile_name": "LabInstanceProfile",
         "client_security_group_ids": {
-            "identity-service": cluster["task_security_group_ids"]["identity-service"]},
+            name: cluster["task_security_group_ids"][name]
+            for name in EVENT_SERVICES if name in cluster["task_security_group_ids"]},
         "kafka": {"nodes": nodes},
         "rabbitmq": rabbitmq,
         "eureka": {"image": eureka_image},

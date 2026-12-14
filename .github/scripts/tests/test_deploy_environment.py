@@ -43,6 +43,8 @@ IDENTITY = {"database_address": "idn.db", "database_security_group_id": "sg-idn"
             "valkey_endpoint": "valkey"}
 KEYCLOAK = {"database_address": "kc.db", "database_security_group_id": "sg-kc"}
 TENANT = {"database_address": "ten.db", "database_security_group_id": "sg-ten"}
+AUDIT = {"database_address": "aud.db", "database_security_group_id": "sg-aud"}
+KAFKA = "kafka.internal:9092"
 BASTION = {"security_group_id": "sg-bastion", "instance_ids": {"us-east-1a": "i-1"}}
 PUBLIC = {"public_url": "https://api.example/qa", "origin": "https://api.example",
           "keycloak_url": "https://api.example/qa/auth"}
@@ -529,9 +531,9 @@ class ModuleBGuardTest(unittest.TestCase):
                              [call.args[0] for call in cloud.apply.call_args_list])
 
 
-def platform(public=None, name="qa"):
-    return layers.platform(settings(name), NET, BASTION, IDENTITY, KEYCLOAK, TENANT, IMAGES,
-                           Secrets(), public, "alb.internal" if public else None)
+def platform(public=None, name="qa", kafka=None):
+    return layers.platform(settings(name), NET, BASTION, IDENTITY, KEYCLOAK, TENANT, AUDIT,
+                           IMAGES, Secrets(), public, "alb.internal" if public else None, kafka)
 
 
 def result(stdout="", code=0, stderr=""):
@@ -595,12 +597,55 @@ class LayersTest(unittest.TestCase):
         # The guide fills 60-platform from this file: a variable added to one must reach the other.
         example = (deploy.TERRAFORM_ROOT / "compositions/60-platform/qa.tfvars.example").read_text(
             encoding="utf-8")
-        written = set(re.findall(r"^\s+((?:IDN|TEN|DB|KC|MENTORA|SPRING)_[A-Z_]+)\s*=", example,
+        written = set(re.findall(r"^\s+((?:IDN|TEN|AUD|DB|KC|MENTORA|SPRING)_[A-Z_]+)\s*=", example,
                                  re.M))
         services = platform(PUBLIC)["services"]
         generated = {name for service in services.values()
                      for group in ("environment", "secrets") for name in service[group]}
         self.assertEqual(written, generated)
+
+    def test_audit_has_its_routes_its_database_and_its_keys(self):
+        variables = platform(PUBLIC)
+        routes = variables["alb"]["routes"]
+        self.assertLess(routes["audit-service"]["priority"], routes["identity-service"]["priority"])
+        contract = (deploy.ROOT / "libs/contracts/openapi/audit-service.yaml").read_text(
+            encoding="utf-8")
+        for path in re.findall(r"^  (/v1/[^:{]+)", contract, re.MULTILINE):
+            with self.subTest(path=path):
+                self.assertTrue(any(fnmatch.fnmatch(path, pattern)
+                                    for pattern in routes["audit-service"]["path_patterns"]))
+        service = variables["services"]["audit-service"]
+        self.assertEqual("http://alb.internal/oauth2/jwks",
+                         service["environment"]["AUD_IDENTITY_JWKS_URI"])
+        self.assertEqual({"DB_PASSWORD", "DB_MIGRATION_PASSWORD", "AUD_SIGNING_KEY",
+                          "AUD_SIGNING_PUBLIC_KEY"}, set(service["secrets"]))
+        self.assertEqual("sg-aud",
+                         variables["data_connections"]["audit-database"]["security_group_id"])
+
+    def test_the_events_are_on_only_once_there_is_a_broker(self):
+        without = platform(PUBLIC)["services"]
+        connected = platform(PUBLIC, kafka=KAFKA)["services"]
+        for name, prefix in layers.EVENT_SERVICES.items():
+            with self.subTest(service=name):
+                self.assertNotIn(f"{prefix}_EVENTS_ENABLED", without[name]["environment"])
+                environment = connected[name]["environment"]
+                self.assertEqual(("true", KAFKA), (environment[f"{prefix}_EVENTS_ENABLED"],
+                                                   environment[f"{prefix}_KAFKA_BOOTSTRAP_SERVERS"]))
+        clients = layers.brokers(
+            settings(), NET, {"cluster_name": "c", "task_security_group_ids": Secrets(
+                {name: f"sg-{name}" for name in layers.EVENT_SERVICES})},
+            "image", Secrets())["client_security_group_ids"]
+        self.assertEqual(set(layers.EVENT_SERVICES), set(clients))
+
+    def test_the_database_of_audit_has_one_name_everywhere(self):
+        name = deploy.layers.AUDIT_DATABASE
+        for path, text in (
+                ("compositions/63-audit-data/main.tf", f'database_name   = "{name}"'),
+                ("compositions/60-platform/qa.tfvars.example", f":5432/{name}?"),
+                ("scripts/sql/audit-roles.sql", f"ON DATABASE {name} TO"),
+                ("scripts/qa-audit-database.ps1", f'$sql "{name}"')):
+            with self.subTest(path=path):
+                self.assertIn(text, (deploy.TERRAFORM_ROOT / path).read_text(encoding="utf-8"))
 
     def test_production_has_aurora_replicas_and_a_cluster_of_keycloak(self):
         data = layers.identity_data(settings("prod"), NET, BASTION)
@@ -752,7 +797,8 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual({name: f"arn:copy:{name}:7" for name in layers.DATABASES}, chosen)
 
     def test_does_not_restore_without_every_backup_and_secret(self):
-        incomplete = [point("identity", 7), point("keycloak", 7), point("tenant", 7)]
+        incomplete = [point("identity", 7), point("keycloak", 7), point("tenant", 7),
+                      point("audit", 7)]
         with mock.patch.object(deploy, "say"), self.assertRaisesRegex(deploy.DeployError, "n8n"):
             deploy.latest_backups(FakeCloud(self.secrets, incomplete))
         with self.assertRaisesRegex(deploy.DeployError, "signing-key"):
@@ -990,11 +1036,12 @@ class OrderTest(unittest.TestCase):
         "66-identity-data": IDENTITY,
         "67-keycloak-data": KEYCLOAK,
         "64-tenant-data": TENANT,
+        "63-audit-data": AUDIT,
         "60-platform": {"cluster_name": "cluster", "task_security_group_ids": Secrets(),
                         "alb": {"arn": "arn:alb", "dns_name": "alb.internal",
                                 "security_group_id": "sg-alb"}},
         "70-edge": PUBLIC,
-        "62-brokers": {},
+        "62-brokers": {"kafka_bootstrap_servers": KAFKA},
         "65-n8n": {},
         "68-backups": {},
     }
@@ -1012,7 +1059,8 @@ class OrderTest(unittest.TestCase):
                 self.existing.add(layer)
                 case.variables[layer] = variables
                 outputs = case.OUTPUTS[layer]
-                if layer in ("64-tenant-data", "66-identity-data", "67-keycloak-data", "65-n8n"):
+                if layer in ("63-audit-data", "64-tenant-data", "66-identity-data",
+                             "67-keycloak-data", "65-n8n"):
                     outputs = outputs | {"database_arn": f"arn:{layer}"}
                 return outputs
 
@@ -1057,14 +1105,16 @@ class OrderTest(unittest.TestCase):
     def test_a_first_start_goes_twice_through_the_platform(self):
         self.assertEqual(
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
-             "64-tenant-data", "60-platform", "70-edge", "60-platform +keycloak", "70-edge",
-             "62-brokers", "65-n8n"],
+             "64-tenant-data", "63-audit-data", "60-platform", "70-edge",
+             "60-platform +keycloak", "70-edge", "62-brokers", "60-platform +keycloak", "65-n8n"],
             self.applied())
+        environment = self.variables["60-platform"]["services"]["audit-service"]["environment"]
+        self.assertEqual(KAFKA, environment["AUD_KAFKA_BOOTSTRAP_SERVERS"])
 
     def test_production_ends_with_backups_copied_to_the_recovery_region(self):
         self.assertEqual("68-backups", self.applied(environment=settings("prod"))[-1])
         self.assertEqual(["arn:66-identity-data", "arn:67-keycloak-data", "arn:65-n8n",
-                          "arn:64-tenant-data"],
+                          "arn:64-tenant-data", "arn:63-audit-data"],
                          self.variables["68-backups"]["database_arns"])
         self.assertEqual("us-west-2", self.variables["68-backups"]["copy_region"])
         self.fakes["replicate_secrets"].assert_called_once()
@@ -1075,11 +1125,13 @@ class OrderTest(unittest.TestCase):
         # The fake never gives the password of the administrator, so each database is applied twice.
         self.assertEqual(2, applied.count("66-identity-data"))
         self.assertEqual(
-            ["arn:copy:identity", "arn:copy:keycloak", "arn:copy:n8n", "arn:copy:tenant"],
+            ["arn:copy:identity", "arn:copy:keycloak", "arn:copy:n8n", "arn:copy:tenant",
+             "arn:copy:audit"],
             [self.variables["66-identity-data"]["database_snapshot_identifier"],
              self.variables["67-keycloak-data"]["database_snapshot_identifier"],
              self.variables["65-n8n"]["db_snapshot_identifier"],
-             self.variables["64-tenant-data"]["database_snapshot_identifier"]])
+             self.variables["64-tenant-data"]["database_snapshot_identifier"],
+             self.variables["63-audit-data"]["database_snapshot_identifier"]])
         self.fakes["replicate_secrets"].assert_not_called()
         self.assertNotIn("copy_region", self.variables["68-backups"])
         self.assertTrue(self.fakes["configure_console"].call_args.args[-1].endswith(
@@ -1088,8 +1140,9 @@ class OrderTest(unittest.TestCase):
     def test_later_runs_never_remove_keycloak_on_the_way(self):
         self.assertEqual(
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
-             "64-tenant-data", "60-platform +keycloak", "70-edge", "62-brokers", "65-n8n"],
-            self.applied(already=("60-platform", "70-edge")))
+             "64-tenant-data", "63-audit-data", "60-platform +keycloak", "70-edge", "62-brokers",
+             "65-n8n"],
+            self.applied(already=("60-platform", "70-edge", "62-brokers")))
 
 
 class ConsoleTest(unittest.TestCase):
