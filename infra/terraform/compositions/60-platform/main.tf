@@ -37,6 +37,35 @@ module "alb" {
   }
 }
 
+# The settings of the OpenTelemetry agent (DOC-A-INF-08), as in compose.observability.yml. They only
+# work with images that carry the agent. What a service sets itself wins.
+locals {
+  otel_environment = {
+    for name, module_code in try(var.otel.services, {}) : name => {
+      JAVA_TOOL_OPTIONS           = "-javaagent:/opt/opentelemetry-javaagent.jar"
+      OTEL_EXPORTER_OTLP_ENDPOINT = var.otel.collector_endpoint
+      OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+      OTEL_PROPAGATORS            = "tracecontext"
+      OTEL_SERVICE_NAME           = name
+      OTEL_RESOURCE_ATTRIBUTES = join(",", [
+        "deployment.environment=${var.otel.environment}",
+        "cloud.region=${var.region}",
+        "service.version=${try(split("@", var.services[name].image)[1], "unknown")}",
+        "modulo=${module_code}",
+      ])
+      OTEL_METRIC_EXPORT_INTERVAL                                               = "30000"
+      OTEL_INSTRUMENTATION_MICROMETER_ENABLED                                   = "true"
+      OTEL_INSTRUMENTATION_SPRING_SCHEDULING_ENABLED                            = "false"
+      OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_MDC_ATTRIBUTES = "correlationId,tenantId"
+    }
+  }
+  services = {
+    for name, service in var.services : name => merge(service, {
+      environment = merge(lookup(local.otel_environment, name, {}), service.environment)
+    })
+  }
+}
+
 module "ecs" {
   source              = "../../modules/ecs"
   name                = "${module.tags.name_prefix}-ecs"
@@ -44,7 +73,7 @@ module "ecs" {
   vpc_id              = var.vpc_id
   subnet_ids          = var.subnet_ids
   execution_role_arn  = var.execution_role_arn
-  services            = var.services
+  services            = local.services
   target_group_arns   = var.alb == null ? {} : module.alb[0].target_group_arns
   service_connections = var.service_connections
 }

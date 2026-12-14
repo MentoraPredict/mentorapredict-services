@@ -173,6 +173,18 @@ services = {
   */
 }
 
+# Monitoring, after 69-observability is applied and with images that carry the OpenTelemetry agent.
+# Remove the comment marks and name only services configured above.
+# otel = {
+#   collector_endpoint = "<69-observability: collector_endpoint>"
+#   environment        = "qa"
+#   services = {
+#     identity-service = "a"
+#     tenant-service   = "a"
+#     audit-service    = "a"
+#   }
+# }
+
 alb = {
   listener_port = 80
   routes = {

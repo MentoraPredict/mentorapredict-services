@@ -1,0 +1,27 @@
+region                 = "us-east-1"
+owner                  = "plataforma"
+cost_center            = "REPLACE"
+confidentiality        = "REPLACE"
+infrastructure_version = "REPLACE"
+
+vpc_id                    = "vpc-REPLACE"                            # 40-network: vpc_id
+application_subnet_ids    = ["subnet-REPLACE_A", "subnet-REPLACE_B"] # 40-network: subnet_ids_by_tier.aplicacion
+bastion_security_group_id = "sg-REPLACE"                             # 57-connectivity: security_group_id
+cluster_name              = "REPLACE"                                # 60-platform: cluster_name
+execution_role_arn        = "arn:aws:iam::ACCOUNT:role/REPLACE"      # same role as 60-platform
+
+# 60-platform: task_security_group_ids, only of the services that send telemetry.
+source_security_group_ids = {
+  identity-service = "sg-REPLACE"
+  tenant-service   = "sg-REPLACE"
+  audit-service    = "sg-REPLACE"
+}
+
+# ARN only. Never write the password in this file.
+grafana_password_secret_arn = "arn:aws:secretsmanager:us-east-1:ACCOUNT:secret:REPLACE"
+
+# QA has little traffic, so every trace is kept. DOC-A-INF-08 asks for 5 in production.
+trace_sample_percent = 100
+
+# 0 stops the stack and its cost; the data it holds is lost.
+desired_count = 1
