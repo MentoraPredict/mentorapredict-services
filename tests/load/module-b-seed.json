@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "purpose": "MPC-730 synthetic fixture plan; no credentials or encrypted data",
+  "tenants": [
+    {"alias": "A", "institution": "identity-installation-a", "personas": 100},
+    {"alias": "B", "institution": "identity-installation-b", "personas": 100}
+  ],
+  "person_value_template": "MPC730 synthetic {tenant} {index:04d}",
+  "academic_per_tenant": {"periods": 1, "levels": 1, "courses": 1, "groups": 1},
+  "identity_rule": "Resolve each institution from its Identity installation; never substitute an invented tid."
+}
