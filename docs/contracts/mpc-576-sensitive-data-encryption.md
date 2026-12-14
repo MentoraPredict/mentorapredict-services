@@ -61,6 +61,18 @@ synthetic test payload as encrypted personal data or use it for PEO seeds.
 
 ## Minimal candidate for owner review
 
+PEO now has an isolated candidate `infrastructure/crypto/SobreAesGcm`, without
+Spring wiring, storage integration, key provider or approved interchange format.
+It accepts externally supplied 32-byte keys and returns an in-memory versioned
+envelope with key identifier/version, random 96-bit nonce and ciphertext/tag.
+Tenant, record, purpose, format and key reference are encoded in AAD. The caller
+must derive context from trusted authorization and select the key via its trusted
+key registry; an envelope's reference alone grants no permission to use a key.
+GCM nonce generation is random: collision probability and per-key encryption
+limits require an operational policy, and randomness does not prove uniqueness.
+Existing opaque data is not interpreted or migrated. This candidate does not
+change the current pre-encrypted input boundary or authorize production use.
+
 Use a standard, maintained authenticated-encryption implementation, such as JCA
 AES-256-GCM, with a fresh 96-bit cryptographically random nonce per encryption
 and a 128-bit tag. Authenticate an unambiguous, canonical encoding of the
