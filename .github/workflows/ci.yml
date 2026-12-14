@@ -4,6 +4,7 @@ name: CI
 #   1. Detectar cambios -> 2. Análisis estático -> 3. Pruebas unitarias   -> 5. Comprobar imagen
 #                                               -> 4. Pruebas funcionales ->
 #   6. Escaneo de secretos (runs in parallel from the start)
+#   10. Análisis SAST (SonarQube; only with the repository variable SONAR_ENABLED, see below)
 #   Resultado de CI (the check that the branch rules require: do not rename or number it)
 #
 # The detection script checks only what a change can affect. When it reaches a library, the tests of
@@ -13,6 +14,9 @@ name: CI
 # on when set to "true". The image check then runs only if the way an image is built changes.
 # Pull request to qa or main, manual and reusable runs: full static analysis and both kinds of tests.
 # Pull request to qa: also an image check of the services that will be built after the merge.
+# Job 10 analyzes the repository with the SonarQube of an analysis laboratory (workflow sast.yml) in
+# a pull request to qa or main: with the first environment MOD-A-QA, MOD-B-QA or MOD-C-QA that has
+# SONAR_ENABLED and answers. With none enabled it passes without analyzing.
 
 on:
   pull_request:
@@ -442,10 +446,19 @@ jobs:
       - name: Revisar los contratos (Redocly)
         run: npx --yes "@redocly/cli@${REDOCLY_VERSION}" lint --config .github/redocly.yaml libs/contracts/openapi/*.yaml
 
+  # A pull request from a fork gets no secrets, so it is not analyzed.
+  sast:
+    name: 10. Análisis SAST
+    if: >-
+      github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/sast.yml
+    secrets: inherit
+
   resultado:
     name: Resultado de CI
     if: always()
-    needs: [cambios, estatico, unitarias, funcionales, imagen, secretos, terraform, openapi]
+    needs: [cambios, estatico, unitarias, funcionales, imagen, secretos, terraform, openapi, sast]
     runs-on: ubuntu-latest
     env:
       PROYECTOS: ${{ needs.cambios.outputs.proyectos }}
@@ -461,6 +474,10 @@ jobs:
       SECRETOS: ${{ needs.secretos.result }}
       TERRAFORM: ${{ needs.terraform.result }}
       OPENAPI: ${{ needs.openapi.result }}
+      SAST: ${{ needs.sast.result }}
+      SAST_LAB: ${{ needs.sast.outputs.lab }}
+      HAY_SAST: >-
+        ${{ github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') && github.event.pull_request.head.repo.full_name == github.repository }}
       RAPIDO: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
       UNITARIAS_EN_DEV: ${{ vars.CI_UNITARIAS_EN_DEV == 'true' }}
       FUNCIONALES_EN_DEV: ${{ vars.CI_FUNCIONALES_EN_DEV == 'true' }}
@@ -514,3 +531,7 @@ jobs:
           if [ "$HAY_OPENAPI" = true ]; then openapi=success; fi
           test "$TERRAFORM" = "$terraform"
           test "$OPENAPI" = "$openapi"
+
+          sast=skipped
+          if [ "$HAY_SAST" = true ]; then sast=success; fi
+          test "$SAST" = "$sast"
