@@ -171,6 +171,8 @@ services:
       # Tokens that identity-service signs, such as those of the emergency administrators.
       TEN_IDENTITY_ISSUER: http://localhost:${IDENTITY_PORT:-8081}
       TEN_IDENTITY_JWKS_URI: http://identity-service:8080/oauth2/jwks
+      # Where the denials of each user are asked for, with their own token.
+      MENTORA_PERMISSIONS_IDENTITY_URL: http://identity-service:8080
       TEN_VALKEY_URL: redis://identity-valkey:6379
     ports:
       - "${TENANT_PORT:-8100}:8080"

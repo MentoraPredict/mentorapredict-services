@@ -41,6 +41,14 @@ identifier of the installation, and most ask for the role `ADM`; any other route
 does not allow a module that is on. While the service has no installed institution the routes
 answer `503`.
 
+The role `ADM` opens the administrator routes and a denial of identity-service closes them again
+(MPC-274): `GET /v1/institution` asks for `ten.institution.read`, `GET /v1/module-settings` for
+`ten.module.read`, and the writes of the institution, its modules and its parameters for
+`ten.institution.update`. The service asks identity-service with the token of the user and keeps
+the answer for a minute. When it cannot know, the route is closed. What any member reads needs no
+permission. Without `MENTORA_PERMISSIONS_IDENTITY_URL` only the roles decide, and the service says
+so in its log when it starts.
+
 ### Rules of the modules
 
 `PUT /v1/modules/{code}` applies them under a lock of the modules and the funding, so two requests
@@ -178,6 +186,7 @@ and the database exist before Flyway runs.
 | `TEN_SYNC_DELAY_MS` | `5000` | How often the institution is installed, if missing, and its state is written again |
 | `TEN_EVENTS_ENABLED` | `false` | Turns on the delivery of the module events; the changes are saved either way |
 | `TEN_KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | The Kafka brokers of the module events |
+| `MENTORA_PERMISSIONS_IDENTITY_URL` | empty (`dev`: `http://localhost:8081`) | identity-service, to ask for the denials of each user |
 
 The Compose broker is announced as `localhost`, so a container cannot reach it by name: in Compose
 the events stay off. To see them, run the service with `bootRun` as above plus
