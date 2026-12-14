@@ -206,30 +206,9 @@ class OutboxKafkaIT {
     tenant = UUID.randomUUID();
     UUID aggregateId = UUID.randomUUID();
     Instant start = Instant.now().minusSeconds(120);
-    insertEvent(
-        tenant,
-        UUID.randomUUID(),
-        "AttendanceSession",
-        aggregateId,
-        "SesionCerrada",
-        "{\"sesionId\":\"" + aggregateId + "\"}",
-        start.plusSeconds(2));
-    insertEvent(
-        tenant,
-        UUID.randomUUID(),
-        "AttendanceSession",
-        aggregateId,
-        "SesionAbierta",
-        "{\"sesionId\":\"" + aggregateId + "\"}",
-        start);
-    insertEvent(
-        tenant,
-        UUID.randomUUID(),
-        "AttendanceSession",
-        aggregateId,
-        "AsistenciaRegistrada",
-        "{\"sesionId\":\"" + aggregateId + "\"}",
-        start.plusSeconds(1));
+    insertSessionEvent(aggregateId, "SesionCerrada", start.plusSeconds(2));
+    insertSessionEvent(aggregateId, "SesionAbierta", start);
+    insertSessionEvent(aggregateId, "AsistenciaRegistrada", start.plusSeconds(1));
 
     try (Probe probe = new Probe()) {
       assertThat(relay.publicarAhora()).isGreaterThanOrEqualTo(3);
@@ -243,6 +222,17 @@ class OutboxKafkaIT {
       assertThat(records.stream().map(ConsumerRecord::partition).distinct()).hasSize(1);
       assertThat(records).extracting(ConsumerRecord::offset).isSorted();
     }
+  }
+
+  private void insertSessionEvent(UUID aggregateId, String eventType, Instant occurredAt) {
+    insertEvent(
+        tenant,
+        UUID.randomUUID(),
+        "AttendanceSession",
+        aggregateId,
+        eventType,
+        "{\"sesionId\":\"" + aggregateId + "\"}",
+        occurredAt);
   }
 
   private void insertEvent(
@@ -281,6 +271,13 @@ class OutboxKafkaIT {
     return scalar(
         tenantId,
         "select count(*) from outbox where tenant_id = ? and published_at is null",
+        tenantId);
+  }
+
+  private long publishedCount(UUID tenantId) {
+    return scalar(
+        tenantId,
+        "select count(*) from outbox where tenant_id = ? and published_at is not null",
         tenantId);
   }
 
