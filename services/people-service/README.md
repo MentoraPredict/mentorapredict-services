@@ -119,3 +119,10 @@ Testcontainers. Docker must be running.
 Enabling requires `peo.academia.grpc.host`, `port`, `ca-certificate` (PEM trust anchor), a positive `deadline-ms`, and an externally supplied `academiaCredentials` CallCredentials bean. No such credential provider is included: MPC-557 must approve service identity, delegation, tenant and permissions before it exists. TLS hostname verification remains enabled. ACA must separately approve and configure its authorization policy, TLS identity, and reachable listener. Do not enable this integration in QA or production until those dependencies and end-to-end security tests are complete.
 
 Remote gRPC failures are mapped to sanitized port failures; internal status details and tokens are not exposed. The client does not automatically retry writes. This task adds in-process directed tests, not evidence of TLS, real authentication, RLS or network integration.
+
+
+## Candidate academic REST facade (MPC-570)
+
+The facade is disabled by default (`peo.academia.rest.enabled=false`). Even if the property is enabled and an `AcademiaPort` is available, every academic method is explicitly denied: the existing person roles must not grant academic permissions. Enabling the property without a port fails startup. Do not remove this denial until MPC-557 approves and implements method-level permissions, trusted tenant membership, token delegation and cross-service credentials. The REST controllers do not implement academic domain rules.
+
+Before real PEO?ACA E2E, agree the REST and Protobuf contracts, implement the reviewed authorization policy and credential provider, provision private networking and TLS trust, configure independent databases and migrations, then verify all 21 routes, invalid/expired JWTs, cross-tenant denial, role permissions, token pagination, concurrent versions, deadlines, errors and recovery. In-process controller tests do not establish these integration guarantees.
