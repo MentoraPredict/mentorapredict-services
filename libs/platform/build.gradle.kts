@@ -49,4 +49,6 @@ dependencies {
 dependencies {
     implementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
     implementation("org.springframework:spring-jdbc")
+    // Only the API: without the OpenTelemetry agent it does nothing.
+    implementation("io.opentelemetry:opentelemetry-api")
 }
