@@ -12,14 +12,19 @@ RUN mkdir /build-files \
 FROM jdk AS build
 WORKDIR /workspace
 # Cached layer: Gradle, build-logic and dependencies. It is rebuilt only when the files above change.
+# The script retries the 429 of Maven Central and limits the parallel downloads.
 COPY --from=build-files /build-files/ ./
-RUN chmod +x gradlew && ./gradlew :services:classroom-service:downloadDependencies --no-daemon
+RUN chmod +x gradlew && bash gradle/retry-gradle.sh :services:classroom-service:downloadDependencies --no-daemon --max-workers=2
 COPY . .
-RUN chmod +x gradlew && ./gradlew :services:classroom-service:bootJar --no-daemon
+RUN chmod +x gradlew && bash gradle/retry-gradle.sh :services:classroom-service:bootJar --no-daemon --max-workers=2
 
 FROM eclipse-temurin:21-jre@sha256:d77e090ae1f6970c047b443c6f0a6c1358b0426d44432bb5a7753408cd43de0d
+# Security update of Ubuntu that the base image does not carry yet (CVE-2026-136270), and curl for
+# the health check. Remove the upgrade when the base image brings libc6 2.43-2ubuntu2.8 or later.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends --only-upgrade \
+        libc6 libc-bin libc-gconv-modules-extra locales \
+    && apt-get install --yes --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /workspace/services/classroom-service/build/libs/*.jar /app/classroom-service.jar
