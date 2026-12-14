@@ -11,16 +11,17 @@ Contracts: [`audit-service.yaml`](../../libs/contracts/openapi/audit-service.yam
 ## Status
 
 Stages 1 to 3 are implemented (MPC-709 to MPC-717): record table and hash chain, ingestion, query
-API, signed checkpoints and alerts. The unit tests and the integration tests on PostgreSQL pass. The
-Kafka listeners and the alert relay are not covered by an integration test with a broker yet. See
-"Known limits".
+API, signed checkpoints and alerts. The unit tests and the integration tests on PostgreSQL and on a
+Kafka broker pass. See "Known limits".
 
 ## What it does
 
 - **Ingestion.** When `mentora.events.enabled` is true, it reads `mp.audit.registro.v1` and the
-  business topics `mp.a.usuario.v1` and `mp.a.modulo.v1`. Records of the audit topic are stored
-  as reported; the translators in `application.translation` turn the business events that exist
-  today into derived records (user created, sessions revoked, module activated or deactivated).
+  business topics `mp.a.usuario.v1`, `mp.a.modulo.v1` and `mp.a.institucion.v1`. Records of the
+  audit topic are stored as reported; the translators in `application.translation` turn the
+  business events that exist today into derived records (user created, sessions revoked, roles and
+  direct permissions changed, module activated or deactivated, parameter changed). Changes of roles,
+  permissions, modules and parameters keep the value before and after.
   A message it cannot read is counted in `aud.rejected_message` (without its content) and logged as
   an error. Only the producers in `mentora.audit.producers` are accepted. A repeated event id is
   stored once.
@@ -49,6 +50,10 @@ Set `AUD_SIGNING_KEY_FILE`, `AUD_SIGNING_KEY_ID` (`audit-signing-2026-12` here),
 and `AUD_JOBS_ENABLED=true`. With the `dev` profile and no key file, a key that lasts as long as the
 process is used.
 
+Where secrets arrive as variables, as in ECS, give the PEM text instead: `AUD_SIGNING_KEY` and
+`AUD_SIGNING_PUBLIC_KEY`. Only the current public key arrives this way, so rotating the key there
+is not possible yet without losing the verification of the older checkpoints.
+
 ## Configuration
 
 | Variable | What it does |
@@ -58,12 +63,14 @@ process is used.
 | `AUD_TOKEN_ISSUER`, `AUD_TOKEN_JWKS_URI`, `AUD_TOKEN_AUDIENCE` | Keycloak tokens the API accepts |
 | `AUD_IDENTITY_ISSUER`, `AUD_IDENTITY_JWKS_URI` | Tokens that identity-service signs (default keys: `<issuer>/oauth2/jwks`) |
 | `AUD_SIGNING_KEY_FILE`, `AUD_SIGNING_KEY_ID`, `AUD_PUBLIC_KEYS_DIR` | Checkpoint keys |
+| `AUD_SIGNING_KEY`, `AUD_SIGNING_PUBLIC_KEY` | The current keys as PEM text, used instead of the files |
 
 ## Known limits
 
 - The service authorizes by role (`ADM`), not by permission. MPC-718 decides who evaluates permissions.
-- Business events carry no actor, so derived records have the actor `SYSTEM` unless the envelope has
-  the `actor` extension. Role and parameter change events do not exist yet.
+- Derived records have the actor `SYSTEM` unless the envelope has the `actor` extension. Changes of
+  permissions and parameters carry it; module activations, user creation and session revocation do
+  not yet.
 - A database owner can still disable the triggers; the signed checkpoints are what reveals it.
 - The topic `mp.audit.anomalia.v1` was named here and is not yet in the contracts.
 
@@ -105,6 +112,13 @@ The service has no `package-info.java`: NullAway checks everything under `ec.edu
 | `interfaces.rest` | The HTTP API; the generated interfaces and models are in `interfaces.rest.api` and `interfaces.rest.model` |
 | `interfaces.security` | Authentication and authorization of the requests |
 | `interfaces.events` | What the service does when a record arrives |
+
+## Deployment
+
+The delivery of QA and production creates its database (`63-audit-data`), its secrets, its image,
+the service behind the internal ALB and the address of Kafka that turns the events on, both here and
+in the services it records. It accepts only the tokens of identity-service there. See
+[DEPLOY.md](../../.github/DEPLOY.md). It has not been applied yet.
 
 ## Run locally
 

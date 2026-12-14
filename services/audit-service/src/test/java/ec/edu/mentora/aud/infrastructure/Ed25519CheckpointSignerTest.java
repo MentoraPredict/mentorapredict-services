@@ -55,6 +55,22 @@ class Ed25519CheckpointSignerTest {
   }
 
   @Test
+  void keysGivenAsPemTextSignAndVerify() throws NoSuchAlgorithmException {
+    KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+
+    Ed25519CheckpointSigner signer =
+        Ed25519CheckpointSigner.fromPem(
+            pem("PRIVATE KEY", pair.getPrivate().getEncoded()),
+            "2026-12",
+            pem("PUBLIC KEY", pair.getPublic().getEncoded()));
+
+    assertThat(signer.keyId()).isEqualTo("2026-12");
+    assertThat(signer.verify("2026-12", "content", signer.sign("content"))).isTrue();
+    assertThatThrownBy(() -> Ed25519CheckpointSigner.fromPem("nothing", "2026-12", ""))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
   void aKeyThatWasReplacedStillVerifiesWhatItSigned(@TempDir Path directory)
       throws IOException, NoSuchAlgorithmException {
     KeyPair old = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();

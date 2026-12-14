@@ -56,9 +56,14 @@ record AuditSettings(
    *     except in the dev profile, which makes a key that lasts as long as the process
    * @param keyId the identifier of that key
    * @param publicKeysDirectory a directory with one {@code <keyId>.pub} per key, old ones included
+   * @param privateKey the PEM text of the key that signs now, in place of the file, for where
+   *     secrets arrive as variables
+   * @param publicKey the PEM text of the public key of {@code privateKey}
    */
   record Signing(
       @DefaultValue("") String privateKeyFile,
       @DefaultValue("default") String keyId,
-      @DefaultValue("") String publicKeysDirectory) {}
+      @DefaultValue("") String publicKeysDirectory,
+      @DefaultValue("") String privateKey,
+      @DefaultValue("") String publicKey) {}
 }

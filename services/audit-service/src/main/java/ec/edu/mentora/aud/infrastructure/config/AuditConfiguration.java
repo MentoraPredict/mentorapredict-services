@@ -102,6 +102,10 @@ class AuditConfiguration {
   @Bean
   CheckpointSigner checkpointSigner(AuditSettings settings, Environment environment) {
     AuditSettings.Signing signing = settings.signing();
+    if (!signing.privateKey().isBlank()) {
+      return Ed25519CheckpointSigner.fromPem(
+          signing.privateKey(), signing.keyId(), signing.publicKey());
+    }
     if (signing.privateKeyFile().isBlank() && environment.acceptsProfiles(Profiles.of("dev"))) {
       return Ed25519CheckpointSigner.ephemeral();
     }
