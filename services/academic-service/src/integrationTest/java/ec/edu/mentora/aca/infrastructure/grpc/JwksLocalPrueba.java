@@ -78,7 +78,7 @@ final class JwksLocalPrueba implements AutoCloseable {
     SSLContext.setDefault(contextoAnterior);
   }
 
-  private static SSLContext ssl(Path archivo) throws Exception {
+  static SSLContext ssl(Path archivo) throws Exception {
     char[] password = "test-password".toCharArray();
     KeyStore almacen = KeyStore.getInstance("PKCS12");
     try (var entrada = Files.newInputStream(archivo)) {

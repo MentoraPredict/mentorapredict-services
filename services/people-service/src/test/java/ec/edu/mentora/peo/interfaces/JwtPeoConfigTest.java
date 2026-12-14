@@ -8,6 +8,20 @@ import org.springframework.security.oauth2.jwt.JwtException;
 
 class JwtPeoConfigTest {
   @Test
+  void acceptsIdentityShapedTokenFromConfiguredIssuer() throws Exception {
+    try (SyntheticJwks fixture = new SyntheticJwks()) {
+      var decoder =
+          new JwtPeoConfig()
+              .jwtDecoder("https://issuer.example.test", fixture.uri(), "mentora-api");
+      var jwt = decoder.decode(fixture.token("identity"));
+      assertThat(jwt.getSubject()).isEqualTo("018f0000-0000-7000-8000-000000000002");
+      assertThat(jwt.getClaimAsString("tid")).isEqualTo("018f0000-0000-7000-8000-000000000001");
+      assertThat(jwt.getClaimAsStringList("roles")).containsExactly("ADM");
+      assertThat(jwt.getExpiresAt()).isNotNull();
+    }
+  }
+
+  @Test
   void rejectsSignedTokenWithoutExpiry() throws Exception {
     try (SyntheticJwks fixture = new SyntheticJwks()) {
       var decoder =

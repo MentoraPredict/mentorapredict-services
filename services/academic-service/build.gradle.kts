@@ -24,3 +24,22 @@ dependencies {
     testImplementation(project(":libs:arch-rules"))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
 }
+
+// Test-only fixture artifact for the separate cross-service verification project.
+val integrationTestFixturesJar by tasks.registering(Jar::class) {
+    archiveClassifier = "integration-test-fixtures"
+    from(sourceSets["integrationTest"].output)
+}
+
+val integrationTestFixtures by configurations.creating {
+    isCanBeResolved = false
+    isCanBeConsumed = true
+    extendsFrom(
+        configurations["integrationTestImplementation"],
+        configurations["integrationTestRuntimeOnly"],
+    )
+}
+
+artifacts {
+    add(integrationTestFixtures.name, integrationTestFixturesJar)
+}

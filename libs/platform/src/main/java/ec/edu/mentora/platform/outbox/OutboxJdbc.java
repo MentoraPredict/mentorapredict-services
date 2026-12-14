@@ -1,9 +1,12 @@
 package ec.edu.mentora.platform.outbox;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 
 final class OutboxJdbc {
 
@@ -18,34 +21,45 @@ final class OutboxJdbc {
   private final DataSource dataSource;
 
   OutboxJdbc(DataSource dataSource) {
-    this.dataSource = dataSource;
+    this.dataSource =
+        dataSource instanceof TransactionAwareDataSourceProxy proxy
+            ? java.util.Objects.requireNonNull(proxy.getTargetDataSource())
+            : dataSource;
   }
 
   void append(OutboxMessage message) {
-    try (var connection = dataSource.getConnection();
-        var statement = connection.prepareStatement(INSERT)) {
-      statement.setObject(1, message.id());
-      statement.setString(2, message.topic());
-      statement.setString(3, message.payload());
-      statement.setTimestamp(4, Timestamp.from(message.occurredAt()));
-      statement.executeUpdate();
+    try {
+      Connection connection = DataSourceUtils.doGetConnection(dataSource);
+      try (var statement = connection.prepareStatement(INSERT)) {
+        statement.setObject(1, message.id());
+        statement.setString(2, message.topic());
+        statement.setString(3, message.payload());
+        statement.setTimestamp(4, Timestamp.from(message.occurredAt()));
+        statement.executeUpdate();
+      } finally {
+        DataSourceUtils.releaseConnection(connection, dataSource);
+      }
     } catch (SQLException exception) {
       throw new IllegalStateException("Could not append the outbox message", exception);
     }
   }
 
   OutboxMessage[] pending(int limit) {
-    try (var connection = dataSource.getConnection();
-        var statement = connection.prepareStatement(PENDING)) {
-      statement.setInt(1, limit);
-      try (var resultSet = statement.executeQuery()) {
-        OutboxMessage[] messages = new OutboxMessage[limit];
-        int count = 0;
-        while (resultSet.next() && count < limit) {
-          messages[count] = OutboxRowMapper.map(resultSet);
-          count++;
+    try {
+      Connection connection = DataSourceUtils.doGetConnection(dataSource);
+      try (var statement = connection.prepareStatement(PENDING)) {
+        statement.setInt(1, limit);
+        try (var resultSet = statement.executeQuery()) {
+          OutboxMessage[] messages = new OutboxMessage[limit];
+          int count = 0;
+          while (resultSet.next() && count < limit) {
+            messages[count] = OutboxRowMapper.map(resultSet);
+            count++;
+          }
+          return messages;
         }
-        return messages;
+      } finally {
+        DataSourceUtils.releaseConnection(connection, dataSource);
       }
     } catch (SQLException exception) {
       throw new IllegalStateException("Could not read pending outbox messages", exception);
@@ -53,10 +67,14 @@ final class OutboxJdbc {
   }
 
   void markPublished(UUID id) {
-    try (var connection = dataSource.getConnection();
-        var statement = connection.prepareStatement(MARK_PUBLISHED)) {
-      statement.setObject(1, id);
-      statement.executeUpdate();
+    try {
+      Connection connection = DataSourceUtils.doGetConnection(dataSource);
+      try (var statement = connection.prepareStatement(MARK_PUBLISHED)) {
+        statement.setObject(1, id);
+        statement.executeUpdate();
+      } finally {
+        DataSourceUtils.releaseConnection(connection, dataSource);
+      }
     } catch (SQLException exception) {
       throw new IllegalStateException("Could not mark the outbox message as published", exception);
     }

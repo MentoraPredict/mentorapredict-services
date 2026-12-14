@@ -3,6 +3,7 @@ package ec.edu.mentora.aca.infrastructure.grpc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.grpc.Metadata;
@@ -59,6 +60,20 @@ class SeguridadJwtAcademicaTest {
                     .isEqualTo(Status.Code.UNAUTHENTICATED));
   }
 
+  @Test
+  void rechazaTenantInvalidoAntesDeConsultarLaPolitica() {
+    JwtDecoder decoder = mock(JwtDecoder.class);
+    when(decoder.decode("invalido")).thenReturn(jwt("no-es-un-uuid"));
+    PoliticaAutorizacionAcademica politica = mock(PoliticaAutorizacionAcademica.class);
+    var seguridad = new SeguridadJwtAcademica(decoder, politica);
+    assertThatThrownBy(() -> seguridad.autenticarYAutorizar(METODO, credenciales("invalido")))
+        .satisfies(
+            error ->
+                assertThat(Status.fromThrowable(error).getCode())
+                    .isEqualTo(Status.Code.UNAUTHENTICATED));
+    verifyNoInteractions(politica);
+  }
+
   private static Metadata credenciales(String token) {
     Metadata metadata = new Metadata();
     metadata.put(
@@ -67,10 +82,14 @@ class SeguridadJwtAcademicaTest {
   }
 
   private static Jwt jwt(UUID tenant) {
+    return jwt(tenant.toString());
+  }
+
+  private static Jwt jwt(String tenant) {
     return Jwt.withTokenValue("token")
         .header("alg", "RS256")
         .subject("sujeto")
-        .claim("tid", tenant.toString())
+        .claim("tid", tenant)
         .claim("roles", List.of("AUTORIZADO"))
         .claim("jti", "jti")
         .claim("sid", "sid")

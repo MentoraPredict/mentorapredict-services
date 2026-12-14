@@ -97,7 +97,7 @@ class JwtJwksPostgresIT extends BaseGrpcPostgresIT {
                     .isEqualTo(Status.Code.UNAUTHENTICATED));
   }
 
-  private static String token(KeyPair clave, UUID tenant, String aud, long exp) throws Exception {
+  static String token(KeyPair clave, UUID tenant, String aud, long exp) throws Exception {
     return tokenConDatos(clave, tenant, new DatosToken(aud, "TEST", exp));
   }
 

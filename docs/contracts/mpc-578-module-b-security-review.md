@@ -1,5 +1,113 @@
 # MPC-578: Module B security evidence and handoff
 
+## MPC-557: current consolidation
+
+This section reflects the present workspace and supersedes the historical
+baseline and recommendations below. It is a code and prior-evidence review,
+not security acceptance. The user reported successful runs; the existing XML
+reports listed below confirm their recorded results. No tests were run during
+this documentation update. XML files do not identify a source commit, so their
+timestamps alone do not establish the exact tree or deployment tested.
+
+### Verified local XML results
+
+The reports under each module's `build/test-results` record zero failures,
+errors or skipped tests:
+
+| Report | Tests | XML timestamp (UTC) |
+| --- | ---: | --- |
+| `libs/platform/test` | 14 | 2026-12-14 07:18 |
+| `people-service/test` | 71 | 2026-12-14 07:20–07:21 |
+| `academic-service/test` | 55 | 2026-12-14 07:20 |
+| `OutboxCompartidoTransaccionIT` | 5 | 2026-12-14 07:21 |
+| `PoliticaLocalPeoAcaIT` | 1 | 2026-12-14 07:21 |
+| `PeoAcaHttpsIT` | 1 | 2026-12-14 07:04 |
+
+The PEO total includes four passing `SobreAesGcmTest` cases. The integration
+counts cover only the named suites present in their report directories, not all
+integration tests. The HTTPS harness report predates the shared Outbox report;
+the reports do not establish a single end-to-end run of the final workspace.
+
+### MPC-575: authentication, authorization and isolation
+
+Identity emits RS256 JWTs with `kid`, configured issuer, `mentora-api` by
+default, UUID `sub` and installation `tid`, roles, `iat` and a 300-second
+expiry; `/oauth2/jwks` publishes public keys. PEO and ACA can validate these
+claims with compatible issuer, JWKS and audience configuration. PEO requires
+`exp`, but trusts one configured issuer; ACA requires HTTPS issuer and JWKS,
+so Identity's HTTP Compose issuer is not directly usable there. The authorizer
+contract compares `tid` to installation and checks state; PEO and ACA alone do
+not provide those state and installation checks. Identity-shaped JWT tests use
+synthetic signatures; they do not call Identity's actual issuer or JWKS.
+
+Existing PEO tests cover signed JWT failures, missing expiry, invalid tenant and
+`denyAll`; ACA tests cover authentication, policy denial and tenant isolation.
+`PoliticaLocalPeoAcaIT` prepares TLS/JWKS/PostgreSQL scenarios with synthetic
+policy and tenants. `verification/mpc575` adds HTTPS and invokes PEO's real
+decoder, controller method and `AcademiaGrpcAdapter` against ACA gRPC/TLS and
+PostgreSQL. It directly dispatches the controller, bypassing PEO MVC filters and
+method-security proxy, and forwards only compatible synthetic JWTs. It is not
+evidence of a deployed end-to-end route or approved delegation. Its existing
+XML reports one passing case after the earlier configuration failures.
+The production facade remains disabled and annotated `denyAll`.
+
+### MPC-576: candidate encryption
+
+`SobreAesGcm` is an isolated, unwired candidate using externally supplied
+256-bit key material, a random 96-bit nonce, a 128-bit tag and AAD for tenant,
+record, purpose and key/format versions. Its tests cover tampering, incorrect
+key/context and synthetic rotation. A previous Gradle run failed compilation on
+array record components; the component was changed to a class and the existing
+XML records four passing cases. Nonce uniqueness is probabilistic and requires per-key
+limits. No key provider, approved wire format, migration or production tag check
+exists; PEO still stores opaque pre-submitted bytes of unknown provenance.
+
+### MPC-577: shared Outbox
+
+`OutboxJdbc` now uses Spring JDBC `DataSourceUtils` for acquisition and release
+and unwraps a transaction-aware proxy. `DataSourceTransactionManager` can share
+the connection only when business and Outbox use the same underlying DataSource.
+The existing PostgreSQL test was adapted for commit, rollback, failed event
+insertion and nontransactional append with plain and proxy sources; the existing
+XML records five passing cases. PEO, ACA and Identity use their own Outboxes.
+`libs/platform` now adds a transitive Spring JDBC runtime dependency, affecting
+all consumers including non-Spring applications; Platform must review dependency,
+connection lifecycle, compatibility, tenant/schema assumptions and the fix.
+
+### Remaining gates and regression risks
+
+- **Local:** the reported runs are recorded above; integration tests need Docker
+  and PostgreSQL Testcontainers. Establish a trusted HTTPS Identity
+  endpoint if testing its real issuer; synthetic tokens do not establish it.
+- **QA:** agree issuer and audience, service identity/delegation, per-operation
+  permissions and tenant binding; test the deployed Gateway/Identity/Valkey and
+  direct-access restrictions, state freshness and revocation. Institution-state
+  writer is pending. Keep the facade disabled until these gates pass.
+- **PROD:** additionally approve key ownership, nonce limits, rotation/recovery,
+  ciphertext format and handling of legacy data; verify TLS, secrets, observability
+  and failure handling in the actual deployment. Approve and validate the shared
+  Outbox dependency and affected consumers before rollout.
+
+Regression risks include issuer or audience mismatch, accidental bypass of PEO
+method security, tenant substitution, forged envelope metadata, key rotation or
+nonce misuse, and connection lifecycle or changed transaction behavior for
+consumers outside Spring. The local harness does not prove these deployment paths.
+
+### Minimum validation commands (not run here)
+
+Run separately so test filters apply only to their intended task:
+
+```powershell
+.\gradlew.bat :libs:platform:test
+.\gradlew.bat :services:people-service:test --tests "*JwtPeoConfigTest" --tests "*AcademicoSeguridadTest" --tests "*SobreAesGcmTest"
+.\gradlew.bat :services:people-service:integrationTest --tests "*OutboxCompartidoTransaccionIT"
+.\gradlew.bat :services:academic-service:test --tests "*SeguridadJwtAcademicaTest" --tests "*JwtCriptograficoTest"
+.\gradlew.bat :services:academic-service:integrationTest --tests "*PoliticaLocalPeoAcaIT"
+.\gradlew.bat :verification:mpc575:test --tests "*PeoAcaHttpsIT"
+```
+
+## Historical evidence (previous revisions)
+
 > Integration in progress with `origin/dev`
 > `2330a3a79ca403d80a9bd9a48f0cf7f71464c1a1`; the SHA and test counts below
 > describe the prior branch, not an already committed merged tree. Identity now

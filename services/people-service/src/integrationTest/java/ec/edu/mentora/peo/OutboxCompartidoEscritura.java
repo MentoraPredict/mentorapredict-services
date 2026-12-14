@@ -7,7 +7,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 
-/** Calls the unchanged shared adapter with either a plain or transaction-aware source. */
+/** Calls the shared adapter with either a plain or transaction-aware source. */
 final class OutboxCompartidoEscritura {
   private OutboxCompartidoEscritura() {}
 

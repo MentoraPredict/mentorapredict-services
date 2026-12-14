@@ -24,32 +24,45 @@ final class SyntheticToken {
                     : "https://issuer.example.test")
             .audience(kind.equals("audience") ? "other" : "mentora-api")
             .jwtID("synthetic-id")
-            .issueTime(Date.from(now.minusSeconds(300)))
+            .issueTime(Date.from(now.minusSeconds(kind.equals("identity") ? 5 : 300)))
             .claim("sid", "synthetic-session")
-            .claim("azp", "synthetic-client");
-    if (!kind.equals("missing-sub")) {
-      claims.subject("synthetic-user");
-    }
-    if (!kind.equals("missing-roles")) {
-      claims.claim("roles", List.of("ADM"));
-    }
-    if (!kind.equals("missing-idp")) {
-      claims.claim("idp", "synthetic-provider");
-    }
-    if (!kind.equals("missing-tid")) {
-      claims.claim("tid", "018f0000-0000-7000-8000-000000000001");
-    }
-    if (kind.equals("future-nbf")) {
-      claims.notBeforeTime(Date.from(now.plusSeconds(120)));
-    }
-    if (!kind.equals("missing-exp")) {
-      claims.expirationTime(Date.from(now.plusSeconds(kind.equals("expired") ? -120 : 300)));
-    }
+            .claim("azp", kind.equals("identity") ? "mentora-web" : "synthetic-client");
+    identityClaims(claims, kind);
+    timeClaims(claims, kind, now);
     SignedJWT token =
         new SignedJWT(
             new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
             claims.build());
     token.sign(new RSASSASigner(key));
     return token.serialize();
+  }
+
+  private static void identityClaims(JWTClaimsSet.Builder claims, String kind) {
+    if (!kind.equals("missing-sub")) {
+      claims.subject(
+          kind.equals("identity") ? "018f0000-0000-7000-8000-000000000002" : "synthetic-user");
+    }
+    if (!kind.equals("missing-roles")) {
+      claims.claim("roles", List.of("ADM"));
+    }
+    if (!kind.equals("missing-idp")) {
+      claims.claim("idp", kind.equals("identity") ? "propio" : "synthetic-provider");
+    }
+    if (!kind.equals("missing-tid")) {
+      claims.claim("tid", "018f0000-0000-7000-8000-000000000001");
+    }
+    if (kind.equals("identity")) {
+      claims.claim("amr", List.of("pwd"));
+    }
+  }
+
+  private static void timeClaims(JWTClaimsSet.Builder claims, String kind, Instant now) {
+    if (kind.equals("future-nbf")) {
+      claims.notBeforeTime(Date.from(now.plusSeconds(120)));
+    }
+    if (!kind.equals("missing-exp")) {
+      long seconds = kind.equals("expired") ? -120 : kind.equals("identity") ? 295 : 300;
+      claims.expirationTime(Date.from(now.plusSeconds(seconds)));
+    }
   }
 }

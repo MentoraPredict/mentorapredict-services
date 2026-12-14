@@ -1,5 +1,19 @@
 # MPC-577: transactional outbox evidence
 
+> Current candidate fix: `OutboxJdbc` uses Spring JDBC `DataSourceUtils` for
+> acquisition and release in all three operations; a transaction-aware proxy is
+> unwrapped to the target managed by Spring. The public constructor remains
+> unchanged. `libs/platform` now has a runtime dependency on Spring JDBC, so
+> review by the Platform owner is pending, including non-Spring consumers and
+> connection-lifecycle compatibility. With `DataSourceTransactionManager`,
+> business and outbox must use the same underlying DataSource and transaction;
+> unrelated DataSources or transaction managers are not made atomic. Outside a
+> Spring transaction, the connection is released normally. Existing production
+> PEO, ACA and Identity outboxes do not use this adapter. The existing PostgreSQL
+> characterization was updated to expect rollback for both source types, and
+> adds commit, failed insertion and nontransactional append cases. These changes
+> have not been executed yet; the historical results below predate the fix.
+
 > Integration review: the PostgreSQL results below are historical baseline
 > evidence. In `origin/dev` `2330a3a79ca403d80a9bd9a48f0cf7f71464c1a1`,
 > `OutboxJdbc` still obtains connections directly and PEO/ACA production paths
