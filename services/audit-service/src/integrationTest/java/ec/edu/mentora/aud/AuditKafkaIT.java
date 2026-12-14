@@ -57,6 +57,7 @@ class AuditKafkaIT {
   private static final String AUDIT_TOPIC = "mp.audit.registro.v1";
   private static final String USER_TOPIC = "mp.a.usuario.v1";
   private static final String MODULE_TOPIC = "mp.a.modulo.v1";
+  private static final String INSTITUTION_TOPIC = "mp.a.institucion.v1";
   private static final Duration PATIENCE = Duration.ofSeconds(60);
   private static final KafkaContainer KAFKA =
       new KafkaContainer(DockerImageName.parse("apache/kafka:4.0.0"))
@@ -85,7 +86,8 @@ class AuditKafkaIT {
 
     private static void createTopics() {
       List<NewTopic> topics =
-          List.of(AUDIT_TOPIC, USER_TOPIC, MODULE_TOPIC, JdbcAnomalyStore.TOPIC).stream()
+          List.of(AUDIT_TOPIC, USER_TOPIC, MODULE_TOPIC, INSTITUTION_TOPIC, JdbcAnomalyStore.TOPIC)
+              .stream()
               .map(name -> new NewTopic(name, 1, (short) 1))
               .toList();
       try (AdminClient admin =
@@ -114,9 +116,11 @@ class AuditKafkaIT {
     // already been read.
     await().atMost(PATIENCE).until(() -> peopleRecords().size() >= 2);
     List<AuditRecord> stored = peopleRecords();
-    assertThat(stored).extracting(AuditRecord::number).containsExactly(2L, 1L);
     assertThat(stored).extracting(record -> record.entry().id()).containsExactly(marker, repeated);
-    assertThat(stored.get(0).previousHash()).isEqualTo(stored.get(1).hash());
+    // Each query is audited and takes a number of the chain, so the number of the marker depends
+    // on how many queries ran before it arrived.
+    assertThat(stored.getLast().number()).isEqualTo(1L);
+    assertThat(stored.getFirst().number()).isGreaterThan(1L);
   }
 
   @Test

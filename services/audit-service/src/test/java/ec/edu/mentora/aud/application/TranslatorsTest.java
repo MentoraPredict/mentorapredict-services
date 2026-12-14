@@ -7,6 +7,7 @@ import ec.edu.mentora.aud.application.translation.BusinessEvent;
 import ec.edu.mentora.aud.application.translation.Translators;
 import ec.edu.mentora.aud.domain.record.ActorType;
 import ec.edu.mentora.aud.domain.record.AuditEntry;
+import ec.edu.mentora.aud.domain.record.FieldChange;
 import ec.edu.mentora.aud.domain.record.RecordKind;
 import ec.edu.mentora.aud.domain.record.RecordOrigin;
 import java.time.Instant;
@@ -101,21 +102,111 @@ class TranslatorsTest {
     assertThat(on.resourceType()).isEqualTo("INSTITUTION_MODULE");
     assertThat(on.resourceId()).isEqualTo(tenant);
     assertThat(on.changes())
-        .singleElement()
-        .satisfies(
-            change -> {
-              assertThat(change.field()).isEqualTo("module.MOD-05");
-              assertThat(change.after()).isEqualTo("ACTIVE");
-            });
+        .containsExactly(new FieldChange("module.MOD-05", null, null, "INACTIVE", "ACTIVE"));
     assertThat(off.changes())
-        .singleElement()
-        .satisfies(change -> assertThat(change.after()).isEqualTo("INACTIVE"));
+        .containsExactly(new FieldChange("module.MOD-05", null, null, "ACTIVE", "INACTIVE"));
     assertThat(on.purpose()).isEqualTo("MODULE_ACTIVATION");
     assertThat(off.purpose()).isEqualTo("MODULE_DEACTIVATION");
   }
 
   @Test
+  void aRoleTakenKeepsTheRoleItWasAndWhoTookIt() {
+    UUID administrator = UUID.randomUUID();
+    AuditEntry entry =
+        translate(
+            "EVT-IDN-PermisosModificados",
+            "urn:mentora:identity-service",
+            Map.of(
+                "personId",
+                person.toString(),
+                "accountId",
+                account.toString(),
+                "role",
+                "DOC",
+                "before",
+                "DOC"),
+            administrator);
+
+    assertThat(entry.resourceType()).isEqualTo("USER_PERMISSIONS");
+    assertThat(entry.resourceId()).isEqualTo(account);
+    assertThat(entry.actorId()).isEqualTo(administrator);
+    assertThat(entry.purpose()).isEqualTo("ROLE_CHANGE");
+    assertThat(entry.changes()).containsExactly(new FieldChange("role", null, null, "DOC", null));
+  }
+
+  @Test
+  void aDirectPermissionKeepsTheScopesBeforeAndAfter() {
+    AuditEntry entry =
+        translate(
+            "EVT-IDN-PermisosModificados",
+            "urn:mentora:identity-service",
+            Map.of(
+                "personId",
+                person.toString(),
+                "accountId",
+                account.toString(),
+                "permission",
+                "grd.grade.update",
+                "effect",
+                "DENY",
+                "before",
+                "c",
+                "after",
+                "ct"),
+            null);
+
+    assertThat(entry.purpose()).isEqualTo("PERMISSION_CHANGE");
+    assertThat(entry.changes())
+        .containsExactly(
+            new FieldChange("permission.deny:grd.grade.update", null, null, "c", "ct"));
+  }
+
+  @Test
+  void aParameterChangeKeepsBothValues() {
+    AuditEntry entry =
+        translate(
+            "EVT-TEN-ParametroModificado",
+            "urn:mentora:tenant-service",
+            Map.of(
+                "tenantId",
+                tenant.toString(),
+                "parametro",
+                "GRADING_PERIODS",
+                "accion",
+                "VERSION_AGREGADA",
+                "vigenteDesde",
+                "2027-01-04",
+                "valorAnterior",
+                "{\"count\": 3}",
+                "valorNuevo",
+                "{\"count\": 2}"),
+            null);
+
+    assertThat(entry.resourceType()).isEqualTo("INSTITUTION_PARAMETER");
+    assertThat(entry.resourceId()).isEqualTo(tenant);
+    assertThat(entry.purpose()).isEqualTo("PARAMETER_CHANGE");
+    assertThat(entry.changes())
+        .containsExactly(
+            new FieldChange(
+                "parameter.GRADING_PERIODS", null, null, "{\"count\": 3}", "{\"count\": 2}"));
+  }
+
+  @Test
   void dataThatIsNotWhatTheContractSaysIsRefused() {
+    assertThatThrownBy(
+            () ->
+                translate(
+                    "EVT-IDN-PermisosModificados",
+                    "urn:mentora:identity-service",
+                    Map.of(
+                        "personId",
+                        person.toString(),
+                        "accountId",
+                        account.toString(),
+                        "role",
+                        "DOC"),
+                    null))
+        .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () ->
                 translate(

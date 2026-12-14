@@ -72,7 +72,7 @@ class AuditEventListeners {
     }
 
     @KafkaListener(
-        topics = {"mp.a.usuario.v1", "mp.a.modulo.v1"},
+        topics = {"mp.a.usuario.v1", "mp.a.modulo.v1", "mp.a.institucion.v1"},
         groupId = "audit-service-business")
     public void onEvent(ConsumerRecord<String, String> message) {
       BusinessEvent event;
