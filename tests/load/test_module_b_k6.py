@@ -1,0 +1,68 @@
+"""Static k6 inspection only; no VUs or HTTP requests are started."""
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class StaticK6Tests(unittest.TestCase):
+    def inspect(self, *extra):
+        variables = {
+            'PEO_URL': 'https://localhost:8082',
+            'IDENTITY_URL_A': 'http://localhost:8081', 'IDENTITY_URL_B': 'http://localhost:8083',
+            'LOAD_USERNAME_A': 'load-a', 'LOAD_USERNAME_B': 'load-b',
+            'LOAD_PASSWORD_A': 'test-only-a', 'LOAD_PASSWORD_B': 'test-only-b',
+            'TENANT_A': '00000000-0000-0000-0000-0000000000c9',
+            'TENANT_B': '00000000-0000-0000-0000-0000000000ca',
+            'FIXTURE_FILE': './test-module-b-fixture.json',
+        }
+        cmd = ['k6', 'inspect']
+        for key, value in variables.items():
+            cmd.extend(['-e', f'{key}={value}'])
+        for value in extra:
+            cmd.extend(['-e', value])
+        return subprocess.run(cmd + ['tests/load/module-b.js'], cwd=ROOT, capture_output=True, text=True)
+
+    def test_load_has_50_vus_and_no_writes(self):
+        result = self.inspect('PROFILE=load')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        scenarios = json.loads(result.stdout)['scenarios']
+        self.assertEqual(set(scenarios), {'query', 'list', 'isolation'})
+        self.assertEqual(sum(v['vus'] for v in scenarios.values()), 50)
+        self.assertTrue(all(v['executor'] == 'constant-vus' and v['duration'] == '5m0s' for v in scenarios.values()))
+
+    def test_module_a_still_loads(self):
+        result = subprocess.run(['k6', 'inspect', '-e', 'LOAD_USERNAME=test-only', '-e', 'LOAD_PASSWORD=test-only', 'tests/load/module-a.js'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(json.loads(result.stdout)['scenarios']), {'public', 'sign-in', 'authorized'})
+
+    def test_write_load_requires_authorization_and_50_total_vus(self):
+        args = ('SCENARIOS=query,list,isolation,register,update', 'TARGET_ENV=local',
+                'ALLOW_SYNTHETIC_WRITES=yes', 'WRITE_PEO_URL=https://localhost:8082',
+                'WRITE_JOURNAL_ACK=yes', 'RUN_ID=test-run-0001', 'PROFILE=load')
+        result = self.inspect(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        scenarios = json.loads(result.stdout)['scenarios']
+        self.assertEqual(sum(s['vus'] for s in scenarios.values()), 50)
+        self.assertEqual(set(scenarios), {'query', 'list', 'isolation', 'register', 'update'})
+        self.assertTrue(all(s['duration'] == '5m0s' for s in scenarios.values()))
+        self.assertNotEqual(self.inspect(*args, 'ALLOW_SYNTHETIC_WRITES=no').returncode, 0)
+        self.assertNotEqual(self.inspect(*args, 'WRITE_PEO_URL=https://other.test').returncode, 0)
+
+    def test_production_is_smoke_read_only(self):
+        remote = ('TARGET_ENV=prod', 'IDENTITY_URL_A=https://identity-a.test',
+                  'IDENTITY_URL_B=https://identity-b.test')
+        self.assertEqual(self.inspect(*remote, 'PROFILE=smoke').returncode, 0)
+        self.assertNotEqual(self.inspect(*remote, 'PROFILE=load').returncode, 0)
+        self.assertNotEqual(self.inspect(*remote, 'PROFILE=smoke', 'SCENARIOS=register',
+                                          'ALLOW_SYNTHETIC_WRITES=yes',
+                                          'WRITE_JOURNAL_ACK=yes',
+                                          'WRITE_PEO_URL=https://localhost:8082',
+                                          'RUN_ID=test-run-0001').returncode, 0)
+
+
+
+if __name__ == '__main__':
+    unittest.main()
