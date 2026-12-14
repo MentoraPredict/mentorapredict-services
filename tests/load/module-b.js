@@ -1,4 +1,4 @@
-// PEO entry point; future ACA scenarios can be added without changing Module A.
+// Module B: PEO and authorized academic facade reads.
 import http from 'k6/http';
 import { check } from 'k6';
 import exec from 'k6/execution';
@@ -6,6 +6,7 @@ import encoding from 'k6/encoding';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import { moduleBConfig } from './lib/module-b-config.js';
 import { tokenFor } from './lib/module-b-session.js';
+import { validPage, validPeriod, validStructure, validNextPage } from './lib/module-b-academic.js';
 
 const cfg = moduleBConfig(__ENV);
 if (!__ENV.FIXTURE_FILE) throw new Error('FIXTURE_FILE is required');
@@ -15,6 +16,10 @@ for (const alias of ['A', 'B']) {
   if (!uuid.test(__ENV[`TENANT_${alias}`] || '') || !Array.isArray(fixture[alias]) || fixture[alias].length !== 100 || fixture[alias].some((id) => !uuid.test(id))) throw new Error('Valid tenant and 100 fixture UUIDs required');
 }
 if (__ENV.TENANT_A.toLowerCase() === __ENV.TENANT_B.toLowerCase() || new Set([...fixture.A, ...fixture.B].map((x) => x.toLowerCase())).size !== 200) throw new Error('Tenants and fixture IDs must be distinct');
+const academic = cfg.selected.some((name) => name.startsWith('aca_'));
+const academicFixture = academic ? { period: __ENV.ACA_PERIOD_ID, level: __ENV.ACA_LEVEL_ID, course: __ENV.ACA_COURSE_ID, group: __ENV.ACA_GROUP_ID } : null;
+if (academic && Object.values(academicFixture).some((id) => !uuid.test(id || ''))) throw new Error('Four academic fixture UUIDs required');
+if (academic && new Set(Object.values(academicFixture).map((id) => id.toLowerCase())).size !== 4) throw new Error('Academic fixture IDs must differ');
 if (cfg.selected.some((s) => ['register', 'update'].includes(s)) && !/^[a-zA-Z0-9_-]{8,64}$/.test(__ENV.RUN_ID || '')) throw new Error('Unique RUN_ID required for writes');
 const elapsed = new Trend('peo_end_to_end_ms', true);
 const errors5xx = new Rate('peo_http_5xx');
@@ -54,6 +59,12 @@ export function setup() {
     const token = access(alias, data);
     const response = http.get(`${cfg.base}/v1/personas/${fixture[alias][0]}`, { headers: { Authorization: `Bearer ${token}` }, tags: { endpoint: 'setup' }, redirects: 0 });
     if (response.status !== 200 || !validId(response, fixture[alias][0])) throw new Error('PEO authorization or fixture precheck failed');
+  }
+  if (academic) {
+    const token = access(__ENV.ACA_TENANT_ALIAS, data);
+    const response = http.get(`${cfg.base}/v1/academico/periodos/${academicFixture.period}`, { headers: { Authorization: `Bearer ${token}` }, tags: { endpoint: 'setup' }, redirects: 0 });
+    let body = null; try { body = response.json(); } catch (_) { /* precheck fails */ }
+    if (response.status !== 200 || !validPeriod(body) || body.id !== academicFixture.period) throw new Error('Academic policy or fixture precheck failed');
   }
   return data;
 }
@@ -114,3 +125,36 @@ function write(data, operation) {
 }
 export function register(data) { write(data, 'register'); }
 export function update(data) { write(data, 'update'); }
+
+function responseBody(response) { try { return response.json(); } catch (_) { return null; } }
+export function aca_periods(data) {
+  const token = access(__ENV.ACA_TENANT_ALIAS, data);
+  const one = request('aca_periods', 'GET', `/v1/academico/periodos/${academicFixture.period}`, token);
+  const period = responseBody(one);
+  check(one, { 'academic period matches fixture': () => one.status === 200 && validPeriod(period) && period.id === academicFixture.period });
+  const page = request('aca_periods', 'GET', '/v1/academico/periodos?tamano=50', token);
+  check(page, { 'academic period page valid': () => page.status === 200 && validPage(responseBody(page)) });
+}
+export function aca_structure(data) {
+  const token = access(__ENV.ACA_TENANT_ALIAS, data);
+  const r = request('aca_structure', 'GET', '/v1/academico/estructura', token);
+  check(r, { 'academic structure and references': () => r.status === 200 && validStructure(responseBody(r), academicFixture) });
+}
+export function aca_pagination(data) {
+  const token = access(__ENV.ACA_TENANT_ALIAS, data);
+  const r = request('aca_pagination', 'GET', '/v1/academico/periodos?tamano=1', token);
+  const first = responseBody(r);
+  if (r.status !== 200 || !validPage(first) || !first.siguienteToken) {
+    check(r, { 'academic pagination has next page': () => false }); return;
+  }
+  const next = request('aca_pagination', 'GET', `/v1/academico/periodos?tamano=1&token=${encodeURIComponent(first.siguienteToken)}`, token);
+  check(next, { 'academic next page valid and distinct': () => next.status === 200 && validNextPage(first, responseBody(next)) });
+}
+export function aca_denial(data) {
+  const unauthorized = other(__ENV.ACA_TENANT_ALIAS);
+  const token = access(unauthorized, data);
+  const r = request('aca_denial', 'GET', `/v1/academico/periodos/${academicFixture.period}`, token);
+  const ok = r.status === 403;
+  if (!ok) violations.add(1);
+  check(r, { 'academic foreign tenant denied by policy': () => ok });
+}

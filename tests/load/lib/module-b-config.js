@@ -1,4 +1,4 @@
-﻿// Pure configuration for Module B. Does not change Module A defaults.
+// Pure configuration for Module B. Does not change Module A defaults.
 export function moduleBConfig(env) {
   const profile = env.PROFILE || 'smoke';
   const target = env.TARGET_ENV || 'local';
@@ -16,9 +16,11 @@ export function moduleBConfig(env) {
     if (!(env[`LOAD_USERNAME_${alias}`] || '') || !(env[`LOAD_PASSWORD_${alias}`] || '')) throw new Error(`Missing load credentials for ${alias}`);
     if (env[`LOAD_USERNAME_${alias}`].trim().toLowerCase() === 'rector') throw new Error('rector is not a load account');
   }
-  const allowed = ['query', 'list', 'isolation', 'register', 'update'];
+  const allowed = ['query', 'list', 'isolation', 'register', 'update', 'aca_periods', 'aca_structure', 'aca_pagination', 'aca_denial'];
   const selected = (env.SCENARIOS || 'query,list,isolation').split(',').map((s) => s.trim()).filter(Boolean);
   if (!selected.length || new Set(selected).size !== selected.length || selected.some((s) => !allowed.includes(s))) throw new Error('Invalid SCENARIOS');
+  const academic = selected.some((name) => name.startsWith('aca_'));
+  if (academic && (target !== 'local' || !['A', 'B'].includes(env.ACA_TENANT_ALIAS))) throw new Error('ACA requires local synthetic policy and ACA_TENANT_ALIAS=A or B');
   const writes = selected.some((s) => ['register', 'update'].includes(s));
   if (target === 'prod' && (profile !== 'smoke' || writes)) throw new Error('Production permits smoke read-only only');
   if (writes && (!['local', 'qa'].includes(env.TARGET_ENV) || env.ALLOW_SYNTHETIC_WRITES !== 'yes')) throw new Error('Writes require explicit local or QA target and ALLOW_SYNTHETIC_WRITES=yes');
@@ -27,6 +29,7 @@ export function moduleBConfig(env) {
   if (target === 'local' && !/^https:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?\/?$/i.test(base)) throw new Error('Remote PEO requires TARGET_ENV=qa or prod');
   const total = profile === 'load' ? 50 : 5;
   const duration = profile === 'load' ? '5m' : '30s';
+  if (selected.length > total) throw new Error('Too many scenarios for available VUs');
   const scenarios = {};
   selected.forEach((name, i) => {
     scenarios[name] = { executor: 'constant-vus', vus: Math.floor(total / selected.length) + (i < total % selected.length ? 1 : 0), duration, exec: name, gracefulStop: '10s' };
