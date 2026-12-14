@@ -33,7 +33,7 @@ spring:
 # Readable logs with the ids of each request; the qa and prod profiles write them as JSON instead.
 logging:
   pattern:
-    level: "%5p [corr=%X{correlationId:-} tenant=%X{tenantId:-} actor=%X{actorId:-}]"
+    level: "%5p [corr=%X{correlationId:-} trace=%X{trace_id:-} tenant=%X{tenantId:-} actor=%X{actorId:-}]"
   level:
     # It repeats the content of a message that could not be sent; the relay already writes it.
     org.springframework.kafka.support.LoggingProducerListener: "OFF"

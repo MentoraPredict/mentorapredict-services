@@ -26,6 +26,11 @@ spring:
     clean-disabled: true
     validate-migration-naming: true
 
+logging:
+  # trace_id is written by the OpenTelemetry agent when it runs; qa and prod write JSON instead.
+  pattern:
+    level: "%5p [corr=%X{correlationId:-} trace=%X{trace_id:-} tenant=%X{tenantId:-} actor=%X{actorId:-}]"
+
 management:
   endpoints:
     web:
@@ -44,6 +49,10 @@ management:
           include: readinessState,db
 
 mentora:
+  # X-Correlation-Id of each request, and the ids of its token, in every log line.
+  logging:
+    correlation:
+      enabled: true
   tenant:
     # Name of the institution until its administrator corrects it.
     initial-name: ${TEN_INITIAL_INSTITUTION_NAME:Institución sin nombre}
