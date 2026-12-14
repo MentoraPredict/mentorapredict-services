@@ -20,6 +20,13 @@ public interface PermissionEvaluator {
    */
   Set<String> scopesOf(String permission);
 
+  /**
+   * True when something of the permission is denied to the current user, or when that cannot be
+   * known. For a service whose routes a role opens and only a denial closes; for one that reaches
+   * records by scope, {@link #scopesOf} already leaves out what is denied.
+   */
+  boolean denies(String permission);
+
   /** Forgets what is remembered of one user, so the next question asks identity-service again. */
   void evict(UUID tenantId, UUID userId);
 

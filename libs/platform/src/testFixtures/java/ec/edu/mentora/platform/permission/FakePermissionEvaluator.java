@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class FakePermissionEvaluator implements PermissionEvaluator {
 
   private final Map<String, Set<String>> grants = new ConcurrentHashMap<>();
+  private final Set<String> denied = ConcurrentHashMap.newKeySet();
 
   /** Grants the permission with these scopes, replacing the ones it had. */
   public FakePermissionEvaluator grant(String permission, String... scopes) {
@@ -26,6 +27,17 @@ public final class FakePermissionEvaluator implements PermissionEvaluator {
   public FakePermissionEvaluator revoke(String permission) {
     grants.remove(permission);
     return this;
+  }
+
+  /** Denies the permission, which also takes it away. */
+  public FakePermissionEvaluator deny(String permission) {
+    denied.add(permission);
+    return revoke(permission);
+  }
+
+  @Override
+  public boolean denies(String permission) {
+    return denied.contains(permission);
   }
 
   @Override

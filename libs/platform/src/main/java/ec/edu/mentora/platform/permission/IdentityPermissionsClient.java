@@ -47,8 +47,8 @@ final class IdentityPermissionsClient {
     this.address = permissionsAddress(identityUrl);
   }
 
-  /** The scopes of each granted permission, or empty when it cannot be known. */
-  Optional<Map<String, Set<String>>> grantsOf(String token) {
+  /** The permissions of the user, or empty when they cannot be known. */
+  Optional<Permissions> permissionsOf(String token) {
     return answerTo(token).flatMap(IdentityPermissionsClient::read);
   }
 
@@ -101,11 +101,20 @@ final class IdentityPermissionsClient {
     }
   }
 
-  private static Optional<Map<String, Set<String>>> read(String body) {
+  private static Optional<Permissions> read(String body) {
     try {
-      JsonNode grants = JSON.readTree(body).path("grants");
-      if (!grants.isArray()) {
+      JsonNode answer = JSON.readTree(body);
+      JsonNode grants = answer.path("grants");
+      JsonNode denials = answer.path("denials");
+      if (!grants.isArray() || (!denials.isMissingNode() && !denials.isArray())) {
         return unreadable();
+      }
+      Set<String> denied = new HashSet<>();
+      for (JsonNode denial : denials) {
+        if (!isGrant(denial)) {
+          return unreadable();
+        }
+        denied.add(denial.path("permission").stringValue());
       }
       Map<String, Set<String>> read = new HashMap<>();
       for (JsonNode grant : grants) {
@@ -119,7 +128,7 @@ final class IdentityPermissionsClient {
         }
       }
       read.replaceAll((permission, scopes) -> Set.copyOf(scopes));
-      return Optional.of(Map.copyOf(read));
+      return Optional.of(new Permissions(Map.copyOf(read), Set.copyOf(denied)));
     } catch (JacksonException malformed) {
       return unreadable();
     }
@@ -136,7 +145,7 @@ final class IdentityPermissionsClient {
     return node.isString() && !node.stringValue().isBlank();
   }
 
-  private static Optional<Map<String, Set<String>>> unreadable() {
+  private static Optional<Permissions> unreadable() {
     warn("unreadable answer");
     return Optional.empty();
   }
@@ -147,4 +156,7 @@ final class IdentityPermissionsClient {
         "Permissions could not be read from identity-service: {0}",
         reason);
   }
+
+  /** The scopes of each granted permission, and the permissions something was denied of. */
+  record Permissions(Map<String, Set<String>> grants, Set<String> denied) {}
 }

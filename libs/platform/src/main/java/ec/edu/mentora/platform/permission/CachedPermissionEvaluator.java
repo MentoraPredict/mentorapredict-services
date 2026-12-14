@@ -1,5 +1,6 @@
 package ec.edu.mentora.platform.permission;
 
+import ec.edu.mentora.platform.permission.IdentityPermissionsClient.Permissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,12 +49,17 @@ final class CachedPermissionEvaluator implements PermissionEvaluator {
 
   @Override
   public boolean allows(String permission) {
-    return grants().containsKey(permission);
+    return known().map(held -> held.grants().containsKey(permission)).orElse(false);
   }
 
   @Override
   public Set<String> scopesOf(String permission) {
-    return grants().getOrDefault(permission, Set.of());
+    return known().map(held -> held.grants().getOrDefault(permission, Set.of())).orElse(Set.of());
+  }
+
+  @Override
+  public boolean denies(String permission) {
+    return known().map(held -> held.denied().contains(permission)).orElse(true);
   }
 
   @Override
@@ -77,12 +83,12 @@ final class CachedPermissionEvaluator implements PermissionEvaluator {
     }
   }
 
-  private Map<String, Set<String>> grants() {
-    Optional<Caller> caller = currentCaller.get();
-    return caller.isPresent() ? grantsOf(caller.get()) : Map.of();
+  /** Empty without a user, and while identity-service does not say what they may do. */
+  private Optional<Permissions> known() {
+    return currentCaller.get().flatMap(this::permissionsOf);
   }
 
-  private Map<String, Set<String>> grantsOf(Caller caller) {
+  private Optional<Permissions> permissionsOf(Caller caller) {
     Key key = new Key(caller.issuer(), caller.tenantId(), caller.userId());
     int token = caller.token().hashCode();
     Instant askedAt = clock.instant();
@@ -92,18 +98,18 @@ final class CachedPermissionEvaluator implements PermissionEvaluator {
       if (remembered != null
           && askedAt.isBefore(remembered.expiresAt())
           && (remembered.failedToken() == null || remembered.failedToken().equals(token))) {
-        return remembered.grants();
+        return Optional.ofNullable(remembered.permissions());
       }
       evictionsBefore = evictions;
     }
     // Outside the lock: a slow answer for one user must not stop the others.
-    Optional<Map<String, Set<String>>> answer = identity.grantsOf(caller.token());
+    Optional<Permissions> answer = identity.permissionsOf(caller.token());
     Entry entry =
         answer.isPresent()
             ? new Entry(answer.get(), askedAt.plus(TIME_TO_LIVE), null)
-            : new Entry(Map.of(), clock.instant().plus(FAILURE_TIME_TO_LIVE), token);
+            : new Entry(null, clock.instant().plus(FAILURE_TIME_TO_LIVE), token);
     remember(key, entry, evictionsBefore);
-    return entry.grants();
+    return answer;
   }
 
   private void remember(Key key, Entry entry, long evictionsBefore) {
@@ -132,6 +138,7 @@ final class CachedPermissionEvaluator implements PermissionEvaluator {
   /** Two issuers may give the same subject to different people. */
   private record Key(String issuer, String tenantId, String userId) {}
 
+  /** Without permissions when identity-service did not answer to that token. */
   private record Entry(
-      Map<String, Set<String>> grants, Instant expiresAt, @Nullable Integer failedToken) {}
+      @Nullable Permissions permissions, Instant expiresAt, @Nullable Integer failedToken) {}
 }

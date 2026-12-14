@@ -154,6 +154,8 @@ class CachedPermissionEvaluatorTest {
         "[]",
         "{}",
         "{\"grants\":{}}",
+        "{\"grants\":[],\"denials\":{}}",
+        "{\"grants\":[],\"denials\":[{\"scopes\":[\"i\"]}]}",
         "{\"grants\":[{\"scopes\":[\"i\"]}]}",
         "{\"grants\":[{\"permission\":\"grd.grade.read\"}]}",
         "{\"grants\":[{\"permission\":\"grd.grade.read\",\"scopes\":\"c\"}]}",
@@ -204,6 +206,26 @@ class CachedPermissionEvaluatorTest {
     answer = "{\"grants\":[{\"permission\":\"grd.grade.read\",\"scopes\":[]}]}";
 
     assertThat(permissions.allows("grd.grade.read")).isFalse();
+  }
+
+  @Test
+  void tellsWhatIsDeniedToTheUser() {
+    assertThat(permissions.denies("grd.grade.create")).isTrue();
+    assertThat(permissions.denies("grd.grade.read")).isFalse();
+    assertThat(permissions.denies("aud.log.read")).isFalse();
+    assertThat(requests).hasSize(1);
+  }
+
+  @Test
+  void everythingIsDeniedWhileThatCannotBeKnown() {
+    status = 503;
+    assertThat(permissions.denies("grd.grade.read")).isTrue();
+    assertThat(permissions.denies("grd.grade.read")).isTrue();
+
+    caller = Optional.empty();
+
+    assertThat(permissions.denies("grd.grade.read")).isTrue();
+    assertThat(requests).hasSize(1);
   }
 
   @Test
