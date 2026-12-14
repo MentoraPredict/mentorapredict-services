@@ -193,12 +193,16 @@ def skip_reason(job: str, env: dict) -> str:
 
 def state(job: str, env: dict) -> str:
     result = env.get(job, "")
-    if job == "CARGA" and not result:
+    if job in ("CARGA", "SAST") and not result:
         return "⚪ Todavía no está en el CI de esta rama"
     if result == "skipped":
         if job == "CARGA":
             return "⚪ Omitido: solo en PR a qa o main, o si se pide"
+        if job == "SAST":
+            return "⚪ Omitido: solo en PR a qa o main"
         return f"⚪ Omitido: {skip_reason(job, env)}"
+    if job == "SAST" and result == "success" and not env.get("SAST_LAB"):
+        return "⚪ Sin análisis: ningún ambiente tiene SONAR_ENABLED"
     return STATES.get(result, "⚪ Sin resultado")
 
 
@@ -223,7 +227,7 @@ JOBS = [("CAMBIOS", "1. Detectar cambios"), ("ESTATICO", "2. Análisis estático
         ("UNITARIAS", "3. Pruebas unitarias"), ("FUNCIONALES", "4. Pruebas funcionales"),
         ("IMAGEN", "5. Comprobar imagen"), ("SECRETOS", "6. Escaneo de secretos"),
         ("TERRAFORM", "7. Terraform"), ("OPENAPI", "8. Contratos OpenAPI"),
-        ("CARGA", "9. Pruebas de carga")]
+        ("CARGA", "9. Pruebas de carga"), ("SAST", "10. Análisis SAST")]
 
 
 def report(results: Path, load_folder: Path, env: dict) -> str:
