@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.domain.account.PersonName;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -71,7 +72,12 @@ class LocalAccountStoreIT {
             () ->
                 accounts
                     .store()
-                    .create(institution, UUID.randomUUID(), "cvega", "a password in clear text"))
+                    .create(
+                        institution,
+                        UUID.randomUUID(),
+                        new PersonName("Carla", null, "Vega"),
+                        "cvega",
+                        "a password in clear text"))
         .isInstanceOf(ServiceUnavailableException.class);
   }
 }

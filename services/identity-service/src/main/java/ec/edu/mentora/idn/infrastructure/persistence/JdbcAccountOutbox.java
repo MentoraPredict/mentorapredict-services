@@ -69,6 +69,47 @@ public final class JdbcAccountOutbox {
         });
   }
 
+  /** A change to what a custom role is, which names no user. */
+  public boolean deliverRoleDefinitionChange(
+      UUID institutionId, Consumer<RoleDefinitionChange> delivery) {
+    return db.run(
+        institutionId,
+        () -> {
+          List<RoleDefinitionChange> pending =
+              db.jdbc()
+                  .query(
+                      """
+                      select event_id, role, occurred_at, value_before, value_after, actor_id
+                      from idn.permission_change_outbox
+                      where tenant_id = ? and user_id is null and published_at is null
+                      order by occurred_at, event_id
+                      limit 1 for update skip locked
+                      """,
+                      (row, index) ->
+                          new RoleDefinitionChange(
+                              row.getObject(1, UUID.class),
+                              row.getString(2),
+                              row.getTimestamp(3).toInstant().toString(),
+                              row.getString(4),
+                              row.getString(5),
+                              row.getObject(6, UUID.class)),
+                      institutionId);
+          if (pending.isEmpty()) {
+            return false;
+          }
+          RoleDefinitionChange change = pending.getFirst();
+          delivery.accept(change);
+          mark(
+              """
+              update idn.permission_change_outbox set published_at = CURRENT_TIMESTAMP
+              where tenant_id = ? and event_id = ?
+              """,
+              institutionId,
+              change.eventId());
+          return true;
+        });
+  }
+
   private List<PermissionChange> pendingPermissionChanges(UUID institutionId) {
     return db.jdbc()
         .query(
@@ -194,6 +235,20 @@ public final class JdbcAccountOutbox {
       @Nullable String role,
       @Nullable String permission,
       @Nullable String effect,
+      @Nullable String before,
+      @Nullable String after,
+      @Nullable UUID actor) {}
+
+  /**
+   * What a custom role is that changed.
+   *
+   * @param before the permissions it had, separated by commas
+   * @param after the ones it has now; empty when the role was deleted
+   */
+  public record RoleDefinitionChange(
+      UUID eventId,
+      String role,
+      String occurredAt,
       @Nullable String before,
       @Nullable String after,
       @Nullable UUID actor) {}

@@ -31,7 +31,11 @@ public record CustomRole(UUID id, String name, Set<String> permissions) {
 
   /** The value of this role in the {@code roles} claim of a token. */
   public String tokenValue() {
-    return TOKEN_PREFIX + id;
+    return tokenValue(id);
+  }
+
+  public static String tokenValue(UUID roleId) {
+    return TOKEN_PREFIX + roleId;
   }
 
   /**

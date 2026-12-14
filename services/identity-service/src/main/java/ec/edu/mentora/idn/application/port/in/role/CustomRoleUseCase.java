@@ -20,6 +20,18 @@ public interface CustomRoleUseCase {
    */
   List<CustomRole> list(UUID institutionId);
 
+  /** Changes the name and the permissions of a role; whoever holds it sees the change. */
+  CreateResult update(UUID institutionId, UUID roleId, String name, Collection<String> permissions);
+
+  /** A role somebody holds is not deleted: it has to be taken from them first. */
+  DeleteOutcome delete(UUID institutionId, UUID roleId);
+
+  enum DeleteOutcome {
+    DELETED,
+    NOT_FOUND,
+    IN_USE
+  }
+
   /** Outcome of defining a custom role. */
   record CreateResult(Status status, @Nullable CustomRole role, List<String> unknownPermissions) {
 
@@ -29,6 +41,10 @@ public interface CustomRoleUseCase {
 
     public static CreateResult created(CustomRole role) {
       return new CreateResult(Status.CREATED, role, List.of());
+    }
+
+    public static CreateResult updated(CustomRole role) {
+      return new CreateResult(Status.UPDATED, role, List.of());
     }
 
     public static CreateResult unknownPermissions(List<String> codes) {
@@ -42,9 +58,11 @@ public interface CustomRoleUseCase {
     /** The possible outcomes. */
     public enum Status {
       CREATED,
+      UPDATED,
       INVALID,
       UNKNOWN_PERMISSIONS,
-      NAME_TAKEN
+      NAME_TAKEN,
+      NOT_FOUND
     }
   }
 }

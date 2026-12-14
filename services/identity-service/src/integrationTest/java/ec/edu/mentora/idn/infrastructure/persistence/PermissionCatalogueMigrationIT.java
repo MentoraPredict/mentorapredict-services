@@ -86,11 +86,17 @@ class PermissionCatalogueMigrationIT {
   private static List<String> permissionsOf(UUID institution) {
     TenantContext.set(institution);
     try {
-      List<CustomRole> roles = new JdbcCustomRoleStore(DATABASE.jdbc()).findAll(institution);
+      List<CustomRole> roles = customRoleStore().findAll(institution);
       assertThat(roles).hasSize(1);
       return List.copyOf(roles.get(0).permissions());
     } finally {
       TenantContext.clear();
     }
+  }
+
+  /** One connection for the change and its announcement, as in the service. */
+  private static JdbcCustomRoleStore customRoleStore() {
+    InstitutionJdbc db = DATABASE.jdbc();
+    return new JdbcCustomRoleStore(db, new PermissionChangeStatements(db));
   }
 }

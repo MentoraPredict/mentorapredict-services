@@ -7,6 +7,7 @@ import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 import ec.edu.mentora.platform.stereotype.UseCase;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -19,6 +20,9 @@ import org.slf4j.LoggerFactory;
  * request can be repeated and nothing is left half done.
  */
 @UseCase
+@SuppressFBWarnings(
+    value = "EI2",
+    justification = "The constructor receives collaborators (ports), not values that can leak.")
 public final class UserRoles implements UserRoleUseCase {
 
   private static final Logger LOG = LoggerFactory.getLogger(UserRoles.class);

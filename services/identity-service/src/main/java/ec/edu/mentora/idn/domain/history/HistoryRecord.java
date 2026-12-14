@@ -52,6 +52,32 @@ public record HistoryRecord(
         List.of(new FieldChange("keycloakAccount", previous, null)));
   }
 
+  public static HistoryRecord providerCreated(UUID providerId, UUID authorId, String name) {
+    return new HistoryRecord(
+        HistorySubject.accessProvider(providerId),
+        authorId,
+        HistoryAction.PROVIDER_CREATED,
+        List.of(new FieldChange("name", null, name)));
+  }
+
+  public static HistoryRecord providerUpdated(
+      UUID providerId, UUID authorId, List<FieldChange> changes) {
+    return new HistoryRecord(
+        HistorySubject.accessProvider(providerId),
+        authorId,
+        HistoryAction.PROVIDER_UPDATED,
+        changes);
+  }
+
+  /** Names and photos are personal data: only which of them changed is written down. */
+  public static HistoryRecord userProfileChanged(UUID userId, UUID authorId, List<String> fields) {
+    return new HistoryRecord(
+        HistorySubject.user(userId),
+        authorId,
+        HistoryAction.USER_PROFILE_CHANGED,
+        fields.stream().map(FieldChange::hidden).toList());
+  }
+
   /** One value that changed. Secrets are recorded without any value. */
   public record FieldChange(String field, @Nullable String before, @Nullable String after) {
 
@@ -70,7 +96,10 @@ public record HistoryRecord(
     KEYCLOAK_SAVED,
     KEYCLOAK_RESTORED,
     KEYCLOAK_ACCOUNT_LINKED,
-    KEYCLOAK_ACCOUNT_UNLINKED
+    KEYCLOAK_ACCOUNT_UNLINKED,
+    USER_PROFILE_CHANGED,
+    PROVIDER_CREATED,
+    PROVIDER_UPDATED
   }
 
   /** Who did it. The name is the local user name, when the author has one. */
@@ -88,12 +117,17 @@ public record HistoryRecord(
   public record HistorySubject(Type type, UUID id) {
     public enum Type {
       KEYCLOAK_CONFIGURATION,
-      USER
+      USER,
+      ACCESS_PROVIDER
     }
 
     /** An institution has one configuration, so its identifier names it. */
     public static HistorySubject keycloakConfiguration(UUID institutionId) {
       return new HistorySubject(Type.KEYCLOAK_CONFIGURATION, institutionId);
+    }
+
+    public static HistorySubject accessProvider(UUID providerId) {
+      return new HistorySubject(Type.ACCESS_PROVIDER, providerId);
     }
 
     public static HistorySubject user(UUID userId) {

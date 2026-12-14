@@ -4,7 +4,10 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** An account that exists in Keycloak. It is shown to the administrator and never stored. */
+/**
+ * An account that exists in Keycloak. It is shown to the administrator. Only when it is linked with
+ * a user are its user name and names kept, for the list of users.
+ */
 public record KeycloakAccount(
     String subject,
     String username,

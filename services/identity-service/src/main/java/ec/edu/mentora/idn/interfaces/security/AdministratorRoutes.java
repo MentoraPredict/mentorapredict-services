@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.interfaces.security;
 
 import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
 
@@ -38,6 +39,8 @@ final class AdministratorRoutes {
           new Route(GET, "/v1/permissions", "idn.role.read"),
           new Route(GET, "/v1/roles", "idn.role.read"),
           new Route(POST, "/v1/roles", "idn.role.create"),
+          new Route(PUT, "/v1/roles/{roleId}", "idn.role.update"),
+          new Route(DELETE, "/v1/roles/{roleId}", "idn.role.delete"),
           new Route(GET, "/v1/users/{userId}/roles", "idn.role-assignment.read"),
           new Route(PUT, "/v1/users/{userId}/roles/{role}", "idn.role-assignment.create"),
           new Route(DELETE, "/v1/users/{userId}/roles/{role}", "idn.role-assignment.delete"),
@@ -51,6 +54,8 @@ final class AdministratorRoutes {
           new Route(GET, "/v1/access-providers", "idn.access-method.read"),
           new Route(POST, "/v1/access-providers", "idn.access-method.create"),
           new Route(PUT, "/v1/access-providers", "idn.access-method.update"),
+          new Route(GET, "/v1/access-providers/{providerId}/history", "idn.access-method.read"),
+          new Route(POST, "/v1/access-providers/{providerId}/history", "idn.access-method.update"),
           new Route(GET, "/v1/keycloak-configuration", "idn.access-method.read"),
           new Route(PUT, "/v1/keycloak-configuration", "idn.access-method.update"),
           new Route(DELETE, "/v1/keycloak-configuration", "idn.access-method.delete"),
@@ -59,6 +64,7 @@ final class AdministratorRoutes {
           new Route(POST, "/v1/keycloak-configuration/history", "idn.access-method.update"),
           new Route(GET, "/v1/keycloak-accounts", "idn.account.read"),
           new Route(GET, "/v1/users", "idn.account.read"),
+          new Route(PATCH, "/v1/users/{userId}", "idn.account.update"),
           new Route(GET, "/v1/users/{userId}/keycloak-account", "idn.account.read"),
           new Route(PUT, "/v1/users/{userId}/keycloak-account", "idn.account.update"),
           new Route(DELETE, "/v1/users/{userId}/keycloak-account", "idn.account.update"),

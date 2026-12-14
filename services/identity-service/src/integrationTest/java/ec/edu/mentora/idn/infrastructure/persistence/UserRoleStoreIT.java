@@ -40,7 +40,7 @@ class UserRoleStoreIT {
     UUID person = UUID.randomUUID();
     UUID user = UUID.randomUUID();
     DATABASE.seed(DATABASE.jdbc(), institution, person, user);
-    JdbcUserRoleStore store = new JdbcUserRoleStore(DATABASE.jdbc());
+    JdbcUserRoleStore store = roleStore();
     JdbcAccountOutbox outbox = new JdbcAccountOutbox(DATABASE.jdbc());
     List<PermissionChange> delivered = new ArrayList<>();
 
@@ -80,7 +80,7 @@ class UserRoleStoreIT {
     UUID institution = UUID.randomUUID();
     UUID user = UUID.randomUUID();
     DATABASE.seed(DATABASE.jdbc(), institution, UUID.randomUUID(), user);
-    JdbcUserRoleStore store = new JdbcUserRoleStore(DATABASE.jdbc());
+    JdbcUserRoleStore store = roleStore();
     JdbcAccountOutbox outbox = new JdbcAccountOutbox(DATABASE.jdbc());
     List<PermissionChange> delivered = new ArrayList<>();
 
@@ -112,7 +112,7 @@ class UserRoleStoreIT {
     UUID institution = UUID.randomUUID();
     UUID user = UUID.randomUUID();
     DATABASE.seed(DATABASE.jdbc(), institution, UUID.randomUUID(), user);
-    JdbcUserRoleStore store = new JdbcUserRoleStore(DATABASE.jdbc());
+    JdbcUserRoleStore store = roleStore();
     DirectPermission denial = direct(Effect.DENY, Scope.TUTORED);
     DirectPermission wider = direct(Effect.DENY);
     DirectPermission grant = direct(Effect.GRANT, Scope.CLASSES);
@@ -165,7 +165,7 @@ class UserRoleStoreIT {
     UUID user = UUID.randomUUID();
     InstitutionJdbc db = DATABASE.jdbc();
     DATABASE.seed(db, institution, UUID.randomUUID(), user);
-    JdbcUserRoleStore store = new JdbcUserRoleStore(db);
+    JdbcUserRoleStore store = new JdbcUserRoleStore(db, new PermissionChangeStatements(db));
 
     TenantContext.set(institution);
     try {
@@ -193,7 +193,7 @@ class UserRoleStoreIT {
     UUID institution = UUID.randomUUID();
     UUID user = UUID.randomUUID();
     DATABASE.seed(DATABASE.jdbc(), institution, UUID.randomUUID(), user);
-    JdbcUserRoleStore store = new JdbcUserRoleStore(DATABASE.jdbc());
+    JdbcUserRoleStore store = roleStore();
 
     TenantContext.set(institution);
     try {
@@ -225,5 +225,11 @@ class UserRoleStoreIT {
       assertThat(delivered).hasSizeLessThanOrEqualTo(10);
     }
     return delivered;
+  }
+
+  /** One connection for the change and its announcement, as in the service. */
+  private static JdbcUserRoleStore roleStore() {
+    InstitutionJdbc db = DATABASE.jdbc();
+    return new JdbcUserRoleStore(db, new PermissionChangeStatements(db));
   }
 }

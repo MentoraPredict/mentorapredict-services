@@ -12,21 +12,20 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
  * Roles and direct permissions of the users in PostgreSQL, isolated by row-level security. A change
- * of either and the event that announces it are written in the same transaction. The event names
- * who is signed in as the author of the change.
+ * of either and the event that announces it are written in the same transaction.
  */
 @Component
 final class JdbcUserRoleStore implements UserRoleStorePort {
   private final InstitutionJdbc db;
+  private final PermissionChangeStatements changes;
 
-  JdbcUserRoleStore(InstitutionJdbc db) {
+  JdbcUserRoleStore(InstitutionJdbc db, PermissionChangeStatements changes) {
     this.db = db;
+    this.changes = changes;
   }
 
   @Override
@@ -160,33 +159,11 @@ final class JdbcUserRoleStore implements UserRoleStorePort {
   }
 
   private void announce(UUID institutionId, UUID userId, Announcement what) {
-    db.jdbc()
-        .update(
-            "insert into idn.permission_change_outbox (tenant_id, event_id, user_id, role,"
-                + " permission, effect, value_before, value_after, actor_id)"
-                + " values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            institutionId,
-            UUID.randomUUID(),
-            userId,
-            what.role(),
-            what.permission(),
-            what.effect(),
-            what.before(),
-            what.after(),
-            signedIn());
-  }
-
-  /** The subject of the token of the request, when somebody is signed in. */
-  private static @Nullable UUID signedIn() {
-    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (authentication == null || !authentication.isAuthenticated()) {
-      return null;
-    }
-    try {
-      return UUID.fromString(authentication.getName());
-    } catch (IllegalArgumentException notAUser) {
-      return null;
-    }
+    changes.ofUser(
+        institutionId,
+        userId,
+        new PermissionChangeStatements.Change(
+            what.role(), what.permission(), what.effect(), what.before(), what.after()));
   }
 
   /** What changed: a role, or a direct permission with the scopes it covered before and after. */

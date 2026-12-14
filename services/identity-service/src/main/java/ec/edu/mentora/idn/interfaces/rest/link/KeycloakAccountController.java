@@ -5,23 +5,21 @@ import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase.FoundK
 import ec.edu.mentora.idn.application.port.in.account.KeycloakLinkUseCase.UserKeycloakLink;
 import ec.edu.mentora.idn.interfaces.rest.SignedInUser;
 import ec.edu.mentora.idn.interfaces.rest.api.KeycloakAccountsApi;
-import ec.edu.mentora.idn.interfaces.rest.api.UsersApi;
 import ec.edu.mentora.idn.interfaces.rest.model.KeycloakAccountItem;
 import ec.edu.mentora.idn.interfaces.rest.model.KeycloakAccountLinkRequest;
 import ec.edu.mentora.idn.interfaces.rest.model.KeycloakAccountsResponse;
 import ec.edu.mentora.idn.interfaces.rest.model.UserKeycloakAccount;
-import ec.edu.mentora.idn.interfaces.rest.model.UserReference;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST adapter of the links between users and accounts of Keycloak, and of the lookup of the user
- * an administrator wants to link. The answers that show accounts of Keycloak must not be cached.
+ * REST adapter of the links between users and accounts of Keycloak. The answers that show accounts
+ * of Keycloak must not be cached.
  */
 @RestController
-public class KeycloakAccountController implements KeycloakAccountsApi, UsersApi {
+public class KeycloakAccountController implements KeycloakAccountsApi {
 
   private static final String NO_STORE = "no-store";
 
@@ -62,14 +60,6 @@ public class KeycloakAccountController implements KeycloakAccountsApi, UsersApi 
     return accounts.unlink(user.institutionId(), userId, user.id())
         ? ResponseEntity.noContent().build()
         : ResponseEntity.notFound().build();
-  }
-
-  @Override
-  public ResponseEntity<UserReference> findUser(String username) {
-    return accounts
-        .userNamed(user.institutionId(), username)
-        .map(id -> ResponseEntity.ok(new UserReference(id)))
-        .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   private UserKeycloakAccount answer(UserKeycloakLink link) {
