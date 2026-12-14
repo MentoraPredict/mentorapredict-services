@@ -42,13 +42,32 @@ loaded by hand, once per laboratory: one EC2 with a static address, PostgreSQL a
    One environment is enough. With more than one, CI takes the first of A, B and C whose server
    answers. To stop using one, remove its `SONAR_ENABLED`.
 
+## Sign in
+
+| What | Where it is |
+| --- | --- |
+| Address | What step 3 printed, `https://<public IP>.sslip.io` |
+| User | `admin` |
+| Password | Each server creates its own. It is only in the server, never in Git |
+
+To read the password, in **EC2 > the instance > Connect > Session Manager**:
+
+```sh
+sudo grep ADMIN_PASSWORD /opt/mentora/infra/sonarqube/.env
+```
+
+It is what follows the `=`. The same file says the address, in `SONAR_DOMAIN`.
+
+- **Give each person their own account**, as `admin`, in **Administration > Security > Users >
+  Create User**. With it they see the project and its findings, without access to AWS.
+- **Do not change the password of `admin` in the web:** `start.sh` signs in with the one of `.env`.
+  If you change it, write the new one in that file too.
+
 ## Use it
 
 - **In CI:** job 10 of a pull request to `qa` or `main`, or the workflow *Análisis SAST* by hand, once
   it is in `main`. It fails when the quality gate is not met, or when no enabled server answers; with
   none enabled it passes without analyzing. A gate that is not met is final: no other server is asked.
-- **In the browser:** the address of step 3, user `admin`; the password is in the server:
-  `sudo grep ADMIN /opt/mentora/infra/sonarqube/.env`.
 - **The laboratory must be on.** The server starts with it and keeps its address.
 
 ## Change it
