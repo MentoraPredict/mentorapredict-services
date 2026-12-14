@@ -69,6 +69,13 @@ class SonarQubeTest(unittest.TestCase):
         self.assertIn(f"sonar.projectKey={key}\n", properties)
         self.assertEqual(SUMMARY.PROJECT, key)
 
+    def test_the_scanner_works_in_the_repository_where_the_summary_reads(self):
+        workflow = (ROOT / ".github/workflows/sast.yml").read_text(encoding="utf-8")
+
+        # The folder of the image cannot be written by the user of the runner, and dies with it.
+        self.assertIn("--env SCANNER_WORKDIR_PATH=/usr/src/.scannerwork ", workflow)
+        self.assertIn("-f .scannerwork/report-task.txt", workflow)
+
     def test_leaves_the_gate_as_the_file_says(self):
         current = [{"id": "1", "metric": "new_coverage", "op": "LT", "error": "60"},
                    {"id": "2", "metric": "new_violations", "op": "GT", "error": "0"},
