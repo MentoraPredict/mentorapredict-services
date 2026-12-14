@@ -19,6 +19,8 @@ public final class SobreAesGcm {
   private static final int TAG_BYTES = 16;
   private final SecureRandom random = new SecureRandom();
 
+  private record Operacion(int modo, ClaveId referencia, Contexto contexto) {}
+
   /** An externally managed key reference; version changes when key material changes. */
   public record ClaveId(String id, int version) {
     public ClaveId {
@@ -83,28 +85,31 @@ public final class SobreAesGcm {
         FORMATO,
         referencia,
         nonce,
-        procesar(Cipher.ENCRYPT_MODE, clave, referencia, contexto, nonce, texto));
+        procesar(new Operacion(Cipher.ENCRYPT_MODE, referencia, contexto), clave, nonce, texto));
   }
 
   /** Caller resolves and supplies the key identified by the envelope. */
   public byte[] abrir(Sobre sobre, byte[] clave, Contexto contexto) {
     Objects.requireNonNull(sobre);
     return procesar(
-        Cipher.DECRYPT_MODE, clave, sobre.clave(), contexto, sobre.nonce(), sobre.cifrado());
+        new Operacion(Cipher.DECRYPT_MODE, sobre.clave(), contexto),
+        clave,
+        sobre.nonce(),
+        sobre.cifrado());
   }
 
-  private static byte[] procesar(
-      int modo, byte[] clave, ClaveId referencia, Contexto contexto, byte[] nonce, byte[] entrada) {
+  private static byte[] procesar(Operacion operacion, byte[] clave, byte[] nonce, byte[] entrada) {
     Objects.requireNonNull(clave);
-    Objects.requireNonNull(referencia);
-    Objects.requireNonNull(contexto);
+    Objects.requireNonNull(operacion.referencia());
+    Objects.requireNonNull(operacion.contexto());
     if (clave.length != 32) {
       throw new IllegalArgumentException("AES-256 key required");
     }
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-      cipher.init(modo, new SecretKeySpec(clave, "AES"), new GCMParameterSpec(128, nonce));
-      cipher.updateAAD(aad(referencia, contexto));
+      cipher.init(
+          operacion.modo(), new SecretKeySpec(clave, "AES"), new GCMParameterSpec(128, nonce));
+      cipher.updateAAD(aad(operacion.referencia(), operacion.contexto()));
       return cipher.doFinal(entrada);
     } catch (GeneralSecurityException error) {
       throw new IllegalArgumentException("Envelope cannot be authenticated");
