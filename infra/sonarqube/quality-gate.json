@@ -1,0 +1,17 @@
+{
+  "project": {
+    "key": "mentorapredict-services",
+    "name": "MentoraPredict services"
+  },
+  "newCodeDays": 30,
+  "gate": {
+    "name": "Mentora",
+    "conditions": [
+      { "metric": "new_coverage", "op": "LT", "error": "80" },
+      { "metric": "new_duplicated_lines_density", "op": "GT", "error": "3" },
+      { "metric": "new_vulnerabilities", "op": "GT", "error": "0" },
+      { "metric": "new_reliability_rating", "op": "GT", "error": "1" },
+      { "metric": "new_maintainability_rating", "op": "GT", "error": "1" }
+    ]
+  }
+}
