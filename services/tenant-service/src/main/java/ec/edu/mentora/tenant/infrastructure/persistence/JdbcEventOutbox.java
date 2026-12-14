@@ -62,6 +62,9 @@ final class JdbcEventOutbox implements EventOutboxPort {
     if (RegistrationPayload.TYPE.equals(row.getString("event_type"))) {
       return RegistrationPayload.read(row.getString("payload")).toEvent(eventId, occurredAt);
     }
+    if (ParameterPayload.TYPE.equals(row.getString("event_type"))) {
+      return ParameterPayload.read(row.getString("payload")).toEvent(eventId, occurredAt);
+    }
     return new ModuleSwitched(
         eventId, row.getString("module_code"), row.getBoolean("enabled"), occurredAt);
   }

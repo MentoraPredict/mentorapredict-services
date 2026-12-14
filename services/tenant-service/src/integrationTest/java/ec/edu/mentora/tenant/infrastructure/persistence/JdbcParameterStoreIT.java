@@ -2,6 +2,7 @@ package ec.edu.mentora.tenant.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import ec.edu.mentora.platform.tenant.TenantContext;
 import ec.edu.mentora.tenant.domain.institution.CorrectionVerdict;
@@ -14,6 +15,8 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import ec.edu.mentora.tenant.domain.institution.ParameterChanged;
+import ec.edu.mentora.tenant.domain.institution.TenantEvent;
 import ec.edu.mentora.tenant.domain.parameter.Archival;
 import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
@@ -24,6 +27,8 @@ import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
 import ec.edu.mentora.tenant.domain.parameter.PeriodType;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -173,6 +178,38 @@ class JdbcParameterStoreIT {
         .isEqualTo(Reason.VALID_FROM_IN_THE_PAST);
 
     assertThat(history(id).all()).hasSize(2);
+  }
+
+  @Test
+  void addingAndArchivingAVersionWaitInTheOutboxWithBothValues() {
+    UUID id = UUID.randomUUID();
+    addInstitution(id);
+    UUID author = UUID.randomUUID();
+    LocalDate from = TODAY.plusDays(40);
+    String initial = "{\"count\": 3, \"type\": \"OTRO\"}";
+    String next = "{\"count\": 2, \"type\": \"QUIMESTRAL\"}";
+
+    parameters.save(id, version(from, 2, author, null), TODAY);
+    parameters.archive(id, ParameterCode.GRADING_PERIODS, from, archival(author));
+    // A refused request announces nothing.
+    parameters.save(id, version(TODAY.minusDays(1), 4, author, null), TODAY);
+
+    JdbcEventOutbox outbox = new JdbcEventOutbox(DATABASE.application());
+    List<TenantEvent> delivered = new ArrayList<>();
+    while (outbox.deliverNext(id, delivered::add)) {
+      assertThat(delivered).hasSizeLessThanOrEqualTo(2);
+    }
+
+    assertThat(delivered)
+        .map(ParameterChanged.class::cast)
+        .extracting(
+            ParameterChanged::change,
+            ParameterChanged::previousValue,
+            ParameterChanged::newValue,
+            ParameterChanged::actorId)
+        .containsExactlyInAnyOrder(
+            tuple(ParameterChanged.Change.VERSION_ADDED, initial, next, author),
+            tuple(ParameterChanged.Change.VERSION_ARCHIVED, next, initial, author));
   }
 
   @Test

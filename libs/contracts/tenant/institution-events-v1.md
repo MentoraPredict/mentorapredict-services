@@ -9,6 +9,7 @@ The value is a UTF-8 JSON CloudEvents 1.0 envelope, the same wire format as [the
 | Topic | CloudEvent type | Source | Key |
 | --- | --- | --- | --- |
 | `mp.a.institucion.v1` | `EVT-TEN-InstitucionCreada` | `urn:mentora:tenant-service` | `<tenant UUID>` |
+| `mp.a.institucion.v1` | `EVT-TEN-ParametroModificado` | `urn:mentora:tenant-service` | `<tenant UUID>` |
 
 ## Envelope
 
@@ -38,3 +39,18 @@ The value is a UTF-8 JSON CloudEvents 1.0 envelope, the same wire format as [the
 - Compatibility checks of the schema in CI (MPC-135) and the common envelope (MPC-133, MPC-98).
 - The plan and the data location (`plan`, `ubicacionDatos`).
 - The suspension events (HU-TEN-006).
+
+## Parameter changes
+
+`EVT-TEN-ParametroModificado` is published when a version of a parameter is added, or when one that had not started is archived. The envelope also carries `actor`, the subject of the token of who made the change, when it identifies a person. audit-service records it in the trail of changes.
+
+| Field of `data` | Value |
+| --- | --- |
+| `tenantId` | The institution |
+| `parametro` | The code of the parameter, such as `GRADING_PERIODS` |
+| `accion` | `VERSION_AGREGADA` or `VERSION_ARCHIVADA` |
+| `vigenteDesde` | The first day the change applies, as `YYYY-MM-DD` |
+| `valorAnterior` | What applied on that day before, as JSON text. Absent when nothing did |
+| `valorNuevo` | What applies on that day now, as JSON text. Absent when nothing does |
+
+The text of the supporting document is not published: it is free text.

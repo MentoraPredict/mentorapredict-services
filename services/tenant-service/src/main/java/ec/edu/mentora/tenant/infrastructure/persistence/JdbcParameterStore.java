@@ -6,6 +6,7 @@ import ec.edu.mentora.tenant.domain.institution.EducationModel;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.institution.OfferType;
+import ec.edu.mentora.tenant.domain.institution.ParameterChanged;
 import ec.edu.mentora.tenant.domain.parameter.Archival;
 import ec.edu.mentora.tenant.domain.parameter.ArchivedVersion;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
@@ -13,10 +14,12 @@ import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
 import ec.edu.mentora.tenant.domain.parameter.ParameterRules;
 import ec.edu.mentora.tenant.domain.parameter.ParameterRules.Verdict;
 import ec.edu.mentora.tenant.domain.parameter.ParameterVersion;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 
 /** Keeps the versions of the parameters in PostgreSQL, under row level security. */
 final class JdbcParameterStore implements ParameterStorePort {
@@ -54,6 +57,7 @@ final class JdbcParameterStore implements ParameterStorePort {
                     .findFirst()
                     .orElseThrow();
             ParameterRows.archive(db, institutionId, target, archival);
+            announce(institutionId, archivedChange(history, target, archival));
           }
           return verdict;
         });
@@ -71,9 +75,61 @@ final class JdbcParameterStore implements ParameterStorePort {
           Verdict verdict = ParameterRules.check(history, version, classification, today);
           if (verdict.allowed()) {
             ParameterRows.insert(db, institutionId, version);
+            announce(institutionId, addedChange(history, version));
           }
           return verdict;
         });
+  }
+
+  /** What the added version replaces from its first day, as the history was before it. */
+  private static ParameterChanged addedChange(ParameterHistory before, ParameterVersion version) {
+    return new ParameterChanged(
+        UUID.randomUUID(),
+        version.code().name(),
+        ParameterChanged.Change.VERSION_ADDED,
+        version.validFrom(),
+        valueOn(before, version.validFrom()),
+        ParameterRows.json(version.value()),
+        version.authorId(),
+        version.createdAt());
+  }
+
+  /** What applies again on the day of a version once it no longer counts. */
+  private static ParameterChanged archivedChange(
+      ParameterHistory before, ParameterVersion archived, Archival archival) {
+    ParameterHistory after =
+        new ParameterHistory(
+            before.code(),
+            before.all().stream()
+                .map(ParameterHistory.Dated::version)
+                .filter(version -> !version.validFrom().equals(archived.validFrom()))
+                .toList());
+    return new ParameterChanged(
+        UUID.randomUUID(),
+        archived.code().name(),
+        ParameterChanged.Change.VERSION_ARCHIVED,
+        archived.validFrom(),
+        ParameterRows.json(archived.value()),
+        valueOn(after, archived.validFrom()),
+        archival.authorId(),
+        archival.at());
+  }
+
+  private static @Nullable String valueOn(ParameterHistory history, LocalDate day) {
+    return history.at(day).map(dated -> ParameterRows.json(dated.version().value())).orElse(null);
+  }
+
+  /** Written in the transaction of the change, so neither exists without the other. */
+  private void announce(UUID institutionId, ParameterChanged event) {
+    db.jdbc()
+        .update(
+            "insert into ten.event_outbox (tenant_id, event_id, event_type, payload, occurred_at)"
+                + " values (?, ?, ?, ?::jsonb, ?)",
+            institutionId,
+            event.eventId(),
+            ParameterPayload.TYPE,
+            ParameterPayload.of(event).write(),
+            Timestamp.from(event.occurredAt()));
   }
 
   /** How the institution is classified, with its row locked against any other change. */

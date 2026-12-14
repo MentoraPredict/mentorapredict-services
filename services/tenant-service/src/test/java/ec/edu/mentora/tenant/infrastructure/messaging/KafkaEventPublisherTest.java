@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import ec.edu.mentora.tenant.application.ServiceUnavailableException;
 import ec.edu.mentora.tenant.domain.institution.InstitutionRegistered;
 import ec.edu.mentora.tenant.domain.institution.ModuleSwitched;
+import ec.edu.mentora.tenant.domain.institution.ParameterChanged;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -70,6 +71,35 @@ class KafkaEventPublisherTest {
         .containsEntry("modulo", "MOD-05")
         .containsEntry("instante", "2026-12-11T23:30:00Z")
         .containsEntry("politicaDatos", "CONSERVAR");
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void aChangeOfParameterCarriesBothValuesAndWhoMadeIt() {
+    UUID author = UUID.randomUUID();
+    ParameterChanged change =
+        new ParameterChanged(
+            eventId,
+            "GRADING_PERIODS",
+            ParameterChanged.Change.VERSION_ADDED,
+            LocalDate.of(2027, 1, 4),
+            "{\"count\": 3}",
+            "{\"count\": 2}",
+            author,
+            at);
+
+    Map<String, Object> envelope =
+        JsonMapper.builder().build().readValue(publisher.payload(institution, change), Map.class);
+
+    assertThat(envelope)
+        .containsEntry("type", "EVT-TEN-ParametroModificado")
+        .containsEntry("actor", author.toString());
+    assertThat((Map<String, Object>) envelope.get("data"))
+        .containsEntry("parametro", "GRADING_PERIODS")
+        .containsEntry("accion", "VERSION_AGREGADA")
+        .containsEntry("vigenteDesde", "2027-01-04")
+        .containsEntry("valorAnterior", "{\"count\": 3}")
+        .containsEntry("valorNuevo", "{\"count\": 2}");
   }
 
   @Test
