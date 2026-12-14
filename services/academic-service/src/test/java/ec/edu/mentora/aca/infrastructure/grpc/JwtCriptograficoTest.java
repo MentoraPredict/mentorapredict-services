@@ -26,6 +26,27 @@ class JwtCriptograficoTest {
   private static final String METODO = "mentora.academic.v1.AcademicService/GetPeriod";
 
   @Test
+  void aceptaClaimsComoIdentityConAudienciaConfigurada() throws Exception {
+    KeyPairGenerator generador = KeyPairGenerator.getInstance("RSA");
+    generador.initialize(2048);
+    KeyPair clave = generador.generateKeyPair();
+    UUID tenant = UUID.randomUUID();
+    var decoder = decoder(clave, "mentora-api");
+    var seguridad =
+        new SeguridadJwtAcademica(
+            decoder,
+            (metodo, sujeto, tid, roles) ->
+                metodo.equals(METODO)
+                    && sujeto.equals("018f0000-0000-7000-8000-000000000002")
+                    && tid.equals(tenant)
+                    && roles.equals(java.util.Set.of("ADM")));
+    long exp = Instant.now().plusSeconds(295).getEpochSecond();
+    String token = token(clave, tenant, new Datos(ISSUER, "mentora-api", exp));
+    assertThat(seguridad.autenticarYAutorizar(METODO, metadata(token))).isEqualTo(tenant);
+    rechazar(seguridad(clave), token);
+  }
+
+  @Test
   void compruebaFirmaIssuerAudienceYExpiracion() throws Exception {
     KeyPairGenerator generador = KeyPairGenerator.getInstance("RSA");
     generador.initialize(2048);
@@ -58,11 +79,16 @@ class JwtCriptograficoTest {
   }
 
   private static SeguridadJwtAcademica seguridad(KeyPair clave) {
+    return new SeguridadJwtAcademica(
+        decoder(clave, AUDIENCIA), (metodo, sujeto, tenant, roles) -> true);
+  }
+
+  private static NimbusJwtDecoder decoder(KeyPair clave, String audiencia) {
     var decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) clave.getPublic()).build();
-    var aud = new JwtClaimValidator<List<String>>("aud", x -> x != null && x.contains(AUDIENCIA));
+    var aud = new JwtClaimValidator<List<String>>("aud", x -> x != null && x.contains(audiencia));
     decoder.setJwtValidator(
         new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(ISSUER), aud));
-    return new SeguridadJwtAcademica(decoder, (metodo, sujeto, tenant, roles) -> true);
+    return decoder;
   }
 
   private static void rechazar(SeguridadJwtAcademica seguridad, String token) {
@@ -89,9 +115,10 @@ class JwtCriptograficoTest {
             + datos.issuer()
             + "\",\"aud\":[\""
             + datos.audience()
-            + "\"],\"sub\":\"actor\",\"tid\":\""
+            + "\"],\"sub\":\"018f0000-0000-7000-8000-000000000002\",\"tid\":\""
             + tenant
-            + "\",\"roles\":[\"TEST\"],\"jti\":\"j\",\"sid\":\"s\",\"azp\":\"a\",\"idp\":\"i\",\"iat\":"
+            + "\",\"roles\":[\"ADM\"],\"jti\":\"j\",\"sid\":\"s\","
+            + "\"azp\":\"mentora-web\",\"idp\":\"propio\",\"amr\":[\"pwd\"],\"iat\":"
             + iat
             + (datos.exp() == 0 ? "" : ",\"exp\":" + datos.exp())
             + "}";
