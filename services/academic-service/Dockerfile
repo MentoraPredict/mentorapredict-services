@@ -10,9 +10,9 @@ RUN mkdir /build-files \
 FROM jdk AS build
 WORKDIR /workspace
 COPY --from=build-files /build-files/ ./
-RUN chmod +x gradlew && ./gradlew :services:academic-service:downloadDependencies --no-daemon
+RUN chmod +x gradlew && bash gradle/retry-gradle.sh :services:academic-service:downloadDependencies --no-daemon --max-workers=2
 COPY . .
-RUN chmod +x gradlew && ./gradlew :services:academic-service:bootJar --no-daemon
+RUN chmod +x gradlew && bash gradle/retry-gradle.sh :services:academic-service:bootJar --no-daemon --max-workers=2
 
 FROM eclipse-temurin:21-jre@sha256:d77e090ae1f6970c047b443c6f0a6c1358b0426d44432bb5a7753408cd43de0d
 WORKDIR /app
