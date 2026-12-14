@@ -1,10 +1,11 @@
 services:
   academic-service:
     profiles: [aca, modulo-b-core]
-    image: ${ACA_IMAGE:?Set ACA_IMAGE to an image built from the intended source revision}
+    image: ${ACA_IMAGE:-mentorapredict/academic-service:local}
+    pull_policy: never
     environment:
       SPRING_PROFILES_ACTIVE: ${B_SPRING_PROFILE:-dev}
-      DB_URL: jdbc:postgresql://postgres:5432/${ACA_DB_NAME:-academic}
+      DB_URL: jdbc:postgresql://academic-postgres:5432/${ACA_DB_NAME:-academic}
       DB_USER: ${ACA_DB_USER:-aca_app}
       DB_PASSWORD: ${ACA_DB_PASSWORD:-}
       DB_MIGRATION_USER: ${ACA_DB_MIGRATION_USER:-aca_migrator}
@@ -12,9 +13,33 @@ services:
       SPRING_FLYWAY_LOCATIONS: ${ACA_FLYWAY_LOCATIONS:-classpath:db/migration}
       JAVA_TOOL_OPTIONS: ${B_JAVA_TOOL_OPTIONS:-}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3; read -r status <&3; [[ \"$$status\" == *\" 200 \"* ]]'"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 120s
+    depends_on:
+      academic-postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${ACA_PORT:-8083}:8080"
     networks: [shared]
+  academic-postgres:
+    profiles: [aca, modulo-b-core]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: academic_local_admin
+      POSTGRES_PASSWORD: ${ACA_DB_ADMIN_PASSWORD:-}
+      POSTGRES_DB: postgres
+    volumes:
+      - academic-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U academic_local_admin -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 120s
+    networks: [shared]
+
+volumes:
+  academic-postgres-data:
