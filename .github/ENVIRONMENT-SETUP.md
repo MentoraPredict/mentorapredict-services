@@ -31,6 +31,20 @@ a pull request to `qa` or `main` that must run the load tests:
 | `AWS_SECRET_ACCESS_KEY` | Secret |
 | `AWS_SESSION_TOKEN` | Secret |
 
+## Static security analysis
+
+SonarQube runs in a laboratory of its own; how to load it is in
+[`infra/sonarqube`](../infra/sonarqube/README.md). Each of `MOD-A-QA`, `MOD-B-QA` and `MOD-C-QA`
+that has one holds:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `SONAR_ENABLED` | Variable | `true`. Without it, CI does not use this environment |
+| `SONAR_HOST_URL` | Variable | The `https` address that the server printed |
+| `SONAR_TOKEN` | Secret | The token that the server printed |
+
+CI analyzes once, with the first of A, B and C that is enabled and whose server answers.
+
 ## Do not create
 
 The workflows work without them.
