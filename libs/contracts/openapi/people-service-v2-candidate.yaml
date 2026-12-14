@@ -6,12 +6,16 @@ info:
     Disabled by default. TLS and an authorized JWT are required. The tenant comes
     only from the validated JWT. No decrypted personal data is returned. This
     candidate does not change the existing v1 encrypted-input contract.
+servers:
+  - url: https://localhost:8082
+    description: Local HTTPS environment; port can be configured.
 security:
   - bearerAuth: []
 paths:
   /v2/personas:
     post:
       operationId: crearPersonaConCifradoBackend
+      summary: Register a person with backend encryption.
       requestBody:
         required: true
         content:
@@ -30,6 +34,7 @@ paths:
   /v2/personas/{personaId}:
     put:
       operationId: actualizarPersonaConCifradoBackend
+      summary: Update personal data with backend encryption.
       parameters:
         - {name: personaId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
