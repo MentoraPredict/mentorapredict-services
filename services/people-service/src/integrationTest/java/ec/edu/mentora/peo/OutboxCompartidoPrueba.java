@@ -8,7 +8,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Isolated schema and Spring transaction used to reproduce the shared adapter behavior. */
+/** Isolated schema and Spring transaction for the shared adapter. */
 final class OutboxCompartidoPrueba {
   private final DataSource dataSource;
   private final JdbcTemplate jdbc;
@@ -33,6 +33,27 @@ final class OutboxCompartidoPrueba {
           OutboxCompartidoEscritura.append(dataSource, id, proxy);
           throw new IllegalStateException("synthetic rollback");
         });
+  }
+
+  void commit(UUID id, boolean proxy) {
+    transaction.executeWithoutResult(
+        status -> {
+          jdbc.update("insert into business_probe(id) values (?)", id);
+          OutboxCompartidoEscritura.append(dataSource, id, proxy);
+        });
+  }
+
+  void falloOutbox(UUID id, boolean proxy) {
+    OutboxCompartidoEscritura.append(dataSource, id, proxy);
+    transaction.executeWithoutResult(
+        status -> {
+          jdbc.update("insert into business_probe(id) values (?)", id);
+          OutboxCompartidoEscritura.append(dataSource, id, proxy);
+        });
+  }
+
+  void appendSinTransaccion(UUID id, boolean proxy) {
+    OutboxCompartidoEscritura.append(dataSource, id, proxy);
   }
 
   int businessCount(UUID id) {

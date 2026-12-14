@@ -23,13 +23,13 @@ class OutboxCompartidoTransaccionIT {
   }
 
   @Test
-  void rawDataSourceLeavesOrphanAfterBusinessRollback() {
+  void rawDataSourceRollsBackBothWrites() {
     UUID id = UUID.randomUUID();
     assertThatThrownBy(() -> fixture.rollback(id, false))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("synthetic rollback");
     assertThat(fixture.businessCount(id)).isZero();
-    assertThat(fixture.outboxCount(id)).isEqualTo(1);
+    assertThat(fixture.outboxCount(id)).isZero();
   }
 
   @Test
@@ -40,5 +40,36 @@ class OutboxCompartidoTransaccionIT {
         .hasMessage("synthetic rollback");
     assertThat(fixture.businessCount(id)).isZero();
     assertThat(fixture.outboxCount(id)).isZero();
+  }
+
+  @Test
+  void commitPersistsBothWithPlainAndProxyDataSources() {
+    for (boolean proxy : new boolean[] {false, true}) {
+      UUID id = UUID.randomUUID();
+      fixture.commit(id, proxy);
+      assertThat(fixture.businessCount(id)).isEqualTo(1);
+      assertThat(fixture.outboxCount(id)).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void duplicateEventRollsBackBusinessAndRetainsExistingEvent() {
+    for (boolean proxy : new boolean[] {false, true}) {
+      UUID id = UUID.randomUUID();
+      assertThatThrownBy(() -> fixture.falloOutbox(id, proxy))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessage("Could not append the outbox message");
+      assertThat(fixture.businessCount(id)).isZero();
+      assertThat(fixture.outboxCount(id)).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void appendOutsideTransactionRemainsSupported() {
+    for (boolean proxy : new boolean[] {false, true}) {
+      UUID id = UUID.randomUUID();
+      fixture.appendSinTransaccion(id, proxy);
+      assertThat(fixture.outboxCount(id)).isEqualTo(1);
+    }
   }
 }
