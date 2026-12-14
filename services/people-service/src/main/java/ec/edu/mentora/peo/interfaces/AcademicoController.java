@@ -144,6 +144,7 @@ public class AcademicoController implements AcademicoApi {
   }
 
   @Override
+  @PreAuthorize("@politicaAcademicaPeo.permite(authentication, 'consultarEstructuraAcademica')")
   public AcademicoEstructura consultarEstructuraAcademica() {
     return MapeadorAcademicoRest.estructura(academia.getAcademicStructure());
   }
@@ -213,6 +214,7 @@ public class AcademicoController implements AcademicoApi {
   }
 
   @Override
+  @PreAuthorize("@politicaAcademicaPeo.permite(authentication, 'listarPeriodosAcademicos')")
   public AcademicoPaginaPeriodos listarPeriodosAcademicos(
       @Nullable Integer tamano, @Nullable String token) {
     return paginaPeriodos(
@@ -230,6 +232,7 @@ public class AcademicoController implements AcademicoApi {
   }
 
   @Override
+  @PreAuthorize("@politicaAcademicaPeo.permite(authentication, 'obtenerPeriodoAcademico')")
   public AcademicoPeriodo obtenerPeriodoAcademico(UUID id) {
     return MapeadorAcademicoRest.periodo(academia.getPeriod(id.toString()));
   }

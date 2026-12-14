@@ -1,5 +1,8 @@
 # Module B local image validation (MPC-571)
 
+> MPC-572 update: use [the current core setup](CORE-LOCAL.md) for Identity, PEO and ACA.
+> Older Compose defaults and commands below are historical where they conflict with that guide.
+
 > Historical evidence below predates merge `56721487995cc9e5c0a1563eab08e84b56e4fb1e`.
 > PEO, ACA and the skeletons are now present in that merge; old image tags and
 > startup diagnoses must not be treated as validation of the merged source.

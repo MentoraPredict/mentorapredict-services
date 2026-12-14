@@ -1,23 +1,25 @@
 services:
   people-service:
     profiles: [peo, modulo-b-core]
-    image: ${PEO_IMAGE:?Set PEO_IMAGE to an image built from the intended source revision}
+    image: ${PEO_IMAGE:-mentorapredict/people-service:local}
+    pull_policy: never
     environment:
       SPRING_PROFILES_ACTIVE: ${B_SPRING_PROFILE:-dev}
-      DB_URL: jdbc:postgresql://postgres:5432/${PEO_DB_NAME:-people}
+      DB_URL: jdbc:postgresql://people-postgres:5432/${PEO_DB_NAME:-people}
       DB_USER: ${PEO_DB_USER:-peo_app}
       DB_PASSWORD: ${PEO_DB_PASSWORD:-}
       DB_MIGRATION_USER: ${PEO_DB_MIGRATION_USER:-peo_migrator}
       DB_MIGRATION_PASSWORD: ${PEO_DB_MIGRATION_PASSWORD:-}
       KAFKA_BOOTSTRAP_SERVERS: ${B_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
-      OIDC_ISSUER_URI: ${B_OIDC_ISSUER_URI:-http://localhost:8180/realms/mentora}
-      OIDC_JWK_SET_URI: ${B_OIDC_JWK_SET_URI:-http://keycloak:8080/realms/mentora/protocol/openid-connect/certs}
+      OIDC_ISSUER_URI: ${B_OIDC_ISSUER_URI:-http://localhost:8081}
+      OIDC_JWK_SET_URI: ${B_OIDC_JWK_SET_URI:-http://identity-service:8080/oauth2/jwks}
       MENTORA_API_AUDIENCE: ${B_OIDC_AUDIENCE:-mentora-api}
+      PEO_EVENTS_RELAY_ENABLED: "false"
       JAVA_TOOL_OPTIONS: ${B_JAVA_TOOL_OPTIONS:-}
     ports:
       - "127.0.0.1:${PEO_PORT:-8082}:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3; read -r status <&3; [[ \"$$status\" == *\" 200 \"* ]]'"]
       interval: 10s
       timeout: 5s
       retries: 12

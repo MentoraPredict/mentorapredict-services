@@ -1,0 +1,21 @@
+# Used only by the dot-sourced preparation script.
+services:
+  mpc574-pki:
+    profiles: [mpc574-setup]
+    image: mentorapredict/identity-service:local
+    pull_policy: never
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["/bin/sh"]
+    volumes:
+      - peo-crypto-ca:/ca:ro
+      - mpc574-identity-tls:/identity
+      - mpc574-aca-tls:/aca
+      - mpc574-trust:/trust
+volumes:
+  mpc574-identity-tls:
+    name: mentora-mpc574-identity-tls
+  mpc574-aca-tls:
+    name: mentora-mpc574-aca-tls
+  mpc574-trust:
+    name: mentora-mpc574-trust

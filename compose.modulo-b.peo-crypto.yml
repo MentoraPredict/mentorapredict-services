@@ -1,0 +1,40 @@
+# Explicit opt-in for synthetic local data. Merge after the PEO Compose file.
+services:
+  peo-crypto-init:
+    profiles: [crypto-setup]
+    image: mentorapredict/identity-service:local
+    pull_policy: never
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["/bin/sh", "/setup/peo-crypto-init.sh"]
+    volumes:
+      - ./infra/local/modulo-b/peo-crypto-init.sh:/setup/peo-crypto-init.sh:ro
+      - peo-crypto-ca:/ca
+      - peo-crypto-keys:/keys
+      - peo-crypto-usage:/usage
+  people-service:
+    environment:
+      PEO_CRYPTO_LOCAL_ENABLED: "true"
+      PEO_CRYPTO_API_ENABLED: "true"
+      PEO_CRYPTO_LOCAL_DIRECTORY: /run/peo-crypto/keys
+      PEO_CRYPTO_LOCAL_USAGE_DIRECTORY: /run/peo-crypto/usage
+      PEO_CRYPTO_LOCAL_ACTIVE: local:1
+      PEO_CRYPTO_LOCAL_ALLOWED: local:1
+      PEO_CRYPTO_LOCAL_MAX_ENCRYPTIONS: "100000"
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_CERTIFICATE: file:/run/peo-crypto/keys/server.crt
+      SERVER_SSL_CERTIFICATE_PRIVATE_KEY: file:/run/peo-crypto/keys/server.key
+      SERVER_FORWARD_HEADERS_STRATEGY: none
+    volumes:
+      - peo-crypto-keys:/run/peo-crypto/keys:ro
+      - peo-crypto-usage:/run/peo-crypto/usage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'printf \"GET /actuator/health/readiness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" | openssl s_client -connect localhost:8080 -servername localhost -verify_hostname localhost -CAfile /run/peo-crypto/keys/ca-strict.crt -verify_return_error -quiet 2>/dev/null | grep -q \"\\\"status\\\":\\\"UP\\\"\"'"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+      start_period: 120s
+volumes:
+  peo-crypto-ca:
+  peo-crypto-keys:
+  peo-crypto-usage:

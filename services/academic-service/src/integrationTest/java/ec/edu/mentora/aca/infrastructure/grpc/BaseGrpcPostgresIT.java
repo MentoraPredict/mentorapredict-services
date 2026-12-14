@@ -125,6 +125,10 @@ abstract class BaseGrpcPostgresIT {
     return cliente(tokenB);
   }
 
+  final int puertoServidor() {
+    return java.util.Objects.requireNonNull(server).getPort();
+  }
+
   final AcademicServiceGrpc.AcademicServiceBlockingStub cliente(String token) {
     Metadata metadata = new Metadata();
     metadata.put(AUTH, token);

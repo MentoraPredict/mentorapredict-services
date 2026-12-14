@@ -12,7 +12,7 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Candidate only: no runtime wiring or approved wire format and key provider. */
+/** AES-GCM primitive; integration and envelope use require a reviewed security contract. */
 public final class SobreAesGcm {
   private static final int FORMATO = 1;
   private static final int NONCE_BYTES = 12;

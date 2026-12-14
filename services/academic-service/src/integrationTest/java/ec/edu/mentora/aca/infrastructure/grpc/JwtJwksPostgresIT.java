@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.edu.mentora.contracts.academic.v1.CreatePeriodRequest;
 import ec.edu.mentora.contracts.academic.v1.IdRequest;
 import io.grpc.Status;
+import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -15,6 +16,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -87,6 +89,29 @@ class JwtJwksPostgresIT extends BaseGrpcPostgresIT {
     rechazar(
         token(correcta, tenant, "otra", Instant.now().plusSeconds(600).getEpochSecond()),
         solicitud);
+    rechazar("", solicitud);
+    rechazar("no-es-un-jwt", solicitud);
+  }
+
+  @Test
+  void tlsRechazaCertificadoNoConfiable() throws Exception {
+    var canalNoConfiable = NettyChannelBuilder.forAddress("localhost", puertoServidor()).build();
+    try {
+      var stub =
+          ec.edu.mentora.contracts.academic.v1.AcademicServiceGrpc.newBlockingStub(canalNoConfiable)
+              .withDeadlineAfter(5, TimeUnit.SECONDS);
+      assertThatThrownBy(
+              () ->
+                  stub.getPeriod(
+                      IdRequest.newBuilder().setId(UUID.randomUUID().toString()).build()))
+          .satisfies(
+              error ->
+                  assertThat(Status.fromThrowable(error).getCode())
+                      .isIn(Status.Code.UNAVAILABLE, Status.Code.DEADLINE_EXCEEDED));
+    } finally {
+      canalNoConfiable.shutdownNow();
+      assertThat(canalNoConfiable.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+    }
   }
 
   private void rechazar(String token, IdRequest solicitud) {

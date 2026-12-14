@@ -1,0 +1,52 @@
+# Optional synthetic-only integration. Existing images and infrastructure must be prepared first.
+services:
+  people-service:
+    entrypoint: ["/bin/sh", "-ec", "exec java \"-Djavax.net.ssl.trustStore=$$B_TLS_TRUSTSTORE\" \"-Djavax.net.ssl.trustStorePassword=$$B_TLS_PASSWORD\" -jar /app/app.jar"]
+    environment:
+      SPRING_PROFILES_ACTIVE: dev,local-synthetic
+      PEO_ACADEMIA_REST_ENABLED: "true"
+      PEO_ACADEMIA_GRPC_ENABLED: "true"
+      PEO_ACADEMIA_GRPC_HOST: academic-service
+      PEO_ACADEMIA_GRPC_PORT: "9091"
+      PEO_ACADEMIA_GRPC_CA_CERTIFICATE: ${B_ACA_CA_FILE:?Run the MPC-574 preparation script}
+      PEO_ACADEMIA_GRPC_DEADLINE_MS: "5000"
+      PEO_ACADEMIA_LOCAL_DELEGATION_ENABLED: "true"
+      PEO_ACADEMIA_LOCAL_POLICY_ENABLED: "true"
+      PEO_ACADEMIA_LOCAL_POLICY_TENANT: ${B_LOCAL_TENANT:?Set the synthetic installation tenant}
+      PEO_ACADEMIA_LOCAL_POLICY_SUBJECT: ${B_LOCAL_SUBJECT:?Set the synthetic administrator subject}
+      OIDC_ISSUER_URI: ${B_IDENTITY_ISSUER:-http://localhost:8081}
+      OIDC_JWK_SET_URI: ${B_IDENTITY_HTTPS_JWKS:?Set the HTTPS Identity JWKS URI}
+      MENTORA_API_AUDIENCE: ${B_IDENTITY_AUDIENCE:-mentora-api}
+      B_TLS_TRUSTSTORE: ${B_IDENTITY_TRUSTSTORE_FILE:?Run the MPC-574 preparation script}
+      B_TLS_PASSWORD: ${B_TRUSTSTORE_PASSWORD:?Set the truststore password}
+    volumes:
+      - mpc574-trust:/run/identity-trust:ro
+    depends_on:
+      academic-service:
+        condition: service_healthy
+  academic-service:
+    entrypoint: ["/bin/sh", "-ec", "exec java \"-Djavax.net.ssl.trustStore=$$B_TLS_TRUSTSTORE\" \"-Djavax.net.ssl.trustStorePassword=$$B_TLS_PASSWORD\" -jar /app/app.jar"]
+    environment:
+      SPRING_PROFILES_ACTIVE: dev,local-synthetic
+      ACA_GRPC_ENABLED: "true"
+      ACA_GRPC_HOST: 0.0.0.0
+      ACA_GRPC_PORT: "9091"
+      ACA_GRPC_TLS_CERTIFICATE: ${B_ACA_TLS_CERT_FILE:?Run the MPC-574 preparation script}
+      ACA_GRPC_TLS_PRIVATE_KEY: ${B_ACA_TLS_KEY_FILE:?Run the MPC-574 preparation script}
+      ACA_GRPC_JWT_ISSUER: ${B_IDENTITY_ISSUER:-http://localhost:8081}
+      ACA_GRPC_JWT_JWK_SET_URI: ${B_IDENTITY_HTTPS_JWKS:?Set the HTTPS Identity JWKS URI}
+      ACA_GRPC_JWT_AUDIENCE: ${B_IDENTITY_AUDIENCE:-mentora-api}
+      ACA_GRPC_CURSOR_HMAC_KEY_BASE64: ${B_ACA_CURSOR_KEY_BASE64:?Set a private local cursor key}
+      ACA_GRPC_LOCAL_POLICY_ENABLED: "true"
+      ACA_GRPC_LOCAL_POLICY_TENANT: ${B_LOCAL_TENANT:?Set the synthetic installation tenant}
+      ACA_GRPC_LOCAL_POLICY_SUBJECT: ${B_LOCAL_SUBJECT:?Set the synthetic administrator subject}
+      B_TLS_TRUSTSTORE: ${B_IDENTITY_TRUSTSTORE_FILE:?Run the MPC-574 preparation script}
+      B_TLS_PASSWORD: ${B_TRUSTSTORE_PASSWORD:?Set the truststore password}
+    volumes:
+      - mpc574-aca-tls:/run/aca-tls:ro
+      - mpc574-trust:/run/identity-trust:ro
+volumes:
+  mpc574-aca-tls:
+    name: mentora-mpc574-aca-tls
+  mpc574-trust:
+    name: mentora-mpc574-trust
