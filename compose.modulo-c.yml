@@ -29,7 +29,6 @@ x-modulo-c-environment: &modulo-c-environment
   VALKEY_PORT: "6379"
   # classroom-service caches its classroom views in Valkey; without it the no-op adapter is used.
   CACHE_ENABLED: "true"
-  ANTIVIRUS_URL: http://antivirus-stub:8080
   # Empty by default. On a small machine, cap every service JVM from .env, for example:
   # MODULO_C_JAVA_TOOL_OPTIONS=-Xmx128m -XX:MaxMetaspaceSize=96m
   JAVA_TOOL_OPTIONS: ${MODULO_C_JAVA_TOOL_OPTIONS:-}
@@ -91,8 +90,6 @@ services:
       - "${ATTENDANCE_PORT:-8095}:8080"
     depends_on:
       <<: *modulo-c-depends
-      antivirus-stub:
-        condition: service_healthy
     healthcheck: *modulo-c-healthcheck
 
   valkey:
@@ -108,24 +105,6 @@ services:
       retries: 10
 
 
-
-  # Local stub for the antivirus verdict. It never scans bytes: it always answers "clean".
-  # Never use it outside local development.
-  antivirus-stub:
-    profiles: [modulo-c]
-    build:
-      context: infra/local/modulo-c/antivirus-stub
-      dockerfile: Dockerfile
-    image: mentorapredict/antivirus-stub:local
-    ports:
-      - "127.0.0.1:${ANTIVIRUS_PORT:-8085}:8080"
-    healthcheck:
-      # The check starts a Python interpreter; give it room on a busy small machine.
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8080/health')\""]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 30s
 
   # Creates the Module C database inside the Module A PostgreSQL instance. It is idempotent.
   db-init:
