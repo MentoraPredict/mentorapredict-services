@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     implementation(project(":libs:platform"))
+    implementation(project(":libs:contracts"))
+    implementation(libs.grpc.netty.shaded)
     compileOnly("com.github.spotbugs:spotbugs-annotations:4.9.4")
     testCompileOnly("com.github.spotbugs:spotbugs-annotations:4.9.4")
     "integrationTestCompileOnly"("com.github.spotbugs:spotbugs-annotations:4.9.4")
@@ -19,6 +21,7 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation(project(":libs:arch-rules"))
+    testImplementation("io.grpc:grpc-inprocess:${libs.versions.grpc.get()}")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.security:spring-security-test")
 }

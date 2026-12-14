@@ -9,7 +9,8 @@ info:
     de la solicitud no seleccionan la institución. Los accesos requieren autorización
     institucional y validación del alcance aplicable.
 
-    La implementación de referencia de MPC-484 permite los roles ADM, AUT y SEC.
+    Para operaciones de personas, la implementación de referencia de MPC-484 permite los roles ADM, AUT y SEC.
+    Los permisos académicos están pendientes de aprobación; no se infieren de esos roles.
     El catálogo de roles y la matriz de permisos finos requieren coordinación con el
     Módulo A. Los roles de perfil no son concesiones de acceso. La representación y
     gestión de claves del bloque cifrado requieren acuerdo antes de interoperar.
@@ -24,6 +25,8 @@ tags:
     description: Perfiles institucionales.
   - name: vinculos
     description: Vínculos de estudiantes con representantes.
+  - name: academico
+    description: Propuesta académica; permisos pendientes de aprobación.
 paths:
   /v1/personas:
     get:
@@ -198,6 +201,788 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/academico/periodos:
+    get:
+      tags:
+      - academico
+      operationId: listarPeriodosAcademicos
+      summary: listarPeriodosAcademicos
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPaginaPeriodos'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      parameters:
+      - name: tamano
+        in: query
+        required: false
+        description: 0 o ausente usa 50; máximo 200.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 200
+          default: 50
+      - name: token
+        in: query
+        required: false
+        description: Token opaco devuelto por la página anterior.
+        schema:
+          type: string
+    post:
+      tags:
+      - academico
+      operationId: crearPeriodoAcademico
+      summary: crearPeriodoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '201':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPeriodo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoCrearPeriodo'
+  /v1/academico/periodos/{periodoId}:
+    get:
+      tags:
+      - academico
+      operationId: obtenerPeriodoAcademico
+      summary: obtenerPeriodoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPeriodo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      parameters:
+      - name: periodoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags:
+      - academico
+      operationId: actualizarPeriodoAcademico
+      summary: actualizarPeriodoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPeriodo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoActualizarPeriodo'
+      parameters:
+      - name: periodoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/periodos/{periodoId}/activacion:
+    post:
+      tags:
+      - academico
+      operationId: activarPeriodoAcademico
+      summary: activarPeriodoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPeriodo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoVersionEsperada'
+      parameters:
+      - name: periodoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/periodos/{periodoId}/cierre:
+    post:
+      tags:
+      - academico
+      operationId: cerrarPeriodoAcademico
+      summary: cerrarPeriodoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPeriodo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoVersionEsperada'
+      parameters:
+      - name: periodoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/periodos/{periodoId}/anulacion:
+    post:
+      tags:
+      - academico
+      operationId: anularPeriodoAcademico
+      summary: anularPeriodoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPeriodo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoVersionEsperada'
+      parameters:
+      - name: periodoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/niveles:
+    get:
+      tags:
+      - academico
+      operationId: listarNivelesAcademicos
+      summary: listarNivelesAcademicos
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPaginaNiveles'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      parameters:
+      - name: tamano
+        in: query
+        required: false
+        description: 0 o ausente usa 50; máximo 200.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 200
+          default: 50
+      - name: token
+        in: query
+        required: false
+        description: Token opaco devuelto por la página anterior.
+        schema:
+          type: string
+    post:
+      tags:
+      - academico
+      operationId: crearNivelAcademico
+      summary: crearNivelAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '201':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoNivel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoCrearNivel'
+  /v1/academico/niveles/{nivelId}:
+    put:
+      tags:
+      - academico
+      operationId: actualizarNivelAcademico
+      summary: actualizarNivelAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoNivel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoActualizarNivel'
+      parameters:
+      - name: nivelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/cursos:
+    get:
+      tags:
+      - academico
+      operationId: listarCursosAcademicos
+      summary: listarCursosAcademicos
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPaginaCursos'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      parameters:
+      - name: tamano
+        in: query
+        required: false
+        description: 0 o ausente usa 50; máximo 200.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 200
+          default: 50
+      - name: token
+        in: query
+        required: false
+        description: Token opaco devuelto por la página anterior.
+        schema:
+          type: string
+      - name: nivelId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+      - academico
+      operationId: crearCursoAcademico
+      summary: crearCursoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '201':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoCurso'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoCrearCurso'
+  /v1/academico/cursos/{cursoId}:
+    get:
+      tags:
+      - academico
+      operationId: obtenerCursoAcademico
+      summary: obtenerCursoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoCurso'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      parameters:
+      - name: cursoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags:
+      - academico
+      operationId: actualizarCursoAcademico
+      summary: actualizarCursoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoCurso'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoActualizarCurso'
+      parameters:
+      - name: cursoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/paralelos:
+    get:
+      tags:
+      - academico
+      operationId: listarParalelosAcademicos
+      summary: listarParalelosAcademicos
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoPaginaParalelos'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      parameters:
+      - name: tamano
+        in: query
+        required: false
+        description: 0 o ausente usa 50; máximo 200.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 200
+          default: 50
+      - name: token
+        in: query
+        required: false
+        description: Token opaco devuelto por la página anterior.
+        schema:
+          type: string
+      - name: periodoId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+      - academico
+      operationId: crearParaleloAcademico
+      summary: crearParaleloAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '201':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoParalelo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoCrearParalelo'
+  /v1/academico/paralelos/{paraleloId}:
+    get:
+      tags:
+      - academico
+      operationId: obtenerParaleloAcademico
+      summary: obtenerParaleloAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoParalelo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      parameters:
+      - name: paraleloId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/paralelos/{paraleloId}/apertura:
+    post:
+      tags:
+      - academico
+      operationId: abrirParaleloAcademico
+      summary: abrirParaleloAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoParalelo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoVersionEsperada'
+      parameters:
+      - name: paraleloId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/paralelos/{paraleloId}/cierre:
+    post:
+      tags:
+      - academico
+      operationId: cerrarParaleloAcademico
+      summary: cerrarParaleloAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoParalelo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoVersionEsperada'
+      parameters:
+      - name: paraleloId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/paralelos/{paraleloId}/cupo:
+    put:
+      tags:
+      - academico
+      operationId: actualizarCupoAcademico
+      summary: actualizarCupoAcademico
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoParalelo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicoActualizarCupo'
+      parameters:
+      - name: paraleloId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/academico/estructura:
+    get:
+      tags:
+      - academico
+      operationId: consultarEstructuraAcademica
+      summary: consultarEstructuraAcademica
+      description: Propuesta; permisos académicos y delegación pendientes de aprobación.
+      responses:
+        '200':
+          description: Resultado académico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicoEstructura'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AcademicoConflict'
+        '503':
+          $ref: '#/components/responses/AcademicoUnavailable'
 components:
   securitySchemes:
     bearerAuth:
@@ -299,7 +1084,501 @@ components:
         status: {type: integer}
         detail: {type: string, description: Error sin datos personales ni trazas.}
         instance: {type: string}
+    AcademicoCrearPeriodo:
+      type: object
+      additionalProperties: false
+      required:
+      - codigo
+      - nombre
+      - fechaInicio
+      - fechaFin
+      properties:
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        fechaInicio:
+          type: string
+          format: date
+        fechaFin:
+          type: string
+          format: date
+      description: fechaInicio debe ser anterior o igual a fechaFin; fechas de calendario ISO 8601.
+      example:
+        codigo: '2027'
+        nombre: Año lectivo 2027
+        fechaInicio: '2027-01-11'
+        fechaFin: '2027-12-17'
+    AcademicoActualizarPeriodo:
+      type: object
+      additionalProperties: false
+      required:
+      - codigo
+      - nombre
+      - fechaInicio
+      - fechaFin
+      - versionEsperada
+      properties:
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        fechaInicio:
+          type: string
+          format: date
+        fechaFin:
+          type: string
+          format: date
+        versionEsperada:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+      description: fechaInicio debe ser anterior o igual a fechaFin; versionEsperada es obligatoria, incluso cero.
+    AcademicoVersionEsperada:
+      type: object
+      additionalProperties: false
+      required:
+      - versionEsperada
+      properties:
+        versionEsperada:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+      example:
+        versionEsperada: 0
+    AcademicoPeriodo:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - codigo
+      - nombre
+      - fechaInicio
+      - fechaFin
+      - estado
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        fechaInicio:
+          type: string
+          format: date
+        fechaFin:
+          type: string
+          format: date
+        estado:
+          type: string
+          enum:
+          - PLANIFICADO
+          - ACTIVO
+          - CERRADO
+          - ANULADO
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+    AcademicoCrearNivel:
+      type: object
+      additionalProperties: false
+      required:
+      - codigo
+      - nombre
+      - orden
+      properties:
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        orden:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+    AcademicoActualizarNivel:
+      type: object
+      additionalProperties: false
+      required:
+      - codigo
+      - nombre
+      - orden
+      - estado
+      properties:
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        orden:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        estado:
+          type: string
+          enum:
+          - ACTIVO
+          - INACTIVO
+    AcademicoNivel:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - codigo
+      - nombre
+      - orden
+      - estado
+      properties:
+        id:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        orden:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        estado:
+          type: string
+          enum:
+          - ACTIVO
+          - INACTIVO
+    AcademicoCrearCurso:
+      type: object
+      additionalProperties: false
+      required:
+      - nivelId
+      - codigo
+      - nombre
+      - orden
+      properties:
+        nivelId:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        orden:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+    AcademicoActualizarCurso:
+      type: object
+      additionalProperties: false
+      required:
+      - nivelId
+      - codigo
+      - nombre
+      - orden
+      - estado
+      properties:
+        nivelId:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        orden:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        estado:
+          type: string
+          enum:
+          - ACTIVO
+          - INACTIVO
+    AcademicoCurso:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - nivelId
+      - codigo
+      - nombre
+      - orden
+      - estado
+      properties:
+        id:
+          type: string
+          format: uuid
+        nivelId:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        nombre:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 160
+        orden:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        estado:
+          type: string
+          enum:
+          - ACTIVO
+          - INACTIVO
+    AcademicoCrearParalelo:
+      type: object
+      additionalProperties: false
+      required:
+      - periodoId
+      - cursoId
+      - codigo
+      - cupo
+      properties:
+        periodoId:
+          type: string
+          format: uuid
+        cursoId:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        cupo:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+    AcademicoActualizarCupo:
+      type: object
+      additionalProperties: false
+      required:
+      - cupo
+      - versionEsperada
+      properties:
+        cupo:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        versionEsperada:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+    AcademicoCupo:
+      type: object
+      additionalProperties: false
+      required:
+      - total
+      - ocupado
+      properties:
+        total:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        ocupado:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+      description: ocupado no puede superar total.
+    AcademicoParalelo:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - periodoId
+      - cursoId
+      - codigo
+      - cupo
+      - estado
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        periodoId:
+          type: string
+          format: uuid
+        cursoId:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          minLength: 1
+          pattern: .*\S.*
+          maxLength: 64
+        cupo:
+          $ref: '#/components/schemas/AcademicoCupo'
+        estado:
+          type: string
+          enum:
+          - PLANIFICADO
+          - ABIERTO
+          - CERRADO
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+    AcademicoPaginaPeriodos:
+      type: object
+      additionalProperties: false
+      required:
+      - elementos
+      - siguienteToken
+      properties:
+        elementos:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicoPeriodo'
+        siguienteToken:
+          type: string
+          description: Token opaco; cadena vacía indica última página.
+      example:
+        elementos: []
+        siguienteToken: ''
+    AcademicoPaginaNiveles:
+      type: object
+      additionalProperties: false
+      required:
+      - elementos
+      - siguienteToken
+      properties:
+        elementos:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicoNivel'
+        siguienteToken:
+          type: string
+          description: Token opaco; cadena vacía indica última página.
+    AcademicoPaginaCursos:
+      type: object
+      additionalProperties: false
+      required:
+      - elementos
+      - siguienteToken
+      properties:
+        elementos:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicoCurso'
+        siguienteToken:
+          type: string
+          description: Token opaco; cadena vacía indica última página.
+    AcademicoPaginaParalelos:
+      type: object
+      additionalProperties: false
+      required:
+      - elementos
+      - siguienteToken
+      properties:
+        elementos:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicoParalelo'
+        siguienteToken:
+          type: string
+          description: Token opaco; cadena vacía indica última página.
+    AcademicoEstructura:
+      type: object
+      additionalProperties: false
+      required:
+      - periodos
+      - niveles
+      - cursos
+      - paralelos
+      properties:
+        periodos:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicoPeriodo'
+        niveles:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicoNivel'
+        cursos:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicoCurso'
+        paralelos:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademicoParalelo'
   responses:
+    AcademicoConflict:
+      description: Conflicto de versión, duplicidad o estado académico incompatible.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problema"}
+    AcademicoUnavailable:
+      description: Servicio académico temporalmente no disponible.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problema"}
     BadRequest:
       description: Solicitud inválida.
       content:

@@ -26,6 +26,11 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
 peo:
+  academia:
+    rest:
+      enabled: false
+    grpc:
+      enabled: false
   events:
     relay-delay-ms: ${PEO_EVENT_RELAY_DELAY_MS:1000}
 mentora:
