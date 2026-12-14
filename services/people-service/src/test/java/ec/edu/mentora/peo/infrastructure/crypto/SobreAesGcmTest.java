@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class SobreAesGcmTest {
+  private static final SecureRandom RANDOM = new SecureRandom();
   private final SobreAesGcm cifrador = new SobreAesGcm();
   private final byte[] clave = clave();
   private final ClaveId id = new ClaveId("synthetic", 1);
@@ -27,7 +28,8 @@ class SobreAesGcmTest {
     rechazar(sobre, clave, new Contexto(UUID.randomUUID(), contexto.registro(), "persona"));
     rechazar(sobre, clave, new Contexto(contexto.tenant(), UUID.randomUUID(), "persona"));
     rechazar(sobre, clave, new Contexto(contexto.tenant(), contexto.registro(), "otro"));
-    rechazar(new Sobre(1, new ClaveId(id.id(), 2), sobre.nonce(), sobre.cifrado()), clave, contexto);
+    rechazar(
+        new Sobre(1, new ClaveId(id.id(), 2), sobre.nonce(), sobre.cifrado()), clave, contexto);
     rechazar(new Sobre(1, new ClaveId("otra", 1), sobre.nonce(), sobre.cifrado()), clave, contexto);
   }
 
@@ -82,7 +84,7 @@ class SobreAesGcmTest {
 
   private static byte[] clave() {
     byte[] valor = new byte[32];
-    new SecureRandom().nextBytes(valor);
+    RANDOM.nextBytes(valor);
     return valor;
   }
 }

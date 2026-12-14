@@ -27,6 +27,17 @@ final class SyntheticToken {
             .issueTime(Date.from(now.minusSeconds(kind.equals("identity") ? 5 : 300)))
             .claim("sid", "synthetic-session")
             .claim("azp", kind.equals("identity") ? "mentora-web" : "synthetic-client");
+    identityClaims(claims, kind);
+    timeClaims(claims, kind, now);
+    SignedJWT token =
+        new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
+            claims.build());
+    token.sign(new RSASSASigner(key));
+    return token.serialize();
+  }
+
+  private static void identityClaims(JWTClaimsSet.Builder claims, String kind) {
     if (!kind.equals("missing-sub")) {
       claims.subject(
           kind.equals("identity") ? "018f0000-0000-7000-8000-000000000002" : "synthetic-user");
@@ -40,21 +51,18 @@ final class SyntheticToken {
     if (!kind.equals("missing-tid")) {
       claims.claim("tid", "018f0000-0000-7000-8000-000000000001");
     }
-    if (kind.equals("future-nbf")) {
-      claims.notBeforeTime(Date.from(now.plusSeconds(120)));
-    }
     if (kind.equals("identity")) {
       claims.claim("amr", List.of("pwd"));
+    }
+  }
+
+  private static void timeClaims(JWTClaimsSet.Builder claims, String kind, Instant now) {
+    if (kind.equals("future-nbf")) {
+      claims.notBeforeTime(Date.from(now.plusSeconds(120)));
     }
     if (!kind.equals("missing-exp")) {
       long seconds = kind.equals("expired") ? -120 : kind.equals("identity") ? 295 : 300;
       claims.expirationTime(Date.from(now.plusSeconds(seconds)));
     }
-    SignedJWT token =
-        new SignedJWT(
-            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
-            claims.build());
-    token.sign(new RSASSASigner(key));
-    return token.serialize();
   }
 }

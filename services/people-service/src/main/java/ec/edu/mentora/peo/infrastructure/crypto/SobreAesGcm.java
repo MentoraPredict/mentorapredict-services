@@ -80,7 +80,10 @@ public final class SobreAesGcm {
     byte[] nonce = new byte[NONCE_BYTES];
     random.nextBytes(nonce);
     return new Sobre(
-        FORMATO, referencia, nonce, procesar(Cipher.ENCRYPT_MODE, clave, referencia, contexto, nonce, texto));
+        FORMATO,
+        referencia,
+        nonce,
+        procesar(Cipher.ENCRYPT_MODE, clave, referencia, contexto, nonce, texto));
   }
 
   /** Caller resolves and supplies the key identified by the envelope. */

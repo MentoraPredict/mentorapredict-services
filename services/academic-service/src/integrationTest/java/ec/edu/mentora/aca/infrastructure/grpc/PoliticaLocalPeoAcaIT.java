@@ -71,8 +71,7 @@ class PoliticaLocalPeoAcaIT extends BaseGrpcPostgresIT {
     assertThat(cliente("Bearer " + autorizado).getPeriod(id).getId()).isEqualTo(periodo.getId());
     rechaza(() -> cliente("Bearer " + sinPermiso).getPeriod(id), Status.Code.PERMISSION_DENIED);
     rechaza(
-        () -> cliente("Bearer " + tenantNoAutorizado).getPeriod(id),
-        Status.Code.PERMISSION_DENIED);
+        () -> cliente("Bearer " + tenantNoAutorizado).getPeriod(id), Status.Code.PERMISSION_DENIED);
     rechaza(() -> cliente("Bearer " + otroTenant).getPeriod(id), Status.Code.NOT_FOUND);
   }
 
