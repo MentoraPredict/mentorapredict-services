@@ -1,7 +1,7 @@
 name: Análisis SAST
 
 # Static security and quality analysis of the whole repository with the SonarQube of the course and
-# its quality gate QA-26-27-Gate (docs/sonarqube.md). ci.yml calls it in a pull request to main; it
+# its quality gate QA-26-27-Gate (docs/sonarqube.md). ci.yml calls it in a pull request to qa or main; it
 # can also be run by hand.
 #
 # The server is the same for everyone; the account is not. Each member of the team configures one

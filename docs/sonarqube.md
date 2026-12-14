@@ -61,11 +61,13 @@ de este repositorio puede llegar a los demás secretos de ese ambiente.
 
 ## 3. Qué hace el CI
 
-El workflow *Análisis SAST* corre en un **pull request a `main`**, la rama que evalúa la materia, y a
-mano cuando ya está en `main`. No corre en los PR a `dev` ni a `qa`: la edición del servidor guarda un
-solo historial por proyecto, y el código de otra rama lo mezclaría.
+El workflow *Análisis SAST* corre en los **pull requests a `qa` y a `main`**, y a mano cuando ya está
+en `main`. No corre en los PR a `dev`. La edición del servidor guarda un solo historial por proyecto,
+así que el dashboard muestra el último análisis, venga de `qa` o de `main`: toma las capturas de la
+entrega después del PR a `main`.
 
-Analiza una vez por cada integrante activado. En el PR aparece un check *SonarQube MOD-X* por cada uno.
+Analiza una vez por cada integrante activado: si lo activó uno, se hace un análisis; si lo activaron
+dos, dos. En el PR aparece un check *SonarQube MOD-X* por cada uno.
 Antes de analizar compila todo y corre las pruebas unitarias, que generan la cobertura de JaCoCo.
 
 **No bloquea el merge.** Si el gate no se cumple o el servidor no responde, el check deja una

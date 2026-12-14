@@ -487,7 +487,7 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 7. Terraform | Format, `init`, `validate` and `test` of the modules and compositions; only when `infra/terraform` changes | Yes | Yes |
 | 8. Contratos OpenAPI | Redocly lint of `libs/contracts/openapi`; only when the contracts change | Yes | Yes |
 | 9. Pruebas de carga | k6 against the QA of every laboratory that is on (`tests/load`, `load` profile). Red when no laboratory can be tested or one does not answer ([setup](.github/ENVIRONMENT-SETUP.md)) | No | Yes. Also in a manual run with `pruebas_de_carga` |
-| 10. Análisis SAST | SonarQube of the course with its quality gate, once per member with an enabled environment ([guide](docs/sonarqube.md)). Informs without blocking unless `SONAR_BLOCKING` is `true` | No | Only to `main` |
+| 10. Análisis SAST | SonarQube of the course with its quality gate, once per member with an enabled environment ([guide](docs/sonarqube.md)). Informs without blocking unless `SONAR_BLOCKING` is `true` | No | Yes |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 
 The summary of **Resultado de CI** (`.github/scripts/summarize-tests.py`), on the page of the run, is the evidence to link in a pull request. It shows one row per type of test (unit, of which architecture, functional and integration, Terraform, the checks of k6 and end-to-end) with its state and counts, and why a type did not run. Below it come the counts of each project, the domain line coverage, the measures of k6, the failed tests with their message and the result of every job. There is no suite of end-to-end tests yet, and the summary says so.

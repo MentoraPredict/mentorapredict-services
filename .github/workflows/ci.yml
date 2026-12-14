@@ -18,7 +18,7 @@ name: CI
 # Job 9 runs load against existing QA; a PR may skip an unconfigured QA, explicitly in the report.
 # Manual and reusable runs still fail if no lab is tested; an unresponsive deployed environment fails.
 # Job 10 analyzes the repository with the SonarQube of the course (workflow sast.yml) in a pull
-# request to main, once for each member that enabled their environment. It informs and does not block
+# request to qa or main, once for each member that enabled their environment. It informs and does not block
 # unless the repository variable SONAR_BLOCKING is "true"; see docs/sonarqube.md.
 
 on:
@@ -517,7 +517,7 @@ jobs:
   sast:
     name: 10. Análisis SAST
     if: >-
-      github.event_name == 'pull_request' && github.base_ref == 'main' &&
+      github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') &&
       github.event.pull_request.head.repo.full_name == github.repository
     uses: ./.github/workflows/sast.yml
     secrets: inherit
@@ -546,7 +546,7 @@ jobs:
       SAST: ${{ needs.sast.result }}
       SAST_ESTADO: ${{ needs.sast.outputs.estado }}
       HAY_SAST: >-
-        ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository }}
+        ${{ github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') && github.event.pull_request.head.repo.full_name == github.repository }}
       HAY_CARGA: ${{ (github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main')) || inputs.pruebas_de_carga == true }}
       RAPIDO: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
       UNITARIAS_EN_DEV: ${{ vars.CI_UNITARIAS_EN_DEV == 'true' }}

@@ -237,7 +237,7 @@ def state(job: str, env: dict) -> str:
         if job == "CARGA":
             return "⚪ Omitido: solo en PR a qa o main, o si se pide"
         if job == "SAST":
-            return "⚪ Omitido: solo en PR a main"
+            return "⚪ Omitido: solo en PR a qa o main"
         return f"⚪ Omitido: {skip_reason(job, env)}"
     if job == "SAST" and result == "success":
         return SAST_STATES.get(env.get("SAST_ESTADO", ""), STATES["success"])
