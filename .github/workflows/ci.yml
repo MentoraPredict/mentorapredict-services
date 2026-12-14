@@ -141,19 +141,19 @@ jobs:
         if: env.RAPIDO == 'true'
         env:
           TAREAS: ${{ needs.cambios.outputs.formato }}
-        run: ./gradlew $TAREAS --continue
+        run: bash gradle/retry-gradle.sh $TAREAS --continue
       - name: Compilar el código seleccionado (Error Prone y NullAway)
         id: compilar
         # A format problem does not hide a compilation problem.
         if: env.RAPIDO == 'true' && (success() || steps.formato.outcome == 'failure')
         env:
           TAREAS: ${{ needs.cambios.outputs.compilacion }}
-        run: ./gradlew $TAREAS --continue
+        run: bash gradle/retry-gradle.sh $TAREAS --continue
       - name: Revisar el lint (Checkstyle)
         if: ${{ !cancelled() && env.RAPIDO == 'true' && steps.compilar.outcome == 'success' }}
         env:
           TAREAS: ${{ needs.cambios.outputs.lint }}
-        run: ./gradlew $TAREAS --continue
+        run: bash gradle/retry-gradle.sh $TAREAS --continue
       # Everything that "check" runs except the unit tests: Spotless, Checkstyle, SpotBugs and the
       # checks of the contracts.
       - name: Análisis completo (Spotless, compilación, Checkstyle y SpotBugs)
@@ -161,7 +161,7 @@ jobs:
         env:
           TAREAS: ${{ needs.cambios.outputs.completo }}
         run: |
-          ./gradlew $TAREAS -x test --continue
+          bash gradle/retry-gradle.sh $TAREAS -x test --continue
       # The versioned Protobuf contract lives in the shared contracts module and is validated with
       # the official Buf CLI. Lint runs on every change; breaking compares the wire contract with
       # the pull request base so an incompatible change fails before merge. No parallel registry is
@@ -248,7 +248,7 @@ jobs:
       - name: Ejecutar las pruebas unitarias
         env:
           TAREAS: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].unitarias }}
-        run: ./gradlew $TAREAS --continue
+        run: bash gradle/retry-gradle.sh $TAREAS --continue
       # A selection with libraries only has no service to measure.
       - name: Verificar puertas de arquitectura y cobertura
         if: fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].servicios != ''
@@ -311,7 +311,7 @@ jobs:
         if: fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].funcionales != ''
         env:
           TAREAS: ${{ fromJSON(needs.cambios.outputs.pruebas)[matrix.proyecto].funcionales }}
-        run: ./gradlew $TAREAS --continue
+        run: bash gradle/retry-gradle.sh $TAREAS --continue
       # The counts, always: the summary of the last job reads them.
       - name: Contar las pruebas
         if: always()
