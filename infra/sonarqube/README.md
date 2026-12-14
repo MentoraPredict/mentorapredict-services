@@ -28,7 +28,8 @@ loaded by hand, once per laboratory: one EC2 with a static address, PostgreSQL a
    sudo /opt/mentora/infra/sonarqube/start.sh
    ```
 
-   It takes a few minutes. At the end it prints the address and a token, **shown only once**.
+   It takes a few minutes. It prints the address and a token, **shown only once**. The same token
+   serves both repositories. Its last line must be `Cyclomatic complexity limit loaded.`
 
 4. In GitHub, under **Settings > Environments**, open `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, the one of
    whoever lends the laboratory, and add:
@@ -42,20 +43,59 @@ loaded by hand, once per laboratory: one EC2 with a static address, PostgreSQL a
    One environment is enough. With more than one, CI takes the first of A, B and C whose server
    answers. To stop using one, remove its `SONAR_ENABLED`.
 
+## Analyze mentorapredict-clients too
+
+The same server and the **same token** serve `mentorapredict-clients`, which has its own project
+here with the same quality gate. In that repository, repeat step 4 in its environments with the
+same three values. Its guide is `docs/sonarqube.md` there.
+
+On a server loaded before this, one command adds what is new. It prints a new token: replace
+`SONAR_TOKEN` in **both** repositories.
+
+```sh
+sudo git -C /opt/mentora pull && sudo /opt/mentora/infra/sonarqube/start.sh
+```
+
+## Cyclomatic complexity
+
+A function may have a complexity of 10 at most, as Checkstyle asks of the Java of services. In new
+code, one above it fails the quality gate as a blocker. The limit and the rules are in
+`quality-gate.json`; `configure.py` loads them in a quality profile *Mentora*, child of the built-in
+one, for Java, JavaScript, TypeScript and Python.
+
+## Sign in
+
+| What | Where it is |
+| --- | --- |
+| Address | What step 3 printed, `https://<public IP>.sslip.io` |
+| User | `admin` |
+| Password | Each server creates its own. It is only in the server, never in Git |
+
+To read the password, in **EC2 > the instance > Connect > Session Manager**:
+
+```sh
+sudo grep ADMIN_PASSWORD /opt/mentora/infra/sonarqube/.env
+```
+
+It is what follows the `=`. The same file says the address, in `SONAR_DOMAIN`.
+
+- **Give each person their own account**, as `admin`, in **Administration > Security > Users >
+  Create User**. With it they see the project and its findings, without access to AWS.
+- **Do not change the password of `admin` in the web:** `start.sh` signs in with the one of `.env`.
+  If you change it, write the new one in that file too.
+
 ## Use it
 
 - **In CI:** job 10 of a pull request to `qa` or `main`, or the workflow *Análisis SAST* by hand, once
   it is in `main`. It fails when the quality gate is not met, or when no enabled server answers; with
   none enabled it passes without analyzing. A gate that is not met is final: no other server is asked.
-- **In the browser:** the address of step 3, user `admin`; the password is in the server:
-  `sudo grep ADMIN /opt/mentora/infra/sonarqube/.env`.
 - **The laboratory must be on.** The server starts with it and keeps its address.
 
 ## Change it
 
 - Quality gate: edit `quality-gate.json`, and on the server run
   `sudo git -C /opt/mentora pull && sudo /opt/mentora/infra/sonarqube/start.sh`. It also gives a new
-  token: replace `SONAR_TOKEN`.
+  token: replace `SONAR_TOKEN` in both repositories.
 - A new laboratory: repeat the steps. The history of the analyses is not kept.
 
 ## Try it on your own machine
@@ -78,7 +118,7 @@ Docker Desktop needs `vm.max_map_count=524288` in its virtual machine
 - Community Build keeps **one history per project**: it does not analyze branches or comment pull
   requests. Each analysis replaces the previous picture, and "new code" is what changed in the last
   30 days.
-- Java uses the built-in profile *Sonar way*.
+- The rest of the rules are those of the built-in profiles.
 - Community Build does not follow data from the request to where it is used (taint analysis), so it
   does not find most injections.
 - The image is pinned at 26.10: from 26.11 Community Build leaves out the advanced Java rules.

@@ -53,5 +53,5 @@ cat <<EOF
 SonarQube: https://$domain  (user admin; the password: sudo grep ADMIN $(pwd)/.env)
 In each GitHub environment (MOD-A-QA, MOD-B-QA, MOD-C-QA):
   variable SONAR_HOST_URL = https://$domain
-  secret   SONAR_TOKEN    = the token printed above
+  secret   SONAR_TOKEN    = the token printed above, the same in both repositories
 EOF

@@ -21,6 +21,7 @@ CONDITIONS = {
     "new_coverage": ("Cobertura del código nuevo (%)", "mínimo"),
     "new_duplicated_lines_density": ("Duplicación en el código nuevo (%)", "máximo"),
     "new_vulnerabilities": ("Vulnerabilidades nuevas", "máximo"),
+    "new_blocker_violations": ("Bloqueantes nuevos, como la complejidad ciclomática", "máximo"),
     "new_reliability_rating": ("Fiabilidad del código nuevo (1 = A)", "máximo"),
     "new_maintainability_rating": ("Mantenibilidad del código nuevo (1 = A)", "máximo"),
 }
