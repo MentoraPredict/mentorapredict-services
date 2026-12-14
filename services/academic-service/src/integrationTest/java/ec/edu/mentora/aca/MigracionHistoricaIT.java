@@ -69,7 +69,7 @@ class MigracionHistoricaIT {
     assertThatThrownBy(migrador::migrate).isInstanceOf(FlywayException.class);
     assertThat(historial(admin)).isEqualTo(historial);
     transferirPropiedad(admin);
-    assertThat(migrador.migrate().migrationsExecuted).isEqualTo(2);
+    assertThat(migrador.migrate().migrationsExecuted).isEqualTo(4);
     assertThat(migrador.migrate().migrationsExecuted).isZero();
     assertThat(migrador.info().pending()).isEmpty();
     assertThat(historial(admin).subList(0, 2)).isEqualTo(historial);
@@ -78,12 +78,12 @@ class MigracionHistoricaIT {
     comprobarPeriodoAnterior(admin);
     assertThat(
             admin.queryForObject(
-                "select count(*) from pg_class where oid in "
-                    + "('periodo_academico'::regclass, 'nivel_educativo'::regclass, "
-                    + "'grado_curso'::regclass, 'paralelo_grupo'::regclass) "
-                    + "and relrowsecurity and relforcerowsecurity",
+                "select count(*) from pg_class where oid in ('periodo_academico'::regclass,"
+                    + " 'nivel_educativo'::regclass, 'grado_curso'::regclass,"
+                    + " 'paralelo_grupo'::regclass, 'aca_outbox'::regclass) and relrowsecurity and"
+                    + " relforcerowsecurity",
                 Integer.class))
-        .isEqualTo(4);
+        .isEqualTo(5);
     comprobarPermisos(postgres, admin);
   }
 
@@ -106,7 +106,7 @@ class MigracionHistoricaIT {
       insertarPeriodoAnterior(admin);
       List<Map<String, Object>> anterior = historial(admin);
       Flyway actual = flyway(postgres, "aca_migrator", "aca_migrator", NUEVA, COMUN);
-      assertThat(actual.migrate().migrationsExecuted).isEqualTo(1);
+      assertThat(actual.migrate().migrationsExecuted).isEqualTo(3);
       assertThat(historial(admin).subList(0, 3)).isEqualTo(anterior);
       comprobarPeriodoAnterior(admin);
       assertThat(actual.migrate().migrationsExecuted).isZero();

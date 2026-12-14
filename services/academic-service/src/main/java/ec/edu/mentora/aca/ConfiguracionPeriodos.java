@@ -12,6 +12,7 @@ import ec.edu.mentora.aca.application.port.in.AnularPeriodoUseCase;
 import ec.edu.mentora.aca.application.port.in.CerrarPeriodoUseCase;
 import ec.edu.mentora.aca.application.port.in.ConsultarPeriodosUseCase;
 import ec.edu.mentora.aca.application.port.in.CrearPeriodoUseCase;
+import ec.edu.mentora.aca.application.port.out.EventosAcademicosPort;
 import ec.edu.mentora.aca.application.port.out.ParaleloGrupoRepositoryPort;
 import ec.edu.mentora.aca.application.port.out.PeriodoAcademicoRepositoryPort;
 import ec.edu.mentora.platform.id.IdGenerator;
@@ -50,14 +51,17 @@ class ConfiguracionActualizarPeriodo {
 @Profile("!test")
 class ConfiguracionActivarPeriodo {
   @Bean
-  ActivarPeriodoUseCase activarPeriodo(PeriodoAcademicoRepositoryPort repositorio) {
-    return new ActivarPeriodoService(repositorio);
+  ActivarPeriodoUseCase activarPeriodo(
+      PeriodoAcademicoRepositoryPort repositorio, EventosAcademicosPort eventos) {
+    return new ActivarPeriodoService(repositorio, eventos);
   }
 
   @Bean
   CerrarPeriodoUseCase cerrarPeriodo(
-      PeriodoAcademicoRepositoryPort periodos, ParaleloGrupoRepositoryPort grupos) {
-    return new CerrarPeriodoService(periodos, grupos);
+      PeriodoAcademicoRepositoryPort periodos,
+      ParaleloGrupoRepositoryPort grupos,
+      EventosAcademicosPort eventos) {
+    return new CerrarPeriodoService(periodos, grupos, eventos);
   }
 
   @Bean

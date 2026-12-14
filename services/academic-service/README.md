@@ -206,3 +206,31 @@ for operational deployment. Do not enable the listener before agreement, securit
 trust provisioning, key rotation and validation tests. Health requests also require authorization.
 HMAC cursors bind format, tenant, query, filter and last ID; rotating the sole key invalidates
 existing cursors. They provide integrity, not confidentiality or expiration.
+
+
+### ACA Outbox relay (candidate)
+
+`aca.events.relay-enabled` defaults to false. Enabling requires an explicit
+`aca.events.topic`, Kafka configuration and a trusted `TenantsRelayAcademico` bean that supplies
+authorized tenant IDs. No tenant discovery provider or production topic is supplied. V6 adds
+lease fields and column-scoped update privileges; RLS remains forced and each reservation uses the
+current tenant. Polling reserves only the oldest unpublished version per aggregate. Reservation,
+Kafka send and confirmation use separate transactions; a send is not made inside a transaction.
+
+The provisional wire payload is JSON with `id`, `tenantId`, `type`, `aggregateType`, `aggregateId`,
+`aggregateVersion`, `schemaVersion`, `time`, optional `correlationId` and `data`. The Kafka key is
+`tenant:type:aggregate-id`. This is not an approved Avro or CloudEvents contract and is not
+compatible with the existing AUL payload by implication. A failed send is retried; a stale token
+cannot confirm or release a lease. A crash or timeout after an acknowledged broker write can cause
+duplicates. A worker whose lease expired can still send a late message, so even per-aggregate
+reservation does not guarantee strict ordering; fencing and consumer deduplication require separate
+agreement. No exactly-once delivery is claimed.
+
+
+The candidate Avro IDL and its generated protocol are kept under `docs/contracts`; they do not
+replace active schemas or establish an agreed consumer contract. The relay JSON uses `id`, `time`
+and `type`, matching the candidate envelope's field names. `data` is an unwrapped JSON object;
+standard Avro JSON encoding for a union uses a branch wrapper. The contract integration test maps
+the payload by `type` into an Avro record before validation. It does not establish Avro-binary or
+Avro-JSON wire compatibility. Recompile the IDL with Avro tools 1.12.2 and compare the generated
+protocol after any change. UUID, date and version checks supplement Avro's primitive types.

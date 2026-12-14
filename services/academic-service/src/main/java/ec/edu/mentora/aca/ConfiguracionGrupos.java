@@ -13,6 +13,7 @@ import ec.edu.mentora.aca.application.port.in.ConsultarCursoActivoUseCase;
 import ec.edu.mentora.aca.application.port.in.ConsultarGruposUseCase;
 import ec.edu.mentora.aca.application.port.in.CrearGrupoUseCase;
 import ec.edu.mentora.aca.application.port.in.ValidarCreacionGrupoUseCase;
+import ec.edu.mentora.aca.application.port.out.EventosAcademicosPort;
 import ec.edu.mentora.aca.application.port.out.ParaleloGrupoRepositoryPort;
 import ec.edu.mentora.aca.application.port.out.PeriodoAcademicoRepositoryPort;
 import ec.edu.mentora.platform.id.IdGenerator;
@@ -25,8 +26,11 @@ import org.springframework.context.annotation.Profile;
 class ConfiguracionCrearGrupo {
   @Bean
   CrearGrupoUseCase crearGrupo(
-      ParaleloGrupoRepositoryPort grupos, ValidarCreacionGrupoUseCase validador, IdGenerator ids) {
-    return new CrearGrupoService(grupos, validador, ids);
+      ParaleloGrupoRepositoryPort grupos,
+      ValidarCreacionGrupoUseCase validador,
+      IdGenerator ids,
+      EventosAcademicosPort eventos) {
+    return new CrearGrupoService(grupos, validador, ids, eventos);
   }
 }
 
@@ -55,8 +59,10 @@ class ConfiguracionConsultarGrupos {
 class ConfiguracionActualizarCupo {
   @Bean
   ActualizarCupoUseCase actualizarCupo(
-      ParaleloGrupoRepositoryPort grupos, PeriodoAcademicoRepositoryPort periodos) {
-    return new ActualizarCupoService(grupos, periodos);
+      ParaleloGrupoRepositoryPort grupos,
+      PeriodoAcademicoRepositoryPort periodos,
+      EventosAcademicosPort eventos) {
+    return new ActualizarCupoService(grupos, periodos, eventos);
   }
 
   @Bean
