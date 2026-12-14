@@ -412,7 +412,7 @@ resource "aws_api_gateway_method" "auth_pages" {
   rest_api_id   = aws_api_gateway_rest_api.this.id
   resource_id   = each.value.id
   http_method   = "ANY"
-  authorization = "NONE"
+  authorization = "NONE" # NOSONAR: the sign-in pages are reached before there is a token
   request_parameters = {
     "method.request.path.proxy" = true
   }
@@ -450,7 +450,7 @@ resource "aws_api_gateway_method" "auth_closed" {
   rest_api_id   = aws_api_gateway_rest_api.this.id
   resource_id   = each.value.id
   http_method   = "ANY"
-  authorization = "NONE"
+  authorization = "NONE" # NOSONAR: it only answers a mock that refuses the request
 }
 
 resource "aws_api_gateway_integration" "auth_closed" {

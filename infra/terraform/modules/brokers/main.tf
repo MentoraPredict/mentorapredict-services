@@ -181,7 +181,8 @@ resource "aws_vpc_security_group_egress_rule" "clients_to_nlb" {
   to_port                      = local.published_ports[each.value.service]
 }
 
-resource "aws_lb" "this" {
+# AWS writes access logs of a network balancer only for TLS listeners, and these are TCP.
+resource "aws_lb" "this" { # NOSONAR
   name_prefix                      = "mp-nlb"
   internal                         = true
   load_balancer_type               = "network"
