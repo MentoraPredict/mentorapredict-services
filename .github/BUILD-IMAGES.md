@@ -52,7 +52,10 @@ configuration; the workflow does not use it to build images.
 before copying the sources. That layer is reused until a Gradle build file,
 `gradle/`, `build-logic/` or a base image changes. The `build-files` stage and
 the `downloadDependencies` task (from `mentora.servicio`) make this possible;
-use the same pattern in other service Dockerfiles. In GitHub Actions the layers
+use the same pattern in other service Dockerfiles. Every Gradle step goes
+through `gradle/retry-gradle.sh`, which retries the `429 Too Many Requests` of
+Maven Central and lowers the parallel downloads: several images ask for the same
+artifacts at the same time. In GitHub Actions the layers
 are stored in the Actions cache, one scope per service. The first build, or one
 after a cache eviction, still downloads everything. Base images are pinned by
 digest, so their updates must be made explicitly.
