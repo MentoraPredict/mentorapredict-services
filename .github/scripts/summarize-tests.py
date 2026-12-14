@@ -222,6 +222,13 @@ def skip_reason(job: str, env: dict) -> str:
     return "el cambio no le afecta"
 
 
+# What the analysis answered when it does not block: the job succeeds and this says what happened.
+SAST_STATES = {"": "⚪ Sin análisis: ningún ambiente tiene SONAR_ENABLED",
+               "gate": "⚠️ Quality gate no superado (no bloquea)",
+               "down": "⚠️ Sin analizar: falta configuración o el servidor no responde (no bloquea)",
+               "error": "⚠️ El análisis no llegó al servidor (no bloquea)"}
+
+
 def state(job: str, env: dict) -> str:
     result = env.get(job, "")
     if job in ("CARGA", "SAST") and not result:
@@ -230,10 +237,10 @@ def state(job: str, env: dict) -> str:
         if job == "CARGA":
             return "⚪ Omitido: solo en PR a qa o main, o si se pide"
         if job == "SAST":
-            return "⚪ Omitido: solo en PR a qa o main"
+            return "⚪ Omitido: solo en PR a main"
         return f"⚪ Omitido: {skip_reason(job, env)}"
-    if job == "SAST" and result == "success" and not env.get("SAST_LAB"):
-        return "⚪ Sin análisis: ningún ambiente tiene SONAR_ENABLED"
+    if job == "SAST" and result == "success":
+        return SAST_STATES.get(env.get("SAST_ESTADO", ""), STATES["success"])
     return STATES.get(result, "⚪ Sin resultado")
 
 
