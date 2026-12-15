@@ -2,6 +2,8 @@ plugins {
     id("mentora.openapi")
 }
 
+springBoot { mainClass = "ec.edu.mentora.peo.PeopleApplication" }
+
 dependencies {
     implementation(platform(libs.aws.sdk.bom))
     implementation("software.amazon.awssdk:secretsmanager")

@@ -2,6 +2,8 @@ plugins {
     id("mentora.servicio")
 }
 
+springBoot { mainClass = "ec.edu.mentora.aca.AcademicApplication" }
+
 dependencies {
     constraints {
         implementation("at.yawk.lz4:lz4-java:1.11.4")
