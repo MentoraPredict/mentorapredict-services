@@ -4,10 +4,12 @@ name: Análisis SAST
 # its quality gate QA-26-27-Gate (docs/sonarqube.md). ci.yml calls it in a pull request to qa or main; it
 # can also be run by hand.
 #
-# The server is the same for everyone; the account is not. Each member of the team configures one
-# GitHub environment (MOD-A-QA, MOD-B-QA or MOD-C-QA) with the variables SONAR_ENABLED ("true") and
-# SONAR_PROJECT_KEY and the secret SONAR_TOKEN. SONAR_HOST_URL is a variable of the repository. The
-# analysis runs once for each member that is enabled, on the project of that member.
+# The server is the same for everyone (the repository variable SONAR_HOST_URL); the account is not.
+# Each member of the team configures one GitHub
+# environment (MOD-A-QA, MOD-B-QA or MOD-C-QA) with the variables SONAR_ENABLED ("true") and
+# SONAR_PROJECT_KEY and the secret SONAR_TOKEN. The analysis runs once for each member that is enabled,
+# on the project of that member. ci.yml calls this workflow only with the repository variable
+# CI_SONARQUBE set to "true"; without it the analysis is not made.
 #
 # The result informs and does not block the merge. The repository variable SONAR_BLOCKING ("true")
 # makes it block: a gate that is not met, or an analysis that does not reach the server, fails.
