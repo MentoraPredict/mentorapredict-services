@@ -241,10 +241,11 @@ class Cloud:
         bucket, key_id = s.bucket, s.key_alias
         if backend:
             bucket, key_id = backend["bucket"], backend["key_arn"]
-            path = self.work / "module-b-backend.tfbackend"
-            path.write_text("assume_role = { role_arn = " + json.dumps(backend["role_arn"]) + " }\n",
-                            encoding="utf-8")
-            extra = ["-backend-config=/work/module-b-backend.tfbackend"]
+            if backend.get("role_arn"):
+                path = self.work / "module-b-backend.tfbackend"
+                path.write_text("assume_role = { role_arn = " + json.dumps(backend["role_arn"]) + " }\n",
+                                encoding="utf-8")
+                extra = ["-backend-config=/work/module-b-backend.tfbackend"]
         self.terraform(
             layer, "init", "-input=false", "-no-color",
             *(["-lockfile=readonly"] if lock.is_file() else []),
@@ -388,6 +389,15 @@ def _deny(policy: dict, action: str, resources: set[str], condition: dict) -> bo
                same_condition(item.get("Condition")) for item in statements)
 
 
+def lab_qa_enabled(settings, env):
+    value = env.get("MODULE_B_LAB_QA_APPROVED", "").strip().lower()
+    if value not in ("", "false", "true"):
+        raise DeployError("MODULE_B_LAB_QA_APPROVED must be true or false.")
+    if value == "true" and settings.name != "qa":
+        raise DeployError("Learner Lab exception is restricted to synthetic QA.")
+    return value == "true"
+
+
 def validate_module_b_state_backend(cloud: Cloud, env) -> dict:
     """Verify a pre-existing state boundary using a separately assumed IAM role; never provision it."""
     bucket = env.get("MODULE_B_STATE_BUCKET", "").strip()
@@ -395,12 +405,17 @@ def validate_module_b_state_backend(cloud: Cloud, env) -> dict:
     role_arn = env.get("MODULE_B_STATE_ROLE_ARN", "").strip()
     recovery_arn = env.get("MODULE_B_STATE_RECOVERY_ROLE_ARN", "").strip()
     s = cloud.settings
+    lab = lab_qa_enabled(s, env)
+    if lab:
+        role_arn = env.get("MODULE_B_LAB_DEPLOY_ROLE_ARN", "").strip()
+        recovery_arn = ""
     role_pattern = rf"arn:aws:iam::{s.account}:role/[A-Za-z0-9_+=,.@/-]+"
     key_pattern = rf"arn:aws:kms:{re.escape(s.region)}:{s.account}:key/[A-Za-z0-9-]+"
     if (not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket) or
             ".." in bucket or bucket == s.bucket or not re.fullmatch(key_pattern, key_arn) or
-            not re.fullmatch(role_pattern, role_arn) or not re.fullmatch(role_pattern, recovery_arn) or
-            role_arn == recovery_arn):
+            not re.fullmatch(role_pattern, role_arn) or
+            (not lab and (not re.fullmatch(role_pattern, recovery_arn) or role_arn == recovery_arn)) or
+            (lab and role_arn == s.lab_role)):
         raise DeployError("Module B requires a separate state bucket, KMS key, state role and recovery role.")
     try:
         source = json.loads(cloud.aws("sts", "get-caller-identity", "--output", "json"))
@@ -409,18 +424,22 @@ def validate_module_b_state_backend(cloud: Cloud, env) -> dict:
                 rf"arn:aws:sts::{s.account}:assumed-role/[^/]+/[^/]+", caller):
             raise DeployError("Module B requires a distinct assumed deployment role.")
         source_name = caller.split("/")[1]
-        if source_name in (role_arn.rsplit("/", 1)[-1], recovery_arn.rsplit("/", 1)[-1]):
+        if lab and role_arn != f"arn:aws:iam::{s.account}:role/{source_name}":
+            raise DeployError("The lab state principal must match the deployment identity.")
+        if not lab and source_name in (role_arn.rsplit("/", 1)[-1], recovery_arn.rsplit("/", 1)[-1]):
             raise DeployError("The deployment role must differ from both isolated state roles.")
         shared_key = cloud.aws("kms", "describe-key", "--key-id", s.key_alias,
                                "--query", "KeyMetadata.Arn", "--output", "text")
         if shared_key == key_arn or not re.fullmatch(key_pattern, shared_key):
             raise DeployError("Module B state must use a different KMS key from the shared backend.")
-        assumed = json.loads(cloud.aws("sts", "assume-role", "--role-arn", role_arn,
-                                        "--role-session-name", "module-b-state-preflight", "--output", "json"))
-        credentials = assumed["Credentials"]
-        role_env = os.environ | {"AWS_ACCESS_KEY_ID": cloud.hide(credentials["AccessKeyId"]),
-                                 "AWS_SECRET_ACCESS_KEY": cloud.hide(credentials["SecretAccessKey"]),
-                                 "AWS_SESSION_TOKEN": cloud.hide(credentials["SessionToken"])}
+        role_env = None
+        if not lab:
+            assumed = json.loads(cloud.aws("sts", "assume-role", "--role-arn", role_arn,
+                                            "--role-session-name", "module-b-state-preflight", "--output", "json"))
+            credentials = assumed["Credentials"]
+            role_env = os.environ | {"AWS_ACCESS_KEY_ID": cloud.hide(credentials["AccessKeyId"]),
+                                     "AWS_SECRET_ACCESS_KEY": cloud.hide(credentials["SecretAccessKey"]),
+                                     "AWS_SESSION_TOKEN": cloud.hide(credentials["SessionToken"])}
 
         def query(*args):
             output = cloud.command(["aws", "--region", s.region, "--no-cli-pager", *args, "--output", "json"],
@@ -444,7 +463,7 @@ def validate_module_b_state_backend(cloud: Cloud, env) -> dict:
         bucket_policy = json.loads(query("s3api", "get-bucket-policy", "--bucket", bucket)["Policy"])
         key_info = query("kms", "describe-key", "--key-id", key_arn)["KeyMetadata"]
         key_policy = json.loads(query("kms", "get-key-policy", "--key-id", key_arn, "--policy-name", "default")["Policy"])
-        expected_roles = {role_arn, recovery_arn}
+        expected_roles = {role_arn} if lab else {role_arn, recovery_arn}
         resource_arns = {f"arn:aws:s3:::{bucket}", f"arn:aws:s3:::{bucket}/*"}
         role_condition = {"StringNotEquals": {"aws:PrincipalArn": sorted(expected_roles)}}
         tls_condition = {"Bool": {"aws:SecureTransport": "false"}}
@@ -473,7 +492,7 @@ def validate_module_b_state_backend(cloud: Cloud, env) -> dict:
                 raise DeployError("The Module B state role lacks required S3 locking or KMS permissions.")
     except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
         raise DeployError(f"Cannot validate Module B state backend: {type(error).__name__}.") from None
-    return {"bucket": bucket, "key_arn": key_arn, "role_arn": role_arn}
+    return {"bucket": bucket, "key_arn": key_arn, "role_arn": "" if lab else role_arn}
 
 
 def create_bucket(cloud: Cloud, bucket: str) -> None:
@@ -991,6 +1010,7 @@ def verify_module_b_secret_permissions(cloud: Cloud, config: dict) -> None:
 
 def prepare_module_b(cloud: Cloud, env) -> dict | None:
     """Read-only checks before any state or infrastructure changes."""
+    cloud.module_b_lab_qa = lab_qa_enabled(cloud.settings, env)
     requested = env.get("MODULE_B_DEPLOY", "").lower()
     if requested in ("", "false"):
         return None
@@ -1020,7 +1040,7 @@ def prepare_module_b(cloud: Cloud, env) -> dict | None:
             config["service_secret_arns"] = {code: {kind: fake(names[code][kind]) for kind in ("runtime", "migration")}
                                              for code in ("PEO", "ACA")}
             config["crypto_secret_arn"] = fake(bootstrap["crypto_secret_name"])
-        module_b.validate_config(config)
+        module_b.validate_config(config, lab_account=cloud.settings.account if cloud.module_b_lab_qa else None)
         with urllib.request.urlopen(config["oidc_jwk_set_uri"], timeout=15) as response:
             if not module_b.https(response.geturl()):
                 raise DeployError("Module B JWKS redirected to an insecure URL.")
@@ -1138,7 +1158,7 @@ def verify_module_b_counter(cloud: Cloud, config: dict, port: int) -> str:
     try:
         authority_value = cloud.read_secret(config["crypto_secret_arn"])
         authority = json.loads(authority_value)
-        module_b.validate(config, authority)
+        module_b.validate(config, authority, lab_account=cloud.settings.account if getattr(cloud, "module_b_lab_qa", False) is True else None)
         migration = json.loads(cloud.read_secret(config["service_secret_arns"]["PEO"]["migration"]))
         name = authority["active_id"]
         version = authority["active_version"]
@@ -1236,7 +1256,7 @@ def prepare_module_b_initial_secrets(cloud: Cloud, config: dict) -> bool:
     if not existing:
         check["crypto_secret_arn"] = (f"arn:aws:secretsmanager:{cloud.settings.region}:"
                                       f"{cloud.settings.account}:secret:{bootstrap['crypto_secret_name']}")
-    module_b.validate_config(check)
+    module_b.validate_config(check, lab_account=cloud.settings.account if getattr(cloud, "module_b_lab_qa", False) is True else None)
     all_arns = [config["master_secret_arn"], check["crypto_secret_arn"]] + list(found_arn for service in arns.values() for found_arn in service.values())
     if any(arn.split(":")[3:5] != [cloud.settings.region, cloud.settings.account] for arn in all_arns):
         raise DeployError("Module B secrets must belong to the target account and region.")
@@ -1339,6 +1359,8 @@ def deploy_module_b(cloud: Cloud, config: dict, bastion: str) -> None:
         "task_role_arns": config["task_role_arns"], "peo_crypto_secret_arn": config["crypto_secret_arn"],
         "peo_crypto_kms_key_arn": config.get("crypto_kms_key_arn", ""),
         "attach_execution_policies": False, "attach_peo_crypto_policy": False,
+        "allow_shared_lab_role": getattr(cloud, "module_b_lab_qa", False) is True,
+        "lab_environment": "qa" if getattr(cloud, "module_b_lab_qa", False) is True else "",
     }
     security = cloud.apply("77-modulo-b-security", security_variables)
     with socket.socket() as reservar:
@@ -1361,7 +1383,7 @@ def deploy_module_b(cloud: Cloud, config: dict, bastion: str) -> None:
                 security_variables["peo_crypto_secret_arn"] = config["crypto_secret_arn"]
                 security = cloud.apply("77-modulo-b-security", security_variables)
             if initial:
-                module_b.validate_config(config)
+                module_b.validate_config(config, lab_account=s.account if getattr(cloud, "module_b_lab_qa", False) is True else None)
                 verify_module_b_secret_permissions(cloud, config)
             verified_authority = verify_module_b_counter(cloud, config, local_port)
         finally:
@@ -1515,6 +1537,7 @@ def main(arguments: list[str]) -> int:
         return 2
     try:
         settings = settings_from(os.environ)
+        lab_qa_enabled(settings, os.environ)
         with tempfile.TemporaryDirectory() as temp:
             cloud = Cloud(settings, Path(temp))
             check_account(os.environ, cloud)

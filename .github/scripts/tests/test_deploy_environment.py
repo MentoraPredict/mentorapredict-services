@@ -106,6 +106,30 @@ class IsolatedBackendTest(unittest.TestCase):
         self.assertEqual(result["role_arn"], self.env["MODULE_B_STATE_ROLE_ARN"])
         self.cloud.apply.assert_not_called()
 
+    def test_lab_qa_approval_and_production_guard(self):
+        self.assertFalse(deploy.lab_qa_enabled(settings(), {}))
+        self.assertTrue(deploy.lab_qa_enabled(settings(), {"MODULE_B_LAB_QA_APPROVED": "true"}))
+        with self.assertRaises(deploy.DeployError):
+            deploy.lab_qa_enabled(settings("prod"), {"MODULE_B_LAB_QA_APPROVED": "true"})
+        with self.assertRaises(deploy.DeployError):
+            deploy.lab_qa_enabled(settings(), {"MODULE_B_LAB_QA_APPROVED": "yes"})
+
+    def test_lab_backend_uses_only_verified_deploy_identity(self):
+        principal = f"arn:aws:iam::{ACCOUNT}:role/deploy"
+        env = self.env | {"MODULE_B_LAB_QA_APPROVED": "true", "MODULE_B_LAB_DEPLOY_ROLE_ARN": principal}
+        self.bucket_policy["Statement"][0]["Condition"]["StringNotEquals"]["aws:PrincipalArn"] = [principal]
+        self.key_policy["Statement"][0]["Condition"]["StringNotEquals"]["aws:PrincipalArn"] = [principal]
+        self.replies[("s3api", "get-bucket-policy")]["Policy"] = json.dumps(self.bucket_policy)
+        self.replies[("kms", "get-key-policy")]["Policy"] = json.dumps(self.key_policy)
+        self.replies[("sts", "get-caller-identity")]["Arn"] = f"arn:aws:sts::{ACCOUNT}:assumed-role/deploy/session"
+        result = deploy.validate_module_b_state_backend(self.cloud, env)
+        self.assertEqual(result["role_arn"], "")
+        self.assertFalse(any(call.args[:2] == ("sts", "assume-role") for call in self.cloud.aws.call_args_list))
+        with self.assertRaises(deploy.DeployError):
+            deploy.validate_module_b_state_backend(self.cloud, env | {"MODULE_B_LAB_DEPLOY_ROLE_ARN": f"arn:aws:iam::{ACCOUNT}:role/LabRole"})
+        with self.assertRaises(deploy.DeployError):
+            deploy.validate_module_b_state_backend(self.cloud, env | {"MODULE_B_LAB_QA_APPROVED": "false"})
+
     def test_rejects_missing_and_shared_configuration(self):
         for key, value in (("MODULE_B_STATE_BUCKET", ""), ("MODULE_B_STATE_BUCKET", "state"),
                            ("MODULE_B_STATE_KMS_KEY_ARN", "arn:aws:kms:us-east-1:111111111111:key/shared"),

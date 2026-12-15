@@ -1,5 +1,10 @@
 # Module B infrastructure security (MPC-582)
 
+The explicit shared-role exception additionally requires `lab_environment = "qa"`, exactly
+`LabRole` for every execution and task role, and disabled policy attachment. It provides no
+per-service IAM isolation; approval and the deployment controls are documented in
+[Learner Lab QA](../../../../.github/MODULE-B-LAB-QA.md).
+
 This composition accepts four **existing** Secrets Manager ARNs (the same values passed to composition 79), existing ECS execution role names and existing task role ARNs. It creates no secret, secret version, KMS key, IAM role or SSM parameter. Each secret must contain a `password` JSON key; usernames are the fixed database role names from the B catalog. Outputs supply ECS `valueFrom` references, never passwords. The deployment layer must pass these outputs to the corresponding task, provide verified PostgreSQL TLS and the CA, and keep the catalog's relay and gRPC settings disabled. No Kafka permissions are granted.
 
 Per-service execution policies permit `GetSecretValue` only on that service's two secrets. For an existing customer-managed key, the optional KMS permission is constrained to Secrets Manager in the chosen region and the two secret encryption contexts. The key policy and all other effective IAM permissions still require owner review. Execution roles also need the existing ECR pull and CloudWatch Logs permissions; these are intentionally not managed here. Application task roles get no permissions from this composition. Password access is through the ECS execution role during task startup. Since both services currently run Flyway at startup, each task necessarily receives its own migration password as well as its runtime password; this does not isolate the migration credential from a compromised container. Separate migration jobs require application/deployment changes.

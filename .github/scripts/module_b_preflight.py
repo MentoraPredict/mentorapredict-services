@@ -32,7 +32,7 @@ def https(value):
         return False
 
 
-def validate_config(config):
+def validate_config(config, lab_account=None):
     """Validate non-secret infrastructure inputs before provisioning."""
     if not isinstance(config, dict):
         raise PreflightError("Module B configuration must be an object")
@@ -51,7 +51,10 @@ def validate_config(config):
         raise PreflightError("Module B requires six distinct full secret ARNs")
     if not all(isinstance(role, str) and ROLE.fullmatch(role) for role in roles + execution):
         raise PreflightError("Invalid ECS role ARN")
-    if len(set(roles + execution)) != 4:
+    if lab_account is not None and (not re.fullmatch(r"[0-9]{12}", lab_account) or
+                                    set(roles + execution) != {f"arn:aws:iam::{lab_account}:role/LabRole"}):
+        raise PreflightError("Lab QA requires the account's LabRole for all ECS roles")
+    if lab_account is None and len(set(roles + execution)) != 4:
         raise PreflightError("Module B requires distinct task and execution roles")
     if not all(isinstance(digest, str) and DIGEST.fullmatch(digest) for digest in images):
         raise PreflightError("Module B images require SHA-256 digests")
@@ -96,7 +99,7 @@ def validate_authority(authority):
         raise PreflightError("Invalid encryption authority") from None
 
 
-def validate(config, authority):
+def validate(config, authority, lab_account=None):
     """Validate both inputs without exposing secret material."""
-    validate_config(config)
+    validate_config(config, lab_account=lab_account)
     validate_authority(authority)

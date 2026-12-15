@@ -80,3 +80,9 @@ variable "allow_shared_lab_role" {
   type        = bool
   default     = false
 }
+
+variable "lab_environment" {
+  description = "Must be qa when the synthetic Learner Lab role exception is enabled."
+  type        = string
+  default     = ""
+}

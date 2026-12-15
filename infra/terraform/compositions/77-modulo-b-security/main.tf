@@ -75,7 +75,12 @@ resource "terraform_data" "role_contract" {
   input = var.execution_roles
   lifecycle {
     precondition {
-      condition     = var.allow_shared_lab_role || (var.execution_roles.PEO != var.execution_roles.ACA && var.task_role_arns.PEO != var.task_role_arns.ACA)
+      condition = var.allow_shared_lab_role ? (
+        var.lab_environment == "qa" && var.execution_roles.PEO == "LabRole" && var.execution_roles.ACA == "LabRole" &&
+        var.task_role_arns.PEO == var.task_role_arns.ACA &&
+        can(regex("^arn:aws:iam::[0-9]{12}:role/LabRole$", var.task_role_arns.PEO)) &&
+        !var.attach_execution_policies && !var.attach_peo_crypto_policy
+      ) : (var.execution_roles.PEO != var.execution_roles.ACA && var.task_role_arns.PEO != var.task_role_arns.ACA)
       error_message = "Use separate service roles or explicitly acknowledge the shared Learner Lab role limitation."
     }
   }
