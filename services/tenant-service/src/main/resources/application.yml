@@ -4,6 +4,14 @@ spring:
   threads:
     virtual:
       enabled: true
+  kafka:
+    bootstrap-servers: ${TEN_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        max.block.ms: 5000
   mvc:
     problemdetails:
       enabled: true
@@ -43,6 +51,10 @@ mentora:
       enabled: ${TEN_SYNC_ENABLED:true}
       # How often the institution is installed, if missing, and its state is written to Valkey.
       delay-ms: ${TEN_SYNC_DELAY_MS:5000}
+  # Module events (topic mp.a.modulo.v1). While they are off, the changes are saved with their
+  # event in the outbox and the events wait there until they are turned on.
+  events:
+    enabled: ${TEN_EVENTS_ENABLED:false}
   # The Valkey the API Gateway authorizer reads, the same identity-service writes to. The address
   # may carry a password, as in rediss://:password@host:6379, so pass it as a secret.
   authorizer:

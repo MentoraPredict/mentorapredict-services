@@ -2,6 +2,7 @@ package ec.edu.mentora.tenant.infrastructure.persistence;
 
 import java.nio.file.Path;
 import org.flywaydb.core.Flyway;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -18,11 +19,29 @@ final class TenantDatabase implements AutoCloseable {
 
   void start() {
     postgres.start();
-    Flyway.configure()
-        .dataSource(postgres.getJdbcUrl(), "ten_migrator", "ten_migrator")
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
+    migrate(null);
+  }
+
+  /** Starts the database with the migrations up to a version, to test the one that follows. */
+  void startUpTo(String version) {
+    postgres.start();
+    migrate(version);
+  }
+
+  /** Applies the migrations that are still missing. */
+  void migrate() {
+    migrate(null);
+  }
+
+  private void migrate(@Nullable String target) {
+    var configuration =
+        Flyway.configure()
+            .dataSource(postgres.getJdbcUrl(), "ten_migrator", "ten_migrator")
+            .locations("classpath:db/migration");
+    if (target != null) {
+      configuration.target(target);
+    }
+    configuration.load().migrate();
   }
 
   /** The restricted role the service runs with: row level security applies to it. */

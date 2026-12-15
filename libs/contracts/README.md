@@ -28,6 +28,8 @@ The schemas in `avro/` are the events of the services, for example `avro/mp.a.us
 
 [Account provisioning events v1](identity/account-events-v1.md) defines the registration snapshot consumed by Identity and the account creation event.
 
+[Module events v1](tenant/module-events-v1.md) defines the events that tenant-service publishes when a module is turned on or off.
+
 ## Identity and institution contracts (MPC-101)
 
 The following files are available in this repository for review. They are not

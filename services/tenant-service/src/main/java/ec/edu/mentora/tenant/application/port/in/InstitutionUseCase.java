@@ -34,7 +34,8 @@ public interface InstitutionUseCase {
     /** Why a correction was applied or not. */
     public enum Outcome {
       CORRECTED,
-      FUNDING_CONFLICTS_WITH_MODULE
+      FUNDING_CONFLICTS_WITH_MODULE,
+      CLASSIFICATION_CONFLICTS_WITH_PERIODS
     }
   }
 }

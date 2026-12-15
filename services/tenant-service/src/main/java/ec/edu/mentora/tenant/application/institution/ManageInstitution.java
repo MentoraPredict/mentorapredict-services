@@ -8,7 +8,6 @@ import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
-import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -37,16 +36,21 @@ public final class ManageInstitution implements InstitutionUseCase {
       UUID institutionId, @Nullable UUID authorId, Correction correction) {
     Institution current = read(institutionId);
     InstitutionProfile next = current.profile().correctedWith(correction);
-    if (ModuleCatalogue.conflictsWithFunding(
-        store.modules(institutionId), next.classification().funding())) {
-      return new CorrectionResult(CorrectionResult.Outcome.FUNDING_CONFLICTS_WITH_MODULE, null);
-    }
     List<FieldChange> changes = current.profile().changesTo(next);
     if (changes.isEmpty()) {
       return new CorrectionResult(CorrectionResult.Outcome.CORRECTED, current);
     }
     Institution corrected = current.withProfile(next);
-    store.correct(corrected, changes, authorId, clock.instant());
-    return new CorrectionResult(CorrectionResult.Outcome.CORRECTED, corrected);
+    // The store checks the funding against the modules and the periods under a lock: looking at
+    // them here would
+    // leave a gap in which another request could turn on a module that the new funding forbids.
+    return switch (store.correct(corrected, changes, authorId, clock.instant())) {
+      case SAVED -> new CorrectionResult(CorrectionResult.Outcome.CORRECTED, corrected);
+      case FUNDING_CONFLICTS_WITH_MODULE ->
+          new CorrectionResult(CorrectionResult.Outcome.FUNDING_CONFLICTS_WITH_MODULE, null);
+      case CLASSIFICATION_CONFLICTS_WITH_PERIODS ->
+          new CorrectionResult(
+              CorrectionResult.Outcome.CLASSIFICATION_CONFLICTS_WITH_PERIODS, null);
+    };
   }
 }

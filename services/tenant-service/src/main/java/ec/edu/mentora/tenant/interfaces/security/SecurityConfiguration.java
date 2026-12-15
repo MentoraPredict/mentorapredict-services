@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -75,6 +76,22 @@ class SecurityConfiguration {
           .hasRole("ADM")
           .requestMatchers(HttpMethod.PATCH, "/v1/institution")
           .hasRole("ADM")
+          // The names of the active modules: anybody of the institution, whatever their roles.
+          .requestMatchers(HttpMethod.GET, "/v1/modules")
+          .hasAuthority(InstitutionRoles.MEMBER)
+          .requestMatchers(HttpMethod.GET, "/v1/module-settings")
+          .hasRole("ADM")
+          .requestMatchers(HttpMethod.PUT, "/v1/modules/*")
+          .hasRole("ADM")
+          // The value of a parameter is read by the services of the institution, so any member can.
+          .requestMatchers(HttpMethod.GET, "/v1/parameters", "/v1/parameters/*")
+          .hasAuthority(InstitutionRoles.MEMBER)
+          .requestMatchers(HttpMethod.GET, "/v1/parameters/*/history")
+          .hasRole("ADM")
+          .requestMatchers(HttpMethod.PUT, "/v1/parameters/*")
+          .hasRole("ADM")
+          .requestMatchers(HttpMethod.POST, "/v1/parameters/*/versions/*/archive")
+          .hasRole("ADM")
           .anyRequest()
           .denyAll();
     }
@@ -105,9 +122,13 @@ class SecurityConfiguration {
   /**
    * Turns the {@code roles} claim into authorities. Institution roles only count when the token
    * names the institution of this installation: a valid token of another one grants nothing, and
-   * neither does any token while that identifier is not known. Platform roles grant nothing here.
+   * neither does any token while that identifier is not known. Platform roles grant nothing here. A
+   * token of the institution always has the {@link #MEMBER} authority, even without roles.
    */
   static final class InstitutionRoles implements Converter<Jwt, Collection<GrantedAuthority>> {
+    /** Not a role: it has no {@code ROLE_} prefix, so no claim can name it. */
+    static final String MEMBER = "INSTITUTION_MEMBER";
+
     private static final String PLATFORM_PREFIX = "PLT_";
 
     private final ReadInstitutionIdUseCase institution;
@@ -123,11 +144,14 @@ class SecurityConfiguration {
       }
       List<?> roles =
           token.getClaims().get("roles") instanceof List<?> claimed ? claimed : List.of();
-      return roles.stream()
-          .filter(String.class::isInstance)
-          .map(String.class::cast)
-          .filter(role -> !role.startsWith(PLATFORM_PREFIX))
-          .<GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+      return Stream.concat(
+              Stream.of(MEMBER),
+              roles.stream()
+                  .filter(String.class::isInstance)
+                  .map(String.class::cast)
+                  .filter(role -> !role.startsWith(PLATFORM_PREFIX))
+                  .map(role -> "ROLE_" + role))
+          .<GrantedAuthority>map(SimpleGrantedAuthority::new)
           .toList();
     }
 

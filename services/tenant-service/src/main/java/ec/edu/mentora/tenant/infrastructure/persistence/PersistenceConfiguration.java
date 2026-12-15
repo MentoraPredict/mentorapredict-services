@@ -26,4 +26,14 @@ class PersistenceConfiguration {
   JdbcInstitutionStore institutionStore(InstitutionJdbc db) {
     return new JdbcInstitutionStore(db);
   }
+
+  @Bean
+  JdbcParameterStore parameterStore(InstitutionJdbc db) {
+    return new JdbcParameterStore(db);
+  }
+
+  @Bean
+  JdbcModuleOutbox moduleOutbox(InstitutionJdbc db) {
+    return new JdbcModuleOutbox(db);
+  }
 }

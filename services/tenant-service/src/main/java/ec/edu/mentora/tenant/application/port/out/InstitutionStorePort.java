@@ -1,8 +1,12 @@
 package ec.edu.mentora.tenant.application.port.out;
 
+import ec.edu.mentora.tenant.domain.institution.CorrectionVerdict;
 import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
+import ec.edu.mentora.tenant.domain.institution.ModuleChange;
+import ec.edu.mentora.tenant.domain.institution.ModuleRules;
+import ec.edu.mentora.tenant.domain.institution.ModuleRules.Verdict;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -24,8 +28,23 @@ public interface InstitutionStorePort {
 
   /**
    * Replaces the data of the institution and adds one history entry per changed field, all or
-   * nothing.
+   * nothing. With the institution, its modules and its grading periods locked, first checks that
+   * the funding of the correction allows the modules that are on and that the classification does
+   * not contradict the periods in force or scheduled, so a change made at the same time cannot slip
+   * past the rules.
+   *
+   * @return {@link CorrectionVerdict#SAVED} when it was saved; otherwise what is in conflict, with
+   *     nothing saved
    */
-  void correct(
+  CorrectionVerdict correct(
       Institution corrected, List<FieldChange> changes, @Nullable UUID authorId, Instant at);
+
+  /**
+   * Asks {@link ModuleRules} whether the module can change, with the modules and the funding locked
+   * so that two requests cannot break a rule together. When it can, and the module is not already
+   * as asked, saves the change, one history entry and the event for the outbox, all or nothing.
+   *
+   * @return the answer of the rules; the module changed only when it is allowed
+   */
+  Verdict switchModule(UUID institutionId, ModuleChange change);
 }

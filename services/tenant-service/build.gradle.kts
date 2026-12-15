@@ -15,6 +15,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation(libs.springdoc.webmvc.ui)
@@ -23,6 +24,13 @@ dependencies {
     implementation("io.lettuce:lettuce-core")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
+
+    // Security: raises the compression libraries of the Kafka client. Remove them, with their
+    // entries of the catalog, when Spring Boot brings these versions or later ones.
+    constraints {
+        runtimeOnly(libs.lz4.java)
+        runtimeOnly(libs.snappy.java)
+    }
 
     testImplementation(project(":libs:arch-rules"))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
