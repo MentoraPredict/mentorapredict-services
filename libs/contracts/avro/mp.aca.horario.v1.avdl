@@ -1,0 +1,23 @@
+// Event consumed by classroom-service from the ACA schedule aggregate
+// (topic mp.aca.horario.v1).
+//
+// The record describes the payload ("data"). The common CloudEvents envelope is DOC-ARQ-05
+// section 3.1 and its implementation belongs to MPC-133.
+@namespace("mentora.aca.v1")
+protocol HorarioEvents {
+
+  record BloqueHorario {
+    string dia;
+    string inicio;
+    string fin;
+    string asignaturaId;
+    union { null, string } docenteId = null;
+  }
+
+  /** A new version of the section schedule was published. */
+  record HorarioPublicado {
+    string paraleloId;
+    int version;
+    array<BloqueHorario> bloques;
+  }
+}

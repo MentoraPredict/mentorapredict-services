@@ -1,0 +1,39 @@
+// Candidate only: not registered, published, or approved by consumers.
+// UUIDs and calendar dates use canonical text; time is UTC ISO-8601.
+@namespace("mentora.aca.candidate.v1")
+protocol AcademicIntegrationCandidates {
+  record PeriodoActivado {
+    string fechaInicio;
+    string fechaFin;
+    string estado;
+  }
+
+  record PeriodoCerrado {
+    string estado;
+  }
+
+  record ParaleloCreado {
+    string periodoId;
+    string cursoId;
+    string codigo;
+    int capacidad;
+  }
+
+  record CapacidadActualizada {
+    int capacidad;
+    int ocupados;
+  }
+
+  record EventoAcademico {
+    string id;
+    string tenantId;
+    string aggregateId;
+    string aggregateType;
+    long aggregateVersion;
+    int schemaVersion;
+    string time;
+    string type;
+    union { null, string } correlationId = null;
+    union { PeriodoActivado, PeriodoCerrado, ParaleloCreado, CapacidadActualizada } data;
+  }
+}

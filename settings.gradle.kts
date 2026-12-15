@@ -16,3 +16,5 @@ listOf("services", "libs").forEach { group ->
         }
     }
 }
+
+include(":verification:mpc575")

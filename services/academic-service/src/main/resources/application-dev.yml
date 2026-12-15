@@ -1,0 +1,15 @@
+# Your machine. More log detail to debug.
+mentora:
+  environment: dev
+
+# Local ACA database in the shared PostgreSQL container. The database is created once with the
+# commands in this service's README. These are development defaults, not secrets.
+DB_URL: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${ACA_DB_NAME:academic}
+DB_USER: svc_app
+DB_PASSWORD: svc_app
+DB_MIGRATION_USER: svc_migrator
+DB_MIGRATION_PASSWORD: svc_migrator
+
+logging:
+  level:
+    ec.edu.mentora: DEBUG

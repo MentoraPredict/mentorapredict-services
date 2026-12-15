@@ -1,0 +1,33 @@
+// Events consumed by classroom-service from the PEO aggregate (topic mp.peo.persona.v1).
+//
+// The record describes the payload ("data"). The common CloudEvents envelope is DOC-ARQ-05
+// section 3.1 and its implementation belongs to MPC-133. Only the minimum display name travels:
+// no identification, contact or address data.
+@namespace("mentora.peo.v1")
+protocol PersonaEvents {
+
+  /** A person changed one of the non-sensitive fields the classroom projects. */
+  record PersonaActualizada {
+    string personaId;
+    /** Short name shown in the classroom; never the full identity document. */
+    string nombreVisible;
+    /** Aggregate version; an older event never overwrites a newer one. */
+    long version;
+  }
+
+  /** A representative link was created. */
+  record VinculoRepresentanteCreado {
+    string vinculoId;
+    string representanteId;
+    string estudianteId;
+    union { null, string } tipoRelacion = null;
+  }
+
+  /** A representative link was revoked. */
+  record VinculoRepresentanteRevocado {
+    string vinculoId;
+    string representanteId;
+    string estudianteId;
+    union { null, string } motivo = null;
+  }
+}

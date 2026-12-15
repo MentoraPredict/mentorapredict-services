@@ -1,0 +1,9 @@
+mentora:
+  environment: qa
+  security:
+    issuer-uri: ${OIDC_ISSUER_URI}
+    jwk-set-uri: ${OIDC_JWK_SET_URI}
+    audience: ${MENTORA_API_AUDIENCE}
+logging:
+  level:
+    ec.edu.mentora: INFO

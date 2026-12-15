@@ -1,0 +1,26 @@
+// Events consumed by classroom-service from the ACA period aggregate
+// (topic mp.aca.periodo.v1).
+//
+// The record describes the payload ("data"). The common CloudEvents envelope is DOC-ARQ-05
+// section 3.1 and its implementation belongs to MPC-133.
+@namespace("mentora.aca.v1")
+protocol PeriodoEvents {
+
+  /** An academic period opened; its classrooms become writable again. */
+  record PeriodoAbierto {
+    string periodoId;
+    string anioId;
+    int anioLectivo;
+    string tipo;
+    union { null, date } iniciaEn = null;
+    union { null, date } terminaEn = null;
+  }
+
+  /** An academic period closed; its classrooms become read-only. */
+  record PeriodoCerrado {
+    string periodoId;
+    string anioId;
+    int anioLectivo;
+    timestamp_ms cerradoEn;
+  }
+}
