@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mentora:contract:identity:person-registration-snapshot:v1",
+  "title": "PersonaRegistroActualizado: candidate JSON CloudEvent",
+  "description": "Payload and envelope required by account-events-v1.md. This schema is not evidence of a producer, broker deployment, or approval. Kafka key and revision ordering require separate validation.",
+  "type": "object",
+  "required": [
+    "specversion",
+    "id",
+    "type",
+    "source",
+    "tenantid",
+    "time",
+    "data"
+  ],
+  "properties": {
+    "specversion": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "type": {
+      "const": "EVT-PEO-PersonaRegistroActualizado"
+    },
+    "source": {
+      "const": "urn:mentora:people-service"
+    },
+    "tenantid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC instant."
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "personId",
+        "revision",
+        "registered"
+      ],
+      "properties": {
+        "personId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "registered": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "specversion": "1.0",
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "type": "EVT-PEO-PersonaRegistroActualizado",
+      "source": "urn:mentora:people-service",
+      "tenantid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "time": "2026-12-14T12:00:00Z",
+      "data": {
+        "personId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "revision": 1,
+        "registered": true
+      }
+    }
+  ]
+}

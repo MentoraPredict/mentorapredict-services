@@ -1,0 +1,17 @@
+// Event consumed by classroom-service from the ACA section aggregate
+// (topic mp.aca.paralelo.v1).
+//
+// The record describes the payload ("data"). The common CloudEvents envelope is DOC-ARQ-05
+// section 3.1 and its implementation belongs to MPC-133.
+@namespace("mentora.aca.v1")
+protocol ParaleloEvents {
+
+  /** A section (paralelo) of a school year was created. */
+  record ParaleloCreado {
+    string paraleloId;
+    string anioId;
+    int anioLectivo;
+    string nombre;
+    union { null, string } tutorId = null;
+  }
+}

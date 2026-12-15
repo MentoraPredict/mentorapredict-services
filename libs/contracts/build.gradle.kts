@@ -9,9 +9,12 @@ val grpcVersion = libs.findVersion("grpc").get().requiredVersion
 
 // The versioned Protobuf contracts are the single source for the internal gRPC API. Both the
 // producer (ATT) and the consumer (AUL) compile the generated classes from this module, so the
-// wire contract cannot drift between services. academic-service/v1 remains a reviewed candidate
-// that is deliberately not generated yet, so only the attendance subtree joins the source set.
-sourceSets.main { proto.srcDir("proto/attendance-service") }
+// wire contract cannot drift between services. ACA remains a candidate pending consumer review;
+// generating its messages and stubs does not publish or implement an ACA endpoint.
+sourceSets.main {
+    proto.srcDir("proto/attendance-service")
+    proto.srcDir("proto/academic-service")
+}
 
 // Protobuf generates Serializable message classes with non-serializable collection fields; javac
 // reports one [serial] warning per repeated field and the shared convention turns warnings into
