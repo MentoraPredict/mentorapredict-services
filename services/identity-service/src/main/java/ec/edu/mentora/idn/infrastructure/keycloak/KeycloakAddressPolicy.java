@@ -18,7 +18,6 @@ import org.springframework.stereotype.Component;
 @Component
 final class KeycloakAddressPolicy {
   // The fixed address of the metadata service of AWS, which must be refused.
-  @SuppressWarnings("java:S1313")
   private static final String AWS_METADATA_IPV6 = "fd00:ec2:0:0:0:0:0:254";
 
   private final Set<String> listed;

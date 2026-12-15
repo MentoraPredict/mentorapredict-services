@@ -38,7 +38,6 @@ public final class KeysFromEnvironment {
   }
 
   // The file has a name nobody can guess and, on Linux, only its owner reads it.
-  @SuppressWarnings("java:S5443")
   private static Path written(String key) {
     try {
       // On Linux a temporary file is created readable only by its owner.

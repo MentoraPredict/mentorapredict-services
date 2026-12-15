@@ -180,7 +180,6 @@ class EmergencySecretsConfiguration {
         private Totp() {}
 
         // HMAC-SHA-1 is what RFC 6238 and the authenticator applications use.
-        @SuppressWarnings("java:S4790")
         static String code(byte[] secret, long step) {
           try {
             Mac mac = Mac.getInstance("HmacSHA1");
