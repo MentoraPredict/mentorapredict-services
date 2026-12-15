@@ -407,12 +407,12 @@ resource "aws_api_gateway_resource" "auth_pages" {
   path_part   = "{proxy+}"
 }
 
+# Without authorization: the sign-in pages are reached before there is a token.
 resource "aws_api_gateway_method" "auth_pages" {
   for_each      = aws_api_gateway_resource.auth_pages
   rest_api_id   = aws_api_gateway_rest_api.this.id
   resource_id   = each.value.id
   http_method   = "ANY"
-  # The sign-in pages are reached before there is a token.
   authorization = "NONE"
   request_parameters = {
     "method.request.path.proxy" = true
@@ -446,12 +446,12 @@ resource "aws_api_gateway_resource" "auth_closed" {
   path_part   = "{proxy+}"
 }
 
+# Without authorization: it only answers a mock that refuses the request.
 resource "aws_api_gateway_method" "auth_closed" {
   for_each      = aws_api_gateway_resource.auth_closed
   rest_api_id   = aws_api_gateway_rest_api.this.id
   resource_id   = each.value.id
   http_method   = "ANY"
-  # It only answers a mock that refuses the request.
   authorization = "NONE"
 }
 
