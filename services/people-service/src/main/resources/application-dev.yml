@@ -1,0 +1,10 @@
+mentora:
+  environment: dev
+DB_URL: jdbc:postgresql://localhost:${PEO_DB_PORT:5434}/${PEO_DB_NAME:people}
+DB_USER: ${PEO_DB_USER:peo_app}
+DB_PASSWORD: ${PEO_DB_PASSWORD:peo_app}
+DB_MIGRATION_USER: ${PEO_DB_MIGRATION_USER:peo_migrator}
+DB_MIGRATION_PASSWORD: ${PEO_DB_MIGRATION_PASSWORD:peo_migrator}
+logging:
+  level:
+    ec.edu.mentora: DEBUG
