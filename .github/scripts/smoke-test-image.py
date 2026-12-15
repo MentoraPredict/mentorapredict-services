@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import hashlib
 import subprocess
 import sys
 import tempfile
@@ -123,6 +124,10 @@ def smoke_module_b(service: str, archive: Path | None, timeout: float) -> None:
     if archive:
         load_archive(archive, image)
     subprocess.check_call(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL)
+    # Run as the image's configured UID: composition 84 passes this path to pgJDBC.
+    ca_hash = hashlib.sha256(Path("infra/rds/global-bundle.crt").read_bytes()).hexdigest()
+    subprocess.check_call(["docker", "run", "--rm", "--entrypoint", "sh", image, "-c",
+                           f"test -r /app/rds-ca.pem && echo '{ca_hash}  /app/rds-ca.pem' | sha256sum -c -"])
     with tempfile.TemporaryDirectory(prefix="mpc574-ci-") as directory:
         infra_file = Path(directory) / "infra.json"
         infra_file.write_text(json.dumps({"services": {"db": {

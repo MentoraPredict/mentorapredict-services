@@ -15,8 +15,13 @@ COPY . .
 RUN chmod +x gradlew && bash gradle/retry-gradle.sh :services:academic-service:bootJar --no-daemon --max-workers=2
 
 FROM eclipse-temurin:21-jre@sha256:d77e090ae1f6970c047b443c6f0a6c1358b0426d44432bb5a7753408cd43de0d
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends --only-upgrade \
+        libc6 libc-bin libc-gconv-modules-extra locales \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /workspace/services/academic-service/build/libs/academic-service.jar /app/app.jar
+COPY --chmod=0444 infra/rds/global-bundle.crt /app/rds-ca.pem
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

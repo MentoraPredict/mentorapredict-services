@@ -66,12 +66,16 @@ class SmokeTestImageTest(unittest.TestCase):
 
     def test_module_b_uses_separate_projects_and_only_its_own_cleanup(self):
         with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true"}), \
-                patch.object(SMOKE.subprocess, "check_call"), \
+                patch.object(SMOKE.subprocess, "check_call") as check_call, \
                 patch.object(SMOKE.subprocess, "run") as run, \
                 patch.object(SMOKE.subprocess, "check_output", return_value="127.0.0.1:12345"), \
                 patch.object(SMOKE.subprocess, "call") as cleanup, \
                 patch.object(SMOKE, "is_ready", return_value=True):
             SMOKE.smoke_module_b("academic-service", None, 10)
+            commands = [item.args[0] for item in check_call.call_args_list]
+            ca_check = next(command for command in commands if command[:2] == ["docker", "run"])
+            self.assertIn("sha256sum -c", ca_check[-1])
+            self.assertIn("/app/rds-ca.pem", ca_check[-1])
             self.assertEqual(run.call_count, 2)  # Provisioning and synthetic ACA seed.
             commands = [item.args[0] for item in cleanup.call_args_list]
             self.assertEqual(len(commands), 2)

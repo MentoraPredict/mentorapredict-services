@@ -3,6 +3,10 @@ plugins {
 }
 
 dependencies {
+    constraints {
+        implementation("at.yawk.lz4:lz4-java:1.11.4")
+        implementation("org.xerial.snappy:snappy-java:1.1.10.9")
+    }
     implementation(project(":libs:platform"))
     implementation(project(":libs:contracts"))
     implementation(libs.grpc.netty.shaded)

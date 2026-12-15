@@ -25,6 +25,11 @@ class ModuleBSelectionTest(unittest.TestCase):
 
     root = SCRIPT.parents[2]
 
+    def test_rds_bundle_selects_only_module_b_images(self):
+        expected = ["academic-service", "people-service"]
+        self.assertEqual(DETECT.select_images([DETECT.MODULE_B_CA], self.root), expected)
+        self.assertEqual(DETECT.select_published([DETECT.MODULE_B_CA], self.root), expected)
+
     def test_service_changes_select_only_the_changed_service(self):
         for service in ("people-service", "academic-service"):
             with self.subTest(service=service):
