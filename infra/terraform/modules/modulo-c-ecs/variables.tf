@@ -64,6 +64,11 @@ variable "alb_security_group_id" {
   default  = null
   nullable = true
 }
+variable "alb_port" {
+  description = "Listener port of the shared internal ALB that the tasks reach for the public keys."
+  type        = number
+  default     = 80
+}
 variable "target_group_arns" {
   description = "Existing ALB target groups keyed by ECS service name; no target groups or listeners are created."
   type        = map(string)

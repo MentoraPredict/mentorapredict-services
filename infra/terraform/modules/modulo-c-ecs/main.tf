@@ -213,6 +213,24 @@ resource "aws_vpc_security_group_ingress_rule" "alb" {
   to_port                      = var.services[each.key].port
   description                  = format("Allow traffic from the shared ALB to %s.", each.key)
 }
+resource "aws_vpc_security_group_egress_rule" "alb" {
+  for_each                     = var.alb_security_group_id == null ? {} : var.services
+  security_group_id            = aws_security_group.task[each.key].id
+  referenced_security_group_id = var.alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = var.alb_port
+  to_port                      = var.alb_port
+  description                  = format("%s reaches the shared ALB for the public keys.", each.key)
+}
+resource "aws_vpc_security_group_ingress_rule" "alb_from_tasks" {
+  for_each                     = var.alb_security_group_id == null ? {} : var.services
+  security_group_id            = var.alb_security_group_id
+  referenced_security_group_id = aws_security_group.task[each.key].id
+  ip_protocol                  = "tcp"
+  from_port                    = var.alb_port
+  to_port                      = var.alb_port
+  description                  = format("Allow %s to reach the shared ALB.", each.key)
+}
 resource "aws_vpc_security_group_egress_rule" "service_mesh" {
   for_each                     = local.service_mesh_pairs
   security_group_id            = aws_security_group.task[each.value.source].id

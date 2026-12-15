@@ -241,6 +241,7 @@ module "ecs" {
   s3_prefix_list_id               = var.s3_prefix_list_id
   vpc_endpoint_security_group_ids = var.vpc_endpoint_security_group_ids
   alb_security_group_id           = var.alb_security_group_id
+  alb_port                        = var.alb_port
   target_group_arns               = local.target_group_arns
   service_dependencies            = var.service_dependencies
   log_retention_days              = var.log_retention_days

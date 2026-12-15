@@ -108,6 +108,11 @@ variable "alb_listener_arn" {
   default     = null
   nullable    = true
 }
+variable "alb_port" {
+  description = "Listener port of the shared internal ALB that the tasks use for the public keys."
+  type        = number
+  default     = 80
+}
 variable "target_group_arns" {
   type    = map(string)
   default = {}
