@@ -1,0 +1,24 @@
+# Module B Fargate QA (MPC-583)
+
+This composition plans only PEO and ACA tasks on an existing cluster, VPC, private subnets and database. It creates a PEO target group and priority-5 rule on the existing ALB, rather than a second ALB; only `/v1/personas` and `/v1/personas/*` route to PEO. ACA receives no ALB route. PEO's academic facade and ACA gRPC remain disabled; Kafka relays remain disabled. Each task uses a pinned existing ECR digest, its own execution/task role inputs and the 77 security output. Both tasks have a readiness probe, one 0.5-vCPU/1-GiB task each, private IPs and PostgreSQL access. Values are initial QA hypotheses, not capacity guarantees. Image publication and repository creation are external; this does not modify CD or provision ECR.
+
+## Order and ownership
+
+1. Platform owner provides the existing 15/40/60/70 platform, two application subnets, ALB listener and SG, routing, ECR repositories, execution roles, HTTPS egress or endpoints, and an approved shared PostgreSQL instance with backup/restore coverage. Verify the target environment and state ownership; nothing here applies these layers.
+2. Security owner provisions four independent secret values and roles; configure 77 with their ARNs. Policies are not attached by default. Inspect effective IAM and KMS permissions. A shared Learner Lab `LabRole` does not provide service isolation. Use synthetic data.
+3. DBA reviews and provisions 79 with the same secret ARNs, private database access, CA and independently scoped roles. Verify RLS, migration history, effective grants, backup and recovery. Its state contains passwords; protect backend, plans and logs.
+4. 78 intentionally defines no topics; do not enable its Kafka integration. After images and the CA are available, supply 77 outputs, immutable image digests, shared infrastructure identifiers and approved HTTPS issuer/JWKS/audience to 84. Review every plan; do not apply without resolving the blockers below.
+
+## Blockers and follow-up
+
+* PEO and ACA images include the AWS RDS global root bundle at `/app/rds-ca.pem`, readable by UID 10001; use that value for `database_ca_path`. JDBC uses `sslmode=verify-full`; verify the actual writer hostname, CA trust and both runtime and Flyway connections. Current tests do not prove TLS or actual image health checks. See [image builds](../../../../.github/BUILD-IMAGES.md) for bundle provenance and rotation.
+* Shared 60-platform currently routes `/v1/*` to Identity at priority 10. Confirm priority 5 is unused and that API Gateway/authorizer forwards the PEO operations with the expected authorization, issuer, audience and tenant/role claims. The current shared ALB listener/backend uses HTTP; PEO's ALB-to-container traffic is also HTTP. This composition does not secure that hop: approve and implement end-to-end TLS before sensitive data. PEO does not encrypt personal data and cannot validate ciphertext; no real personal data until application encryption is implemented and reviewed.
+* PEO requires reachable HTTPS JWKS; configure DNS, NAT/endpoints, HTTPS egress and any endpoint ingress. The optional input CIDR must cover only approved destinations; verify actual routing. PEO-to-ACA gRPC needs an approved contract, TLS identity, credentials, authorization and network path before enabling. Kafka contracts, authenticated TLS broker and ACLs remain pending.
+* Flyway uses migration credentials inside each application task. No independent migration task exists. Validate role privileges and credentials before deployment. Existing images must be built, scanned and smoke-tested; PEO and ACA version-specific integration, ALB routing, JWT and failure/recovery tests remain unproven.
+* MPC-559/560 owners must reconcile ticket assignment, wire images, secrets, CA, routing and deployment orchestration, run private end-to-end tests with synthetic data and own rollout/rollback. The existing `deploy-environment.py` does not deploy B. Do not assume an automatic QA deployment.
+
+## Cost and Learner Lab
+
+At illustrative us-east-1 Linux/x86 on-demand rates of $0.04048/vCPU-hour and $0.004445/GiB-hour, two continuously running 0.5-vCPU/1-GiB tasks for 730 hours cost about $36.03/month for compute and memory. Source: [AWS pricing example](https://d1.awsstatic.com/whitepapers/modernize-dotnet-apps-with-linux-containers.pdf#page=16). Excludes RDS, NAT, load balancer, ECR, logs, secrets, KMS, traffic, snapshots, taxes and deployment overlap; validate current prices and lab credit budget. Four-hour lab sessions and stopped lab instances can interrupt dependencies. Learner Lab IAM and service permissions, quotas, role passing, secret access and available credits must be confirmed; no additional IAM roles or shared platform are created here.
+
+Mock-provider Terraform tests check declared resource configuration only. They do not contact AWS or prove availability, route precedence against real state, effective security or readiness.

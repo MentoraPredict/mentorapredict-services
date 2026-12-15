@@ -15,6 +15,8 @@ The envelope carries `specversion` (`1.0`), event `id`, `type`, `source`, `tenan
 
 ## Person registration
 
+The [candidate JSON Schema](person-registration-snapshot-v1.schema.json) describes the existing JSON envelope and data without changing the Avro record; the composite Kafka key and monotonic revision are validated outside JSON Schema. Schema validation is not evidence of deployed interoperability.
+
 People publishes a snapshot whenever the registration state changes. The payload contains `personId`, the positive integer `revision` and boolean `registered`. A person can receive an account only when the latest applied revision says they are registered in the institution. An unknown person and a person whose latest revision is inactive both fail confirmation. Identity discards stale or duplicate revisions. A producer backfill must include current registrations when starting a new Identity installation.
 
 ## User creation

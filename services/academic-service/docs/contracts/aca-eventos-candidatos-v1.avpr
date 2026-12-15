@@ -1,0 +1,126 @@
+{
+  "protocol": "AcademicIntegrationCandidates",
+  "namespace": "mentora.aca.candidate.v1",
+  "types": [
+    {
+      "type": "record",
+      "name": "PeriodoActivado",
+      "fields": [
+        {
+          "name": "fechaInicio",
+          "type": "string"
+        },
+        {
+          "name": "fechaFin",
+          "type": "string"
+        },
+        {
+          "name": "estado",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "type": "record",
+      "name": "PeriodoCerrado",
+      "fields": [
+        {
+          "name": "estado",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "type": "record",
+      "name": "ParaleloCreado",
+      "fields": [
+        {
+          "name": "periodoId",
+          "type": "string"
+        },
+        {
+          "name": "cursoId",
+          "type": "string"
+        },
+        {
+          "name": "codigo",
+          "type": "string"
+        },
+        {
+          "name": "capacidad",
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "type": "record",
+      "name": "CapacidadActualizada",
+      "fields": [
+        {
+          "name": "capacidad",
+          "type": "int"
+        },
+        {
+          "name": "ocupados",
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "type": "record",
+      "name": "EventoAcademico",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "tenantId",
+          "type": "string"
+        },
+        {
+          "name": "aggregateId",
+          "type": "string"
+        },
+        {
+          "name": "aggregateType",
+          "type": "string"
+        },
+        {
+          "name": "aggregateVersion",
+          "type": "long"
+        },
+        {
+          "name": "schemaVersion",
+          "type": "int"
+        },
+        {
+          "name": "time",
+          "type": "string"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "correlationId",
+          "type": [
+            "null",
+            "string"
+          ],
+          "default": null
+        },
+        {
+          "name": "data",
+          "type": [
+            "PeriodoActivado",
+            "PeriodoCerrado",
+            "ParaleloCreado",
+            "CapacidadActualizada"
+          ]
+        }
+      ]
+    }
+  ],
+  "messages": {}
+}
