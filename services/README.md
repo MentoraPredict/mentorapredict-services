@@ -2,7 +2,7 @@
 
 Entry point of the microservices of MentoraPredict: what each of the **29 services** does, which module it belongs to and what makes it different. Each service lives in `services/<name>-service/`.
 
-**Current state:** [`identity-service`](identity-service/README.md) and [`academic-service`](academic-service/README.md) have initial executable foundations. The remaining services are described here before they are built.
+**Current state:** [`identity-service`](identity-service/README.md), [`tenant-service`](tenant-service/README.md) and [`academic-service`](academic-service/README.md) have initial executable foundations. The remaining services are described here before they are built.
 
 [`eureka-server`](eureka-server/README.md) also lives in `services/`, so it is built and checked like the others, but it is the service registry of the platform and not one of the 29.
 

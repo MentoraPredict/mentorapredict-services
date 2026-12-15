@@ -1,0 +1,142 @@
+openapi: 3.1.0
+info:
+  title: Servicio de instituciones
+  version: 1.0.0
+  description: |
+    Cada instalación atiende a una sola institución, la que identity-service nombra con el
+    identificador de la instalación. Este contrato solo lleva las rutas que el servicio ya
+    implementa: las de módulos y las de parámetros se añaden con sus historias (MPC-153, MPC-157,
+    MPC-655). Un token solo concede su rol cuando su declaración tid es el identificador de la
+    instalación; en otro caso las rutas protegidas responden 403.
+servers:
+  - url: /
+tags:
+  - name: institution
+    description: Datos de la institución de la instalación
+paths:
+  /v1/institution:
+    get:
+      tags: [institution]
+      operationId: readInstitution
+      summary: Consulta los datos de la institución
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Datos de la institución
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstitutionData"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    patch:
+      tags: [institution]
+      operationId: correctInstitution
+      summary: Corrige datos de la institución
+      description: |
+        Solo cambian los campos enviados. Cada cambio queda en el historial con su autor y el
+        valor anterior. El AMIE, una vez escrito, se puede corregir pero no borrar.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstitutionCorrection"
+      responses:
+        "200":
+          description: Datos de la institución después del cambio
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstitutionData"
+        "400":
+          description: Algún valor no es válido
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "409":
+          description: El cambio no es posible; code dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/InstitutionRejection"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    FundingCode:
+      type: string
+      description: Sostenimiento de la institución
+      enum: [FISCAL, FISCOMISIONAL, MUNICIPAL, PARTICULAR]
+    RegimeCode:
+      type: string
+      description: Régimen escolar
+      enum: [SIERRA_AMAZONIA, COSTA_GALAPAGOS]
+    AreaCode:
+      type: string
+      description: Área de la institución
+      enum: [URBANA, RURAL]
+    InstitutionStatusCode:
+      type: string
+      description: Solo ACTIVE hasta que exista la suspensión (HU-TEN-006)
+      enum: [ACTIVE, SUSPENDED]
+    InstitutionData:
+      type: object
+      required: [id, name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identificador de la institución, el mismo de la instalación
+        name: { type: string, minLength: 1, maxLength: 200 }
+        amie:
+          type: string
+          maxLength: 20
+          description: Código AMIE; no aparece mientras no se haya registrado
+        funding:
+          $ref: "#/components/schemas/FundingCode"
+        regime:
+          $ref: "#/components/schemas/RegimeCode"
+        district:
+          type: string
+          maxLength: 40
+        area:
+          $ref: "#/components/schemas/AreaCode"
+        status:
+          $ref: "#/components/schemas/InstitutionStatusCode"
+    InstitutionCorrection:
+      type: object
+      description: Todos los campos son opcionales; los que faltan no cambian.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        amie: { type: string, minLength: 1, maxLength: 20 }
+        funding:
+          $ref: "#/components/schemas/FundingCode"
+        regime:
+          $ref: "#/components/schemas/RegimeCode"
+        district: { type: string, minLength: 1, maxLength: 40 }
+        area:
+          $ref: "#/components/schemas/AreaCode"
+    InstitutionRejection:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: |
+            FUNDING_CONFLICTS_WITH_MODULE: el sostenimiento no permite un módulo que está activo.
+            Otros motivos se añaden con las rutas de módulos.
+          enum: [FUNDING_CONFLICTS_WITH_MODULE]

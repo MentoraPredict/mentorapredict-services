@@ -1,0 +1,65 @@
+spring:
+  application:
+    name: tenant-service
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    url: ${DB_MIGRATION_URL:${DB_URL}}
+    user: ${DB_MIGRATION_USER}
+    password: ${DB_MIGRATION_PASSWORD}
+    clean-disabled: true
+    validate-migration-naming: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      show-components: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+
+mentora:
+  tenant:
+    # Name of the institution until its administrator corrects it.
+    initial-name: ${TEN_INITIAL_INSTITUTION_NAME:Institución sin nombre}
+    sync:
+      enabled: ${TEN_SYNC_ENABLED:true}
+      # How often the institution is installed, if missing, and its state is written to Valkey.
+      delay-ms: ${TEN_SYNC_DELAY_MS:5000}
+  # The Valkey the API Gateway authorizer reads, the same identity-service writes to. The address
+  # may carry a password, as in rediss://:password@host:6379, so pass it as a secret.
+  authorizer:
+    valkey-url: ${TEN_VALKEY_URL:redis://localhost:6380}
+  # Access tokens. Without an issuer the service starts and rejects every token. Keycloak is read
+  # at its JWKS address, which may differ from the issuer inside a private network. The tokens
+  # that identity-service signs are accepted when its issuer and the address of its keys are set.
+  security:
+    access-token:
+      issuer: ${TEN_TOKEN_ISSUER:}
+      jwks-uri: ${TEN_TOKEN_JWKS_URI:}
+      identity-issuer: ${TEN_IDENTITY_ISSUER:}
+      identity-jwks-uri: ${TEN_IDENTITY_JWKS_URI:}
+
+# The local documentation interface is enabled only by the dev profile.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
