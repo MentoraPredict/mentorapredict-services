@@ -20,6 +20,41 @@ DETECT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DETECT)
 
 
+class ModuleBSelectionTest(unittest.TestCase):
+    """Exercise Module B against the actual service and library declarations."""
+
+    root = SCRIPT.parents[2]
+
+    def test_rds_bundle_selects_only_module_b_images(self):
+        expected = ["academic-service", "people-service"]
+        self.assertEqual(DETECT.select_images([DETECT.MODULE_B_CA], self.root), expected)
+        self.assertEqual(DETECT.select_published([DETECT.MODULE_B_CA], self.root), expected)
+
+    def test_service_changes_select_only_the_changed_service(self):
+        for service in ("people-service", "academic-service"):
+            with self.subTest(service=service):
+                self.assertEqual(DETECT.select_projects(
+                    [f"services/{service}/src/main/Example.java"], self.root), [service])
+
+    def test_contract_and_platform_changes_include_both_services(self):
+        for path in ("libs/contracts/openapi/people-service.yaml",
+                     "libs/contracts/proto/academic-service/v1/academic-service.proto",
+                     "libs/contracts/avro/mp.b.persona.v1.avdl",
+                     "libs/platform/src/main/Example.java"):
+            with self.subTest(path=path):
+                selected = DETECT.select_projects([path], self.root)
+                self.assertTrue(selected == [DETECT.ALL] or
+                                {"people-service", "academic-service"} <= set(selected))
+
+    def test_module_b_terraform_changes_trigger_the_existing_check(self):
+        for composition in ("77-modulo-b-security", "78-modulo-b-topics",
+                            "79-modulo-b-databases", "84-modulo-b-ecs"):
+            with self.subTest(composition=composition):
+                path = f"infra/terraform/compositions/{composition}/main.tf"
+                self.assertEqual(DETECT.select_projects([path], self.root), [])
+                self.assertTrue(DETECT.other_checks([path])["terraform"])
+
+
 class CiSelectionTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

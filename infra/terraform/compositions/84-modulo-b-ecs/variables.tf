@@ -86,7 +86,8 @@ variable "service_configuration" {
     condition = try(toset(keys(var.service_configuration)) == toset(["PEO", "ACA"]) && alltrue([
       for service in values(var.service_configuration) :
       toset(keys(service.secrets)) == toset(["DB_PASSWORD", "DB_MIGRATION_PASSWORD"]) &&
-      toset(keys(service.environment)) == toset(["DB_USER", "DB_MIGRATION_USER"]) &&
+      (toset(keys(service.environment)) == toset(["DB_USER", "DB_MIGRATION_USER"]) ||
+      (service.name == "people-service" && toset(keys(service.environment)) == toset(["DB_USER", "DB_MIGRATION_USER", "PEO_CRYPTO_AWS_ENABLED", "PEO_CRYPTO_AWS_SECRET_ARN"]) && service.environment.PEO_CRYPTO_AWS_ENABLED == "true" && can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", service.environment.PEO_CRYPTO_AWS_SECRET_ARN)))) &&
       alltrue([for secret in values(service.secrets) : can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+:password::$", secret))])
     ]) && var.service_configuration.PEO.environment.DB_USER == "peo_app" && var.service_configuration.PEO.environment.DB_MIGRATION_USER == "peo_migrator" && var.service_configuration.ACA.environment.DB_USER == "aca_app" && var.service_configuration.ACA.environment.DB_MIGRATION_USER == "aca_migrator", false)
     error_message = "Provide both per-service password references from composition 77."

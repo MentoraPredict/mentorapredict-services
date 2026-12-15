@@ -12,6 +12,7 @@
 !libs/contracts/proto/**
 !libs/contracts/openapi/**
 !services/people-service/src/main/**
+!infra/rds/global-bundle.crt
 **/.gradle/**
 **/.kotlin/**
 **/build/**

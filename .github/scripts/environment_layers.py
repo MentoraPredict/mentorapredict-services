@@ -51,6 +51,9 @@ STATE_KEYS = {
     "67-keycloak-data": "67-keycloak-data/terraform.tfstate",
     "68-backups": "68-backups/terraform.tfstate",
     "70-edge": "70-edge/terraform.tfstate",
+    "77-modulo-b-security": "77-modulo-b-security/terraform.tfstate",
+    "79-modulo-b-databases": "79-modulo-b-databases/terraform.tfstate",
+    "84-modulo-b-ecs": "84-modulo-b-ecs/terraform.tfstate",
 }
 
 

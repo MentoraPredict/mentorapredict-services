@@ -1,5 +1,16 @@
 # Service image builds
 
+PEO and ACA include the public AWS RDS global root bundle at `/app/rds-ca.pem`, readable by
+UID 10001. The smoke test compares the image file with the repository bundle. The source is
+the [AWS RDS certificate bundle](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem)
+(SHA-256 `90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b`).
+Review and update the bundle when AWS rotates its roots. Composition 84 must set
+`database_ca_path` to `/app/rds-ca.pem` and use the actual RDS writer hostname; this preserves
+`sslmode=verify-full` for runtime and Flyway. The smoke uses local PostgreSQL and does not prove
+an RDS TLS connection. Both `people-service` and `academic-service` require pre-existing,
+immutable ECR repositories of those names in each enabled laboratory; composition 84 receives
+their published digest URIs under `PEO` and `ACA`. Provisioning and rollout are separate work.
+
 PEO and ACA use the existing image smoke-test entry point with unique, isolated
 GitHub Actions projects and an ephemeral PostgreSQL instance. The smoke reuses
 the Module B Compose definitions and database provisioning SQL; ACA receives a
