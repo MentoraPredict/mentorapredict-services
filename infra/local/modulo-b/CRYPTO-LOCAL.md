@@ -71,6 +71,38 @@ not export KMS key material or trust envelope references without an allowlist.
 Per-record KMS-wrapped DEKs would require a reviewed new envelope version and
 port extension. No AWS configuration or resources are created here.
 
+## Distributed PostgreSQL work in progress
+
+`ClavesPostgres` and migration V5 implement a separate, committed PostgreSQL reservation for
+each encryption. Only the migration owner can provision or change counters; `peo_app` can invoke
+the bounded reservation function but cannot insert, reset, or update counters directly. Missing,
+disabled, exhausted, inconsistent epoch or mismatched limit rejects encryption. The key file
+format and allowed historical references remain the same as the local provider.
+
+The optional AWS provider reads the Secrets Manager `AWSCURRENT` authority on every encryption and
+decryption; it caches only the active reference, epoch, limit and key hash for the process lifetime.
+The secret is a JSON object with `write_enabled` (boolean), `active_id`, `active_version`, `epoch`
+(UUID), `max_encryptions` (1–1000000), and `keys`, a map from `id:version` to Base64-encoded
+32-byte keys. Retain historical entries for decryption. Never log or commit its contents. A changed
+active reference, epoch, limit or material rejects encryption until the task is restarted. Missing,
+disabled or invalid authority, a missing key, AWS failure or a rejected database reservation fails
+closed. `peo.crypto.aws.enabled=true` and `peo.crypto.aws.secret-arn` select it; do not enable the
+local and AWS providers together. Composition 77 provides an optional scoped task-role policy;
+attachment and customer-managed KMS/key-policy approval remain the IAM owner's responsibility.
+
+**Mandatory recovery protocol:** Secrets Manager is outside the PostgreSQL restore domain. Before
+any restore, disable writes in the authority, block traffic and stop all PEO writers, including old
+tasks and other deployments; prevent restart and verify they have fully drained. An in-flight call
+may have read the old authority before it was disabled, so changing the secret alone is insufficient.
+Restore the database only after this barrier. Generate genuinely new key material and a new epoch,
+retain old keys for decryption only, and register the new reference and counter exactly once using
+an independently reviewed administrator. Publish the new authority with writes disabled, verify the
+new reference, limit and epoch against the database and then enable it and start new tasks. Never
+reuse key material under another reference, reset an existing counter or resume writes with a key
+whose usage may have rolled back. Restored rows or a previously cached secret do not prove safety.
+PostgreSQL cannot detect its own rollback; this is an operational barrier, not automatic restore
+detection. Secrets Manager consistency, IAM, backup and recovery must be validated in QA before use.
+
 Directed tests, after authorization to run Gradle:
 
 ```powershell

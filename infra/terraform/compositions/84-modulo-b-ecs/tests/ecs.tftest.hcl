@@ -59,3 +59,27 @@ run "reject_http_jwks" {
   variables { oidc_jwk_set_uri = "http://identity.example.invalid/jwks" }
   expect_failures = [var.oidc_jwk_set_uri]
 }
+
+run "peo_accepts_external_crypto_authority" {
+  command = plan
+  variables {
+    service_configuration = {
+      PEO = {
+        name          = "people-service"
+        task_role_arn = "arn:aws:iam::123456789012:role/peo-task"
+        environment   = { DB_USER = "peo_app", DB_MIGRATION_USER = "peo_migrator", PEO_CRYPTO_AWS_ENABLED = "true", PEO_CRYPTO_AWS_SECRET_ARN = "arn:aws:secretsmanager:us-east-1:123456789012:secret:peo-crypto" }
+        secrets       = { DB_PASSWORD = "arn:aws:secretsmanager:us-east-1:123456789012:secret:peo-runtime:password::", DB_MIGRATION_PASSWORD = "arn:aws:secretsmanager:us-east-1:123456789012:secret:peo-migration:password::" }
+      }
+      ACA = {
+        name          = "academic-service"
+        task_role_arn = "arn:aws:iam::123456789012:role/aca-task"
+        environment   = { DB_USER = "aca_app", DB_MIGRATION_USER = "aca_migrator" }
+        secrets       = { DB_PASSWORD = "arn:aws:secretsmanager:us-east-1:123456789012:secret:aca-runtime:password::", DB_MIGRATION_PASSWORD = "arn:aws:secretsmanager:us-east-1:123456789012:secret:aca-migration:password::" }
+      }
+    }
+  }
+  assert {
+    condition     = local.services.PEO.environment.PEO_CRYPTO_AWS_ENABLED == "true"
+    error_message = "PEO must receive the authority configuration."
+  }
+}

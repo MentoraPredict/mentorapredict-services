@@ -58,3 +58,35 @@ run "explicit_policy_attachment" {
     error_message = "Opt-in must attach one scoped execution policy per service."
   }
 }
+
+run "peo_crypto_is_scoped_and_opt_in" {
+  command = plan
+  variables {
+    peo_crypto_secret_arn  = "arn:aws:secretsmanager:us-east-1:123456789012:secret:peo-crypto"
+    peo_crypto_kms_key_arn = "arn:aws:kms:us-east-1:123456789012:key/crypto-key"
+  }
+  assert {
+    condition = (output.service_configuration.PEO.environment.PEO_CRYPTO_AWS_ENABLED == "true" &&
+      output.service_configuration.PEO.environment.PEO_CRYPTO_AWS_SECRET_ARN == var.peo_crypto_secret_arn &&
+    !contains(keys(output.service_configuration.ACA.environment), "PEO_CRYPTO_AWS_ENABLED"))
+    error_message = "Only PEO receives its authority reference."
+  }
+  assert {
+    condition = (length(aws_iam_role_policy.peo_crypto) == 0 &&
+      toset(jsondecode(output.peo_crypto_policy).Statement[0].Resource) == toset([var.peo_crypto_secret_arn]) &&
+    jsondecode(output.peo_crypto_policy).Statement[1].Condition.StringEquals["kms:EncryptionContext:SecretARN"] == var.peo_crypto_secret_arn)
+    error_message = "Task permissions are scoped and unattached by default."
+  }
+}
+
+run "peo_crypto_attach_is_explicit" {
+  command = plan
+  variables {
+    peo_crypto_secret_arn    = "arn:aws:secretsmanager:us-east-1:123456789012:secret:peo-crypto"
+    attach_peo_crypto_policy = true
+  }
+  assert {
+    condition     = length(aws_iam_role_policy.peo_crypto) == 1 && aws_iam_role_policy.peo_crypto[0].role == "peo-task"
+    error_message = "The policy must attach only to the PEO task role when requested."
+  }
+}

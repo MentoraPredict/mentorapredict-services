@@ -12,10 +12,13 @@ locals {
     for code, service in module.catalog.services : code => {
       name          = service.name
       task_role_arn = var.task_role_arns[code]
-      environment = {
+      environment = merge({
         DB_USER           = service.database_app_role
         DB_MIGRATION_USER = service.database_owner_role
-      }
+        }, code == "PEO" && var.peo_crypto_secret_arn != "" ? {
+        PEO_CRYPTO_AWS_ENABLED    = "true"
+        PEO_CRYPTO_AWS_SECRET_ARN = var.peo_crypto_secret_arn
+      } : {})
       secrets = {
         DB_PASSWORD           = "${var.secret_arns[code].runtime}:password::"
         DB_MIGRATION_PASSWORD = "${var.secret_arns[code].migration}:password::"
@@ -44,6 +47,28 @@ locals {
       }] : [])
     })
   }
+}
+
+locals {
+  peo_crypto_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat([{
+      Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = [var.peo_crypto_secret_arn]
+      }], var.peo_crypto_kms_key_arn == "" ? [] : [{
+      Effect = "Allow", Action = ["kms:Decrypt"], Resource = [var.peo_crypto_kms_key_arn]
+      Condition = { StringEquals = {
+        "kms:ViaService"                  = "secretsmanager.${var.region}.amazonaws.com"
+        "kms:EncryptionContext:SecretARN" = var.peo_crypto_secret_arn
+      } }
+    }])
+  })
+}
+
+resource "aws_iam_role_policy" "peo_crypto" {
+  count  = var.attach_peo_crypto_policy && var.peo_crypto_secret_arn != "" ? 1 : 0
+  name   = "mentora-b-peo-crypto-authority"
+  role   = element(reverse(split("/", var.task_role_arns.PEO)), 0)
+  policy = local.peo_crypto_policy
 }
 
 resource "terraform_data" "role_contract" {

@@ -3,6 +3,8 @@ plugins {
 }
 
 dependencies {
+    implementation(platform(libs.aws.sdk.bom))
+    implementation("software.amazon.awssdk:secretsmanager")
     constraints {
         implementation("at.yawk.lz4:lz4-java:1.11.4")
         implementation("org.xerial.snappy:snappy-java:1.1.10.9")

@@ -9,9 +9,10 @@ la implementación. El CD de A y la aprobación existente de producción no camb
 
 ## Prerrequisitos bloqueantes
 
-* PEO necesita una implementación aprobada de gestión de claves y cifrado para ECS; el proveedor
-  disponible es local y no hay inyección/configuración segura de claves en 84. La ruta ALB a PEO
-  usa HTTP. No utilizar datos reales; un valor de entorno no demuestra cifrado ni TLS.
+* PEO incluye un proveedor opcional de Secrets Manager y PostgreSQL; 77/84 aceptan su referencia
+  y política optativa, pero el CD aún no los orquesta. La recuperación exige detener y drenar todos
+  los escritores y rotar material y época según [el protocolo](../infra/local/modulo-b/CRYPTO-LOCAL.md#distributed-postgresql-work-in-progress).
+  La ruta ALB a PEO usa HTTP. No utilizar datos reales hasta aprobar el transporte y la operación.
 * Identificar una RDS aprobada, con backups, roles y estados protegidos; el runner debe alcanzar su
   writer privado conservando el nombre de host para `verify-full`. El túnel local existente no
   demuestra que el proveedor PostgreSQL en el contenedor Terraform pueda hacerlo.

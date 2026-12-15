@@ -99,7 +99,14 @@ public final class ClavesLocales implements GestorClaves {
   }
 
   private byte[] leerClave(ClaveId referencia) {
-    Path archivo = ruta(referencia, ".key");
+    return leerClave(directorio, referencia);
+  }
+
+  static byte[] leerClave(Path directorio, ClaveId referencia) {
+    if (!referencia.id().matches("[A-Za-z0-9_-]{1,64}")) {
+      throw new IllegalArgumentException("Invalid key reference");
+    }
+    Path archivo = directorio.resolve(referencia.id() + "." + referencia.version() + ".key");
     validarArchivo(archivo);
     try {
       if (Files.size(archivo) > 128) {

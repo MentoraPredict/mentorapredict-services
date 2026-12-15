@@ -5,6 +5,29 @@ variable "region" {
     error_message = "Provide an AWS region."
   }
 }
+variable "peo_crypto_secret_arn" {
+  description = "Optional existing Secrets Manager authority for PEO encryption."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.peo_crypto_secret_arn == "" || can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", var.peo_crypto_secret_arn))
+    error_message = "Provide a full Secrets Manager ARN."
+  }
+}
+variable "attach_peo_crypto_policy" {
+  description = "Attach the PEO task policy after IAM owner review."
+  type        = bool
+  default     = false
+}
+variable "peo_crypto_kms_key_arn" {
+  description = "Optional customer-managed KMS key protecting the PEO authority."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.peo_crypto_kms_key_arn == "" || can(regex("^arn:aws[a-z-]*:kms:[a-z0-9-]+:[0-9]{12}:key/[A-Za-z0-9-]+$", var.peo_crypto_kms_key_arn))
+    error_message = "Provide a KMS key ARN."
+  }
+}
 variable "secret_arns" {
   description = "Existing Secrets Manager secrets, containing a password JSON field, as supplied to composition 79."
   type = map(object({
