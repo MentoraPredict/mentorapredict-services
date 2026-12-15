@@ -1,0 +1,5 @@
+# Shared network for the PEO and ACA Compose overlays.
+networks:
+  shared:
+    name: ${B_SHARED_NETWORK:-mentora-local_default}
+    external: true
