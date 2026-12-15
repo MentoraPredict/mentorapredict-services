@@ -33,6 +33,22 @@ class PreflightTest(unittest.TestCase):
     def test_accepts_complete_synthetic_configuration(self):
         self.assertIsNone(preflight.validate(self.config, self.authority))
 
+    def test_config_and_authority_are_validated_independently(self):
+        self.assertIsNone(preflight.validate_config(self.config))
+        self.assertIsNone(preflight.validate_authority(self.authority))
+        disabled = copy.deepcopy(self.authority)
+        disabled["write_enabled"] = False
+        with self.assertRaises(preflight.PreflightError):
+            preflight.validate_authority(disabled)
+        with self.assertRaises(preflight.PreflightError):
+            preflight.validate(self.config, disabled)
+        invalid = copy.deepcopy(self.config)
+        invalid["image_digests"]["PEO"] = "latest"
+        with self.assertRaises(preflight.PreflightError):
+            preflight.validate_config(invalid)
+        with self.assertRaises(preflight.PreflightError):
+            preflight.validate(invalid, self.authority)
+
     def test_rejects_unsafe_configuration(self):
         for field, value in (("database_host", "127.0.0.1"), ("database_host", "127.0.0.10"), ("oidc_jwk_set_uri", "http://x"),
                              ("https_egress_cidr", "0.0.0.0/0"), ("oidc_audience", "")):

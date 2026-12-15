@@ -32,10 +32,10 @@ def https(value):
         return False
 
 
-def validate(config, authority):
-    """Return no values: secret material must not be copied to workflow output or logs."""
-    if not isinstance(config, dict) or not isinstance(authority, dict):
-        raise PreflightError("Module B configuration and authority must be objects")
+def validate_config(config):
+    """Validate non-secret infrastructure inputs before provisioning."""
+    if not isinstance(config, dict):
+        raise PreflightError("Module B configuration must be an object")
     secrets = config.get("service_secret_arns")
     if not isinstance(secrets, dict) or set(secrets) != {"PEO", "ACA"}:
         raise PreflightError("Module B requires separate PEO and ACA database secrets")
@@ -74,6 +74,12 @@ def validate(config, authority):
         raise PreflightError("Invalid HTTPS egress CIDR") from None
     if cidr.version != 4 or cidr.prefixlen == 0:
         raise PreflightError("HTTPS egress must use an explicitly scoped IPv4 CIDR")
+
+
+def validate_authority(authority):
+    """Validate the live authority immediately before permitting application writes."""
+    if not isinstance(authority, dict):
+        raise PreflightError("Module B authority must be an object")
     if authority.get("write_enabled") is not True:
         raise PreflightError("PEO encryption authority is not enabled for writing")
     name, version, limit = authority.get("active_id"), authority.get("active_version"), authority.get("max_encryptions")
@@ -88,3 +94,9 @@ def validate(config, authority):
             raise ValueError()
     except (KeyError, TypeError, ValueError):
         raise PreflightError("Invalid encryption authority") from None
+
+
+def validate(config, authority):
+    """Validate both inputs without exposing secret material."""
+    validate_config(config)
+    validate_authority(authority)
