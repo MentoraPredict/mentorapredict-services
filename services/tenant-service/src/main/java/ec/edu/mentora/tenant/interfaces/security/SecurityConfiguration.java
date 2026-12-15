@@ -1,5 +1,6 @@
 package ec.edu.mentora.tenant.interfaces.security;
 
+import ec.edu.mentora.platform.permission.PermissionEvaluator;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import ec.edu.mentora.tenant.application.ServiceUnavailableException;
 import ec.edu.mentora.tenant.application.port.in.ReadInstitutionIdUseCase;
@@ -15,6 +16,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -37,10 +41,21 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
 
+  private static final Logger LOG = LoggerFactory.getLogger(SecurityConfiguration.class);
+
   @Bean
-  SecurityFilterChain apiSecurity(HttpSecurity http, ReadInstitutionIdUseCase institution) {
+  SecurityFilterChain apiSecurity(
+      HttpSecurity http,
+      ReadInstitutionIdUseCase institution,
+      ObjectProvider<PermissionEvaluator> permissions) {
     JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
     authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles(institution));
+    PermissionEvaluator evaluator = permissions.getIfAvailable();
+    if (evaluator == null) {
+      LOG.warn("Denials are not applied: mentora.permissions.identity-url is not set");
+    } else {
+      http.addFilterAfter(new DeniedPermissionFilter(evaluator), AuthorizationFilter.class);
+    }
     return http
         // No server sessions and no cookies: the token travels in a header that a browser never
         // sends by itself.

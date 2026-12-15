@@ -30,6 +30,8 @@ The schemas in `avro/` are the events of the services, for example `avro/mp.a.us
 
 [Module events v1](tenant/module-events-v1.md) defines the events that tenant-service publishes when a module is turned on or off.
 
+[Institution events v1](tenant/institution-events-v1.md) defines the event that tenant-service publishes once, when the data of the institution is complete.
+
 ## Identity and institution contracts (MPC-101)
 
 The following files are available in this repository for review. They are not

@@ -73,6 +73,26 @@ class InstitutionApiTest {
   }
 
   @Test
+  void theRequestThatCompletesTheDataRegistersTheInstitution() throws Exception {
+    mvc.perform(get("/v1/institution").with(administrator()))
+        .andExpect(jsonPath("$.registeredAt").doesNotExist());
+
+    mvc.perform(
+            patch("/v1/institution")
+                .with(administrator())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"amie\":\"17H00001\",\"regime\":\"SIERRA_AMAZONIA\","
+                        + "\"district\":\"D17D01\",\"area\":\"URBANA\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.registeredAt").exists());
+
+    mvc.perform(get("/v1/institution").with(administrator()))
+        .andExpect(jsonPath("$.registeredAt").exists());
+    org.assertj.core.api.Assertions.assertThat(store.registered()).hasSize(1);
+  }
+
+  @Test
   void aBlankNameOrAnUnknownFundingIsABadRequest() throws Exception {
     mvc.perform(
             patch("/v1/institution")

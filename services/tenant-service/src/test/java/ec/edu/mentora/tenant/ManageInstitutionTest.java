@@ -7,6 +7,7 @@ import ec.edu.mentora.tenant.application.ServiceUnavailableException;
 import ec.edu.mentora.tenant.application.institution.ManageInstitution;
 import ec.edu.mentora.tenant.application.port.in.InstitutionUseCase.CorrectionResult;
 import ec.edu.mentora.tenant.application.port.in.InstitutionUseCase.CorrectionResult.Outcome;
+import ec.edu.mentora.tenant.domain.institution.Area;
 import ec.edu.mentora.tenant.domain.institution.EducationModel;
 import ec.edu.mentora.tenant.domain.institution.Funding;
 import ec.edu.mentora.tenant.domain.institution.Institution;
@@ -16,9 +17,11 @@ import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classificatio
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Location;
+import ec.edu.mentora.tenant.domain.institution.InstitutionRegistered;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
 import ec.edu.mentora.tenant.domain.institution.OfferType;
+import ec.edu.mentora.tenant.domain.institution.Regime;
 import ec.edu.mentora.tenant.domain.parameter.GradingPeriods;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCatalogue;
 import ec.edu.mentora.tenant.domain.parameter.ParameterCode;
@@ -219,6 +222,66 @@ class ManageInstitutionTest {
         institutions.correct(id, author, classified(Funding.FISCAL, null, null));
 
     assertThat(result.outcome()).isEqualTo(Outcome.CORRECTED);
+  }
+
+  private static Correction complete() {
+    return new Correction(
+        null,
+        "17H00001",
+        new Classification(Funding.FISCAL, Regime.SIERRA_AMAZONIA),
+        new Location("D17D01", Area.URBANA));
+  }
+
+  @Test
+  void completingTheDataRegistersTheInstitutionAndKeepsOneEventForTheOutbox() {
+    CorrectionResult result = institutions.correct(id, author, complete());
+
+    assertThat(result.outcome()).isEqualTo(Outcome.CORRECTED);
+    assertThat(result.institution()).isNotNull();
+    assertThat(result.institution().registeredAt())
+        .isEqualTo(Instant.parse("2026-12-11T10:00:00Z"));
+    assertThat(institutions.read(id).registeredAt())
+        .isEqualTo(Instant.parse("2026-12-11T10:00:00Z"));
+    assertThat(store.registered()).hasSize(1);
+    InstitutionRegistered event = store.registered().getFirst();
+    assertThat(event.amie()).isEqualTo("17H00001");
+    assertThat(event.name()).isEqualTo("Colegio");
+    assertThat(event.startDate()).isEqualTo(LocalDate.of(2026, 12, 11));
+    assertThat(event.contractedModules())
+        .containsExactlyElementsOf(
+            ModuleCatalogue.initial().stream()
+                .filter(InstitutionModule::contracted)
+                .map(InstitutionModule::code)
+                .toList());
+  }
+
+  @Test
+  void whileSomeDataIsMissingTheInstitutionIsNotRegistered() {
+    institutions.correct(id, author, amie("17H00001"));
+
+    assertThat(institutions.read(id).registeredAt()).isNull();
+    assertThat(store.registered()).isEmpty();
+  }
+
+  @Test
+  void theRegistrationHappensOnlyOnce() {
+    institutions.correct(id, author, complete());
+    institutions.correct(id, author, amie("17H00002"));
+    institutions.correct(id, author, funding(Funding.MUNICIPAL));
+
+    assertThat(store.registered()).hasSize(1);
+    assertThat(institutions.read(id).registeredAt()).isNotNull();
+  }
+
+  @Test
+  void aCorrectionThatIsRejectedDoesNotRegisterTheInstitution() {
+    store.setModules(List.of(new InstitutionModule(ModuleCatalogue.PENSIONS, true, true)));
+
+    CorrectionResult result = institutions.correct(id, author, complete());
+
+    assertThat(result.outcome()).isEqualTo(Outcome.FUNDING_CONFLICTS_WITH_MODULE);
+    assertThat(store.registered()).isEmpty();
+    assertThat(institutions.read(id).registeredAt()).isNull();
   }
 
   private static ParameterVersion version(LocalDate from, int count) {

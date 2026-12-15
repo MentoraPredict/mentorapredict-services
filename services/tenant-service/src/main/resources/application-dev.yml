@@ -12,6 +12,8 @@ springdoc:
 
 # Local development values only. Override with environment variables when needed.
 TEN_TOKEN_ISSUER: http://localhost:${KEYCLOAK_PORT:8180}/realms/mentora
+# Where the denials of each user are asked for. Without it, only the roles of the token decide.
+mentora.permissions.identity-url: http://localhost:${IDENTITY_PORT:8081}
 DB_URL: jdbc:postgresql://localhost:${TENANT_DB_PORT:5435}/tenant
 DB_USER: ten_app
 DB_PASSWORD: ten_app

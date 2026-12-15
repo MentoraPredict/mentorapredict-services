@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.edu.mentora.tenant.application.ServiceUnavailableException;
-import ec.edu.mentora.tenant.application.institution.PublishModuleEvents;
-import ec.edu.mentora.tenant.application.port.out.ModuleEventPublisherPort;
-import ec.edu.mentora.tenant.application.port.out.ModuleOutboxPort;
+import ec.edu.mentora.tenant.application.institution.PublishEvents;
+import ec.edu.mentora.tenant.application.port.out.EventOutboxPort;
+import ec.edu.mentora.tenant.application.port.out.EventPublisherPort;
+import ec.edu.mentora.tenant.domain.institution.InstitutionRegistered;
 import ec.edu.mentora.tenant.domain.institution.ModuleSwitched;
+import ec.edu.mentora.tenant.domain.institution.TenantEvent;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -17,11 +20,11 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
-class PublishModuleEventsTest {
+class PublishEventsTest {
   private final UUID id = UUID.randomUUID();
   private final PendingEvents outbox = new PendingEvents();
   private final SentEvents sent = new SentEvents();
-  private final PublishModuleEvents publish = new PublishModuleEvents(() -> id, outbox, sent);
+  private final PublishEvents publish = new PublishEvents(() -> id, outbox, sent);
 
   private static ModuleSwitched event(String code, boolean enabled) {
     return new ModuleSwitched(
@@ -39,6 +42,25 @@ class PublishModuleEventsTest {
 
     assertThat(sent.events).containsExactly(first, second);
     assertThat(outbox.pending).isEmpty();
+  }
+
+  @Test
+  void aRegistrationAndTheModuleChangesShareTheOrderOfTheOutbox() {
+    InstitutionRegistered registered =
+        new InstitutionRegistered(
+            UUID.randomUUID(),
+            "17H00001",
+            "Colegio",
+            List.of("MOD-01"),
+            LocalDate.of(2026, 12, 11),
+            Instant.parse("2026-12-11T09:00:00Z"));
+    ModuleSwitched module = event("MOD-05", true);
+    outbox.add(registered);
+    outbox.add(module);
+
+    assertThat(publish.publishPending()).isEqualTo(2);
+
+    assertThat(sent.events).containsExactly(registered, module);
   }
 
   @Test
@@ -65,8 +87,8 @@ class PublishModuleEventsTest {
 
   @Test
   void whileTheInstitutionIsNotInstalledNothingIsPublished() {
-    PublishModuleEvents notInstalled =
-        new PublishModuleEvents(
+    PublishEvents notInstalled =
+        new PublishEvents(
             () -> {
               throw new ServiceUnavailableException("not installed");
             },
@@ -80,16 +102,16 @@ class PublishModuleEventsTest {
   }
 
   /** Delivers like the database: an event leaves the queue only if its delivery returns. */
-  private static final class PendingEvents implements ModuleOutboxPort {
-    private final Deque<ModuleSwitched> pending = new ArrayDeque<>();
+  private static final class PendingEvents implements EventOutboxPort {
+    private final Deque<TenantEvent> pending = new ArrayDeque<>();
 
-    void add(ModuleSwitched event) {
+    void add(TenantEvent event) {
       pending.add(event);
     }
 
     @Override
-    public boolean deliverNext(UUID institutionId, Consumer<ModuleSwitched> delivery) {
-      ModuleSwitched next = pending.peekFirst();
+    public boolean deliverNext(UUID institutionId, Consumer<TenantEvent> delivery) {
+      TenantEvent next = pending.peekFirst();
       if (next == null) {
         return false;
       }
@@ -99,12 +121,12 @@ class PublishModuleEventsTest {
     }
   }
 
-  private static final class SentEvents implements ModuleEventPublisherPort {
-    private final List<ModuleSwitched> events = new ArrayList<>();
+  private static final class SentEvents implements EventPublisherPort {
+    private final List<TenantEvent> events = new ArrayList<>();
     private boolean failing;
 
     @Override
-    public void publish(UUID institutionId, ModuleSwitched event) {
+    public void publish(UUID institutionId, TenantEvent event) {
       if (failing) {
         throw new ServiceUnavailableException("broker down");
       }

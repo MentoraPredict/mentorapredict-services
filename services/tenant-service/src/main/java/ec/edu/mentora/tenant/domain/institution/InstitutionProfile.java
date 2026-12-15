@@ -36,6 +36,19 @@ public record InstitutionProfile(
   }
 
   /**
+   * Whether the institution can be registered: the AMIE, the funding, the regime, the district and
+   * the area are written. The education model and the offer type are not needed, because without
+   * them it counts as the national, ordinary one.
+   */
+  public boolean complete() {
+    return amie != null
+        && classification.funding() != null
+        && classification.regime() != null
+        && location.district() != null
+        && location.area() != null;
+  }
+
+  /**
    * A new institution that has only a name. It starts as a public school ({@link Funding#FISCAL}),
    * the most common, and its administrator changes it if it is another.
    */

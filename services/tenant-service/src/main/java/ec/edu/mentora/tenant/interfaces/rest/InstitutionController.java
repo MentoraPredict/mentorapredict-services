@@ -22,6 +22,7 @@ import ec.edu.mentora.tenant.interfaces.rest.model.InstitutionData;
 import ec.edu.mentora.tenant.interfaces.rest.model.InstitutionStatusCode;
 import ec.edu.mentora.tenant.interfaces.rest.model.OfferTypeCode;
 import ec.edu.mentora.tenant.interfaces.rest.model.RegimeCode;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -90,7 +91,11 @@ public class InstitutionController implements InstitutionApi {
         .educationModel(code(profile.classification().educationModel()))
         .offerType(code(profile.classification().offerType()))
         .district(profile.location().district())
-        .area(code(profile.location().area()));
+        .area(code(profile.location().area()))
+        .registeredAt(
+            institution.registeredAt() == null
+                ? null
+                : institution.registeredAt().atOffset(ZoneOffset.UTC));
   }
 
   private static @Nullable FundingCode code(@Nullable Funding funding) {

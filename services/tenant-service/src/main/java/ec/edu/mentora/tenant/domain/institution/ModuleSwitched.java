@@ -12,4 +12,5 @@ import java.util.UUID;
  * @param enabled true when it was turned on, false when it was turned off
  * @param occurredAt when the change was saved
  */
-public record ModuleSwitched(UUID eventId, String code, boolean enabled, Instant occurredAt) {}
+public record ModuleSwitched(UUID eventId, String code, boolean enabled, Instant occurredAt)
+    implements TenantEvent {}

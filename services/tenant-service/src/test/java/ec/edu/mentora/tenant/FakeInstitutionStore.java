@@ -6,6 +6,7 @@ import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionModule;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Classification;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
+import ec.edu.mentora.tenant.domain.institution.InstitutionRegistered;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
 import ec.edu.mentora.tenant.domain.institution.ModuleChange;
 import ec.edu.mentora.tenant.domain.institution.ModuleRules;
@@ -17,6 +18,7 @@ import ec.edu.mentora.tenant.domain.parameter.ParameterHistory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -30,6 +32,7 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
   private List<InstitutionModule> modules = List.of();
   private final List<Entry> history = new ArrayList<>();
   private final List<ModuleSwitched> switched = new ArrayList<>();
+  private final List<InstitutionRegistered> registered = new ArrayList<>();
   private @Nullable ParameterHistory periods;
 
   @Override
@@ -43,6 +46,7 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
     modules = List.copyOf(installedModules);
     history.clear();
     switched.clear();
+    registered.clear();
     periods = null;
   }
 
@@ -68,8 +72,24 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
         && GradingPeriodsRules.contradicts(classification, known, SchoolCalendar.dayOf(at))) {
       return CorrectionVerdict.CLASSIFICATION_CONFLICTS_WITH_PERIODS;
     }
-    institution = corrected;
     changes.forEach(change -> history.add(new Entry(corrected.id(), authorId, change)));
+    Institution before = institution;
+    if (corrected.profile().complete() && before != null && before.registeredAt() == null) {
+      institution = corrected.registeredAt(at);
+      registered.add(
+          new InstitutionRegistered(
+              UUID.randomUUID(),
+              Objects.requireNonNull(corrected.profile().amie()),
+              corrected.profile().name(),
+              modules.stream()
+                  .filter(InstitutionModule::contracted)
+                  .map(InstitutionModule::code)
+                  .toList(),
+              SchoolCalendar.dayOf(at),
+              at));
+      return CorrectionVerdict.SAVED_AND_REGISTERED;
+    }
+    institution = corrected;
     return CorrectionVerdict.SAVED;
   }
 
@@ -117,8 +137,13 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
     return List.copyOf(history);
   }
 
-  /** The events that the outbox would hold, oldest first. */
+  /** The module events that the outbox would hold, oldest first. */
   public List<ModuleSwitched> switched() {
     return List.copyOf(switched);
+  }
+
+  /** The registration events that the outbox would hold: none, or one. */
+  public List<InstitutionRegistered> registered() {
+    return List.copyOf(registered);
   }
 }
