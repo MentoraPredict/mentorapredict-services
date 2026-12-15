@@ -63,6 +63,21 @@ final class JdbcEmergencyAccountStore implements EmergencyAccountStorePort {
   }
 
   @Override
+  public boolean isActive(UUID institutionId, UUID accountId) {
+    return db.run(
+        institutionId,
+        () ->
+            Boolean.TRUE.equals(
+                db.jdbc()
+                    .queryForObject(
+                        "select exists (select 1 from idn.emergency_accounts"
+                            + " where tenant_id = ? and account_id = ? and active)",
+                        Boolean.class,
+                        institutionId,
+                        accountId)));
+  }
+
+  @Override
   public void save(UUID institutionId, EmergencyAccount account) {
     db.run(institutionId, () -> EmergencyStatements.save(db.jdbc(), institutionId, account));
   }
@@ -136,10 +151,11 @@ final class JdbcEmergencyAccountStore implements EmergencyAccountStorePort {
     /** Records a use and logs it: every use of an emergency account is worth an alert. */
     static int record(JdbcTemplate jdbc, UUID institutionId, EmergencyUse use) {
       LOG.warn(
-          "Emergency account use: institution={} action={} outcome={}",
-          institutionId,
+          "Emergency account use: action={} outcome={} accountId={} institutionId={}",
           use.action(),
-          use.outcome());
+          use.outcome(),
+          use.accountId() == null ? "unknown" : use.accountId(),
+          institutionId);
       return jdbc.update(
           "insert into idn.emergency_uses (tenant_id, username, account_id, action, outcome)"
               + " values (?, ?, ?, ?, ?)",

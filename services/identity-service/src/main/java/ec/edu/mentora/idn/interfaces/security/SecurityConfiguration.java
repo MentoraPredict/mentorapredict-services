@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.interfaces.security;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
+import ec.edu.mentora.idn.application.port.in.role.PermissionDenialUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import jakarta.servlet.DispatcherType;
@@ -17,10 +18,13 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
@@ -31,13 +35,21 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Stateless API protected with bearer access tokens. */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
+
+  private final PermissionDenialUseCase denials;
+
+  SecurityConfiguration(PermissionDenialUseCase denials) {
+    this.denials = denials;
+  }
 
   // Why CSRF is off is said where it is turned off.
   @Bean
@@ -58,9 +70,14 @@ class SecurityConfiguration {
             management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(new RouteRules())
         .oauth2ResourceServer(
-            server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
+            server ->
+                server
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication))
+                    .accessDeniedHandler(new LoggedDenial()))
         .addFilterAfter(new TenantContextFilter(), AuthorizationFilter.class)
         .addFilterAfter(new RevokedSessionFilter(sessions), TenantContextFilter.class)
+        .addFilterAfter(
+            new AdministratorRoutes.DeniedPermissionFilter(denials), RevokedSessionFilter.class)
         .build();
   }
 
@@ -69,6 +86,7 @@ class SecurityConfiguration {
    * revocation, so it applies at once; when it cannot be read the request is not served.
    */
   private static final class RevokedSessionFilter extends OncePerRequestFilter {
+    private static final Logger LOG = LoggerFactory.getLogger(RevokedSessionFilter.class);
     private final RequestRevocation revocation;
 
     RevokedSessionFilter(SessionRevocationUseCase sessions) {
@@ -83,10 +101,12 @@ class SecurityConfiguration {
       try {
         revoked = revocation.applies();
       } catch (ServiceUnavailableException unavailable) {
+        LOG.warn("Request refused, revocations cannot be read: {}", unavailable.getMessage());
         response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         return;
       }
       if (revoked) {
+        LOG.info("Access denied: reason=SESSION_ENDED actorId={}", LoggedDenial.actorId());
         response.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         return;
@@ -143,35 +163,54 @@ class SecurityConfiguration {
     }
   }
 
+  /**
+   * Writes down the requests of a valid token that may not call a route, and answers them as a
+   * resource server does. A request without a valid token is not written: tokens expire all the
+   * time.
+   */
+  private static final class LoggedDenial implements AccessDeniedHandler {
+    private static final Logger LOG = LoggerFactory.getLogger(LoggedDenial.class);
+    private static final int MAX_PATH_LENGTH = 200;
+
+    private final AccessDeniedHandler answer = new BearerTokenAccessDeniedHandler();
+
+    @Override
+    public void handle(
+        HttpServletRequest request, HttpServletResponse response, AccessDeniedException denied)
+        throws IOException, ServletException {
+      LOG.warn(
+          "Access denied: reason=MISSING_AUTHORITY method={} path={} actorId={}",
+          request.getMethod(),
+          printable(request.getRequestURI()),
+          actorId());
+      answer.handle(request, response, denied);
+    }
+
+    /** The account of the token, or unknown when its subject is not one. */
+    static String actorId() {
+      if (SecurityContextHolder.getContext().getAuthentication()
+          instanceof JwtAuthenticationToken authentication) {
+        String subject = authentication.getToken().getSubject();
+        if (subject != null && InstitutionClaim.UUID_TEXT.matcher(subject).matches()) {
+          return subject;
+        }
+      }
+      return "unknown";
+    }
+
+    /** The path is what the client sent, so only plain characters of a bounded length are kept. */
+    private static String printable(String path) {
+      String plain = path.replaceAll("[^A-Za-z0-9/_.~-]", "?");
+      return plain.length() <= MAX_PATH_LENGTH ? plain : plain.substring(0, MAX_PATH_LENGTH);
+    }
+  }
+
   /** Who can call each route. A route without a rule here is denied. */
   private static final class RouteRules
       implements Customizer<
           AuthorizeHttpRequestsConfigurer<HttpSecurity>
               .AuthorizationManagerRequestMatcherRegistry> {
 
-    private static final String[] ADMINISTRATOR_READS = {
-      "/v1/permissions",
-      "/v1/roles",
-      "/v1/users/{userId}/roles",
-      "/v1/access-providers",
-      "/v1/keycloak-configuration",
-      "/v1/keycloak-configuration/history",
-      "/v1/keycloak-accounts",
-      "/v1/users",
-      "/v1/users/{userId}/keycloak-account",
-      "/v1/users/{userId}/history"
-    };
-    private static final String[] ADMINISTRATOR_POSTS = {
-      "/v1/accounts",
-      "/v1/administrative-accounts",
-      "/v1/local-accounts",
-      "/v1/roles",
-      "/v1/users/{userId}/session-revocations",
-      "/v1/access-providers",
-      "/v1/keycloak-configuration/test",
-      "/v1/keycloak-configuration/history",
-      "/v1/users/{userId}/history"
-    };
     private static final String[] ENTRY = {
       "/v1/emergency-sessions",
       "/v1/emergency-activations",
@@ -193,6 +232,9 @@ class SecurityConfiguration {
     public void customize(
         AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
             routes) {
+      for (AdministratorRoutes.Route route : AdministratorRoutes.ALL) {
+        routes.requestMatchers(route.method(), route.path()).hasRole("ADM");
+      }
       routes
           .dispatcherTypeMatchers(DispatcherType.ERROR)
           .permitAll()
@@ -201,23 +243,6 @@ class SecurityConfiguration {
           // Only served with the dev profile; elsewhere these answer 404.
           .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
           .permitAll()
-          .requestMatchers(HttpMethod.GET, ADMINISTRATOR_READS)
-          .hasRole("ADM")
-          .requestMatchers(HttpMethod.POST, ADMINISTRATOR_POSTS)
-          .hasRole("ADM")
-          .requestMatchers(
-              HttpMethod.PUT,
-              "/v1/access-providers",
-              "/v1/users/{userId}/roles/{role}",
-              "/v1/keycloak-configuration",
-              "/v1/users/{userId}/keycloak-account")
-          .hasRole("ADM")
-          .requestMatchers(
-              HttpMethod.DELETE,
-              "/v1/users/{userId}/roles/{role}",
-              "/v1/keycloak-configuration",
-              "/v1/users/{userId}/keycloak-account")
-          .hasRole("ADM")
           .requestMatchers(HttpMethod.GET, OPEN_READS)
           .permitAll()
           // How somebody gets, renews and gives up a token, so these cannot ask for one: they check
@@ -227,6 +252,8 @@ class SecurityConfiguration {
           .permitAll()
           // Anybody signed in to this institution, whatever their roles.
           .requestMatchers(HttpMethod.POST, "/v1/password-changes")
+          .hasAuthority(InstitutionRoles.MEMBER)
+          .requestMatchers(HttpMethod.GET, "/v1/me/permissions")
           .hasAuthority(InstitutionRoles.MEMBER)
           .anyRequest()
           .denyAll();

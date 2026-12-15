@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
@@ -57,15 +59,36 @@ class AuthorizerStateConfiguration {
 
   /** Publishes the authorizer state over and over; a failure is retried on the next turn. */
   static final class AuthorizerStatePublisher {
+    private static final Logger LOG = LoggerFactory.getLogger(AuthorizerStatePublisher.class);
     private final PublishAuthorizerStateUseCase publication;
     private final UUID institutionId;
+    private boolean failing;
 
     AuthorizerStatePublisher(PublishAuthorizerStateUseCase publication, UUID institutionId) {
       this.publication = publication;
       this.institutionId = institutionId;
     }
 
+    /** A failure repeats on every turn, so it is written once until publishing works again. */
     @Scheduled(fixedDelayString = "${mentora.authorizer.publish-delay-ms:1000}")
+    public void publishOnSchedule() {
+      try {
+        publish();
+        if (failing) {
+          failing = false;
+          LOG.info("The authorizer state is published again");
+        }
+      } catch (ServiceUnavailableException unavailable) {
+        if (!failing) {
+          failing = true;
+          LOG.error(
+              "The authorizer state is not published, retrying: reason={}",
+              unavailable.getMessage(),
+              unavailable);
+        }
+      }
+    }
+
     public void publish() {
       TenantContext.set(institutionId);
       try {

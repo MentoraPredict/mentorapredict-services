@@ -10,6 +10,7 @@ The Kafka key is `<tenant UUID>:<person UUID>`. The value is a UTF-8 JSON CloudE
 | `mp.a.usuario.v1` | `EVT-IDN-UsuarioCreado` | `urn:mentora:identity-service` |
 | `mp.a.usuario.v1` | `EVT-IDN-InvitacionSolicitada` | `urn:mentora:identity-service` |
 | `mp.a.usuario.v1` | `EVT-IDN-SesionesRevocadas` | `urn:mentora:identity-service` |
+| `mp.a.usuario.v1` | `EVT-IDN-PermisosModificados` | `urn:mentora:identity-service` |
 
 The envelope carries `specversion` (`1.0`), event `id`, `type`, `source`, `tenantid`, `time` (UTC instant) and `data`. The Kafka deployment grants write access to each topic to its respective producer.
 
@@ -30,3 +31,21 @@ After the user-created event is published, Identity publishes `EVT-IDN-Invitacio
 ## Session revocation
 
 The payload contains `personId`, `accountId` (the identifier of the user) and `revokedBefore` (UTC instant). Every access token of that account in the institution issued up to `revokedBefore` must be rejected; the account is the `sub` claim and the moment of issue is the `iat` claim. Identity applies this rule to its own routes and closes the sessions in Keycloak. Each other service has to apply the event itself, which is not implemented yet. Identity commits the event with the revocation and retries until Kafka acknowledges it, so consumers deduplicate by the event ID and keep the greatest `revokedBefore` per account.
+
+## Permission changes
+
+Published when a role is given to a user or taken from one (MPC-723), and when a direct permission or denial of a user changes (MPC-147). The key is `<tenant UUID>:<person UUID>`, as for the other events of a user.
+
+| Field of `data` | Value |
+| --- | --- |
+| `personId` | The person of the user. For an administrator account, which belongs to no person, it equals `accountId` |
+| `accountId` | The identifier of the user, the `sub` claim of the tokens identity-service issues |
+| `role` | Only for a change of roles: the role given or taken, a base code or `CUSTOM:<uuid>` |
+| `permission` | Only for a direct permission or denial: its code. The event carries `role` or `permission`, never both |
+
+It carries no personal data and does not say what the user may do now: a consumer forgets what it keeps for (`tenantid`, `accountId`) and asks `GET /v1/me/permissions` again. Identity commits the event in the transaction that changes the role and retries until Kafka acknowledges it, so consumers deduplicate by the event ID; forgetting twice is harmless. A token of a Keycloak account linked to the user may carry another `sub`: what a consumer keeps for it is not found by `accountId` and lasts until it expires (60 seconds). A request that changes nothing publishes nothing. A change that takes access away (taking a role, removing or narrowing a direct grant, adding or widening a denial) also publishes `EVT-IDN-SesionesRevocadas`, which is what stops the tokens already issued.
+
+Not published:
+
+- Creating a custom role, because nobody holds it yet. Custom roles cannot be changed or deleted today; when they can, the event will carry only `role`, without `personId` or `accountId`, and a consumer then forgets every answer of that institution. Its key will be `<tenant UUID>:<role UUID>`.
+- Creating an administrative account with its role, because nobody can have asked for the permissions of an account that did not exist.

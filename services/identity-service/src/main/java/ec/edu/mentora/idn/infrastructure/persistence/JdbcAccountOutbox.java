@@ -1,8 +1,11 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Account outboxes of one institution. Each delivery locks the oldest pending event and marks it
@@ -41,6 +44,41 @@ public final class JdbcAccountOutbox {
               """,
               institutionId,
               event.eventId());
+          return true;
+        });
+  }
+
+  public boolean deliverPermissionChange(UUID institutionId, Consumer<PermissionChange> delivery) {
+    return db.run(
+        institutionId,
+        () -> {
+          List<PermissionChange> pending =
+              db.jdbc()
+                  .query(
+                      """
+                      select c.event_id, u.person_id, c.user_id, c.occurred_at, c.role, c.permission
+                      from idn.permission_change_outbox c
+                      join idn.institution_users u
+                        on u.tenant_id = c.tenant_id and u.user_id = c.user_id
+                      where c.tenant_id = ? and c.published_at is null
+                      order by c.occurred_at, c.event_id
+                      limit 1 for update of c skip locked
+                      """,
+                      (row, index) ->
+                          new PermissionChange(event(row), row.getString(5), row.getString(6)),
+                      institutionId);
+          if (pending.isEmpty()) {
+            return false;
+          }
+          PermissionChange change = pending.getFirst();
+          delivery.accept(change);
+          mark(
+              """
+              update idn.permission_change_outbox set published_at = CURRENT_TIMESTAMP
+              where tenant_id = ? and event_id = ?
+              """,
+              institutionId,
+              change.event().eventId());
           return true;
         });
   }
@@ -113,16 +151,16 @@ public final class JdbcAccountOutbox {
   }
 
   private List<OutboxEvent> pending(String query, UUID institutionId) {
-    return db.jdbc()
-        .query(
-            query,
-            (row, index) ->
-                new OutboxEvent(
-                    row.getObject(1, UUID.class),
-                    row.getObject(2, UUID.class),
-                    row.getObject(3, UUID.class),
-                    row.getTimestamp(4).toInstant().toString()),
-            institutionId);
+    return db.jdbc().query(query, (row, index) -> event(row), institutionId);
+  }
+
+  /** The first four columns of every outbox query. */
+  private static OutboxEvent event(ResultSet row) throws SQLException {
+    return new OutboxEvent(
+        row.getObject(1, UUID.class),
+        row.getObject(2, UUID.class),
+        row.getObject(3, UUID.class),
+        row.getTimestamp(4).toInstant().toString());
   }
 
   private void mark(String update, UUID institutionId, UUID key) {
@@ -131,4 +169,8 @@ public final class JdbcAccountOutbox {
 
   /** An account event waiting in an outbox. The event ID stays the same on a retry. */
   public record OutboxEvent(UUID eventId, UUID personId, UUID accountId, String occurredAt) {}
+
+  /** A role or a direct permission of an account that changed: one of the two, never both. */
+  public record PermissionChange(
+      OutboxEvent event, @Nullable String role, @Nullable String permission) {}
 }

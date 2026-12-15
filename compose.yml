@@ -70,6 +70,10 @@ services:
       IDN_FIRST_ADMINISTRATOR_PASSWORD: ${IDN_FIRST_ADMINISTRATOR_PASSWORD:-}
       IDN_SIGN_IN_CALLBACK_URL: http://localhost:${IDENTITY_PORT:-8081}/v1/redirect-sign-ins/callback
       IDN_SIGN_IN_RETURN_URLS: ${IDN_SIGN_IN_RETURN_URLS:-http://localhost:5173/callback,mentorapredict://callback}
+      # Publishes the account events (mp.a.usuario.v1) and consumes the people ones
+      # (mp.b.persona.v1). The local broker creates the topics on first use.
+      IDN_EVENTS_ENABLED: ${IDN_EVENTS_ENABLED:-true}
+      IDN_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     volumes:
       - identity-keys:/keys:ro
     ports:
@@ -79,6 +83,8 @@ services:
         condition: service_healthy
       identity-keys:
         condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
 
   # Creates the local keys of identity-service once and keeps them in a volume, never in the
   # repository. It uses the openssl of the image of the service, which has no network here. Deleting
@@ -242,13 +248,15 @@ services:
   kafka:
     image: apache/kafka:4.0.0
     container_name: mentora-kafka
-    # Single node in KRaft mode (no ZooKeeper), reachable from the host on localhost.
+    # Single node in KRaft mode (no ZooKeeper). The host reaches it on localhost and the other
+    # containers on kafka:29092.
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:${KAFKA_PORT:-9092}
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,INTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:${KAFKA_PORT:-9092},INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1

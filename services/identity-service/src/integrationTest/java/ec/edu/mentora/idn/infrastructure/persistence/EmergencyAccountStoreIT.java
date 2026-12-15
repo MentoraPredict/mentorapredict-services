@@ -28,6 +28,7 @@ class EmergencyAccountStoreIT {
         store.save(institution, account);
         assertThat(store.find(institution, username)).contains(account);
         assertThat(store.hasActive(institution)).isFalse();
+        assertThat(store.isActive(institution, account.id())).isFalse();
 
         store.save(institution, account.accepted(7));
         store.record(
@@ -38,6 +39,8 @@ class EmergencyAccountStoreIT {
                 EmergencyUse.Action.ACTIVATE,
                 EmergencyUse.Outcome.ACCEPTED));
         assertThat(store.hasActive(institution)).isTrue();
+        assertThat(store.isActive(institution, account.id())).isTrue();
+        assertThat(store.isActive(institution, UUID.randomUUID())).isFalse();
       } finally {
         TenantContext.clear();
       }
@@ -45,6 +48,7 @@ class EmergencyAccountStoreIT {
       TenantContext.set(other);
       try {
         assertThat(store.find(other, username)).isEmpty();
+        assertThat(store.isActive(other, account.id())).isFalse();
       } finally {
         TenantContext.clear();
       }

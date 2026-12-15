@@ -22,6 +22,8 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Keeps the people the people service registered, and gives the confirmed ones the account that
@@ -30,6 +32,7 @@ import java.util.UUID;
 @UseCase
 public final class ManagePersonAccounts implements PersonAccountUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(ManagePersonAccounts.class);
   private final PersonLookupPort people;
   private final AccountCreationStorePort creations;
   private final PersonRegistrationStorePort registrations;
@@ -55,8 +58,22 @@ public final class ManagePersonAccounts implements PersonAccountUseCase {
   @Override
   public CreateAccountResult createAccount(UUID institutionId, UUID personId, String email) {
     String normalizedEmail = email.strip().toLowerCase(Locale.ROOT);
-    return creations.forPerson(
-        institutionId, personId, () -> createOrRecover(institutionId, personId, normalizedEmail));
+    CreateAccountResult result =
+        creations.forPerson(
+            institutionId,
+            personId,
+            () -> createOrRecover(institutionId, personId, normalizedEmail));
+    log(personId, result);
+    return result;
+  }
+
+  private static void log(UUID personId, CreateAccountResult result) {
+    if (result.status() == CREATED) {
+      LOG.info(
+          "Account created: kind=KEYCLOAK personId={} accountId={}", personId, result.accountId());
+    } else if (result.status() == CONFLICT) {
+      LOG.warn("Account not created: kind=KEYCLOAK reason=CONFLICT personId={}", personId);
+    }
   }
 
   private CreateAccountResult createOrRecover(UUID institutionId, UUID personId, String email) {

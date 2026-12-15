@@ -5,16 +5,21 @@ import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCa
 import ec.edu.mentora.idn.infrastructure.persistence.InstitutionJdbc;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEvent;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.PermissionChange;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -36,10 +41,12 @@ class AccountEventConfiguration {
   /** Publishes committed account events. The event ID stays the same on a retry. */
   static final class AccountOutboxRelay {
     static final String TOPIC = "mp.a.usuario.v1";
+    private static final Logger LOG = LoggerFactory.getLogger(AccountOutboxRelay.class);
     private final JdbcAccountOutbox outbox;
     private final ConfirmedPublication publication;
     private final UUID institutionId;
     private final JsonMapper json = JsonMapper.builder().build();
+    private boolean failing;
 
     AccountOutboxRelay(
         JdbcAccountOutbox outbox, KafkaTemplate<String, String> kafka, UUID institutionId) {
@@ -48,13 +55,40 @@ class AccountEventConfiguration {
       this.institutionId = institutionId;
     }
 
+    /**
+     * Publishes over and over. A failure is retried on the next turn, so it is written once until
+     * publishing works again.
+     */
     @Scheduled(fixedDelayString = "${mentora.events.outbox-delay-ms:1000}")
+    public void publishOnSchedule() {
+      try {
+        publishPending();
+        if (failing) {
+          failing = false;
+          LOG.info("Account events are published again: topic={}", TOPIC);
+        }
+      } catch (ServiceUnavailableException unavailable) {
+        if (!failing) {
+          failing = true;
+          LOG.error(
+              "Account events not published, retrying: topic={} reason={}",
+              TOPIC,
+              unavailable.getMessage(),
+              unavailable);
+        }
+      }
+    }
+
     public void publishPending() {
       TenantContext.set(institutionId);
       try {
         // Revocations first: a failure with the other events must not delay them.
         outbox.deliverRevocation(
             institutionId, event -> send(event, "EVT-IDN-SesionesRevocadas", revocation(event)));
+        outbox.deliverPermissionChange(
+            institutionId,
+            change ->
+                send(change.event(), "EVT-IDN-PermisosModificados", permissionChange(change)));
         outbox.deliverAccount(
             institutionId, event -> send(event, "EVT-IDN-UsuarioCreado", account(event)));
         outbox.deliverInvitation(
@@ -66,6 +100,17 @@ class AccountEventConfiguration {
 
     private static Map<String, Object> account(OutboxEvent event) {
       return Map.of("personId", event.personId(), "accountId", event.accountId());
+    }
+
+    private static Map<String, Object> permissionChange(PermissionChange change) {
+      String role = change.role();
+      return Map.of(
+          "personId",
+          change.event().personId(),
+          "accountId",
+          change.event().accountId(),
+          role != null ? "role" : "permission",
+          role != null ? role : Objects.requireNonNull(change.permission()));
     }
 
     /** The data of a revocation, which happened at the moment up to which tokens are rejected. */
@@ -115,7 +160,8 @@ class AccountEventConfiguration {
           Thread.currentThread().interrupt();
           throw new ServiceUnavailableException(
               "Account event publication interrupted", interrupted);
-        } catch (ExecutionException | TimeoutException failed) {
+        } catch (ExecutionException | TimeoutException | KafkaException failed) {
+          // With the broker down, send itself throws instead of answering a failed result.
           throw new ServiceUnavailableException("Account event could not be published", failed);
         }
       }

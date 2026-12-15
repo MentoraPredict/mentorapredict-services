@@ -13,6 +13,8 @@ import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Reads, verifies, stores and restores the Keycloak of an institution. A change is applied only
@@ -21,6 +23,7 @@ import java.util.UUID;
 @UseCase
 public final class ManageKeycloakConfiguration implements KeycloakConfigurationUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(ManageKeycloakConfiguration.class);
   private final KeycloakConfigurationStorePort store;
   private final ProviderSecretProtectionPort protection;
   private final KeycloakConnectionCheckPort connections;
@@ -56,6 +59,7 @@ public final class ManageKeycloakConfiguration implements KeycloakConfigurationU
     Checked checked = check(institutionId, proposed);
     var problem = checked.problem();
     if (problem.isPresent()) {
+      LOG.warn("Keycloak configuration refused: reason={} authorId={}", problem.get(), authorId);
       return new ChangeResult.Refused(problem.get());
     }
     int stopping = confirmed ? 0 : stoppedBy(institutionId, checked.credentials());
@@ -79,6 +83,7 @@ public final class ManageKeycloakConfiguration implements KeycloakConfigurationU
     var changes =
         installation.credentials().connection().changesFrom(saved.get().connection(), false);
     store.discard(institutionId, HistoryRecord.keycloakRestored(institutionId, authorId, changes));
+    LOG.info("Keycloak configuration restored: authorId={}", authorId);
     return new ChangeResult.Accepted();
   }
 
@@ -141,6 +146,11 @@ public final class ManageKeycloakConfiguration implements KeycloakConfigurationU
         new StoredKeycloakConfiguration(
             verified.connection(), protection.protect(institutionId, verified.secret())),
         HistoryRecord.keycloakSaved(institutionId, authorId, changes));
+    // The names of the fields only: the history keeps the values.
+    LOG.info(
+        "Keycloak configuration saved: authorId={} changed={}",
+        authorId,
+        changes.stream().map(HistoryRecord.FieldChange::field).toList());
   }
 
   private record Checked(KeycloakCredentials credentials, Optional<KeycloakProblem> problem) {}

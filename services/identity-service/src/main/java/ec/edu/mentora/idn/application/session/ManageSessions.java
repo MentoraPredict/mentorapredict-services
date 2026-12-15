@@ -7,6 +7,8 @@ import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Exchanges the token of a session for new ones, ending the session of a token used twice, and ends
@@ -15,6 +17,7 @@ import java.util.UUID;
 @UseCase
 public final class ManageSessions implements SessionUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(ManageSessions.class);
   private final UserSessionStorePort store;
   private final RefreshTokenPort tokens;
   private final SessionRenewal renewal;
@@ -52,7 +55,14 @@ public final class ManageSessions implements SessionUseCase {
         () -> {
           store
               .present(institutionId, hash)
-              .ifPresent(presented -> ending.end(institutionId, presented.session()));
+              .ifPresent(
+                  presented -> {
+                    ending.end(institutionId, presented.session());
+                    LOG.info(
+                        "Session closed: userId={} sessionId={}",
+                        presented.session().userId(),
+                        presented.session().id());
+                  });
           return Boolean.TRUE;
         });
   }

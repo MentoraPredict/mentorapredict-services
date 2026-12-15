@@ -1,5 +1,47 @@
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
 plugins {
     id("mentora.biblioteca")
+    // The fake PermissionEvaluator that the tests of the services use.
+    `java-test-fixtures`
+}
+
+// Only the permission and logging packages use these and the ones below. They are compileOnly so
+// that no service gets Spring, Spring Security, servlet classes or Jackson by depending on this
+// library: the services that turn those features on already have them.
+val permissionLibraries =
+    listOf(
+        "org.springframework.boot:spring-boot-autoconfigure",
+        "org.springframework.security:spring-security-oauth2-jose",
+        "org.springframework.security:spring-security-oauth2-resource-server",
+        "tools.jackson.core:jackson-databind",
+    )
+
+// The correlation filter of a servlet service. tomcat-embed-core brings jakarta.servlet.
+val loggingLibraries =
+    listOf(
+        "org.slf4j:slf4j-api",
+        "org.springframework:spring-web",
+        "org.apache.tomcat.embed:tomcat-embed-core",
+    )
+
+// The services do not get the annotations of Tomcat either, so they are not downloaded for this.
+configurations.configureEach {
+    exclude(group = "org.apache.tomcat", module = "tomcat-annotations-api")
+}
+
+dependencies {
+    // Only the BOM of Spring Boot, for the versions.
+    compileOnly(platform(SpringBootPlugin.BOM_COORDINATES))
+    (permissionLibraries + loggingLibraries).forEach {
+        compileOnly(it)
+        testImplementation(it)
+    }
+    // Mock requests, and a logging implementation that keeps the MDC.
+    testImplementation("org.springframework:spring-test")
+    testImplementation("ch.qos.logback:logback-classic")
+    testImplementation("org.springframework.boot:spring-boot-test")
+    testFixturesCompileOnly(libs.jspecify)
 }
 
 dependencies {

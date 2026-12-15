@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * A role defined by an institution. It is identified by a stable UUID, so renaming it does not
@@ -58,29 +59,25 @@ public record CustomRole(UUID id, String name, Set<String> permissions) {
   }
 
   /**
-   * The permissions a custom role may combine. The same list is published in {@code
-   * libs/contracts/identity/permissions-v1.md}; a test keeps both identical.
+   * The permissions a custom role may combine: every permission of {@link BaseRolePermissions}
+   * except the sensitive ones, which only the base role {@code DEC} holds. The same list is
+   * published in {@code libs/contracts/identity/permissions-v2.md}; a test keeps both identical.
    */
   public static final class PermissionCatalogue {
+    private static final List<String> BASE_ROLE_ONLY_PREFIXES =
+        List.of("peo.person-sensitive.", "wel.case.");
+
     private static final Set<String> CODES =
-        Set.of(
-            "idn.account.create",
-            "idn.role.read",
-            "idn.role.manage",
-            "idn.access-method.read",
-            "idn.access-method.manage",
-            "idn.session.revoke",
-            "tnt.institution.read",
-            "tnt.institution.manage",
-            "peo.person.read",
-            "peo.person.manage",
-            "grd.grade.read",
-            "grd.grade.record",
-            "att.attendance.read",
-            "att.attendance.record",
-            "aud.log.read");
+        BaseRolePermissions.permissions().stream()
+            .filter(code -> !isBaseRoleOnly(code))
+            .collect(Collectors.toUnmodifiableSet());
 
     private PermissionCatalogue() {}
+
+    /** Tells whether only a base role may hold the permission, never a custom role. */
+    public static boolean isBaseRoleOnly(String code) {
+      return BASE_ROLE_ONLY_PREFIXES.stream().anyMatch(code::startsWith);
+    }
 
     /** Every code, in alphabetical order. */
     public static List<String> all() {

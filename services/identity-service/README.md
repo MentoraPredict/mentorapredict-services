@@ -92,9 +92,23 @@ docker compose stop identity-service
 
 The service is exposed on port `8081` by default; set `IDENTITY_PORT` in the
 local `.env` file to use another host port. Compose waits for the dedicated
-PostgreSQL container; Kafka is not required. The Dockerfile builds from the repository root because the Gradle
-wrapper, convention plugins and shared libraries live there. It runs the
-application as a non-root user.
+PostgreSQL container and for Kafka. The Dockerfile builds from the repository root
+because the Gradle wrapper, convention plugins and shared libraries live there. It
+runs the application as a non-root user.
+
+With Compose the [events](../../libs/contracts/identity/account-events-v1.md) are
+on: identity-service publishes to `mp.a.usuario.v1` and consumes
+`mp.b.persona.v1` through `kafka:29092`, and the broker creates the topics on
+first use. To read what it publishes, for example after giving a user a role:
+
+```powershell
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092 --topic mp.a.usuario.v1 --from-beginning
+```
+
+Set `IDN_EVENTS_ENABLED=false` in `.env` to turn them off; the pending events stay
+in the database and are published when they are turned on again. Run with Gradle,
+the service has them off unless `IDN_EVENTS_ENABLED=true`, and reaches Kafka at
+`localhost:9092`.
 
 Before the service, Compose runs `identity-keys` once: it creates the signing
 key and the key of the second factors in the `identity-keys` volume, and exits.
@@ -125,8 +139,8 @@ by the people module. The invitation request is published asynchronously; its
 consumer, activation link and delivery confirmation are pending the n8n
 integration. Publishing to Kafka does not confirm email delivery.
 
-Set `IDN_EVENTS_ENABLED=true` and `IDN_KAFKA_BOOTSTRAP_SERVERS` to enable the
-people consumer and event relay. Events carry the identifier of the installation,
+Outside Compose, set `IDN_EVENTS_ENABLED=true` and `IDN_KAFKA_BOOTSTRAP_SERVERS`
+to enable the people consumer and event relay. Events carry the identifier of the installation,
 and the people events must use it too. Configure Keycloak through `IDN_KEYCLOAK_BASE_URL`,
 `IDN_KEYCLOAK_REALM`, `IDN_KEYCLOAK_CLIENT_ID` and
 `IDN_KEYCLOAK_CLIENT_SECRET`. The event format and replay requirements are in
@@ -427,7 +441,7 @@ passed (with Spring's default tolerance of 60 seconds).
 | `POST /v1/accounts` | Role `ADM` and the institution of the installation in the validated token |
 | `POST /v1/local-accounts` | Role `ADM`, as above |
 | `GET /v1/login-methods`, the three emergency routes, `POST /v1/sessions` and its `renewal` and `closure`, the three `/v1/redirect-sign-ins` routes | Open |
-| `POST /v1/password-changes` | Any valid token of the institution of the installation |
+| `POST /v1/password-changes`, `GET /v1/me/permissions` | Any valid token of the institution of the installation |
 | Anything else | Denied |
 
 Without valid credentials a protected route answers `401`; with a valid token that
@@ -450,6 +464,30 @@ is not allowed, `403`.
 The `dev` profile and `compose.yml` point to the local Keycloak. It does not need
 to be running for the service to start: the keys are read when the first token
 arrives.
+
+## Effective permissions
+
+`GET /v1/me/permissions` answers what the user of the token may do in their
+institution: the baseline of every member, the grants of their base roles, those
+of their custom roles and their direct permissions, minus what is denied to them,
+within the
+[permission matrix](../../libs/contracts/identity/base-role-permissions-v1.md).
+It reads what is stored here, not the `roles` claim, and `version` only changes
+when the grants or the denials do.
+
+An `ADM` gives and denies permissions to one user under
+`/v1/users/{userId}/permissions`. A denial wins over everything else; a grant
+names its scopes, and a denial without scopes takes them all. A change that takes
+access away ends the sessions of the user first.
+
+The administrator routes of identity-service need the role `ADM`, and each one
+also has a permission of the matrix: denying it closes that route to the person.
+Nobody can deny a permission to themselves. An emergency administrator is not a
+user, so it has no denials and can undo any of them.
+
+Giving or taking a role, and changing a direct permission, publish
+`EVT-IDN-PermisosModificados` (see
+[account-events-v1](../../libs/contracts/identity/account-events-v1.md)).
 
 ## Signing keys
 
@@ -531,6 +569,31 @@ $env:IDN_AUTHORIZER_ENABLED = "true"
 docker compose --profile authorizer up -d --build identity-valkey identity-service
 docker compose --profile authorizer exec identity-valkey valkey-cli get mp:authz:v1:installation
 ```
+
+## Logs
+
+Text locally, with the ids of the request in every line; one JSON object per line
+(ECS, built into Spring Boot) with the `qa` and `prod` profiles.
+
+| Field | Content |
+| --- | --- |
+| `correlationId` | `X-Correlation-Id` of the request: the one received when it is valid (up to 64 letters, digits, `.`, `_` or `-`), otherwise a new one. The response returns it |
+| `tenantId` | `tid` of the access token, on requests that carry one |
+| `actorId` | `sub` of the access token: who made the request |
+
+The filter comes from `libs/platform` (`ec.edu.mentora.platform.logging`, whose
+package documentation says how another service turns it on).
+
+| Level | Events |
+| --- | --- |
+| `INFO` | Accepted sign-in; password change; session closed or ended; sessions revoked; account created or temporary password issued; role given or taken; custom role created; access method added or arranged; Keycloak configuration saved or restored; Keycloak account linked or unlinked; refused token of an ended session; unknown or expired return of a provider |
+| `WARN` | Refused sign-in, sign-in code or password change; a renewal token used twice; every use of an emergency account; refused Keycloak configuration; account not created because of a conflict; access denied; a request that could not be served because a dependency is down |
+| `ERROR` | Account events or authorizer state that cannot be published (once until it works again); a consumed event skipped after its retries; a startup account that could not be created |
+
+Logs carry identifiers, role codes and reasons only. Never add passwords, tokens,
+codes, secrets, cookies, user names, names, emails, national ids or addresses.
+Text a client sent is only written after it is checked against a plain form.
+Token renewals, health checks and requests without a valid token are not logged.
 
 ## Local Swagger UI
 
