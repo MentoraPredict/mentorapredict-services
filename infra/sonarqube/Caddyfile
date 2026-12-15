@@ -1,3 +1,0 @@
-{$SONAR_DOMAIN} {
-	reverse_proxy sonarqube:9000
-}

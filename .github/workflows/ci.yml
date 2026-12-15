@@ -5,7 +5,7 @@ name: CI
 #                                               -> 4. Pruebas funcionales ->
 #   6. Escaneo de secretos (runs in parallel from the start)
 #   9. Pruebas de carga (k6 against the QA of a laboratory; see below)
-#   10. Análisis SAST (SonarQube; only with the repository variable SONAR_ENABLED, see below)
+#   10. Análisis SAST (SonarQube of the course; only with the repository variable CI_SONARQUBE, see below)
 #   Resultado de CI (the check that the branch rules require: do not rename or number it)
 #
 # The detection script checks only what a change can affect. When it reaches a library, the tests of
@@ -17,9 +17,10 @@ name: CI
 # Pull request to qa: also an image check of the services that will be built after the merge.
 # Job 9 runs load against existing QA; a PR may skip an unconfigured QA, explicitly in the report.
 # Manual and reusable runs still fail if no lab is tested; an unresponsive deployed environment fails.
-# Job 10 analyzes the repository with the SonarQube of an analysis laboratory (workflow sast.yml) in
-# a pull request to qa or main: with the first environment MOD-A-QA, MOD-B-QA or MOD-C-QA that has
-# SONAR_ENABLED and answers. With none enabled it passes without analyzing.
+# Job 10 is optional: only with the repository variable CI_SONARQUBE set to "true" it analyzes the
+# repository with the SonarQube of the course (workflow sast.yml) in a pull request to qa or main, once
+# for each member that enabled their environment. It informs and does not block unless the repository
+# variable SONAR_BLOCKING is "true"; see docs/sonarqube.md.
 
 on:
   pull_request:
@@ -517,6 +518,7 @@ jobs:
   sast:
     name: 10. Análisis SAST
     if: >-
+      vars.CI_SONARQUBE == 'true' &&
       github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') &&
       github.event.pull_request.head.repo.full_name == github.repository
     uses: ./.github/workflows/sast.yml
@@ -544,9 +546,9 @@ jobs:
       CARGA: ${{ needs.carga.result }}
       ALLOW_EMPTY_QA_PR: ${{ github.event_name == 'pull_request' }}
       SAST: ${{ needs.sast.result }}
-      SAST_LAB: ${{ needs.sast.outputs.lab }}
+      SAST_ESTADO: ${{ needs.sast.outputs.estado }}
       HAY_SAST: >-
-        ${{ github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') && github.event.pull_request.head.repo.full_name == github.repository }}
+        ${{ vars.CI_SONARQUBE == 'true' && github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') && github.event.pull_request.head.repo.full_name == github.repository }}
       HAY_CARGA: ${{ (github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main')) || inputs.pruebas_de_carga == true }}
       RAPIDO: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
       UNITARIAS_EN_DEV: ${{ vars.CI_UNITARIAS_EN_DEV == 'true' }}

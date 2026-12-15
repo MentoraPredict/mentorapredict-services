@@ -54,8 +54,9 @@ public final class ManageKeycloakConfiguration implements KeycloakConfigurationU
   public ChangeResult save(
       UUID institutionId, KeycloakCredentials proposed, boolean confirmed, UUID authorId) {
     Checked checked = check(institutionId, proposed);
-    if (checked.problem().isPresent()) {
-      return new ChangeResult.Refused(checked.problem().get());
+    var problem = checked.problem();
+    if (problem.isPresent()) {
+      return new ChangeResult.Refused(problem.get());
     }
     int stopping = confirmed ? 0 : stoppedBy(institutionId, checked.credentials());
     if (stopping > 0) {

@@ -53,7 +53,15 @@ public record KeycloakConnection(URI baseUrl, URI publicUrl, String realm, Strin
   }
 
   private static URI withoutTrailingSlash(URI address) {
-    return URI.create(address.toString().replaceAll("/+$", ""));
+    return URI.create(withoutTrailingSlashes(address.toString()));
+  }
+
+  public static String withoutTrailingSlashes(String address) {
+    int end = address.length();
+    while (end > 0 && address.charAt(end - 1) == '/') {
+      end--;
+    }
+    return address.substring(0, end);
   }
 
   /** A connection together with the secret of its client, which is never printed. */

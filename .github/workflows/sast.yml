@@ -1,21 +1,25 @@
 name: Análisis SAST
 
-# Static security analysis of the whole repository against the SonarQube of an analysis laboratory
-# (infra/sonarqube/README.md). ci.yml calls it in a pull request to qa or main; it can also be run by
-# hand.
+# Static security and quality analysis of the whole repository with the SonarQube of the course and
+# its quality gate QA-26-27-Gate (docs/sonarqube.md). ci.yml calls it in a pull request to qa or main; it
+# can also be run by hand.
 #
-# Each GitHub environment MOD-A-QA, MOD-B-QA and MOD-C-QA may hold the variables SONAR_ENABLED
-# ("true") and SONAR_HOST_URL and the secret SONAR_TOKEN. The analysis runs once, on the first of A,
-# B and C that is enabled and answers. With none enabled nothing is analyzed; with some enabled and
-# none answering, or with the quality gate not met, it fails. A gate that is not met is final: the
-# next server is not asked.
+# The server is the same for everyone (the repository variable SONAR_HOST_URL); the account is not.
+# Each member of the team configures one GitHub
+# environment (MOD-A-QA, MOD-B-QA or MOD-C-QA) with the variables SONAR_ENABLED ("true") and
+# SONAR_PROJECT_KEY and the secret SONAR_TOKEN. The analysis runs once for each member that is enabled,
+# on the project of that member. ci.yml calls this workflow only with the repository variable
+# CI_SONARQUBE set to "true"; without it the analysis is not made.
+#
+# The result informs and does not block the merge. The repository variable SONAR_BLOCKING ("true")
+# makes it block: a gate that is not met, or an analysis that does not reach the server, fails.
 
 on:
   workflow_call:
     outputs:
-      lab:
-        description: Ambiente cuyo SonarQube analizó; vacío si ninguno está habilitado
-        value: ${{ jobs.elegir.outputs.lab }}
+      estado:
+        description: Vacío si nadie está habilitado; si no, ok, gate, down o error
+        value: ${{ jobs.estado.outputs.estado }}
   workflow_dispatch:
 
 permissions:
@@ -43,67 +47,81 @@ jobs:
           LAB: ${{ matrix.lab }}
           SONAR_ENABLED: ${{ vars.SONAR_ENABLED }}
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           if [ "$SONAR_ENABLED" != true ]; then
             echo "MOD-$LAB-QA no tiene SONAR_ENABLED."
             exit 0
           fi
-          # Without a token the server would answer as to an anonymous user.
-          answers() {
-            case "$SONAR_HOST_URL" in https://*) ;; *) return 1 ;; esac
-            test -n "$SONAR_TOKEN" || return 1
-            curl --silent --fail --max-time 30 "$SONAR_HOST_URL/api/system/status" \
-              | grep -q '"UP"' || return 1
-            curl --silent --fail --max-time 30 --user "$SONAR_TOKEN:" \
-              "$SONAR_HOST_URL/api/authentication/validate" | grep -q '"valid": *true'
+          ready() {
+            case "$SONAR_HOST_URL" in https://*) ;; *) echo "Falta SONAR_HOST_URL (https)."; return 1 ;; esac
+            test -n "$SONAR_PROJECT_KEY" || { echo "Falta SONAR_PROJECT_KEY."; return 1; }
+            test -n "$SONAR_TOKEN" || { echo "Falta el secreto SONAR_TOKEN."; return 1; }
+            curl --silent --fail --max-time 30 "${SONAR_HOST_URL%/}/api/system/status" \
+              | grep -q '"UP"' || { echo "El servidor no responde."; return 1; }
           }
-          if answers; then
+          if ready; then
             echo "$LAB=ready" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::MOD-$LAB-QA está habilitado, pero su SonarQube no responde o falta SONAR_HOST_URL (https) o un SONAR_TOKEN válido."
+            echo "::warning::MOD-$LAB-QA está habilitado, pero no se puede analizar; revisa este paso."
             echo "$LAB=down" >> "$GITHUB_OUTPUT"
           fi
 
   elegir:
-    name: Elegir el servidor
+    name: Elegir a quién analizar
     needs: sondeo
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      lab: ${{ steps.elegir.outputs.lab }}
+      labs: ${{ steps.elegir.outputs.labs }}
+      down: ${{ steps.elegir.outputs.down }}
     steps:
-      - name: Elegir el primero que responde
+      - name: Reunir los ambientes listos
         id: elegir
         env:
           A: ${{ needs.sondeo.outputs.A }}
           B: ${{ needs.sondeo.outputs.B }}
           C: ${{ needs.sondeo.outputs.C }}
+          SONAR_BLOCKING: ${{ vars.SONAR_BLOCKING }}
         run: |
+          labs=""
+          down=""
           for lab in A B C; do
-            if [ "${!lab}" = ready ]; then
-              echo "::notice::Analiza el SonarQube de MOD-$lab-QA."
-              echo "lab=$lab" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            case "${!lab}" in
+              ready) labs="$labs${labs:+,}\"$lab\"" ;;
+              down) down=true ;;
+            esac
           done
-          if [ -n "$A$B$C" ]; then
-            echo "::error::Ningún SonarQube habilitado responde. ¿Está encendido el laboratorio?"
+          echo "labs=[$labs]" >> "$GITHUB_OUTPUT"
+          echo "down=$down" >> "$GITHUB_OUTPUT"
+          if [ -z "$labs" ] && [ -z "$down" ]; then
+            echo "::notice::Ningún ambiente tiene SONAR_ENABLED: no se analiza."
+          fi
+          if [ -z "$labs" ] && [ -n "$down" ] && [ "$SONAR_BLOCKING" = true ]; then
+            echo "::error::Ningún ambiente habilitado se puede analizar."
             exit 1
           fi
-          echo "::notice::Ningún ambiente tiene SONAR_ENABLED: no se analiza."
 
   analisis:
-    name: SonarQube
+    name: SonarQube MOD-${{ matrix.lab }}
     needs: elegir
-    if: needs.elegir.outputs.lab != ''
+    if: needs.elegir.outputs.labs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        lab: ${{ fromJSON(needs.elegir.outputs.labs) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: MOD-${{ needs.elegir.outputs.lab }}-QA
-    # Community Build keeps one history per project: two analyses at once would mix.
+    environment: MOD-${{ matrix.lab }}-QA
+    # Community Build keeps one history per project: two analyses of one project would mix.
     concurrency:
-      group: sast
+      group: sast-${{ matrix.lab }}
       cancel-in-progress: false
+    outputs:
+      A: ${{ steps.resultado.outputs.A }}
+      B: ${{ steps.resultado.outputs.B }}
+      C: ${{ steps.resultado.outputs.C }}
     steps:
       - name: Descargar el código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -123,9 +141,13 @@ jobs:
       - name: Compilar y medir la cobertura
         run: ./gradlew testClasses integrationTestClasses test --continue
       - name: Analizar y esperar el quality gate
+        id: analizar
+        continue-on-error: true
         env:
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_PROJECT_NAME: ${{ vars.SONAR_PROJECT_NAME }}
         run: |
           # The libraries are mounted on the same path, so that the analysis resolves their types.
           # The work folder goes in the repository: the one of the image belongs to its own user, and
@@ -135,6 +157,8 @@ jobs:
             --env SCANNER_WORKDIR_PATH=/usr/src/.scannerwork \
             --volume "$GITHUB_WORKSPACE:/usr/src" --volume "$HOME/.gradle:$HOME/.gradle:ro" \
             sonarsource/sonar-scanner-cli:12.3.1.4302_8.3.1 \
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.projectName="${SONAR_PROJECT_NAME:-$SONAR_PROJECT_KEY}" \
             -Dsonar.java.libraries="$HOME/.gradle/caches/**/*.jar" \
             -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=600
       - name: Resumir el quality gate y los hallazgos
@@ -142,11 +166,65 @@ jobs:
         continue-on-error: true
         env:
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          # An analysis token may not read every list; a user token in SONAR_READ_TOKEN can.
+          SONAR_TOKEN: ${{ secrets.SONAR_READ_TOKEN || secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_LAB: ${{ matrix.lab }}
         run: |
           # Without this file the analysis did not reach the server, which would show the one before.
           if [ -f .scannerwork/report-task.txt ]; then
             python3 .github/scripts/sonar-summary.py >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "## SonarQube: el análisis no llegó al servidor" >> "$GITHUB_STEP_SUMMARY"
+            echo "## SonarQube MOD-$SONAR_LAB: el análisis no llegó al servidor" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Anotar el resultado
+        id: resultado
+        if: ${{ !cancelled() }}
+        env:
+          LAB: ${{ matrix.lab }}
+          ANALISIS: ${{ steps.analizar.outcome }}
+          SONAR_BLOCKING: ${{ vars.SONAR_BLOCKING }}
+        run: |
+          if [ "$ANALISIS" = success ]; then
+            echo "$LAB=ok" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -f .scannerwork/report-task.txt ]; then
+            estado=gate
+            motivo="el quality gate no se cumple"
+          else
+            estado=error
+            motivo="el análisis no llegó al servidor"
+          fi
+          echo "$LAB=$estado" >> "$GITHUB_OUTPUT"
+          if [ "$SONAR_BLOCKING" = true ]; then
+            echo "::error::MOD-$LAB-QA: $motivo."
+            exit 1
+          fi
+          echo "::warning::MOD-$LAB-QA: $motivo. No bloquea: SONAR_BLOCKING no es true."
+
+  estado:
+    name: Estado del análisis
+    needs: [elegir, analisis]
+    if: ${{ !cancelled() && needs.elegir.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      estado: ${{ steps.estado.outputs.estado }}
+    steps:
+      - name: Reunir los resultados
+        id: estado
+        env:
+          A: ${{ needs.analisis.outputs.A }}
+          B: ${{ needs.analisis.outputs.B }}
+          C: ${{ needs.analisis.outputs.C }}
+          DOWN: ${{ needs.elegir.outputs.down }}
+        run: |
+          # The worst result of the members is the one that the summary of CI shows.
+          todos="$A $B $C"
+          estado=""
+          case "$todos" in *ok*) estado=ok ;; esac
+          case "$todos" in *gate*) estado=gate ;; esac
+          if [ "$DOWN" = true ]; then estado=down; fi
+          case "$todos" in *error*) estado=error ;; esac
+          echo "estado=$estado" >> "$GITHUB_OUTPUT"

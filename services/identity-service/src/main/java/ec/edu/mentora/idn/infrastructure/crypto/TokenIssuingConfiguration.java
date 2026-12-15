@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -181,11 +182,8 @@ class TokenIssuingConfiguration {
 
       static RSAPublicKey publicKey(String file) {
         try (InputStream content = Files.newInputStream(Path.of(file))) {
-          RSAPublicKey key = RsaKeyConverters.x509().convert(content);
-          if (key == null) {
-            throw new IllegalStateException("Cannot read the public key " + file);
-          }
-          return key;
+          return Objects.requireNonNull(
+              RsaKeyConverters.x509().convert(content), "Cannot read the public key " + file);
         } catch (IOException | IllegalArgumentException unreadable) {
           throw new IllegalStateException("Cannot read the public key " + file, unreadable);
         }
