@@ -1,5 +1,10 @@
 # CD del módulo B
 
+Para Learner Lab con datos exclusivamente sintéticos existe una excepción explícita de QA,
+deshabilitada por defecto. Sus garantías reducidas, aprobación y bootstrap están en
+[MODULE-B-LAB-QA.md](MODULE-B-LAB-QA.md). El modo estricto descrito a continuación sigue siendo
+el predeterminado.
+
 El CD compartido prepara los repositorios inmutables `people-service` y `academic-service` y
 publica sus imágenes por digest solo cuando B está habilitado en el laboratorio. Al desactivarlo,
 conserva los repositorios de B ya gestionados, sin destruirlos.

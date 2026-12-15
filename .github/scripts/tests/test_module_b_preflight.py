@@ -33,6 +33,20 @@ class PreflightTest(unittest.TestCase):
     def test_accepts_complete_synthetic_configuration(self):
         self.assertIsNone(preflight.validate(self.config, self.authority))
 
+    def test_shared_lab_role_requires_explicit_account_and_exact_role(self):
+        config = copy.deepcopy(self.config)
+        role = "arn:aws:iam::123456789012:role/LabRole"
+        config["task_role_arns"] = {"PEO": role, "ACA": role}
+        config["execution_role_arns"] = {"PEO": role, "ACA": role}
+        with self.assertRaises(preflight.PreflightError):
+            preflight.validate(config, self.authority)
+        preflight.validate(config, self.authority, lab_account="123456789012")
+        with self.assertRaises(preflight.PreflightError):
+            preflight.validate(config, self.authority, lab_account="111111111111")
+        config["task_role_arns"]["ACA"] = role.replace("LabRole", "other")
+        with self.assertRaises(preflight.PreflightError):
+            preflight.validate(config, self.authority, lab_account="123456789012")
+
     def test_config_and_authority_are_validated_independently(self):
         self.assertIsNone(preflight.validate_config(self.config))
         self.assertIsNone(preflight.validate_authority(self.authority))

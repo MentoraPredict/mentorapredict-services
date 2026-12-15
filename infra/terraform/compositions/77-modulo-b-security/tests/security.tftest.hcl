@@ -40,12 +40,25 @@ run "shared_lab_role_is_not_isolated" {
   command = plan
   variables {
     execution_roles       = { PEO = "LabRole", ACA = "LabRole" }
+    task_role_arns        = { PEO = "arn:aws:iam::123456789012:role/LabRole", ACA = "arn:aws:iam::123456789012:role/LabRole" }
     allow_shared_lab_role = true
+    lab_environment       = "qa"
   }
   assert {
     condition     = !output.service_iam_isolation
     error_message = "A shared execution role cannot isolate the services."
   }
+}
+
+run "shared_lab_role_rejected_for_production" {
+  command = plan
+  variables {
+    execution_roles       = { PEO = "LabRole", ACA = "LabRole" }
+    task_role_arns        = { PEO = "arn:aws:iam::123456789012:role/LabRole", ACA = "arn:aws:iam::123456789012:role/LabRole" }
+    allow_shared_lab_role = true
+    lab_environment       = "prod"
+  }
+  expect_failures = [terraform_data.role_contract]
 }
 
 run "explicit_policy_attachment" {
