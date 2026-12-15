@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 import urllib.error
+import uuid
 
 spec = importlib.util.spec_from_file_location("load_script", Path(__file__).parents[1] / "load-tests.py")
 load_script = importlib.util.module_from_spec(spec)
@@ -302,6 +303,110 @@ class SummaryTest(unittest.TestCase):
 
     def test_a_missing_metric_is_not_available(self):
         self.assertIn("| Requests | n/a |", load_script.summarize(self.write({"metrics": {}}), "A", "smoke"))
+
+
+class ModuleBTest(unittest.TestCase):
+    def setUp(self):
+        self.base = {
+            "MODULO": "B", "ENTORNO": "qa", "PROFILE": "load", "LOAD_BASE_URL": URL,
+            "LOAD_B_USERNAME_A": "load-a", "LOAD_B_PASSWORD_A": "fake-a",
+            "LOAD_B_USERNAME_B": "load-b", "LOAD_B_PASSWORD_B": "fake-b",
+            "LOAD_B_TENANT_A": str(uuid.UUID(int=501)), "LOAD_B_TENANT_B": str(uuid.UUID(int=502)),
+            "LOAD_B_FIXTURE_JSON": json.dumps({"A": [str(uuid.UUID(int=i)) for i in range(1, 101)],
+                                                "B": [str(uuid.UUID(int=i)) for i in range(101, 201)]}),
+        }
+
+    def test_b_defaults_and_reuses_gateway(self):
+        with mock.patch("builtins.print"):
+            result = check(self.base)
+        self.assertTrue(result['ready'])
+        self.assertEqual(result['script'], 'tests/load/module-b.js')
+        self.assertEqual(result['scenarios'], ['query', 'list', 'isolation'])
+        self.assertEqual(result['load_b_peo_url'], URL)
+        self.assertEqual(result['load_b_identity_url_a'], URL)
+
+    def test_b_independent_https_urls(self):
+        env = {**self.base, 'LOAD_B_PEO_URL': 'https://peo.test/qa', 'LOAD_B_IDENTITY_URL_B': 'https://id.test/qa'}
+        with mock.patch('builtins.print'):
+            result = check(env)
+        self.assertEqual(result['load_b_peo_url'], 'https://peo.test/qa')
+        self.assertEqual(result['load_b_identity_url_b'], 'https://id.test/qa')
+        with self.assertRaises(load_script.InputError):
+            check({**env, 'LOAD_B_PEO_URL': 'http://peo.test'})
+
+    def test_b_checks_both_identity_origins_and_peo(self):
+        env = {**self.base, 'LOAD_B_IDENTITY_URL_A': 'https://ida.test/qa',
+               'LOAD_B_IDENTITY_URL_B': 'https://idb.test/qa', 'LOAD_B_PEO_URL': 'https://peo.test/qa'}
+        calls = []
+        with mock.patch('builtins.print'):
+            result = load_script.precheck(env, probe=lambda url: calls.append(url),
+                                          peo_probe=lambda url: calls.append(url))
+        self.assertTrue(result['ready'])
+        self.assertEqual(calls, ['https://ida.test/qa', 'https://idb.test/qa', 'https://peo.test/qa'])
+        with mock.patch('builtins.print'):
+            result = load_script.precheck(env, probe=lambda url: None, peo_probe=lambda url: 'HTTP 503')
+        self.assertTrue(result['broken'])
+
+    def test_b_explicit_urls_need_no_gateway_discovery(self):
+        env = {**self.base, 'LOAD_BASE_URL': '', 'LOAD_B_IDENTITY_URL_A': 'https://ida.test/qa',
+               'LOAD_B_IDENTITY_URL_B': 'https://idb.test/qa', 'LOAD_B_PEO_URL': 'https://peo.test/qa'}
+        with mock.patch('builtins.print'):
+            result = check(env)
+        self.assertTrue(result['ready'])
+        self.assertEqual(result['base_url'], 'https://ida.test/qa')
+
+    def test_b_no_aca_or_writes_without_contract(self):
+        for scenarios in ('aca_periods', 'register', 'update', 'query,query', 'unknown'):
+            with self.subTest(scenarios=scenarios), self.assertRaises(load_script.InputError):
+                load_script.read_inputs({**self.base, 'SCENARIOS': scenarios})
+
+    def test_academic_requires_explicit_approved_policy_and_fixture(self):
+        academic = {**self.base, 'SCENARIOS': 'aca_periods,aca_structure',
+                    'LOAD_B_ACA_POLICY_APPROVED': 'yes', 'LOAD_B_ACA_TENANT_ALIAS': 'A',
+                    **{f'LOAD_B_ACA_{kind}_ID': str(uuid.UUID(int=600+i)) for i, kind in enumerate(('PERIOD', 'LEVEL', 'COURSE', 'GROUP'))}}
+        with mock.patch('builtins.print'):
+            self.assertTrue(check(academic)['ready'])
+        for override in ({'LOAD_B_ACA_POLICY_APPROVED': ''}, {'LOAD_B_ACA_PERIOD_ID': 'invalid'}, {'SCENARIOS':'aca_denial'}):
+            with self.assertRaises(load_script.InputError):
+                check({**academic, **override})
+
+    def test_b_production_only_smoke_reads(self):
+        self.assertEqual('prod', load_script.read_inputs({**self.base, 'ENTORNO':'prod', 'PROFILE':'smoke'})['target'])
+        for profile, scenarios in [('load','query'), ('stress','query'), ('smoke','register')]:
+            with self.assertRaises(load_script.InputError):
+                load_script.read_inputs({**self.base, 'ENTORNO':'prod', 'PROFILE':profile, 'SCENARIOS':scenarios})
+
+    def test_b_missing_secrets_skip_and_invalid_fixture_fails(self):
+        self.assertFalse(check({**self.base, 'LOAD_B_PASSWORD_B': ''})['ready'])
+        for change in ({'LOAD_B_TENANT_B': self.base['LOAD_B_TENANT_A']}, {'LOAD_B_FIXTURE_JSON': '{bad'}, {'LOAD_B_USERNAME_A':'rector'}):
+            with self.assertRaises(load_script.InputError):
+                check({**self.base, **change})
+
+    def test_no_qa_in_pr_is_not_claimed_as_tested(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch('builtins.print'):
+            summary = Path(folder, 'summary')
+            env = {'RESULTS_FOLDER': folder, 'ALLOW_EMPTY_QA_PR':'true', 'GITHUB_STEP_SUMMARY':str(summary)}
+            self.assertEqual(0, load_script.main(['x', 'result'], env))
+            self.assertIn('not run', summary.read_text(encoding='utf-8'))
+            self.assertEqual(1, load_script.main(['x', 'result'], {**env, 'ALLOW_EMPTY_QA_PR':'false'}))
+            self.assertEqual(1, load_script.main(['x', 'result'], {**env, 'ENTORNO':'prod'}))
+
+    def test_b_summary_is_strictly_sanitized(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, destination = Path(folder, 'raw'), Path(folder, 'summary.json')
+            source.write_text(json.dumps({'setup_data': {'token':'secret'}, 'metrics': {
+                'peo_samples{operation:query}': {'count': 3, 'rate': 2, 'url':'https://private/uuid'},
+                'peo_end_to_end_ms{operation:query}': {'med': 3, 'p(95)': 4, 'p(99)': 5},
+                'peo_http_5xx{operation:query}': {'value': 0},
+                'http_req_duration{url:https://private/uuid}': {'med': 1},
+                'checks': {'passes': 3, 'fails': 0},
+            }}), encoding='utf-8')
+            load_script.sanitize_summary(source, destination)
+            text = destination.read_text(encoding='utf-8')
+            self.assertNotIn('secret', text)
+            self.assertNotIn('https://private', text)
+            self.assertNotIn('uuid', text)
+            self.assertIn('| query | 3 | 2.00 | 3.0 | 4.0 | 5.0 | 0.00% |', load_script.summarize_b(destination, 'A', 'load', 'QA'))
 
 
 if __name__ == "__main__":

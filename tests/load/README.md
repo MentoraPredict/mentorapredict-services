@@ -136,7 +136,7 @@ QA and production work the same way, each with its own password. The full checkl
 without the password, without a deployed QA or whose session ended is skipped, saying why. A run
 chosen for one laboratory, and production, test only that one.
 
-**The run is red when it cannot test.** It fails when no laboratory could be tested, when an
+**The run is red when it cannot test.** Manual and reusable runs fail when no laboratory could be tested. A PR to qa/main may continue when no QA is configured, with an explicit not-run notice; a deployed environment that does not answer still fails. It also fails when an
 environment is deployed and does not answer `GET /v1/login-methods`, when k6 crosses a threshold,
 when the inputs are wrong (an unknown profile or scenario, a factor that is not a positive number)
 and when `LOAD_BASE_URL` is not an `https` address. A pass that tested nothing would hide a
@@ -146,8 +146,7 @@ With `escenarios` set to `public` the account is not needed.
 
 **Switch for production.** The repository variable `LOAD_TESTS_PROD` (**Settings > Secrets and variables >
 Actions > Variables**) is on unless it is set to `false`. With `false`, the load tests of production do not run
-after the deployment, and a direct run with `entorno=prod` is skipped. QA has no switch: its load tests are
-red while no laboratory can be tested.
+after the deployment, and a direct run with `entorno=prod` is skipped. For PRs, unconfigured QA is reported as not run; manual runs still require a tested laboratory.
 
 **Production** runs the same `load` test as QA. `lib/config.js` and the script of the workflow refuse
 `stress` there, because it looks for the limit of the service. The job waits for the reviewers of `MOD-<lab>-PROD` and does not start without them.
@@ -172,3 +171,12 @@ at 30.
 - The API Gateway throttles by itself: a `429` is an error in these tests on purpose.
 - Not covered yet: redirect sign-in, emergency sessions, the write routes (accounts, roles) and the
   Keycloak configuration, which are rare or change data.
+
+
+## Module B in the shared workflow (MPC-734)
+
+Choose `modulo=B` in Load tests or `modulo_carga=B` in manual/reusable CI. The default remains module A. Module B uses `query,list,isolation` unless selected explicitly, with 50 total VUs for five minutes in load; production accepts only smoke reads and the existing production environment review. The actual authorization, synthetic fixtures, tenant separation and Gateway routes must be approved and verified for each deployment. The selection does not provision or invent them. `RATE_FACTOR` affects only module A.
+
+In each GitHub environment configure secrets `LOAD_B_USERNAME_A`, `LOAD_B_PASSWORD_A`, `LOAD_B_USERNAME_B`, `LOAD_B_PASSWORD_B`, `LOAD_B_TENANT_A`, `LOAD_B_TENANT_B` and `LOAD_B_FIXTURE_JSON`. The JSON is the private export from the MPC-730 inventory, with A and B arrays of 100 distinct UUIDs. Never use rector. The precheck requires distinct authoritative tenant UUIDs and all 200 distinct fixture IDs. Optional variables `LOAD_B_PEO_URL`, `LOAD_B_IDENTITY_URL_A`, `LOAD_B_IDENTITY_URL_B` override the discovered `LOAD_BASE_URL` Gateway; they must be HTTPS and may include a Gateway stage path. If all routes use the same Gateway, omit the overrides. Optional secret `LOAD_B_CA_PEM` adds a verified public CA to the runner process trust bundle without disabling TLS. Fixture, CA bundle and raw k6 output stay in runner temporary files and are removed; only whitelisted numeric aggregate metrics are uploaded. The CI summary includes per-operation sample counts and p50/p95/p99.
+
+The current integrated academic authorization is synthetic-local only, so ACA QA/PROD remains blocked. If a future deployment has a separately approved remote policy and fixture contract, the environment owner may set variable `LOAD_B_ACA_POLICY_APPROVED=yes` and `LOAD_B_ACA_TENANT_ALIAS=A` or `B`, plus secrets `LOAD_B_ACA_PERIOD_ID`, `LOAD_B_ACA_LEVEL_ID`, `LOAD_B_ACA_COURSE_ID` and `LOAD_B_ACA_GROUP_ID`. This selects `aca_periods`, `aca_structure` or `aca_pagination` but grants no permission: PEO/ACA still authorize each request. Remote `aca_denial` remains blocked because its expected multi-tenant denial contract is not approved. PEO writes are also blocked until durable reconciliation and integrity oracles are approved. The workflow does not claim those checks ran. A PR may report unconfigured QA as not run; manual and deployment-triggered runs still fail if no laboratory is tested. No QA/PROD k6 execution was performed while preparing this integration.

@@ -1,0 +1,36 @@
+﻿{
+  "ticket": "MPC-733",
+  "environment": "local-synthetic",
+  "read_execution": {
+    "date_local": "2026-12-14",
+    "configured_vus": 50,
+    "configured_duration_seconds": 300,
+    "peo_first_sample": "2026-12-14T20:50:07.123397988-05:00",
+    "peo_last_sample": "2026-12-14T20:55:03.542698377-05:00",
+    "peo_sample_span_seconds": 296.419301,
+    "aca_first_sample": "2026-12-14T20:50:07.131445148-05:00",
+    "aca_last_sample": "2026-12-14T20:55:03.547826993-05:00",
+    "aca_sample_span_seconds": 296.416381,
+    "completed_iterations": 383058,
+    "interrupted_iterations": 0,
+    "checks_passed": 766116,
+    "checks_failed": 0,
+    "endpoints": {
+      "peo_read": {"count": 383058, "status_200": 383058, "requests_per_second": 1290.682365, "p50_ms": 15.837, "p95_ms": 37.378, "p99_ms": 56.008},
+      "aca_read": {"count": 383058, "status_200": 383058, "requests_per_second": 1290.682365, "p50_ms": 16.389, "p95_ms": 38.914, "p99_ms": 59.405}
+    },
+    "latency_metric": "http_req_duration excludes connection setup; local PEO, not Gateway end-to-end or isolated gRPC",
+    "docker_stats": {
+      "snapshots_per_container": 45,
+      "people_cpu_mean_percent": 461.56,
+      "people_cpu_max_percent": 576.99,
+      "academic_cpu_mean_percent": 165.82,
+      "academic_cpu_max_percent": 352.24,
+      "people_postgres_cpu_max_percent": 188.89,
+      "academic_postgres_cpu_max_percent": 98.33
+    }
+  },
+  "write_execution": "not run: authorization conditional on verified reconciliation; no oracle for uncertain POST or plaintext updates",
+  "isolation": "not established: local ACA policy authorizes one tenant and subject",
+  "raw_evidence": "kept privately outside Git"
+}
