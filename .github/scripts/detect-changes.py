@@ -51,6 +51,8 @@ BUILD_FILES = {"settings.gradle.kts", "build.gradle.kts", "gradle.properties", "
 GRADLE_FILES = BUILD_FILES | {"gradlew.bat"}
 THIS_SCRIPT = ".github/scripts/detect-changes.py"
 SMOKE_TEST = ".github/scripts/smoke-test-image.py"
+MODULE_B_CA = "infra/rds/global-bundle.crt"
+MODULE_B_SERVICES = {"people-service", "academic-service"}
 
 # A change in one of these files affects every service:
 # in the checks of ci.yml, together with the folders that define the rules of every project (a
@@ -411,10 +413,13 @@ def select_published(paths: list[str], root: Path) -> list[str]:
     paths = without_readmes(paths)
     if any(path.startswith(SHARED_FOLDERS) or path in PUBLISH_FILES for path in paths):
         return services
-    return sorted({
+    selected = {
         parts[1] for path in paths if len(parts := path.split("/")) >= 3
         and parts[0] == "services" and parts[1] in services
-    })
+    }
+    if MODULE_B_CA in paths:
+        selected.update(MODULE_B_SERVICES.intersection(services))
+    return sorted(selected)
 
 
 def select_images(paths: list[str], root: Path) -> list[str]:
@@ -422,6 +427,9 @@ def select_images(paths: list[str], root: Path) -> list[str]:
     with_image = sorted(path.parent.name for path in root.glob("services/*/Dockerfile"))
     selected: set[str] = set()
     for path in without_readmes(paths):
+        if path == MODULE_B_CA:
+            selected.update(MODULE_B_SERVICES.intersection(with_image))
+            continue
         library_build = path.startswith("libs/") and path.endswith("/build.gradle.kts")
         if path.startswith(IMAGE_FOLDERS) or path in IMAGE_FILES or library_build:
             return with_image

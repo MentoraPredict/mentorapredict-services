@@ -1,5 +1,16 @@
 # Service image builds
 
+PEO and ACA include the public AWS RDS global root bundle at `/app/rds-ca.pem`, readable by
+UID 10001. The smoke test compares the image file with the repository bundle. The source is
+the [AWS RDS certificate bundle](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem)
+(SHA-256 `90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b`).
+Review and update the bundle when AWS rotates its roots. Composition 84 must use the actual RDS
+writer hostname with `sslmode=verify-full`. The local PostgreSQL smoke does not prove RDS TLS.
+The immutable ECR repositories and scanned image digests must exist in each enabled laboratory.
+
+The PEO and ACA smoke tests use isolated Compose projects and ephemeral PostgreSQL. They check
+migrations and readiness, not JWT authorization, PEO–ACA TLS or Kafka delivery.
+
 `cd.yml`, the workflow `CD`, builds on every push to `qa` each service that has a
 Dockerfile, and Keycloak from `infra/keycloak`: a merge deploys the whole
 environment (see [continuous delivery](DEPLOY.md)). It does not repeat the tests:
