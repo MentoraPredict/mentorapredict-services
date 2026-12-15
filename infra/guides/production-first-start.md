@@ -39,9 +39,10 @@ Production uses the layers and the order of QA, each with its own state and vari
 | `40-network` | `entorno = "produccion"` and two `zonas`: a NAT gateway in each zone |
 | `57-connectivity`, `60-platform`, `62-brokers`, `65-n8n`, `70-edge` | `environment = "produccion"`, which also names the resources `mp-prod-*` |
 | `62-brokers`, brokers | `kafka = { nodes = 3 }` and `rabbitmq` with `nodes = 3` and `cookie_secret_arn` ([three nodes](../terraform/compositions/62-brokers/README.md#three-nodes)) |
-| `68-backups` | `database_arns` of `65`, `66` and `67`, `role_arn` and `copy_region = "us-west-2"` |
+| `68-backups` | `database_arns` of `64`, `65`, `66` and `67`, `role_arn` and `copy_region = "us-west-2"` |
 | `66-identity-data` | [`prod.tfvars.example`](../terraform/compositions/66-identity-data/prod.tfvars.example): Aurora and a Valkey replica |
 | `67-keycloak-data` | [`prod.tfvars.example`](../terraform/compositions/67-keycloak-data/prod.tfvars.example): Aurora |
+| `64-tenant-data` | [`prod.tfvars.example`](../terraform/compositions/64-tenant-data/prod.tfvars.example): Aurora |
 | `60-platform`, Keycloak | Two tasks or more, with `cluster_ports = [7800, 57800]` so they share their sessions |
 
 Aurora is created with deletion protection, a final snapshot and seven days of backups. The delivery
@@ -64,7 +65,6 @@ $env:MENTORA_SECRET_PREFIX = "mp-prod"
 | Authentication and TLS of the brokers | MPC-161, MPC-162, MPC-225, MPC-228 |
 | Least privilege, MFA and session logs of the bastion | MPC-536 |
 | Database backups and a restore rehearsal | MPC-352 |
-| A writer of the institution state that the authorizer reads; in QA it is loaded by hand | `tenant-service`, without it today |
 | Separate Valkey users for `identity-service` and the authorizer | Not created |
 | Image signing | MPC-180 |
 | Architecture documents that still name another region and database | Documentation pending |
@@ -79,7 +79,7 @@ $env:MENTORA_SECRET_PREFIX = "mp-prod"
 | 4 | Create the network in two zones | Subnets and NAT gateways in each zone; nothing private has a public address | `40-network`; not tried |
 | 5 | Create the administrative access | A session opens and is logged; an unauthorized one is denied | Pending (MPC-350, MPC-536) |
 | 6 | Create the secrets, new ones ([list](#secrets-and-keys)) | Each exists in Secrets Manager; none appears in the repository or in a task definition | Pending |
-| 7 | Create Aurora, with backups and deletion protection, then an independent database and its roles for each service | `identity-service` has `idn_migrator` and `idn_app`, as in [its README](../../services/identity-service/README.md) | `66` and `67`, then the database scripts of QA; not tried |
+| 7 | Create Aurora, with backups and deletion protection, then an independent database and its roles for each service | `identity-service` has `idn_migrator` and `idn_app`, as in [its README](../../services/identity-service/README.md) | `64`, `66` and `67`, then the database scripts of QA; not tried |
 | 8 | Create brokers and caches | Healthy in two zones; the cache of `identity-service` never evicts keys | Pending (MPC-350) |
 | 9 | Deploy the services | Migrations applied; `/actuator/health/readiness` answers `UP` | Pending (MPC-350) |
 | 10 | Create the [emergency administrator](#emergency-administrator) | Signing in with password and code works | API calls below; not tried |

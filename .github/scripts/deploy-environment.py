@@ -66,6 +66,7 @@ SECRET_NAMES = (
     "identity-service/signing-key", "identity-service/emergency-key",
     "identity-service/provider-secrets-key", "identity-service/db-app-password",
     "identity-service/db-migration-password", "identity-service/first-administrator-password",
+    "tenant-service/db-app-password", "tenant-service/db-migration-password",
     "keycloak/db-password", "keycloak/console-password", "keycloak/identity-client-secret",
     "keycloak/first-administrator-password", "rabbitmq/user", "rabbitmq/password",
     "rabbitmq/erlang-cookie", "n8n/encryption-key", "n8n/db-password")
@@ -635,6 +636,9 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
             f"{prefix}/identity-service/db-migration-password", password),
         "IDN_FIRST_ADMINISTRATOR_PASSWORD": cloud.secret(
             f"{prefix}/identity-service/first-administrator-password", first),
+        "TEN_DB_PASSWORD": cloud.secret(f"{prefix}/tenant-service/db-app-password", password),
+        "TEN_DB_MIGRATION_PASSWORD": cloud.secret(
+            f"{prefix}/tenant-service/db-migration-password", password),
         "KC_DB_PASSWORD": cloud.secret(f"{prefix}/keycloak/db-password", password),
         "KC_BOOTSTRAP_ADMIN_PASSWORD": cloud.secret(f"{prefix}/keycloak/console-password",
                                                     password),
@@ -811,11 +815,13 @@ def psql(cloud: Cloud, user: str, secret: str, port: int, database: str, sql: st
 
 
 def create_database_roles(cloud: Cloud, bastion: str, identity: dict, keycloak: dict,
-                          secrets: dict) -> None:
+                          tenant: dict, secrets: dict) -> None:
     databases = (
         (identity, layers.IDENTITY_DATABASE, "identity-roles.sql",
          {"__APP__": "DB_PASSWORD", "__MIGRATION__": "DB_MIGRATION_PASSWORD"}),
         (keycloak, "keycloak", "keycloak-roles.sql", {"__PASSWORD__": "KC_DB_PASSWORD"}),
+        (tenant, layers.TENANT_DATABASE, "tenant-roles.sql",
+         {"__APP__": "TEN_DB_PASSWORD", "__MIGRATION__": "TEN_DB_MIGRATION_PASSWORD"}),
     )
     for data, database, file, placeholders in databases:
         master = json.loads(cloud.read_secret(data["database_master_secret_arn"]))
@@ -829,8 +835,8 @@ def create_database_roles(cloud: Cloud, bastion: str, identity: dict, keycloak: 
         say(f"Roles of the database {database} are in place.")
 
 
-def load_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: dict) -> None:
-    """Marks the institution ACTIVE: until tenant-service writes it, the authorizer needs it."""
+def check_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: dict) -> None:
+    """Waits until tenant-service has written the state the authorizer needs. Writes nothing."""
     app = cloud.read_secret(secrets["DB_PASSWORD"])
     with tunnel(cloud, bastion, identity["database_address"], 5432, 15432):
         institution = until("identity-service to create the installation", lambda: psql(
@@ -845,13 +851,16 @@ def load_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: 
         # The certificate names the private address, not the end of the tunnel, so it is not
         # verified here; the tunnel itself is encrypted up to the bastion.
         network, host = to_tunnel()
-        cloud.command(
+        secret = cloud.hide(urllib.parse.unquote(url.password))
+        state = until("tenant-service to write the state of the institution", lambda: cloud.command(
             ["docker", "run", "--rm", *network, "-e", "REDISCLI_AUTH", VALKEY_IMAGE,
              "valkey-cli", "--tls", "--insecure", "-e", "-h", host, "-p", "16379", *user,
-             "SET", f"mp:authz:v1:institution:{institution}", "ACTIVE"],
-            "writing the state of the institution",
-            env=os.environ | {"REDISCLI_AUTH": cloud.hide(urllib.parse.unquote(url.password))})
-    say("The institution is marked as active.")
+             "GET", f"mp:authz:v1:institution:{institution}"],
+            "reading the state of the institution",
+            env=os.environ | {"REDISCLI_AUTH": secret}), 300, 10)
+    if state not in ("ACTIVE", "SUSPENDED"):
+        raise DeployError("The state of the institution is not one the authorizer knows.")
+    say(f"tenant-service keeps the institution as {state}.")
 
 
 def request(url: str, method: str = "GET", form: dict | None = None, body: dict | None = None,
@@ -932,7 +941,7 @@ def wait_for_services(cloud: Cloud, cluster: str, images: dict) -> None:
     # One wait of ECS lasts ten minutes; a first start can need more.
     until("the services to be stable", stable, 900)
     # ECS rolls a failed deployment back and stays stable, so the running image is compared.
-    for service in ("identity-service", "keycloak"):
+    for service in ("identity-service", "tenant-service", "keycloak"):
         definition = cloud.aws("ecs", "describe-services", "--cluster", cluster,
                                "--services", service,
                                "--query", "services[0].taskDefinition", "--output", "text")
@@ -1451,17 +1460,19 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
                         layers.identity_data(s, net, bastion, saved.get("identity", "")))
     keycloak = database("67-keycloak-data",
                         layers.keycloak_data(s, net, bastion, saved.get("keycloak", "")))
+    tenant = database("64-tenant-data",
+                      layers.tenant_data(s, net, bastion, saved.get("tenant", "")))
     step(4, "secrets, bucket of the web and database roles")
     secrets, api_key_id = ensure_secrets(cloud, env, identity["valkey_secret_arn"])
     if s.replicates:
         replicate_secrets(cloud, secrets)
     ensure_web_bucket(cloud)
     wait_for_bastion(cloud, instance)
-    create_database_roles(cloud, instance, identity, keycloak, secrets)
+    create_database_roles(cloud, instance, identity, keycloak, tenant, secrets)
 
     def platform(public=None, alb_dns=None):
         return cloud.apply("60-platform", layers.platform(
-            s, net, bastion, identity, keycloak, images, secrets, public, alb_dns))
+            s, net, bastion, identity, keycloak, tenant, images, secrets, public, alb_dns))
 
     def edge(alb):
         return cloud.apply("70-edge", layers.edge(
@@ -1490,7 +1501,7 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     step(7, "waiting for the services to be stable, up to 15 minutes")
     wait_for_services(cloud, cluster["cluster_name"], images)
     step(8, "institution, console of Keycloak and public check")
-    load_institution_state(cloud, instance, identity, secrets)
+    check_institution_state(cloud, instance, identity, secrets)
     configure_console(cloud, instance, cluster["alb"]["dns_name"], secrets,
                       f"{public['public_url']}/v1/redirect-sign-ins/callback" if restore else "")
     check_public_api(public["public_url"])
@@ -1500,7 +1511,8 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     # Last: the environment already works if the account does not allow the backups.
     if s.production:
         cloud.apply("68-backups", layers.backups(s, [
-            identity["database_arn"], keycloak["database_arn"], automation["database_arn"]]))
+            identity["database_arn"], keycloak["database_arn"], automation["database_arn"],
+            tenant["database_arn"]]))
     say(f"Environment {s.name} is deployed.")
 
 

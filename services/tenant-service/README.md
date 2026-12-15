@@ -215,4 +215,5 @@ envelope, key and order, and what happens when the broker does not answer.
 - Suspension, reactivation and its events (HU-TEN-006): `status` is always `ACTIVE` today.
 - `parametros` of the activation event, and the `plan` and `ubicacionDatos` of the registration
   event.
-- Deployment in QA and the gateway routes (MPC-706).
+- A first deployment in QA: the pipeline and the Terraform deploy the service (MPC-706), but they
+  have not been run against an account.

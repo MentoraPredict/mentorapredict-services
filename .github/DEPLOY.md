@@ -17,12 +17,13 @@ In this order, one Terraform state per layer, the same layers as the
 [manual guide of QA](../infra/guides/qa-first-start.md):
 
 1. The state bucket and its KMS key, and the image repositories.
-2. Network, bastion, the databases of `identity-service` and Keycloak, and Valkey.
+2. Network, bastion, the databases of `identity-service`, Keycloak and `tenant-service`, and Valkey.
 3. Secrets, API key, bucket of the web and database roles.
-4. `identity-service`, Keycloak, the internal ALB, API Gateway and the authorizer.
+4. `identity-service`, Keycloak, `tenant-service`, the internal ALB, API Gateway and the
+   authorizer.
 5. Kafka, RabbitMQ, Eureka and `n8n`. Production runs three nodes of each broker.
-6. The state of the institution and the address of the Keycloak console, and a check that the API and
-   the sign-in answer.
+6. A check that `tenant-service` wrote the state of the institution, the address of the Keycloak
+   console, and a check that the API and the sign-in answer.
 7. Only in production, the [backups of the databases](../infra/terraform/compositions/68-backups/README.md)
    with their copy in `us-west-2`. The images and the secrets are replicated there too.
 

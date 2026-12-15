@@ -61,6 +61,39 @@ services = {
     }
   }
 
+  # tenant-service. Like Keycloak, it goes in the second apply: it reaches identity-service through
+  # the ALB, whose address the first one gives. Remove the comment marks of its three blocks (here,
+  # alb.routes and data_connections) and add "tenant-service" to alb_callers.
+  /*
+  tenant-service = {
+    image  = "<registry>/tenant-service@sha256:<digest>"
+    port   = 8080
+    cpu    = 512
+    memory = 1024
+    health_check_grace_seconds = 180
+
+    environment = {
+      SPRING_PROFILES_ACTIVE = "qa"
+      DB_URL                 = "jdbc:postgresql://<64-tenant-data: database_address>:5432/ten?sslmode=require"
+      DB_USER                = "ten_app"
+      DB_MIGRATION_USER      = "ten_migrator"
+
+      # The same value as IDN_ISSUER. Only the tokens of identity-service are accepted.
+      TEN_IDENTITY_ISSUER   = "https://identity.qa.mentorapredict.internal"
+      TEN_IDENTITY_JWKS_URI = "http://<this layer: alb.dns_name>/oauth2/jwks"
+      # Where the denials of each user are asked for.
+      MENTORA_PERMISSIONS_IDENTITY_URL = "http://<this layer: alb.dns_name>"
+    }
+
+    # The ARNs that scripts/qa-tenant-secrets.ps1 prints.
+    secrets = {
+      DB_PASSWORD           = "<ARN>"
+      DB_MIGRATION_PASSWORD = "<ARN>"
+      TEN_VALKEY_URL        = "<66-identity-data: valkey_secret_arn>:url::"
+    }
+  }
+  */
+
   # Keycloak. Remove the comment marks of its three blocks (here, alb.routes and data_connections)
   # in the second apply, once 70-edge gives its public address: the realm keeps the addresses of its
   # first start.
@@ -112,6 +145,13 @@ alb = {
       priority      = 10
     }
     /*
+    # Before the /v1/* of identity-service.
+    tenant-service = {
+      path_patterns = ["/v1/institution", "/v1/modules*", "/v1/module-settings", "/v1/parameters*"]
+      priority      = 5
+    }
+    */
+    /*
     keycloak = {
       path_patterns     = ["/auth/*"]
       priority          = 20
@@ -136,6 +176,18 @@ data_connections = {
     security_group_id = "<66-identity-data: valkey_security_group_id>"
     port              = 6379
   }
+  /*
+  tenant-database = {
+    service           = "tenant-service"
+    security_group_id = "<64-tenant-data: database_security_group_id>"
+    port              = 5432
+  }
+  tenant-valkey = {
+    service           = "tenant-service"
+    security_group_id = "<66-identity-data: valkey_security_group_id>"
+    port              = 6379
+  }
+  */
   /*
   keycloak-database = {
     service           = "keycloak"

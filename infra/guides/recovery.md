@@ -21,7 +21,7 @@ Created by the [delivery of production](../../.github/DEPLOY.md#configure-produc
 
 | What | How | Limit |
 | --- | --- | --- |
-| Databases of `identity-service`, Keycloak and `n8n` | AWS Backup, twice a day, copied to the vault `mp-prod-usw2-recovery` ([`68-backups`](../terraform/compositions/68-backups/README.md)) | What was written after the last copy is lost |
+| Databases of `identity-service`, Keycloak, `tenant-service` and `n8n` | AWS Backup, twice a day, copied to the vault `mp-prod-usw2-recovery` ([`68-backups`](../terraform/compositions/68-backups/README.md)) | What was written after the last copy is lost |
 | Images | Replication of the registry | Only images published after the replication was created |
 | Secrets, except the one of the authorizer | Replicas in Secrets Manager | Read only |
 
@@ -41,7 +41,7 @@ $account = aws sts get-caller-identity --query Account --output text
 $role = "arn:aws:iam::${account}:role/LabRole"
 $vault = "mp-prod-use1-backups"
 $copy = "arn:aws:backup:us-west-2:${account}:backup-vault:mp-prod-usw2-recovery"
-foreach ($database in "cluster:mp-prod-use1-idn-db", "cluster:mp-prod-use1-kc-db", "db:mp-prod-use1-n8n-db") {
+foreach ($database in "cluster:mp-prod-use1-idn-db", "cluster:mp-prod-use1-kc-db", "cluster:mp-prod-use1-ten-db", "db:mp-prod-use1-n8n-db") {
   $job = aws backup start-backup-job --region us-east-1 --backup-vault-name $vault --resource-arn "arn:aws:rds:us-east-1:${account}:$database" --iam-role-arn $role --query BackupJobId --output text
   do {
     Start-Sleep -Seconds 30

@@ -12,6 +12,6 @@ Apply it after the network composition and before [`70-edge`](../70-edge/README.
 - `valkey_security_group_id` goes to `70-edge`.
 - The secret `valkey_secret_arn` holds the address with its password in the `url` key: give it to `identity-service` as `IDN_VALKEY_URL`, and copy it as `valkeyUrl` into the secret of the authorizer. The password is also kept in the Terraform state.
 
-The whole state of the cache is written by `identity-service`, except `mp:authz:v1:institution:<tid>`, which in QA is loaded by hand.
+The state of the cache is written by `identity-service`, except `mp:authz:v1:institution:<tid>`, which `tenant-service` writes; `60-platform` opens the port for both.
 
 One password gives read and write access. Separate users for the service and the authorizer, as the design of the platform expects, are not created yet.

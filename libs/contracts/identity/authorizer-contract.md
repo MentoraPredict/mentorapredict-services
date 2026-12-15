@@ -40,7 +40,7 @@ All keys start with `mp:authz:v1:`. A change of format uses a new version prefix
 | `installation` | Identifier of the institution of the installation, lower case UUID | `identity-service` | None | Reject every request |
 | `revoked:user:<tid>:<sub>` | Whole epoch seconds of `revokedBefore` | `identity-service` | 600 s after `revokedBefore` | The user has no revocation |
 | `revoked:session:<tid>:<sid>` | `1` | `identity-service` | 600 s after the session ends | The session is open |
-| `institution:<tid>` | `ACTIVE` or `SUSPENDED` | `tenant-service` (no writer yet) | None | Reject |
+| `institution:<tid>` | `ACTIVE` or `SUSPENDED` | `tenant-service` | None | Reject |
 
 Rules:
 
@@ -53,7 +53,7 @@ Rules:
 - Only the exact value `ACTIVE` allows an institution. A value that cannot be read as described rejects the request.
 - `identity-service` keeps PostgreSQL as the source of truth. Writing the whole state each time retries a failed write and fills a Valkey that lost its data. When it cannot read the revocations, it writes nothing.
 - Valkey must not evict these keys (`maxmemory-policy noeviction`).
-- Until `tenant-service` writes it, QA loads `institution:<tid>` by hand, with test data only.
+- `tenant-service` installs the institution that `installation` names and writes `institution:<tid>` again every few seconds, which fills a Valkey that lost its data.
 
 ## Usage plan
 
@@ -91,4 +91,4 @@ Logs carry the reason of a rejection, `tid`, `kid` and `jti`. They never carry t
 ## Pending outside this contract
 
 - Ratification of ADR-0038 and the matching change to ADR-0037.
-- A producer of the institution state (HU-TEN-006, MPC-173).
+- Suspending and reactivating an institution (HU-TEN-006, MPC-173): today its state is written as it is kept, and nothing changes it.
