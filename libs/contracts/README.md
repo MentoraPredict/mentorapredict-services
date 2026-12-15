@@ -32,6 +32,8 @@ The schemas in `avro/` are the events of the services, for example `avro/mp.a.us
 
 [Institution events v1](tenant/institution-events-v1.md) defines the event that tenant-service publishes once, when the data of the institution is complete.
 
+[Audit record events v1](audit/audit-record-events-v1.md) defines the shared topic `mp.audit.registro.v1` that every service writes its access and change records to, and [`openapi/audit-service.yaml`](openapi/audit-service.yaml) the API that reads them (MPC-709).
+
 ## Identity and institution contracts (MPC-101)
 
 The following files are available in this repository for review. They are not
