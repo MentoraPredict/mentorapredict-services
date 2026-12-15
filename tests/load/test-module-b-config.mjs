@@ -24,4 +24,10 @@ for (const env of [
   { TARGET_ENV: 'local', PEO_URL: 'https://remote.test' },
   { IDENTITY_URL_B: 'https://remote.test' },
 ]) assert.throws(() => moduleBConfig({ ...base, ...env }));
+const remote = { ...base, TARGET_ENV: 'qa', PEO_URL: 'https://gateway.test/qa', IDENTITY_URL_A: 'https://gateway.test/qa', IDENTITY_URL_B: 'https://gateway.test/qa' };
+assert.equal(moduleBConfig(remote).base, 'https://gateway.test/qa');
+assert.ok(moduleBConfig({ ...remote, SCENARIOS: 'aca_periods', ACA_TENANT_ALIAS: 'A', ACA_REMOTE_POLICY_APPROVED: 'yes' }).scenarios.aca_periods);
+assert.throws(() => moduleBConfig({ ...remote, SCENARIOS: 'aca_denial', ACA_TENANT_ALIAS: 'A', ACA_REMOTE_POLICY_APPROVED: 'yes' }));
+assert.throws(() => moduleBConfig({ ...remote, PEO_URL: 'https://gateway.test/qa/../prod' }));
+assert.throws(() => moduleBConfig({ ...remote, IDENTITY_URL_A: 'https://gateway.test/qa/../prod' }));
 console.log('Module B configuration checks passed');

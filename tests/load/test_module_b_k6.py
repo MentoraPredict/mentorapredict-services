@@ -76,6 +76,21 @@ class StaticK6Tests(unittest.TestCase):
         rejected = subprocess.run(cmd + ['-e', 'TARGET_ENV=qa', 'tests/load/module-b-local-read-smoke.js'], cwd=ROOT, capture_output=True, text=True)
         self.assertNotEqual(rejected.returncode, 0)
 
+    def test_gateway_academic_requires_explicit_approved_policy(self):
+        args = ('PROFILE=load', 'TARGET_ENV=qa', 'PEO_URL=https://gateway.test/qa',
+                'IDENTITY_URL_A=https://gateway.test/qa', 'IDENTITY_URL_B=https://gateway.test/qa',
+                'SCENARIOS=aca_periods,aca_structure', 'ACA_TENANT_ALIAS=A',
+                'ACA_PERIOD_ID=018f0000-0000-7000-8001-000000000001',
+                'ACA_LEVEL_ID=018f0000-0000-7000-8001-000000000002',
+                'ACA_COURSE_ID=018f0000-0000-7000-8001-000000000003',
+                'ACA_GROUP_ID=018f0000-0000-7000-8001-000000000004')
+        self.assertNotEqual(self.inspect(*args).returncode, 0)
+        allowed = self.inspect(*args, 'ACA_REMOTE_POLICY_APPROVED=yes')
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+        scenarios = json.loads(allowed.stdout)['scenarios']
+        self.assertEqual(sum(s['vus'] for s in scenarios.values()), 50)
+        self.assertNotEqual(self.inspect(*args, 'ACA_REMOTE_POLICY_APPROVED=yes', 'SCENARIOS=aca_denial').returncode, 0)
+
     def test_module_a_still_loads(self):
         result = subprocess.run(['k6', 'inspect', '-e', 'LOAD_USERNAME=test-only', '-e', 'LOAD_PASSWORD=test-only', 'tests/load/module-a.js'], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

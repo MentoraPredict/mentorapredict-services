@@ -43,6 +43,20 @@ class SummarizeTestsTest(unittest.TestCase):
     def report(self, env: dict) -> str:
         return SUMMARY.report(self.root / "results", self.root / "load", env)
 
+    def test_no_qa_is_not_reported_as_executed_on_pr(self):
+        text = self.report({**PASSED, 'CARGA': 'success', 'ALLOW_EMPTY_QA_PR': 'true'})
+        self.assertIn('No ejecutado: QA sin configurar', text)
+
+    def test_module_b_sanitized_metrics_appear_in_ci(self):
+        self.write('load/a/summary.json', json.dumps({'metrics': {
+            'checks': {'passes': 3, 'fails': 0},
+            'peo_samples{operation:query}': {'count': 3, 'rate': 2},
+            'peo_http_5xx{operation:query}': {'value': 0},
+            'peo_end_to_end_ms{operation:query}': {'med': 10, 'p(95)': 20, 'p(99)': 30},
+        }}))
+        text = self.report({**PASSED, 'CARGA': 'success'})
+        self.assertIn('| query | 3 | 2.0 | 10.0 | 20.0 | 30.0 | 0.0 |', text)
+
     def test_counts_by_module_and_keeps_the_failed_tests(self):
         case = ('<testcase classname="ec.edu.mentora.idn.RolTest" name="rejects()">'
                 '<failure message="expected: &lt;a|b&gt;&#10;but was c"/></testcase>')
