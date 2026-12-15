@@ -335,6 +335,7 @@ jobs:
         id: deploy
         env:
           ENTORNO: qa
+          MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -422,6 +423,7 @@ jobs:
         id: deploy
         env:
           ENTORNO: prod
+          MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}

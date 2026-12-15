@@ -52,6 +52,27 @@ class Secrets(dict):
         return f"arn:{name}"
 
 
+class ModuleBGuardTest(unittest.TestCase):
+    def test_request_is_blocked_before_any_cloud_action(self):
+        for value in ("true", "yes", "unexpected"):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"MODULE_B_DEPLOY": value}), \
+                    mock.patch.object(deploy, "settings_from") as settings_mock, \
+                    mock.patch("builtins.print"):
+                self.assertEqual(1, deploy.main(["apply"]))
+                settings_mock.assert_not_called()
+
+    def test_registry_includes_b_services_without_changing_deployed_image_set(self):
+        cloud = mock.Mock()
+        cloud.settings = settings()
+        cloud.resources.return_value = []
+        cloud.find.return_value = None
+        deploy.ensure_repositories(cloud)
+        variables = cloud.apply.call_args.args[1]
+        self.assertTrue({"people-service", "academic-service"} <= set(variables["repositories"]))
+        self.assertNotIn("people-service", layers.IMAGE_SOURCES)
+        self.assertNotIn("academic-service", layers.IMAGE_SOURCES)
+
+
 def platform(public=None, name="qa"):
     return layers.platform(settings(name), NET, BASTION, IDENTITY, KEYCLOAK, IMAGES, Secrets(),
                            public, "alb.internal" if public else None)

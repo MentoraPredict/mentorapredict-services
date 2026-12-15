@@ -51,6 +51,7 @@ TERRAFORM_IMAGE = ("hashicorp/terraform:1.17.2"
 POSTGRES_IMAGE = "postgres:17-alpine"
 VALKEY_IMAGE = "valkey/valkey:8-alpine"
 REGIONS = ("us-east-1", "us-west-2")
+MODULE_B_IMAGES = ("academic-service", "people-service")
 # Replacing or destroying one of these loses data or changes an address that others keep.
 PROTECTED = {"aws_api_gateway_rest_api", "aws_backup_vault", "aws_db_instance", "aws_ebs_volume",
              "aws_ecr_repository",
@@ -354,7 +355,9 @@ def ensure_repositories(cloud: Cloud) -> None:
     """The image repositories. QA and production in one account share them."""
     managed = {resource.get("index") for resource in cloud.resources("15-shared")
                if resource["type"] == "aws_ecr_repository"}
-    wanted = [name for name in sorted(layers.IMAGE_SOURCES)
+    names = set(layers.IMAGE_SOURCES)
+    names.update(name for name in MODULE_B_IMAGES if (ROOT / "services" / name / "Dockerfile").is_file())
+    wanted = [name for name in sorted(names)
               if name in managed or cloud.find(
                   "ecr", "describe-repositories", "--repository-names", name) is None]
     # Applied before anything is published: only images pushed afterwards are copied.
@@ -929,6 +932,12 @@ def main(arguments: list[str]) -> int:
         print("Usage: deploy-environment.py registry|apply", file=sys.stderr)
         return 2
     try:
+        if arguments == ["apply"]:
+            requested = os.environ.get("MODULE_B_DEPLOY", "").strip().lower()
+            if requested not in ("", "false"):
+                raise DeployError("Module B deployment is blocked: ECS encryption key integration, "
+                                  "private database access and approved TLS/JWKS are not implemented. "
+                                  "See .github/MODULE-B-DEPLOY.md.")
         settings = settings_from(os.environ)
         with tempfile.TemporaryDirectory() as temp:
             cloud = Cloud(settings, Path(temp))
