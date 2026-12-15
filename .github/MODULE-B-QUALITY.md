@@ -23,11 +23,12 @@ previos, sin una nueva ejecución ni evidencia de que correspondan al código o 
 ## SonarQube
 
 [`sast.yml`](workflows/sast.yml) compila y ejecuta pruebas unitarias antes de analizar el repositorio
-y esperar el quality gate. CI lo invoca en PR hacia `qa` o `main` del mismo repositorio. Se usa el
-primer laboratorio habilitado y disponible; si ninguno tiene `SONAR_ENABLED`, se omite el análisis.
-Si hay laboratorios habilitados y ninguno responde con configuración válida, falla. La definición
-versionada del gate exige, entre otras condiciones, 80 % de cobertura en código nuevo
-([`quality-gate.json`](../infra/sonarqube/quality-gate.json)).
+y esperar el quality gate. CI lo invoca en PR hacia `qa` o `main` del mismo repositorio. Se analiza
+una vez por cada integrante que habilitó su ambiente (`MOD-A-QA`, `MOD-B-QA` o `MOD-C-QA` con
+`SONAR_ENABLED`), en su propio proyecto del SonarQube de la materia; si nadie lo habilitó, se omite el
+análisis. El resultado informa y solo bloquea si la variable `SONAR_BLOCKING` es `true`. El gate
+(`QA-26-27-Gate`) lo define el servidor de la materia, no este repositorio; la guía está en
+[`docs/sonarqube.md`](../docs/sonarqube.md).
 
 [`sonar-project.properties`](../sonar-project.properties) importa los XML JaCoCo de unitarias;
 excluye infraestructura, interfaces, clases `*Application.java` e `infra/` de cobertura. La métrica
