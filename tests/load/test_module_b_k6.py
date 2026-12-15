@@ -49,6 +49,33 @@ class StaticK6Tests(unittest.TestCase):
         self.assertNotEqual(self.inspect(*args, 'ACA_TENANT_ALIAS=').returncode, 0)
         self.assertNotEqual(self.inspect(*args, 'TARGET_ENV=qa', 'IDENTITY_URL_A=https://a.test', 'IDENTITY_URL_B=https://b.test').returncode, 0)
 
+    def test_single_tenant_local_read_smoke(self):
+        cmd = ['k6', 'inspect']
+        env = {
+            'TARGET_ENV': 'local', 'PEO_URL': 'https://localhost:8082',
+            'IDENTITY_URL_A': 'https://localhost:8081', 'LOAD_USERNAME_A': 'load-a',
+            'LOAD_PASSWORD_A': 'test-only', 'TENANT_A': '00000000-0000-0000-0000-000000000001',
+            'ACA_SUBJECT_ID': '00000000-0000-0000-0000-000000000002',
+            'PEO_PERSON_ID': '00000000-0000-0000-0000-000000000003',
+            'ACA_PERIOD_ID': '00000000-0000-0000-0000-000000000004',
+        }
+        for key, value in env.items():
+            cmd.extend(['-e', f'{key}={value}'])
+        result = subprocess.run(cmd + ['tests/load/module-b-local-read-smoke.js'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        parsed = json.loads(result.stdout)
+        scenario = parsed['scenarios']['local_read_smoke']
+        self.assertEqual((scenario['vus'], scenario['duration']), (1, '30s'))
+        self.assertIn('local_read_samples{endpoint:peo_read}', parsed['thresholds'])
+        self.assertIn('local_read_samples{endpoint:aca_read}', parsed['thresholds'])
+        self.assertFalse(any(k.startswith('http_req_duration') and 'count>0' in v for k, v in parsed['thresholds'].items()))
+        load = subprocess.run(cmd + ['-e', 'PROFILE=load', 'tests/load/module-b-local-read-smoke.js'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(load.returncode, 0, load.stderr)
+        scenario = json.loads(load.stdout)['scenarios']['local_read_smoke']
+        self.assertEqual((scenario['vus'], scenario['duration']), (50, '5m0s'))
+        rejected = subprocess.run(cmd + ['-e', 'TARGET_ENV=qa', 'tests/load/module-b-local-read-smoke.js'], cwd=ROOT, capture_output=True, text=True)
+        self.assertNotEqual(rejected.returncode, 0)
+
     def test_module_a_still_loads(self):
         result = subprocess.run(['k6', 'inspect', '-e', 'LOAD_USERNAME=test-only', '-e', 'LOAD_PASSWORD=test-only', 'tests/load/module-a.js'], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -66,6 +93,26 @@ class StaticK6Tests(unittest.TestCase):
         self.assertTrue(all(s['duration'] == '5m0s' for s in scenarios.values()))
         self.assertNotEqual(self.inspect(*args, 'ALLOW_SYNTHETIC_WRITES=no').returncode, 0)
         self.assertNotEqual(self.inspect(*args, 'WRITE_PEO_URL=https://other.test').returncode, 0)
+
+    def test_single_tenant_write_diagnostic_configuration(self):
+        variables = {
+            'TARGET_ENV': 'local', 'MPC733_ALLOW_WRITES': 'yes',
+            'PEO_URL': 'https://localhost:8082', 'IDENTITY_URL_A': 'https://localhost:8081',
+            'MPC733_JOURNAL_URL': 'http://127.0.0.1:19876', 'MPC733_JOURNAL_TOKEN': 'x' * 32,
+            'RUN_ID': 'test-run-0001', 'PROFILE': 'load',
+            'TENANT_A': '00000000-0000-0000-0000-000000000001',
+            'ACA_SUBJECT_ID': '00000000-0000-0000-0000-000000000002',
+            'LOAD_USERNAME_A': 'synthetic', 'LOAD_PASSWORD_A': 'test-only',
+        }
+        cmd = ['k6', 'inspect']
+        for key, value in variables.items():
+            cmd.extend(['-e', f'{key}={value}'])
+        result = subprocess.run(cmd + ['tests/load/module-b-local-write.js'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        scenario = json.loads(result.stdout)['scenarios']['peo_write_pairs']
+        self.assertEqual((scenario['vus'], scenario['duration']), (50, '5m0s'))
+        rejected = subprocess.run(cmd + ['-e', 'TARGET_ENV=prod', 'tests/load/module-b-local-write.js'], cwd=ROOT, capture_output=True, text=True)
+        self.assertNotEqual(rejected.returncode, 0)
 
     def test_production_is_smoke_read_only(self):
         remote = ('TARGET_ENV=prod', 'IDENTITY_URL_A=https://identity-a.test',
