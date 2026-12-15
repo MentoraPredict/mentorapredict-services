@@ -17,6 +17,27 @@ locals {
       ]
     ]) : pair.key => pair
   }
+  # A destination can listen on more than one port, such as the gRPC listener of attendance-service.
+  service_mesh_extra_pairs = {
+    for pair in flatten([
+      for pair in flatten([
+        for source, destinations in var.service_dependencies : [
+          for destination in destinations : {
+            key         = format("%s-%s", source, destination)
+            source      = source
+            destination = destination
+          }
+        ]
+        ]) : [
+        for extra in var.services[pair.destination].extra_ports : {
+          key         = format("%s-%s-%s", pair.source, pair.destination, extra.name)
+          source      = pair.source
+          destination = pair.destination
+          port        = extra.port
+        }
+      ]
+    ]) : pair.key => pair
+  }
   endpoint_pairs = {
     for pair in flatten([
       for service_name, service in var.services : [
@@ -102,6 +123,15 @@ resource "aws_vpc_security_group_egress_rule" "dns_tcp" {
   to_port           = 53
   description       = "VPC DNS resolver TCP access for Module C tasks."
 }
+resource "aws_vpc_security_group_egress_rule" "https" {
+  for_each          = var.services
+  security_group_id = aws_security_group.task[each.key].id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  description       = "HTTPS to ECR, Secrets Manager, CloudWatch Logs and the public APIs."
+}
 resource "aws_vpc_security_group_egress_rule" "database" {
   for_each                     = var.services
   security_group_id            = aws_security_group.task[each.key].id
@@ -146,6 +176,15 @@ resource "aws_vpc_security_group_egress_rule" "kafka" {
   from_port                    = var.kafka_port
   to_port                      = var.kafka_port
   description                  = format("Kafka access for %s.", each.key)
+}
+resource "aws_vpc_security_group_ingress_rule" "kafka" {
+  for_each                     = { for name, service in var.services : name => service if service.kafka_enabled }
+  security_group_id            = var.kafka_security_group_id
+  referenced_security_group_id = aws_security_group.task[each.key].id
+  ip_protocol                  = "tcp"
+  from_port                    = var.kafka_port
+  to_port                      = var.kafka_port
+  description                  = format("Allow Kafka access from %s.", each.key)
 }
 resource "aws_vpc_security_group_egress_rule" "s3" {
   for_each          = { for name, service in var.services : name => service if service.s3_enabled }
@@ -192,6 +231,24 @@ resource "aws_vpc_security_group_ingress_rule" "service_mesh" {
   to_port                      = var.services[each.value.destination].port
   description                  = format("Allow %s to reach %s.", each.value.source, each.value.destination)
 }
+resource "aws_vpc_security_group_egress_rule" "service_mesh_extra" {
+  for_each                     = local.service_mesh_extra_pairs
+  security_group_id            = aws_security_group.task[each.value.source].id
+  referenced_security_group_id = aws_security_group.task[each.value.destination].id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  description                  = format("%s to %s on its extra port over ECS Service Connect.", each.value.source, each.value.destination)
+}
+resource "aws_vpc_security_group_ingress_rule" "service_mesh_extra" {
+  for_each                     = local.service_mesh_extra_pairs
+  security_group_id            = aws_security_group.task[each.value.destination].id
+  referenced_security_group_id = aws_security_group.task[each.value.source].id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  description                  = format("Allow %s to reach the extra port of %s.", each.value.source, each.value.destination)
+}
 
 resource "aws_cloudwatch_log_group" "service" {
   for_each          = var.services
@@ -221,13 +278,24 @@ resource "aws_ecs_task_definition" "service" {
     essential = true
     cpu       = each.value.cpu
     memory    = each.value.memory
-    portMappings = [{
-      name          = "http"
-      containerPort = each.value.port
-      hostPort      = each.value.port
-      protocol      = "tcp"
-      appProtocol   = "http"
-    }]
+    portMappings = concat(
+      [{
+        name          = "http"
+        containerPort = each.value.port
+        hostPort      = each.value.port
+        protocol      = "tcp"
+        appProtocol   = "http"
+      }],
+      [
+        for extra in each.value.extra_ports : {
+          name          = extra.name
+          containerPort = extra.port
+          hostPort      = extra.port
+          protocol      = "tcp"
+          appProtocol   = extra.app_protocol
+        }
+      ]
+    )
     environment = [for key, value in each.value.environment : { name = key, value = value }]
     secrets     = [for key, value in each.value.secrets : { name = key, valueFrom = value }]
     logConfiguration = {
@@ -283,6 +351,17 @@ resource "aws_ecs_service" "service" {
         port     = each.value.port
       }
     }
+    dynamic "service" {
+      for_each = each.value.extra_ports
+      content {
+        port_name      = service.value.name
+        discovery_name = format("%s-%s", each.key, service.value.name)
+        client_alias {
+          dns_name = format("%s-%s", each.key, service.value.name)
+          port     = service.value.port
+        }
+      }
+    }
   }
   dynamic "load_balancer" {
     for_each = lookup(var.target_group_arns, each.key, null) == null ? [] : [var.target_group_arns[each.key]]
@@ -294,7 +373,12 @@ resource "aws_ecs_service" "service" {
   }
   health_check_grace_period_seconds = lookup(var.target_group_arns, each.key, null) == null ? null : each.value.health_check_grace_period_seconds
   tags                              = merge(var.tags, { servicio = each.value.service_code })
-  depends_on                        = [aws_vpc_security_group_ingress_rule.database]
+  depends_on = [
+    aws_vpc_security_group_ingress_rule.database,
+    aws_vpc_security_group_ingress_rule.service_mesh,
+    aws_vpc_security_group_ingress_rule.service_mesh_extra,
+    aws_vpc_security_group_ingress_rule.kafka,
+  ]
   lifecycle { ignore_changes = [desired_count] }
 }
 

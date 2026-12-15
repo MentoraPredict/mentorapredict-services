@@ -36,7 +36,17 @@ SHARED_SOURCES = ("libs", "build-logic", "gradle", "config", "settings.gradle.kt
 IMAGE_SOURCES = {
     "identity-service": ("services/identity-service",) + SHARED_SOURCES,
     "eureka-server": ("services/eureka-server",) + SHARED_SOURCES,
+    "classroom-service": ("services/classroom-service",) + SHARED_SOURCES,
+    "attendance-service": ("services/attendance-service",) + SHARED_SOURCES,
     "keycloak": ("infra/keycloak",),
+}
+
+# The Module C services of QA and the database roles that 81-modulo-c-databases creates.
+MODULE_C = {
+    "AUL": {"service": "classroom-service", "runtime_role": "svc_aul",
+            "migration_role": "svc_aul_owner"},
+    "ATT": {"service": "attendance-service", "runtime_role": "svc_att",
+            "migration_role": "svc_att_owner"},
 }
 
 # The key of each layer in the state bucket, as in its backend.hcl.example.
@@ -51,6 +61,10 @@ STATE_KEYS = {
     "67-keycloak-data": "67-keycloak-data/terraform.tfstate",
     "68-backups": "68-backups/terraform.tfstate",
     "70-edge": "70-edge/terraform.tfstate",
+    "80-modulo-c": "80-modulo-c/terraform.tfstate",
+    "81-modulo-c-databases": "81-modulo-c-databases/terraform.tfstate",
+    "82-modulo-c-topics": "82-modulo-c-topics/terraform.tfstate",
+    "83-modulo-c-ecs": "83-modulo-c-ecs/terraform.tfstate",
 }
 
 
@@ -308,21 +322,24 @@ def edge(settings: Settings, net: dict, alb: dict, identity: dict, secrets: dict
 
 
 def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
-            secrets: dict) -> dict:
+            secrets: dict, bastion_security_group_id: str | None = None) -> dict:
     # Production replicates three nodes over its two zones; QA keeps one node of each.
     nodes = 3 if settings.production else 1
     rabbitmq = {"nodes": nodes, "user_secret_arn": secrets["rabbitmq_user"],
                 "password_secret_arn": secrets["rabbitmq_password"]}
     if settings.production:
         rabbitmq["cookie_secret_arn"] = secrets["rabbitmq_cookie"]
+    clients = {"identity-service": cluster["task_security_group_ids"]["identity-service"]}
+    # The bastion tunnels the Module C topic layer to the private NLB.
+    if bastion_security_group_id:
+        clients["bastion"] = bastion_security_group_id
     return platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "application_subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
         "cluster_name": cluster["cluster_name"],
         "execution_role_arn": settings.lab_role,
         "instance_profile_name": "LabInstanceProfile",
-        "client_security_group_ids": {
-            "identity-service": cluster["task_security_group_ids"]["identity-service"]},
+        "client_security_group_ids": clients,
         "kafka": {"nodes": nodes},
         "rabbitmq": rabbitmq,
         "eureka": {"image": eureka_image},
@@ -352,3 +369,115 @@ def backups(settings: Settings, database_arns: list[str]) -> dict:
     if settings.replicates:
         variables["copy_region"] = RECOVERY_REGION
     return variables
+
+
+def module_c_data(settings: Settings, net: dict, kafka: dict,
+                  bastion_security_group_id: str) -> dict:
+    """80-modulo-c: shared databases, Valkey, secrets, task roles and SSM parameters.
+
+    The task security groups belong to 83-modulo-c-ecs, so they are not known here: that layer
+    opens the ingress of the database and cache security groups. The bastion is opened now,
+    because 81-modulo-c-databases and 82-modulo-c-topics reach the private endpoints through it.
+    """
+    variables = tags(settings) | {
+        "account_id": settings.account,
+        "environment": settings.terraform_environment,
+        "vpc_id": net["vpc_id"],
+        "data_subnet_ids": net["subnet_ids_by_tier"]["datos"],
+        "kafka_bootstrap_brokers": kafka["kafka_bootstrap_servers"],
+        "kafka_cluster_arn": "",
+        "additional_kafka_read_topics": {},
+        "postgres_client_security_group_ids": [bastion_security_group_id],
+        "valkey_client_security_group_ids": [],
+        "bastion_security_group_id": bastion_security_group_id,
+        "create_service_roles": settings.production,
+        "role_name_prefix": f"mentora-{settings.name}",
+        "ssm_prefix": f"/mentora/{settings.terraform_environment}/modulo-c",
+    }
+    # The Learner Lab cannot create IAM roles, so every service reuses LabRole.
+    if not settings.production:
+        variables["existing_service_role_arn"] = settings.lab_role
+    return variables
+
+
+def module_c_databases(settings: Settings, host: str, port: int) -> dict:
+    """81-modulo-c-databases, reached through the bastion tunnel."""
+    return {"region": settings.region, "state_bucket": settings.bucket,
+            "state_key": STATE_KEYS["80-modulo-c"], "state_region": settings.region,
+            "master_dbname": "postgres", "database_host": host, "database_port": port}
+
+
+def module_c_topics(settings: Settings, bootstrap: str) -> dict:
+    """82-modulo-c-topics. The bootstrap address is the one the tunnel answers."""
+    return {"region": settings.region, "kafka_bootstrap_brokers": bootstrap,
+            "kafka_replication_factor": 1, "kafka_tls_enabled": False,
+            "kafka_iam_auth_enabled": False, "kafka_iam_role_arn": None}
+
+
+def module_c_ecs(settings: Settings, net: dict, cluster: dict, kafka: dict,
+                 images: dict) -> dict:
+    """83-modulo-c-ecs: the AUL and ATT Fargate services on the shared cluster."""
+    profiles = {
+        "AUL": {
+            "port": 8080, "cpu": 512, "memory": 1024, "desired_count": 1,
+            "min_count": 1, "max_count": 2, "target_cpu": 60, "target_memory": 70,
+            "db_pool_max": 5, "health_check_grace_period_seconds": 180,
+            "environment": {
+                "DB_RUNTIME_ROLE": MODULE_C["AUL"]["runtime_role"],
+                "DB_MIGRATION_ROLE": MODULE_C["AUL"]["migration_role"],
+                "CACHE_ENABLED": "true",
+                "AUL_EVENTS_ENABLED": "true",
+                "AUL_ACTIVITY_BATCH_ENABLED": "true",
+                "ATT_GRPC_HOST": "attendance-service-grpc",
+                "ATT_GRPC_PORT": "9095",
+                "JWT_AUDIENCE": "mentora-api",
+            },
+        },
+        "ATT": {
+            "port": 8080, "cpu": 512, "memory": 1024, "desired_count": 1,
+            "min_count": 1, "max_count": 2, "target_cpu": 60, "target_memory": 70,
+            "db_pool_max": 5, "health_check_grace_period_seconds": 240,
+            "extra_ports": [{"name": "grpc", "port": 9095, "app_protocol": "grpc"}],
+            "environment": {
+                "DB_RUNTIME_ROLE": MODULE_C["ATT"]["runtime_role"],
+                "DB_MIGRATION_ROLE": MODULE_C["ATT"]["migration_role"],
+                "ATT_EVENTS_ENABLED": "true",
+                "JWT_AUDIENCE": "mentora-api,attendance-service,classroom-service",
+            },
+        },
+    }
+    return platform_tags(settings) | {
+        "cluster_name": cluster["cluster_name"],
+        "execution_role_arn": settings.lab_role,
+        "vpc_id": net["vpc_id"],
+        "vpc_cidr_block": net["vpc_cidr_block"],
+        "private_subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
+        "data_state_bucket": settings.bucket,
+        "data_state_key": STATE_KEYS["80-modulo-c"],
+        "data_state_region": settings.region,
+        "enabled_services": list(MODULE_C),
+        "image_uris": {code: images[service["service"]]
+                       for code, service in MODULE_C.items()},
+        "service_profiles": profiles,
+        # identity-service signs the access tokens; its keys are served through the internal ALB.
+        "common_environment": {
+            "JWT_ISSUER_URI": settings.issuer,
+            "JWT_JWK_SET_URI": f"http://{cluster['alb']['dns_name']}/oauth2/jwks",
+        },
+        "additional_kafka_read_topics": {},
+        "database_max_connections": 10,
+        "kafka_bootstrap_brokers": kafka["kafka_bootstrap_servers"],
+        "kafka_cluster_arn": "",
+        "kafka_security_group_id": kafka["kafka_security_group_id"],
+        "kafka_port": 9092,
+        "s3_prefix_list_id": None,
+        "vpc_endpoint_security_group_ids": [],
+        "alb_listener_arn": cluster["alb"]["listener_arn"],
+        "alb_security_group_id": cluster["alb"]["security_group_id"],
+        "target_group_arns": {},
+        "service_dependencies": {"classroom-service": ["attendance-service"]},
+        "log_retention_days": 30,
+        "log_kms_key_arn": None,
+        "alarm_topic_arn": None,
+        "ssm_prefix": f"/mentora/{settings.terraform_environment}/modulo-c",
+    }

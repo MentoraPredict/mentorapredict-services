@@ -66,7 +66,7 @@ SECRET_NAMES = (
     "keycloak/first-administrator-password", "rabbitmq/user", "rabbitmq/password",
     "rabbitmq/erlang-cookie", "n8n/encryption-key", "n8n/db-password")
 PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
-STEPS = 8
+STEPS = 9
 # A line of terraform apply about one resource. What follows it can hold identifiers.
 PROGRESS = re.compile(r"(?P<address>\S+): (?P<what>(Still )?(Creating|Modifying|Destroying|creating|"
                       r"modifying|destroying)\.\.\.|(Creation|Modifications|Destruction) complete)"
@@ -207,13 +207,18 @@ class Cloud:
 
     # --- Terraform ---------------------------------------------------------------------------
 
-    def terraform(self, layer: str, *args: str, on_line=None) -> str:
+    def terraform(self, layer: str, *args: str, on_line=None, network_host=False,
+                  hosts: dict | None = None) -> str:
         # The files Terraform writes belong to whoever runs the job.
         user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else "0:0"
         # A runner starts empty; on a machine, the providers are downloaded once and kept.
         cache = (["-v", "mp-tf-plugins:/plugins", "-e", "TF_PLUGIN_CACHE_DIR=/plugins"]
                  if WINDOWS else [])
-        command = ["docker", "run", "--rm", "--user", user, *cache,
+        # A tunnel listens on this machine: Linux needs its network and Windows host.docker.internal.
+        network = ["--network", "host"] if network_host else []
+        aliases = [item for name, address in (hosts or {}).items()
+                   for item in ("--add-host", f"{name}:{address}")]
+        command = ["docker", "run", "--rm", "--user", user, *network, *aliases, *cache,
                    "-e", "AWS_ACCESS_KEY_ID", "-e", "AWS_SECRET_ACCESS_KEY",
                    "-e", "AWS_SESSION_TOKEN", "-e", "TF_IN_AUTOMATION=1",
                    "-e", f"TF_DATA_DIR=/work/data/{layer}",
@@ -221,7 +226,7 @@ class Cloud:
                    "-w", f"/src/compositions/{layer}", TERRAFORM_IMAGE, *args]
         return self.command(command, f"terraform {args[0]} of {layer}", on_line=on_line)
 
-    def init(self, layer: str) -> None:
+    def init(self, layer: str, network_host=False, hosts: dict | None = None) -> None:
         if layer in self.initialized:
             return
         s = self.settings
@@ -231,24 +236,30 @@ class Cloud:
             *(["-lockfile=readonly"] if lock.is_file() else []),
             f"-backend-config=bucket={s.bucket}", f"-backend-config=key={layers.STATE_KEYS[layer]}",
             f"-backend-config=region={s.region}", "-backend-config=encrypt=true",
-            f"-backend-config=kms_key_id={s.key_alias}", "-backend-config=use_lockfile=true")
+            f"-backend-config=kms_key_id={s.key_alias}", "-backend-config=use_lockfile=true",
+            network_host=network_host, hosts=hosts)
         self.initialized.add(layer)
 
-    def outputs(self, layer: str) -> dict:
-        self.init(layer)
-        found = json.loads(self.terraform(layer, "output", "-json", "-no-color") or "{}")
+    def outputs(self, layer: str, network_host=False, hosts: dict | None = None) -> dict:
+        self.init(layer, network_host, hosts)
+        found = json.loads(self.terraform(
+            layer, "output", "-json", "-no-color",
+            network_host=network_host, hosts=hosts) or "{}")
         return {name: entry["value"] for name, entry in found.items()}
 
-    def apply(self, layer: str, variables: dict) -> dict:
-        self.init(layer)
+    def apply(self, layer: str, variables: dict, network_host=False,
+              hosts: dict | None = None) -> dict:
+        self.init(layer, network_host, hosts)
         say(f"Applying {layer}.")
         (self.work / f"{layer}.tfvars.json").write_text(json.dumps(variables), encoding="utf-8")
         self.terraform(layer, "plan", "-input=false", "-no-color",
-                       f"-var-file=/work/{layer}.tfvars.json", f"-out=/work/{layer}.tfplan")
-        check_plan(layer, json.loads(self.terraform(layer, "show", "-json", f"/work/{layer}.tfplan")))
+                       f"-var-file=/work/{layer}.tfvars.json", f"-out=/work/{layer}.tfplan",
+                       network_host=network_host, hosts=hosts)
+        check_plan(layer, json.loads(self.terraform(
+            layer, "show", "-json", f"/work/{layer}.tfplan")))
         self.terraform(layer, "apply", "-input=false", "-no-color", f"/work/{layer}.tfplan",
-                       on_line=self.report)
-        return self.outputs(layer)
+                       on_line=self.report, network_host=network_host, hosts=hosts)
+        return self.outputs(layer, network_host, hosts)
 
     def resources(self, layer: str) -> list[dict]:
         self.init(layer)
@@ -757,7 +768,7 @@ def configure_console(cloud: Cloud, bastion: str, alb_dns: str, secrets: dict,
 
 # --- Checks ----------------------------------------------------------------------------------
 
-def wait_for_services(cloud: Cloud, cluster: str, images: dict) -> None:
+def wait_for_services(cloud: Cloud, cluster: str, expected: dict) -> None:
     arns = cloud.aws("ecs", "list-services", "--cluster", cluster,
                      "--query", "serviceArns", "--output", "text").split()
     say(f"Waiting for {len(arns)} services to be stable.")
@@ -770,14 +781,14 @@ def wait_for_services(cloud: Cloud, cluster: str, images: dict) -> None:
     # One wait of ECS lasts ten minutes; a first start can need more.
     until("the services to be stable", stable, 900)
     # ECS rolls a failed deployment back and stays stable, so the running image is compared.
-    for service in ("identity-service", "keycloak"):
+    for service, image in expected.items():
         definition = cloud.aws("ecs", "describe-services", "--cluster", cluster,
                                "--services", service,
                                "--query", "services[0].taskDefinition", "--output", "text")
         running = cloud.aws("ecs", "describe-task-definition", "--task-definition", definition,
                             "--query", "taskDefinition.containerDefinitions[0].image",
                             "--output", "text")
-        if running != images[service]:
+        if running != image:
             raise DeployError(f"{service} was rolled back: read its stopped tasks and its log.")
 
 
@@ -788,6 +799,22 @@ def check_public_api(public_url: str) -> None:
         until(f"{path} through API Gateway",
               lambda path=path: request(public_url + path) is not None, 600, 10)
     say("The API and the sign-in of Keycloak answer through API Gateway.")
+
+
+def check_module_c(public_url: str) -> None:
+    """The authorizer answers 401 before the ALB, which proves the route is published.
+
+    The running image and the health of the target group already prove that AUL started.
+    """
+    def answers(path: str) -> bool:
+        try:
+            request(public_url + path)
+            return True
+        except urllib.error.HTTPError as error:
+            return error.code in (401, 403)
+
+    until("/v1/aulas through API Gateway", lambda: answers("/v1/aulas"), 600, 10)
+    say("The routes of Module C are published through API Gateway.")
 
 
 # --- Order -----------------------------------------------------------------------------------
@@ -815,6 +842,28 @@ def bastion_image(cloud: Cloud) -> str:
     return cloud.aws("ssm", "get-parameter", "--name",
                      "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64",
                      "--query", "Parameter.Value", "--output", "text")
+
+
+def deploy_module_c(cloud: Cloud, s, net: dict, instance: str, cluster: dict,
+                    kafka: dict, images: dict, bastion_security_group_id: str) -> dict:
+    """Layers 80 to 83 of Module C, in order, with the bastion where they cannot be reached."""
+    data = cloud.apply("80-modulo-c",
+                       layers.module_c_data(s, net, kafka, bastion_security_group_id))
+    network, host = to_tunnel()
+    # The databases only accept connections from inside the VPC.
+    with tunnel(cloud, instance, data["rds_address"], 5432, 15432):
+        cloud.apply("81-modulo-c-databases",
+                    layers.module_c_databases(s, host, 15432),
+                    network_host=bool(network))
+    # Kafka advertises the NLB name, so the tunnel keeps its port and the name is aliased to it.
+    # Only a Linux runner shares its network with the container, which is what the alias needs.
+    if not network:
+        raise DeployError("The Module C topics need host networking: run the deployment on Linux.")
+    broker, _, port = kafka["kafka_bootstrap_servers"].rpartition(":")
+    with tunnel(cloud, instance, broker, int(port), int(port)):
+        cloud.apply("82-modulo-c-topics", layers.module_c_topics(s, kafka["kafka_bootstrap_servers"]),
+                    network_host=True, hosts={broker: host})
+    return cloud.apply("83-modulo-c-ecs", layers.module_c_ecs(s, net, cluster, kafka, images))
 
 
 def apply_environment(cloud: Cloud, env) -> None:
@@ -875,7 +924,9 @@ def apply_environment(cloud: Cloud, env) -> None:
     public = edge(cluster["alb"])
 
     step(6, "Kafka, RabbitMQ, Eureka and n8n")
-    cloud.apply("62-brokers", layers.brokers(s, net, cluster, images["eureka-server"], secrets))
+    kafka = cloud.apply("62-brokers",
+                        layers.brokers(s, net, cluster, images["eureka-server"], secrets,
+                                       bastion["security_group_id"]))
     certificate = cloud.work / "rds-ca.pem"
     with urllib.request.urlopen(f"https://truststore.pki.rds.amazonaws.com/{s.region}/"
                                 f"{s.region}-bundle.pem", timeout=60) as response:
@@ -883,13 +934,26 @@ def apply_environment(cloud: Cloud, env) -> None:
     automation = cloud.apply("65-n8n", layers.n8n(s, net, bastion, cluster, n8n_image(), secrets,
                                                   "/work/rds-ca.pem", saved.get("n8n", "")))
 
-    step(7, "waiting for the services to be stable, up to 15 minutes")
-    wait_for_services(cloud, cluster["cluster_name"], images)
-    step(8, "institution, console of Keycloak and public check")
+    # Module C is promoted to QA first; production keeps its current layers until its network
+    # offers the three zones that 80-modulo-c requires.
+    module_c = {}
+    if not s.production:
+        step(7, "Module C: data, databases, topics and services")
+        module_c = deploy_module_c(cloud, s, net, instance, cluster, kafka, images,
+                                   bastion["security_group_id"])
+
+    step(8, "waiting for the services to be stable, up to 15 minutes")
+    expected = {name: images[name] for name in ("identity-service", "keycloak")}
+    expected.update({module_c["ecs_service_names"][service["service"]]: images[service["service"]]
+                     for service in layers.MODULE_C.values()} if module_c else {})
+    wait_for_services(cloud, cluster["cluster_name"], expected)
+    step(9, "institution, console of Keycloak and public check")
     load_institution_state(cloud, instance, identity, secrets)
     configure_console(cloud, instance, cluster["alb"]["dns_name"], secrets,
                       f"{public['public_url']}/v1/redirect-sign-ins/callback" if restore else "")
     check_public_api(public["public_url"])
+    if module_c:
+        check_module_c(public["public_url"])
     # Last: the environment already works if the account does not allow the backups.
     if s.production:
         cloud.apply("68-backups", layers.backups(s, [

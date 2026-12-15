@@ -1,4 +1,5 @@
 import importlib.util
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -35,7 +36,7 @@ def settings(name="qa"):
                            web_bucket="web")
 
 
-NET = {"vpc_id": "vpc-1", "subnet_ids_by_tier": {
+NET = {"vpc_id": "vpc-1", "vpc_cidr_block": "10.0.0.0/16", "subnet_ids_by_tier": {
     tier: [f"subnet-{tier}-a", f"subnet-{tier}-b"] for tier in ("aplicacion", "datos", "gestion")}}
 IDENTITY = {"database_address": "idn.db", "database_security_group_id": "sg-idn",
             "valkey_security_group_id": "sg-valkey", "valkey_secret_arn": "arn:valkey",
@@ -472,25 +473,35 @@ class OrderTest(unittest.TestCase):
         "67-keycloak-data": KEYCLOAK,
         "60-platform": {"cluster_name": "cluster", "task_security_group_ids": Secrets(),
                         "alb": {"arn": "arn:alb", "dns_name": "alb.internal",
+                                "listener_arn": "arn:listener",
                                 "security_group_id": "sg-alb"}},
         "70-edge": PUBLIC,
-        "62-brokers": {},
+        "62-brokers": {"kafka_bootstrap_servers": "nlb.internal:9092",
+                       "kafka_security_group_id": "sg-kafka"},
         "65-n8n": {},
         "68-backups": {},
+        "80-modulo-c": {"rds_address": "rds.internal", "rds_port": 5432},
+        "81-modulo-c-databases": {},
+        "82-modulo-c-topics": {},
+        "83-modulo-c-ecs": {"ecs_service_names": {
+            "classroom-service": "mp-stg-use1-classroom-service",
+            "attendance-service": "mp-stg-use1-attendance-service"}},
     }
 
     def applied(self, already=(), environment=None, restore=False):
         case = self
         self.variables = {}
+        self.options = {}
 
         class Fake(deploy.Cloud):
             applied = []
             existing = set(already)
 
-            def apply(self, layer, variables):
+            def apply(self, layer, variables, **options):
                 self.applied.append(layer + (" +keycloak" if "keycloak" in variables.get("services", {}) else ""))
                 self.existing.add(layer)
                 case.variables[layer] = variables
+                case.options[layer] = options
                 outputs = case.OUTPUTS[layer]
                 if layer in ("66-identity-data", "67-keycloak-data", "65-n8n"):
                     outputs = outputs | {"database_arn": f"arn:{layer}"}
@@ -503,11 +514,15 @@ class OrderTest(unittest.TestCase):
                     "replicate_secrets", "latest_backups",
                     "wait_for_bastion", "create_database_roles", "wait_for_services",
                     "load_institution_state", "configure_console", "check_public_api",
-                    "bastion_image"]
+                    "check_module_c", "bastion_image"]
         with tempfile.TemporaryDirectory() as temp:
             package = Path(temp) / "package.zip"
             package.write_bytes(b"zip")
-            with mock.patch.multiple(deploy, **{name: mock.DEFAULT for name in silenced}) as fakes:
+            with mock.patch.multiple(deploy, **{name: mock.DEFAULT for name in silenced}) as fakes, \
+                    mock.patch.object(deploy, "tunnel",
+                                      side_effect=lambda *args, **kwargs: contextlib.nullcontext()), \
+                    mock.patch.object(deploy, "to_tunnel",
+                                      return_value=(["--network", "host"], "127.0.0.1")):
                 fakes["resolve_images"].return_value = IMAGES
                 fakes["ensure_secrets"].return_value = (Secrets(), "key-id")
                 fakes["bastion_image"].return_value = "ami-1"
@@ -525,11 +540,34 @@ class OrderTest(unittest.TestCase):
     def test_a_first_start_goes_twice_through_the_platform(self):
         self.assertEqual(
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
-             "60-platform", "70-edge", "60-platform +keycloak", "70-edge", "62-brokers", "65-n8n"],
+             "60-platform", "70-edge", "60-platform +keycloak", "70-edge", "62-brokers", "65-n8n",
+             "80-modulo-c", "81-modulo-c-databases", "82-modulo-c-topics", "83-modulo-c-ecs"],
             self.applied())
 
-    def test_production_ends_with_backups_copied_to_the_recovery_region(self):
-        self.assertEqual("68-backups", self.applied(environment=settings("prod"))[-1])
+    def test_module_c_follows_the_brokers_and_reaches_them_through_the_tunnel(self):
+        self.applied()
+        self.assertTrue(self.options["81-modulo-c-databases"]["network_host"])
+        self.assertTrue(self.options["82-modulo-c-topics"]["network_host"])
+        self.assertEqual({"nlb.internal": "127.0.0.1"},
+                         self.options["82-modulo-c-topics"]["hosts"])
+        self.assertEqual("nlb.internal:9092", self.variables["82-modulo-c-topics"]
+                         ["kafka_bootstrap_brokers"])
+        self.assertEqual(15432, self.variables["81-modulo-c-databases"]["database_port"])
+        self.assertEqual(["AUL", "ATT"], self.variables["83-modulo-c-ecs"]["enabled_services"])
+        self.assertEqual("attendance-service-grpc", self.variables["83-modulo-c-ecs"]
+                         ["service_profiles"]["AUL"]["environment"]["ATT_GRPC_HOST"])
+
+    def test_module_c_opens_the_bastion_to_the_private_endpoints_it_tunnels(self):
+        self.applied()
+        self.assertEqual(["sg-bastion"],
+                         self.variables["80-modulo-c"]["postgres_client_security_group_ids"])
+        self.assertEqual("sg-bastion",
+                         self.variables["62-brokers"]["client_security_group_ids"]["bastion"])
+
+    def test_production_keeps_module_c_out_until_its_network_has_three_zones(self):
+        applied = self.applied(environment=settings("prod"))
+        self.assertNotIn("80-modulo-c", applied)
+        self.assertEqual("68-backups", applied[-1])
         self.assertEqual(["arn:66-identity-data", "arn:67-keycloak-data", "arn:65-n8n"],
                          self.variables["68-backups"]["database_arns"])
         self.assertEqual("us-west-2", self.variables["68-backups"]["copy_region"])
@@ -553,7 +591,8 @@ class OrderTest(unittest.TestCase):
     def test_later_runs_never_remove_keycloak_on_the_way(self):
         self.assertEqual(
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
-             "60-platform +keycloak", "70-edge", "62-brokers", "65-n8n"],
+             "60-platform +keycloak", "70-edge", "62-brokers", "65-n8n",
+             "80-modulo-c", "81-modulo-c-databases", "82-modulo-c-topics", "83-modulo-c-ecs"],
             self.applied(already=("60-platform", "70-edge")))
 
 

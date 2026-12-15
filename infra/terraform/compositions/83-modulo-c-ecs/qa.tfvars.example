@@ -26,6 +26,7 @@ service_profiles = {
   ATT = {
     port        = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
     target_cpu  = 60, target_memory = 70, db_pool_max = 5,
+    extra_ports = [{ name = "grpc", port = 9095, app_protocol = "grpc" }]
   }
 }
 common_environment = {
@@ -46,6 +47,7 @@ kafka_port              = 9092
 
 vpc_endpoint_security_group_ids = []
 alb_security_group_id           = null
+alb_listener_arn                = null
 target_group_arns               = {}
 service_dependencies            = {}
 

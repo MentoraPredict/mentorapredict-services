@@ -53,6 +53,11 @@ variable "service_profiles" {
     environment                       = optional(map(string), {})
     secrets                           = optional(map(string), {})
     health_check_grace_period_seconds = optional(number, 60)
+    extra_ports = optional(list(object({
+      name         = string
+      port         = number
+      app_protocol = optional(string, "tcp")
+    })), [])
   }))
 }
 variable "common_environment" {
@@ -96,6 +101,12 @@ variable "alb_security_group_id" {
   type     = string
   default  = null
   nullable = true
+}
+variable "alb_listener_arn" {
+  description = "Listener of the shared internal ALB. Null leaves the services without a public route."
+  type        = string
+  default     = null
+  nullable    = true
 }
 variable "target_group_arns" {
   type    = map(string)

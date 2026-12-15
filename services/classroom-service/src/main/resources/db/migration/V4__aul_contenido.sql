@@ -70,4 +70,4 @@ CREATE POLICY aislamiento_institucion ON aul.actividad_hora
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON aul.actividad_hora, aul.actividad_tenant TO svc_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON aul.actividad_hora, aul.actividad_tenant TO ${runtimeRole};
