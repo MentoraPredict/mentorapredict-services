@@ -212,6 +212,7 @@ jobs:
       - name: Crear el estado de Terraform y los repositorios de imágenes
         env:
           ENTORNO: qa
+          MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -262,7 +263,26 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y skopeo
           fi
+      - name: Registrar si B está habilitado en el laboratorio
+        if: ${{ matrix.service == 'people-service' || matrix.service == 'academic-service' }}
+        env:
+          SERVICE: ${{ matrix.service }}
+          LAB: ${{ matrix.lab }}
+          B_ENABLED: ${{ vars.MODULE_B_DEPLOY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/b-selection"
+          if [ "${B_ENABLED,,}" = true ]; then state=enabled; else state=disabled; fi
+          touch "$RUNNER_TEMP/b-selection/$SERVICE.$LAB.$state"
+      - name: Guardar selección de B
+        if: ${{ matrix.service == 'people-service' || matrix.service == 'academic-service' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publication-selection-${{ matrix.service }}-${{ matrix.lab }}-${{ github.sha }}
+          path: ${{ runner.temp }}/b-selection/*
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar la imagen en ECR
+        if: ${{ (matrix.service != 'people-service' && matrix.service != 'academic-service') || vars.MODULE_B_DEPLOY == 'true' }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -282,6 +302,7 @@ jobs:
             --evidence "$RUNNER_TEMP/publication/$SERVICE.$LAB.json"
       # There is no evidence when the laboratory was skipped.
       - name: Guardar la evidencia de publicación
+        if: ${{ (matrix.service != 'people-service' && matrix.service != 'academic-service') || vars.MODULE_B_DEPLOY == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: publication-${{ matrix.service }}-${{ matrix.lab }}-${{ github.sha }}
@@ -337,6 +358,10 @@ jobs:
           ENTORNO: qa
           MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
           MODULE_B_CONFIG: ${{ secrets.MODULE_B_CONFIG }}
+          MODULE_B_STATE_BUCKET: ${{ vars.MODULE_B_STATE_BUCKET }}
+          MODULE_B_STATE_KMS_KEY_ARN: ${{ vars.MODULE_B_STATE_KMS_KEY_ARN }}
+          MODULE_B_STATE_ROLE_ARN: ${{ vars.MODULE_B_STATE_ROLE_ARN }}
+          MODULE_B_STATE_RECOVERY_ROLE_ARN: ${{ vars.MODULE_B_STATE_RECOVERY_ROLE_ARN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -426,6 +451,10 @@ jobs:
           ENTORNO: prod
           MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
           MODULE_B_CONFIG: ${{ secrets.MODULE_B_CONFIG }}
+          MODULE_B_STATE_BUCKET: ${{ vars.MODULE_B_STATE_BUCKET }}
+          MODULE_B_STATE_KMS_KEY_ARN: ${{ vars.MODULE_B_STATE_KMS_KEY_ARN }}
+          MODULE_B_STATE_ROLE_ARN: ${{ vars.MODULE_B_STATE_ROLE_ARN }}
+          MODULE_B_STATE_RECOVERY_ROLE_ARN: ${{ vars.MODULE_B_STATE_RECOVERY_ROLE_ARN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -519,6 +548,11 @@ jobs:
             missing=0
             for service in $(jq -r '.[]' <<< "$SERVICES"); do
               if ! compgen -G "$RUNNER_TEMP/publications/$service.*.json" > /dev/null; then
+                if { [ "$service" = people-service ] || [ "$service" = academic-service ]; } &&
+                   compgen -G "$RUNNER_TEMP/publications/$service.*.disabled" > /dev/null &&
+                   ! compgen -G "$RUNNER_TEMP/publications/$service.*.enabled" > /dev/null; then
+                  continue
+                fi
                 echo "::error::Ningún laboratorio recibió $service: en alguno ponga PERMITIR_DESPLIEGUE_AWS en true, inícielo, actualice sus credenciales y vuelva a ejecutar todos los trabajos."
                 missing=1
               fi

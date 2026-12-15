@@ -52,6 +52,116 @@ class Secrets(dict):
         return f"arn:{name}"
 
 
+class IsolatedBackendTest(unittest.TestCase):
+    def setUp(self):
+        self.cloud = mock.Mock()
+        self.cloud.settings = settings()
+        self.cloud.hide.side_effect = lambda value: value
+        self.env = {"MODULE_B_STATE_BUCKET": "separate-b-state",
+                    "MODULE_B_STATE_KMS_KEY_ARN": "arn:aws:kms:us-east-1:111111111111:key/b-key",
+                    "MODULE_B_STATE_ROLE_ARN": "arn:aws:iam::111111111111:role/b-state",
+                    "MODULE_B_STATE_RECOVERY_ROLE_ARN": "arn:aws:iam::111111111111:role/b-recovery"}
+        role = self.env["MODULE_B_STATE_ROLE_ARN"]
+        recovery = self.env["MODULE_B_STATE_RECOVERY_ROLE_ARN"]
+        self.roles = [recovery, role]
+        resources = ["arn:aws:s3:::separate-b-state", "arn:aws:s3:::separate-b-state/*"]
+        self.bucket_policy = {"Statement": [
+            {"Effect": "Deny", "Principal": "*", "Action": "s3:*", "Resource": resources,
+             "Condition": {"StringNotEquals": {"aws:PrincipalArn": self.roles}}},
+            {"Effect": "Deny", "Principal": "*", "Action": "s3:*", "Resource": resources,
+             "Condition": {"Bool": {"aws:SecureTransport": "false"}}}]}
+        self.key_policy = {"Statement": [
+            {"Effect": "Deny", "Principal": "*", "Action": "kms:*", "Resource": "*",
+             "Condition": {"StringNotEquals": {"aws:PrincipalArn": self.roles}}}]}
+        self.replies = {
+            ("sts", "get-caller-identity"): {"Account": ACCOUNT, "Arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/b-state/test"},
+            ("s3api", "get-bucket-location"): {"LocationConstraint": None},
+            ("s3api", "get-bucket-versioning"): {"Status": "Enabled"},
+            ("s3api", "get-public-access-block"): {"PublicAccessBlockConfiguration": {
+                name: True for name in ("BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets")}},
+            ("s3api", "get-bucket-encryption"): {"ServerSideEncryptionConfiguration": {"Rules": [
+                {"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "aws:kms", "KMSMasterKeyID": self.env["MODULE_B_STATE_KMS_KEY_ARN"]}, "BucketKeyEnabled": True}]}},
+            ("s3api", "get-bucket-policy"): {"Policy": json.dumps(self.bucket_policy)},
+            ("kms", "describe-key"): {"KeyMetadata": {"Arn": self.env["MODULE_B_STATE_KMS_KEY_ARN"],
+                                                        "KeyState": "Enabled", "KeyManager": "CUSTOMER"}},
+            ("kms", "get-key-policy"): {"Policy": json.dumps(self.key_policy)},
+        }
+        def aws(*args):
+            if args[:2] == ("sts", "get-caller-identity"):
+                return json.dumps({"Account": ACCOUNT, "Arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/deploy/session"})
+            if args[:2] == ("kms", "describe-key"):
+                return f"arn:aws:kms:us-east-1:{ACCOUNT}:key/shared"
+            if args[:2] == ("sts", "assume-role"):
+                return json.dumps({"Credentials": {"AccessKeyId": "test-id", "SecretAccessKey": "test-secret", "SessionToken": "test-token"}})
+            if args[:2] == ("iam", "simulate-principal-policy"):
+                actions = args[args.index("--action-names") + 1:args.index("--resource-arns")]
+                return json.dumps({"EvaluationResults": [{"EvalDecision": "allowed"} for _ in actions]})
+            raise AssertionError(args)
+        self.cloud.aws.side_effect = aws
+        self.cloud.command.side_effect = lambda args, *a, **kw: json.dumps(self.replies[tuple(args[4:6])])
+
+    def test_accepts_separate_verified_boundary(self):
+        result = deploy.validate_module_b_state_backend(self.cloud, self.env)
+        self.assertEqual(result["bucket"], self.env["MODULE_B_STATE_BUCKET"])
+        self.assertEqual(result["role_arn"], self.env["MODULE_B_STATE_ROLE_ARN"])
+        self.cloud.apply.assert_not_called()
+
+    def test_rejects_missing_and_shared_configuration(self):
+        for key, value in (("MODULE_B_STATE_BUCKET", ""), ("MODULE_B_STATE_BUCKET", "state"),
+                           ("MODULE_B_STATE_KMS_KEY_ARN", "arn:aws:kms:us-east-1:111111111111:key/shared"),
+                           ("MODULE_B_STATE_ROLE_ARN", "arn:aws:iam::111111111111:role/deploy"),
+                           ("MODULE_B_STATE_RECOVERY_ROLE_ARN", self.env["MODULE_B_STATE_ROLE_ARN"])):
+            with self.subTest(key=key, value=value), self.assertRaises(deploy.DeployError):
+                deploy.validate_module_b_state_backend(self.cloud, self.env | {key: value})
+        self.cloud.apply.assert_not_called()
+
+    def test_rejects_insecure_configuration_or_policies(self):
+        for key, value in ((('s3api', 'get-bucket-versioning'), {"Status": "Suspended"}),
+                           (('s3api', 'get-public-access-block'), {"PublicAccessBlockConfiguration": {}}),
+                           (('s3api', 'get-bucket-encryption'), {"ServerSideEncryptionConfiguration": {"Rules": []}}),
+                           (('s3api', 'get-bucket-policy'), {"Policy": json.dumps({"Statement": []})}),
+                           (('kms', 'get-key-policy'), {"Policy": json.dumps({"Statement": []})})):
+            with self.subTest(key=key):
+                previous = self.replies[key]
+                self.replies[key] = value
+                with self.assertRaises(deploy.DeployError):
+                    deploy.validate_module_b_state_backend(self.cloud, self.env)
+                self.replies[key] = previous
+        self.cloud.apply.assert_not_called()
+
+    def test_rejects_missing_state_role_permissions(self):
+        previous = self.cloud.aws.side_effect
+        def denied(*args):
+            if args[:2] == ("iam", "simulate-principal-policy"):
+                return json.dumps({"EvaluationResults": [{"EvalDecision": "implicitDeny"}]})
+            return previous(*args)
+        self.cloud.aws.side_effect = denied
+        with self.assertRaisesRegex(deploy.DeployError, "lacks required"):
+            deploy.validate_module_b_state_backend(self.cloud, self.env)
+        self.cloud.apply.assert_not_called()
+
+    def test_only_79_uses_verified_backend_and_assumed_role(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cloud = deploy.Cloud(settings(), Path(temp))
+            cloud.module_b_backend = {"bucket": "separate-b-state", "key_arn": "arn:key:b", "role_arn": "arn:role:b"}
+            with mock.patch.object(cloud, "terraform") as terraform:
+                cloud.init("79-modulo-b-databases")
+                args = terraform.call_args.args
+                self.assertIn("-backend-config=bucket=separate-b-state", args)
+                self.assertIn("-backend-config=kms_key_id=arn:key:b", args)
+                self.assertIn("-backend-config=use_lockfile=true", args)
+                self.assertIn("arn:role:b", (Path(temp) / "module-b-backend.tfbackend").read_text())
+                cloud.init("40-network")
+                self.assertIn("-backend-config=bucket=state", terraform.call_args.args)
+
+    def test_79_refuses_initialization_without_verified_backend(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cloud = deploy.Cloud(settings(), Path(temp))
+            with mock.patch.object(cloud, "terraform") as terraform, self.assertRaises(deploy.DeployError):
+                cloud.init("79-modulo-b-databases")
+            terraform.assert_not_called()
+
+
 class ModuleBGuardTest(unittest.TestCase):
     def test_invalid_request_is_blocked_before_mutations(self):
         cloud = mock.Mock()
@@ -80,11 +190,33 @@ class ModuleBGuardTest(unittest.TestCase):
         cloud.settings = settings()
         cloud.resources.return_value = []
         cloud.find.return_value = None
-        deploy.ensure_repositories(cloud)
+        deploy.ensure_repositories(cloud, module_b_enabled=True)
         variables = cloud.apply.call_args.args[1]
         self.assertTrue({"people-service", "academic-service"} <= set(variables["repositories"]))
         self.assertNotIn("people-service", layers.IMAGE_SOURCES)
         self.assertNotIn("academic-service", layers.IMAGE_SOURCES)
+
+    def test_disabled_b_does_not_create_its_repositories_or_remove_existing_ones(self):
+        cloud = mock.Mock()
+        cloud.settings = settings()
+        cloud.resources.return_value = []
+        cloud.find.return_value = None
+        deploy.ensure_repositories(cloud)
+        names = set(cloud.apply.call_args.args[1]["repositories"])
+        self.assertNotIn("people-service", names)
+        self.assertNotIn("academic-service", names)
+        cloud.resources.return_value.append({"type": "aws_ecr_repository", "index": "people-service"})
+        deploy.ensure_repositories(cloud)
+        self.assertIn("people-service", cloud.apply.call_args.args[1]["repositories"])
+
+    def test_workflow_records_b_selection_in_each_publication_job(self):
+        workflow = (deploy.ROOT / ".github/workflows/cd.yml").read_text(encoding="utf-8")
+        publish = workflow.split("\n  publish:\n", 1)[1].split("\n  deploy:\n", 1)[0]
+        self.assertIn("name: Registrar si B está habilitado en el laboratorio", publish)
+        self.assertIn("publication-selection-${{ matrix.service }}-${{ matrix.lab }}", publish)
+        self.assertIn("vars.MODULE_B_DEPLOY == 'true'", publish)
+        self.assertIn('"$RUNNER_TEMP/publications/$service.*.disabled"', workflow)
+        self.assertIn('"$RUNNER_TEMP/publications/$service.*.enabled"', workflow)
 
     def test_enabled_preflight_checks_secrets_permissions_and_digests(self):
         import test_module_b_preflight
@@ -127,9 +259,11 @@ class ModuleBGuardTest(unittest.TestCase):
         cloud.apply.assert_not_called()
         fixture.authority["write_enabled"] = False
         with mock.patch.object(deploy.urllib.request, "urlopen") as urlopen, \
-                self.assertRaises(deploy.DeployError):
+                mock.patch.object(deploy, "same_source", return_value=True):
             urlopen.return_value.__enter__.return_value = response
-            deploy.prepare_module_b(cloud, env)
+            self.assertEqual(deploy.prepare_module_b(cloud, env), config)
+        with self.assertRaises(deploy.module_b.PreflightError):
+            deploy.module_b.validate_authority(fixture.authority)
         cloud.apply.assert_not_called()
         fixture.authority["write_enabled"] = True
         def kms_denied(*args):
@@ -164,8 +298,12 @@ class ModuleBGuardTest(unittest.TestCase):
         cloud.hide.side_effect = lambda value: value
         cloud.command.return_value = "0"
         with mock.patch.object(deploy.module_b, "validate"), self.assertRaises(deploy.DeployError):
-            deploy.verify_module_b_counter(cloud, {"crypto_secret_arn": "crypto", "master_secret_arn": "master",
+            deploy.verify_module_b_counter(cloud, {"crypto_secret_arn": "crypto",
+                                                    "service_secret_arns": {"PEO": {"migration": "migration"}},
                                                     "database_host": "db.example.org"}, 5432)
+        self.assertEqual([mock.call("crypto"), mock.call("migration")], cloud.read_secret.call_args_list)
+        self.assertIn("peo_migrator", cloud.command.call_args.args[0])
+        self.assertIn("usos < limite", cloud.command.call_args.kwargs["stdin"])
         cloud.apply.assert_not_called()
 
     def test_shared_platform_mismatch_is_rejected(self):
@@ -216,11 +354,38 @@ class ModuleBGuardTest(unittest.TestCase):
                 mock.patch.object(deploy, "Cloud", return_value=cloud), \
                 mock.patch.object(deploy, "check_account"), \
                 mock.patch.object(deploy, "prepare_module_b", return_value=config), \
+                mock.patch.object(deploy, "validate_module_b_state_backend", return_value={"verified": True}), \
                 mock.patch.object(deploy, "ensure_state"), \
                 mock.patch.object(deploy, "apply_environment") as apply, \
                 mock.patch.object(deploy, "report_deployed"):
             self.assertEqual(0, deploy.main(["apply"]))
             self.assertIs(apply.call_args.args[2], config)
+
+    def test_backend_failure_stops_before_any_state_or_apply(self):
+        cloud = mock.Mock()
+        with mock.patch.dict(os.environ, {"MODULE_B_DEPLOY": "true"}, clear=True), \
+                mock.patch.object(deploy, "settings_from", return_value=settings()), \
+                mock.patch.object(deploy, "Cloud", return_value=cloud), \
+                mock.patch.object(deploy, "check_account"), \
+                mock.patch.object(deploy, "prepare_module_b", return_value={"ok": True}), \
+                mock.patch.object(deploy, "validate_module_b_state_backend", side_effect=deploy.DeployError("unsafe")), \
+                mock.patch.object(deploy, "ensure_state") as state, \
+                mock.patch.object(deploy, "apply_environment") as apply:
+            self.assertEqual(1, deploy.main(["apply"]))
+            state.assert_not_called()
+            apply.assert_not_called()
+
+    def test_registry_rejects_b_in_production_and_invalid_flags(self):
+        for flag, environment in (("true", settings("prod")), (" true ", settings())):
+            with self.subTest(flag=flag), mock.patch.dict(os.environ, {"MODULE_B_DEPLOY": flag}, clear=True), \
+                    mock.patch.object(deploy, "settings_from", return_value=environment), \
+                    mock.patch.object(deploy, "Cloud", return_value=mock.Mock()), \
+                    mock.patch.object(deploy, "check_account"), \
+                    mock.patch.object(deploy, "ensure_state") as state, \
+                    mock.patch.object(deploy, "ensure_repositories") as repositories:
+                self.assertEqual(1, deploy.main(["registry"]))
+                state.assert_not_called()
+                repositories.assert_not_called()
 
     def test_b_compositions_run_in_order_and_stop_on_failure(self):
         config = {
@@ -249,7 +414,9 @@ class ModuleBGuardTest(unittest.TestCase):
                 with mock.patch.object(deploy, "WINDOWS", False), \
                         mock.patch.object(deploy, "tunnel", return_value=nullcontext()), \
                         mock.patch.object(deploy, "verify_module_b_tls"), \
-                        mock.patch.object(deploy, "verify_module_b_counter"), \
+                        mock.patch.object(deploy, "migrate_module_b"), \
+                        mock.patch.object(deploy, "verify_module_b_counter", return_value=cloud.read_secret.return_value), \
+                        mock.patch.object(deploy, "snapshot_module_b_tasks", return_value={}), \
                         mock.patch.object(deploy, "verify_module_b_ready") as ready:
                     if failure:
                         with self.assertRaises(deploy.DeployError):
@@ -260,6 +427,80 @@ class ModuleBGuardTest(unittest.TestCase):
                     order = ["77-modulo-b-security", "79-modulo-b-databases", "84-modulo-b-ecs"]
                     self.assertEqual(calls, order if failure is None else order[:order.index(failure) + 1])
                     self.assertEqual(ready.call_count, 1 if failure is None else 0)
+
+    def test_invalid_authority_stops_after_databases_before_ecs(self):
+        config = {
+            "execution_role_arns": {"PEO": "arn:aws:iam::111111111111:role/peo", "ACA": "arn:aws:iam::111111111111:role/aca"},
+            "task_role_arns": {"PEO": "arn:peo", "ACA": "arn:aca"},
+            "service_secret_arns": {"PEO": {"runtime": "p1", "migration": "p2"}, "ACA": {"runtime": "a1", "migration": "a2"}},
+            "crypto_secret_arn": "crypto", "master_secret_arn": "master", "database_host": "db.example.org",
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            cloud = mock.Mock()
+            cloud.settings, cloud.work = settings(), Path(temp)
+            cloud.apply.return_value = {"service_configuration": {"PEO": {}, "ACA": {}}}
+            with mock.patch.object(deploy, "WINDOWS", False), \
+                    mock.patch.object(deploy, "tunnel", return_value=__import__("contextlib").nullcontext()), \
+                    mock.patch.object(deploy, "verify_module_b_tls"), \
+                    mock.patch.object(deploy, "migrate_module_b"), \
+                    mock.patch.object(deploy, "verify_module_b_counter", side_effect=deploy.DeployError("disabled")), \
+                    self.assertRaises(deploy.DeployError):
+                deploy.deploy_module_b(cloud, config, "bastion")
+            self.assertEqual(["77-modulo-b-security", "79-modulo-b-databases"],
+                             [call.args[0] for call in cloud.apply.call_args_list])
+
+    def test_migrations_run_both_scanned_images_with_tls_and_no_password_arguments(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cloud = mock.Mock()
+            cloud.settings, cloud.work = settings(), Path(temp)
+            cloud.aws.return_value = "synthetic-token"
+            cloud.hide.side_effect = lambda value: value
+            cloud.read_secret.return_value = json.dumps({"password": "synthetic-password"})
+            config = {"database_host": "db.example.org",
+                      "image_digests": {code: "sha256:" + "a" * 64 for code in ("PEO", "ACA")},
+                      "service_secret_arns": {code: {"migration": code} for code in ("PEO", "ACA")}}
+            deploy.migrate_module_b(cloud, config, 15432)
+            runs = [c for c in cloud.command.call_args_list if c.args[1].startswith("Run ")]
+            self.assertEqual(["Run PEO Flyway migrations", "Run ACA Flyway migrations"], [c.args[1] for c in runs])
+            for call in runs:
+                self.assertIn("sslmode=verify-full", call.kwargs["env"]["DB_MIGRATION_URL"])
+                self.assertNotIn("synthetic-password", str(call.args[0]))
+                self.assertIn("--read-only", call.args[0])
+
+    def test_failed_first_migration_does_not_start_second(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cloud = mock.Mock(settings=settings(), work=Path(temp))
+            cloud.aws.return_value = "synthetic-token"
+            cloud.hide.side_effect = lambda value: value
+            cloud.read_secret.return_value = json.dumps({"password": "synthetic-password"})
+            def command(args, what, **kwargs):
+                if what == "Run PEO Flyway migrations":
+                    raise deploy.DeployError("migration failed")
+                return ""
+            cloud.command.side_effect = command
+            config = {"database_host": "db.example.org",
+                      "image_digests": {code: "sha256:" + "a" * 64 for code in ("PEO", "ACA")},
+                      "service_secret_arns": {code: {"migration": code} for code in ("PEO", "ACA")}}
+            with self.assertRaises(deploy.DeployError):
+                deploy.migrate_module_b(cloud, config, 15432)
+            self.assertNotIn("Run ACA Flyway migrations", [call.args[1] for call in cloud.command.call_args_list])
+
+    def test_failed_migration_stops_before_authority_and_ecs(self):
+        config = {"execution_role_arns": {"PEO": "a", "ACA": "b"},
+                  "task_role_arns": {"PEO": "a", "ACA": "b"}, "service_secret_arns": {},
+                  "crypto_secret_arn": "crypto", "master_secret_arn": "master", "database_host": "db.example.org"}
+        with tempfile.TemporaryDirectory() as temp:
+            cloud = mock.Mock(settings=settings(), work=Path(temp))
+            with mock.patch.object(deploy, "WINDOWS", False), \
+                    mock.patch.object(deploy, "tunnel", return_value=__import__("contextlib").nullcontext()), \
+                    mock.patch.object(deploy, "verify_module_b_tls"), \
+                    mock.patch.object(deploy, "migrate_module_b", side_effect=deploy.DeployError("migration failed")), \
+                    mock.patch.object(deploy, "verify_module_b_counter") as counter, \
+                    self.assertRaises(deploy.DeployError):
+                deploy.deploy_module_b(cloud, config, "bastion")
+            counter.assert_not_called()
+            self.assertEqual(["77-modulo-b-security", "79-modulo-b-databases"],
+                             [call.args[0] for call in cloud.apply.call_args_list])
 
 
 def platform(public=None, name="qa"):
