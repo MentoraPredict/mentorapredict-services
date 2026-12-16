@@ -198,11 +198,16 @@ advisories, then change the version and the digest together.
 | Gate | Where | Blocks |
 | --- | --- | --- |
 | Repository secrets | `ci.yml` (pull requests and reusable calls) | Any secret in the files tracked by Git |
-| Image vulnerabilities | `cd.yml`, before the archive is uploaded | `HIGH` or `CRITICAL` with a fix available |
+| Image vulnerabilities | `cd.yml`, before the archive is uploaded | Nothing: it warns about `HIGH` or `CRITICAL` with a fix available |
 | Image secrets | Same step, including the image configuration | Any secret |
 
-The gates fail closed: if Trivy cannot finish, the job fails. The vulnerability
-database changes every day, so an image that passed can be blocked later.
+The gates fail closed: if Trivy cannot finish, the job fails.
+
+`cd.yml` passes `--report-only-vulnerabilities`: the image vulnerabilities do not
+stop the delivery. They appear in the log, as a warning of the run, in the job
+summary and in the reports, and whoever owns the service reviews and fixes them.
+The vulnerability database changes every day, so an image without findings can
+have them later. Without that option the script blocks on them.
 `ci.yml` also runs `selftest`, which gives both gates input they must block.
 
 To consume the OCI archive, the script extracts it, checks that its root digest
@@ -235,7 +240,7 @@ False positives or temporarily accepted risks go in
   optional; without it the exception applies to every file, so use it whenever
   possible.
 - `expired_at` can be at most 90 days after the day of the scan. From that date
-  the entry is not applied and the finding blocks again. Renewing it needs a
+  the entry is not applied and the finding is reported again. Renewing it needs a
   change to this file.
 - A missing field, an unknown field, invalid JSON or a longer duration stops the
   scan with an error.
