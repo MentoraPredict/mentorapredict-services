@@ -31,8 +31,19 @@
  * record. In the application layer use it through this interface, which needs no framework.
  *
  * <p>It denies when there is no authenticated user with {@code tid} and {@code sub}, when
- * identity-service does not answer in about two seconds and nothing fresh is remembered, and when
- * the answer cannot be read. It reads the security context of the current thread.
+ * identity-service does not answer and nothing fresh is remembered, and when the answer cannot be
+ * read. It reads the security context of the current thread.
+ *
+ * <h2>When identity-service fails</h2>
+ *
+ * <ul>
+ *   <li>Timeout: 1 second to connect and 2 seconds for the whole answer.
+ *   <li>Retry: one more attempt, 100 ms later, after no connection, no answer in time or a 5xx. A
+ *       question can therefore wait a little over 4 seconds.
+ *   <li>Circuit breaker: when half of the last 10 queries (5 at least) failed, it denies without
+ *       asking for 10 seconds; then 2 queries try the service again. A 401, 403 or 404 is an answer
+ *       and does not count.
+ * </ul>
  *
  * <h2>Seeing a change at once</h2>
  *

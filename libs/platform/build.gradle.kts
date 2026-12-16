@@ -51,4 +51,8 @@ dependencies {
     implementation("org.springframework:spring-jdbc")
     // Only the API: without the OpenTelemetry agent it does nothing.
     implementation("io.opentelemetry:opentelemetry-api")
+    // Retry and circuit breaker of the permission query. Not compileOnly, so that a service that
+    // turns permissions on does not have to declare them.
+    implementation(libs.resilience4j.circuitbreaker)
+    implementation(libs.resilience4j.retry)
 }
