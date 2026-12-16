@@ -36,6 +36,7 @@ module "n8n" {
   db_password_version       = var.db_password_version
   db_ca_certificate         = file(var.db_ca_certificate_file)
   bastion_security_group_id = var.bastion_security_group_id
+  broker_security_group_id  = var.broker_security_group_id
   desired_count             = var.desired_count
   db_snapshot_identifier    = var.db_snapshot_identifier
 }

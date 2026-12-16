@@ -121,6 +121,12 @@ variable "bastion_security_group_id" {
   type        = string
 }
 
+variable "broker_security_group_id" {
+  description = "Security group of the internal load balancer of the brokers, to reach RabbitMQ. Null while there are no brokers."
+  type        = string
+  default     = null
+}
+
 variable "log_retention_days" {
   type    = number
   default = 30

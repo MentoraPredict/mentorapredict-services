@@ -2,11 +2,18 @@
 
     python infra/local/n8n/flows.py import
     python infra/local/n8n/flows.py export
+    python infra/local/n8n/flows.py queues <instance id of the RabbitMQ broker>
+    python infra/local/n8n/flows.py try <instance id of the RabbitMQ broker>
 
 It talks to the web API of n8n, so it works the same with the local n8n and with the one in AWS
 through its tunnel: set N8N_URL for the latter. Secrets never pass through this script: their
 credentials are created empty and are filled in the editor. A credential that already exists is
 left as it is.
+
+The last two actions are for AWS, where RabbitMQ publishes no management port: they run its command
+line tool inside the broker through Session Manager (AWS CLI, region from AWS_REGION). "queues"
+declares the queues the flows need and "try" publishes the simulated notice. The user and password
+of RabbitMQ stay on the instance.
 """
 
 import base64
@@ -16,6 +23,8 @@ import json
 import os
 import re
 import secrets
+import shlex
+import subprocess
 import sys
 import time
 import urllib.error
@@ -160,18 +169,79 @@ def declare_queue(name: str, arguments: dict) -> None:
         pass
 
 
-def create_queues(flow: dict) -> None:
-    """A trigger whose queue is missing is not published. Only for the local RabbitMQ."""
+def queues_of(flow: dict) -> dict[str, dict]:
+    """The queues a flow needs, each with its arguments besides the quorum type."""
+    queues = {}
     for node in flow["nodes"]:
         if node["type"] == "n8n-nodes-base.rabbitmqTrigger":
             queue = node["parameters"]["queue"]
-            declare_queue(queue, {})
+            queues[queue] = {}
             # What waits a minute here goes back to the queue.
-            declare_queue(f"{queue}.retry.1m", {
+            queues[f"{queue}.retry.1m"] = {
                 "x-message-ttl": 60000, "x-dead-letter-exchange": "",
-                "x-dead-letter-routing-key": queue})
+                "x-dead-letter-routing-key": queue}
             # The dead letter queue of the service keeps 14 days (DOC-ARQ-05).
-            declare_queue(f"q.{queue.split('.')[1]}.dlq", {"x-message-ttl": 14 * 86400 * 1000})
+            queues[f"q.{queue.split('.')[1]}.dlq"] = {"x-message-ttl": 14 * 86400 * 1000}
+    return queues
+
+
+def create_queues(flow: dict) -> None:
+    """A trigger whose queue is missing is not published. Only for the local RabbitMQ."""
+    for name, arguments in queues_of(flow).items():
+        declare_queue(name, arguments)
+
+
+def admin_command(*arguments: str) -> str:
+    """rabbitmqadmin with the user of the broker, which only its container knows."""
+    return ('rabbitmqadmin --non-interactive -u "$RABBITMQ_DEFAULT_USER" '
+            '-p "$RABBITMQ_DEFAULT_PASS" ' + shlex.join(arguments))
+
+
+def in_broker(commands: list[str]) -> str:
+    """A shell line for the host of the broker that runs the commands in its container."""
+    return ("docker exec $(docker ps -qf label=com.amazonaws.ecs.container-name=rabbitmq) "
+            "sh -c " + shlex.quote(" && ".join(commands)))
+
+
+def declarations() -> list[str]:
+    queues = {}
+    for file in sorted(FLOWS.glob("*.json")):
+        queues |= queues_of(json.loads(file.read_text(encoding="utf-8")))
+    return [admin_command("declare", "queue", "--name", name, "--type", "quorum", "--durable",
+                          "true", "--arguments", json.dumps(arguments))
+            for name, arguments in queues.items()]
+
+
+def simulated_notice() -> list[str]:
+    notice = json.loads(Path(__file__).with_name("invitation-notice.json")
+                        .read_text(encoding="utf-8"))
+    return [admin_command("publish", "message", "--routing-key", "q.itg.avisar-invitacion",
+                          "--payload", json.dumps(notice), "--properties", '{"delivery_mode": 2}')]
+
+
+def aws(*arguments: str) -> str:
+    command = ["aws", "--region", os.environ.get("AWS_REGION") or "us-east-1", *arguments]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode:
+        sys.exit(result.stderr.strip())
+    return result.stdout
+
+
+def run_on_broker(instance: str, commands: list[str]) -> None:
+    sent = json.loads(aws(
+        "ssm", "send-command", "--instance-ids", instance, "--document-name",
+        "AWS-RunShellScript", "--parameters", json.dumps({"commands": [in_broker(commands)]})))
+    identifier = sent["Command"]["CommandId"]
+    for _ in range(60):
+        time.sleep(3)
+        state = json.loads(aws("ssm", "list-command-invocations", "--command-id", identifier,
+                               "--details"))["CommandInvocations"]
+        if state and state[0]["Status"] not in ("Pending", "InProgress", "Delayed"):
+            print(state[0]["CommandPlugins"][0]["Output"].strip())
+            if state[0]["Status"] != "Success":
+                sys.exit(f"The command on the broker ended as {state[0]['Status']}.")
+            return
+    sys.exit("The broker did not answer in three minutes.")
 
 
 def import_flows() -> None:
@@ -233,10 +303,15 @@ def export_flows() -> None:
 
 
 if __name__ == "__main__":
-    actions = {"import": import_flows, "export": export_flows}
-    if len(sys.argv) != 2 or sys.argv[1] not in actions:
-        sys.exit("Use: flows.py import | export")
-    try:
-        actions[sys.argv[1]]()
-    except ApiError as error:
-        sys.exit(str(error))
+    local_actions = {"import": import_flows, "export": export_flows}
+    broker_actions = {"queues": declarations, "try": simulated_notice}
+    if len(sys.argv) == 3 and sys.argv[1] in broker_actions:
+        run_on_broker(sys.argv[2], broker_actions[sys.argv[1]]())
+        print("Done.")
+    elif len(sys.argv) == 2 and sys.argv[1] in local_actions:
+        try:
+            local_actions[sys.argv[1]]()
+        except ApiError as error:
+            sys.exit(str(error))
+    else:
+        sys.exit("Use: flows.py import | export | queues <instance id> | try <instance id>")
