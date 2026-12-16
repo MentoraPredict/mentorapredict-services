@@ -1,0 +1,15 @@
+name: Use the mirror of Docker Hub
+description: Makes the Docker daemon of the runner download the public images from mirror.gcr.io first
+
+runs:
+  using: composite
+  steps:
+    # Docker Hub rejects anonymous downloads from the shared runners at times (429, unauthorized).
+    # The daemon still goes to Docker Hub for an image that the mirror does not have.
+    - shell: bash
+      run: |
+        config=/etc/docker/daemon.json
+        current='{}'
+        if [ -s "$config" ]; then current=$(cat "$config"); fi
+        echo "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$config" >/dev/null
+        sudo systemctl restart docker

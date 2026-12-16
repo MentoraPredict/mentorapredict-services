@@ -6,8 +6,8 @@ springBoot { mainClass = "ec.edu.mentora.aca.AcademicApplication" }
 
 dependencies {
     constraints {
-        implementation("at.yawk.lz4:lz4-java:1.11.4")
-        implementation("org.xerial.snappy:snappy-java:1.1.10.9")
+        implementation(libs.lz4.java)
+        implementation(libs.snappy.java)
     }
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
@@ -21,9 +21,9 @@ dependencies {
     implementation(libs.grpc.stub)
     implementation("org.springframework.security:spring-security-oauth2-jose")
     implementation("io.grpc:grpc-services:${libs.versions.grpc.get()}")
-    compileOnly("com.github.spotbugs:spotbugs-annotations:4.9.4")
-    "integrationTestCompileOnly"("com.github.spotbugs:spotbugs-annotations:4.9.4")
-    "integrationTestImplementation"("org.apache.avro:avro:1.12.2")
+    compileOnly(libs.spotbugs.annotations)
+    "integrationTestCompileOnly"(libs.spotbugs.annotations)
+    "integrationTestImplementation"(libs.avro)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 

@@ -2,14 +2,14 @@
   "type": "record",
   "name": "InstitucionCreada",
   "namespace": "mentora.ten.v1",
-  "doc": "Payload of EVT-TEN-InstitucionCreada. Event metadata belongs to the common envelope.",
+  "doc": "Payload of EVT-TEN-InstitucionCreada. Event metadata belongs to the common envelope. Published once, when the data of the institution of the installation is complete. plan and ubicacionDatos are null until the platform has a plan catalogue and a data-location catalogue.",
   "fields": [
     {"name": "tenantId", "type": {"type": "string", "logicalType": "uuid"}},
     {"name": "amie", "type": "string"},
     {"name": "nombre", "type": "string"},
-    {"name": "plan", "type": "string"},
+    {"name": "plan", "type": ["null", "string"], "default": null},
     {"name": "modulosContratados", "type": {"type": "array", "items": "string"}},
-    {"name": "ubicacionDatos", "type": "string"},
+    {"name": "ubicacionDatos", "type": ["null", "string"], "default": null},
     {"name": "fechaInicio", "type": {"type": "int", "logicalType": "date"}}
   ]
 }

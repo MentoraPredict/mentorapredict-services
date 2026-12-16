@@ -9,10 +9,13 @@ spring-boot = "4.2.0"
 spring-cloud = "2026.0.0"
 # Minimum for eureka-server: the release train brings 33.0.0, with CVE-2026-102554.
 guava = "33.7.2-jre"
+# Minimum for libs/discovery: eureka-client asks for 4.5.3, an old version.
+httpclient4 = "4.5.13"
 # Minimums for the Kafka client that every service brings: CVE-2026-106451 (lz4),
 # CVE-2026-108106 and CVE-2026-93451 (snappy).
 lz4 = "1.11.4"
 snappy = "1.1.10.9"
+avro = "1.12.2"
 archunit = "1.5.1"
 testcontainers = "2.0.5"
 openapi-generator = "7.27.0"
@@ -30,6 +33,9 @@ bouncycastle = "1.87"
 spotbugs-annotations = "4.10.5"
 nimbus-jose-jwt = "10.9.1"
 aws-sdk = "2.31.54"
+# Core modules only, without the Spring Boot starter: timeouts, retries and circuit breakers are
+# applied by hand where a dependency is called.
+resilience4j = "2.4.0"
 protobuf = "4.37.0"
 protobuf-plugin = "0.10.1"
 grpc = "1.86.0"
@@ -65,9 +71,15 @@ spring-cloud-dependencies = { module = "org.springframework.cloud:spring-cloud-d
 # Only raises the version that Spring Cloud brings to eureka-server
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 
+# Only raises the version that the Eureka client brings to libs/discovery
+httpclient4 = { module = "org.apache.httpcomponents:httpclient", version.ref = "httpclient4" }
+
 # Only raise the compression libraries that the Kafka client of each service brings
 lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4" }
 snappy-java = { module = "org.xerial.snappy:snappy-java", version.ref = "snappy" }
+
+# Avro events that academic-service checks against its contracts in its integration tests
+avro = { module = "org.apache.avro:avro", version.ref = "avro" }
 
 # Argon2id for the passwords of the emergency accounts of identity-service
 bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
@@ -75,6 +87,10 @@ bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.re
 # JWT signature checks of the API Gateway authorizer; the version identity-service already gets
 # through Spring Security
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
+
+# Retry and circuit breaker of the calls to other systems
+resilience4j-circuitbreaker = { module = "io.github.resilience4j:resilience4j-circuitbreaker", version.ref = "resilience4j" }
+resilience4j-retry = { module = "io.github.resilience4j:resilience4j-retry", version.ref = "resilience4j" }
 
 # AWS SDK: the BOM fixes the versions of its clients
 aws-sdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "aws-sdk" }

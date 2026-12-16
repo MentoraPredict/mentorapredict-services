@@ -1,0 +1,819 @@
+openapi: 3.1.0
+info:
+  title: Servicio de instituciones
+  version: 1.0.0
+  description: |
+    Cada instalación atiende a una sola institución, la que identity-service nombra con el
+    identificador de la instalación. Un token solo concede su rol cuando su declaración tid es
+    el identificador de la instalación; en otro caso las rutas protegidas responden 403.
+
+    Los parámetros (HU-TEN-003) guardan sus cambios como versiones que solo se añaden: cada
+    versión rige desde su validFrom hasta el día anterior al validFrom de la siguiente, y nunca
+    se modifica ni se borra. Quien necesite el valor de un hecho pasado lo pide con ?at= y la
+    fecha del hecho. El servicio no publica eventos de parámetros: los consumidores leen.
+
+    Cada vez que un módulo se enciende o se apaga el servicio publica en Kafka, por el tópico
+    mp.a.modulo.v1, el evento EVT-TEN-ModuloActivado o EVT-TEN-ModuloDesactivado (ver
+    libs/contracts/tenant/module-events-v1.md).
+
+    Cuando el administrador completa los datos de la institución (AMIE, sostenimiento, régimen,
+    distrito y área) el servicio la da de alta: registra la fecha en registeredAt y publica una sola
+    vez, por el tópico mp.a.institucion.v1, el evento EVT-TEN-InstitucionCreada (ver
+    libs/contracts/tenant/institution-events-v1.md). La cuenta del primer administrador no es de
+    este servicio: la crea identity-service al instalar.
+servers:
+  - url: /
+tags:
+  - name: history
+    description: Cambios y notas de la institución y de sus módulos
+  - name: institution
+    description: Datos de la institución de la instalación
+  - name: modules
+    description: Módulos de la plataforma que la institución tiene contratados y encendidos
+  - name: parameters
+    description: Parámetros de la institución, con su historial de versiones
+paths:
+  /v1/modules:
+    get:
+      tags: [modules]
+      operationId: readInstalledModules
+      summary: Consulta el nombre de la institución y los módulos encendidos
+      description: Cualquier usuario autenticado de la institución, sin un rol en particular.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Nombre de la institución y códigos de los módulos encendidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstalledModules"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token es de otra institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/module-settings:
+    get:
+      tags: [modules]
+      operationId: listModuleSettings
+      summary: Lista todos los módulos con su contratación y su estado
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Todos los módulos de la plataforma
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModuleSettingList"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/modules/{code}:
+    put:
+      tags: [modules]
+      operationId: switchModule
+      summary: Enciende o apaga un módulo contratado
+      description: |
+        Apagar un módulo no borra sus datos. Cada cambio queda en el historial con su autor y
+        el valor anterior, y publica el evento del módulo. Pedir el estado que el módulo ya tiene
+        responde 200 sin cambiar nada ni publicar un evento.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Código del módulo, como MOD-05
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModuleSwitchRequest"
+      responses:
+        "200":
+          description: El módulo como queda
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModuleSetting"
+        "400":
+          description: El cuerpo no es válido
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: |
+            El token no tiene el rol ADM, o se pidió encender un módulo que la institución no
+            contrató (code NOT_CONTRACTED en el cuerpo)
+        "404":
+          description: No existe un módulo con ese código
+        "409":
+          description: Una regla impide el cambio; code dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ModuleRejection"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/parameters:
+    get:
+      tags: [parameters]
+      operationId: listParameters
+      summary: Lista los parámetros con su valor vigente y las versiones programadas
+      description: Cualquier usuario autenticado de la institución, sin un rol en particular.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Todos los parámetros del catálogo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterList"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token es de otra institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/parameters/{code}:
+    get:
+      tags: [parameters]
+      operationId: readParameterAt
+      summary: Consulta el valor que un parámetro tenía en una fecha
+      description: |
+        Sin at, la fecha es hoy. Responde la versión cuyo validFrom es el más reciente que no
+        pasa de la fecha pedida. Una fecha anterior a la primera versión responde 404.
+        Cualquier usuario autenticado de la institución, sin un rol en particular.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParameterCode"
+        - name: at
+          in: query
+          required: false
+          description: Fecha del hecho, en formato AAAA-MM-DD
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: La versión que regía en esa fecha
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterVersion"
+        "400":
+          description: La fecha no es válida
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token es de otra institución
+        "404":
+          description: No existe el parámetro o no tenía ninguna versión en esa fecha
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    put:
+      tags: [parameters]
+      operationId: changeParameter
+      summary: Añade una versión nueva del parámetro
+      description: |
+        Nunca modifica una versión anterior. El validFrom no puede ser anterior a hoy ni
+        igual o anterior al de la última versión. Cada versión guarda quién la añadió y cuándo.
+        Los valores de cada parámetro y sus reglas están en ParameterValue. Los periodos de
+        calificación, además, deben empezar después de hoy y respetar lo que corresponde al
+        sostenimiento, el modelo y la oferta de la institución.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParameterCode"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParameterChange"
+      responses:
+        "200":
+          description: La versión añadida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterVersion"
+        "400":
+          description: El cuerpo no es válido, o el valor está fuera del rango del parámetro
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe un parámetro con ese código
+        "409":
+          description: Una regla impide el cambio; code dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ParameterRejection"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/parameters/{code}/history:
+    get:
+      tags: [parameters]
+      operationId: readParameterHistory
+      summary: Lista todas las versiones de un parámetro, de la más antigua a la más nueva
+      description: Incluye las archivadas, marcadas con archivedAt y archivedBy.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParameterCode"
+      responses:
+        "200":
+          description: Las versiones del parámetro, con su autor y su documento de respaldo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterHistory"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe un parámetro con ese código
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/parameters/{code}/versions/{validFrom}/archive:
+    post:
+      tags: [parameters]
+      operationId: archiveParameterVersion
+      summary: Archiva una versión programada para poder corregirla
+      description: |
+        Solo una versión que todavía no rige, es decir, cuyo validFrom es posterior a hoy. La
+        versión no se borra: queda en el historial marcada como archivada, con quién la archivó y
+        cuándo, y deja de contar como vigente, como programada y para la regla de «empieza después
+        de la última», así que se puede añadir una corregida que empiece el mismo día.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParameterCode"
+        - name: validFrom
+          in: path
+          required: true
+          description: Primer día de la versión que se archiva, en formato AAAA-MM-DD
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: La versión archivada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterVersion"
+        "400":
+          description: La fecha no es válida
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe el parámetro, o no tiene una versión que empiece ese día
+        "409":
+          description: La versión ya rige o ya pasó; code dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ParameterRejection"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/institution:
+    get:
+      tags: [institution]
+      operationId: readInstitution
+      summary: Consulta los datos de la institución
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Datos de la institución
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstitutionData"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    patch:
+      tags: [institution]
+      operationId: correctInstitution
+      summary: Completa o corrige los datos de la institución
+      description: |
+        Solo cambian los campos enviados. Cada cambio queda en el historial con su autor y el
+        valor anterior. El AMIE, una vez escrito, se puede corregir pero no borrar.
+
+        Es también el alta de la institución (HU-TEN-001): la instalación ya trae la institución
+        con su nombre, y la petición que deja completos el AMIE, el sostenimiento, el régimen, el
+        distrito y el área la da de alta. En esa misma transacción se guarda registeredAt y el
+        evento EVT-TEN-InstitucionCreada queda en la bandeja de salida; después, nuevas
+        correcciones no lo repiten. Como hay una sola institución por instalación, no hay otro
+        AMIE con el que pueda chocar.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstitutionCorrection"
+      responses:
+        "200":
+          description: Datos de la institución después del cambio
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstitutionData"
+        "400":
+          description: Algún valor no es válido
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "409":
+          description: El cambio no es posible; code dice por qué
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/InstitutionRejection"
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/institution/history:
+    get:
+      tags: [history]
+      operationId: readInstitutionHistory
+      summary: Cambios y notas de la institución
+      description: Requiere el rol ADM. Las 100 entradas más recientes primero.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Historial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [history]
+      operationId: addInstitutionNote
+      summary: Añade una nota al historial de la institución
+      description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryNoteRequest"
+      responses:
+        "204":
+          description: Nota guardada
+        "400":
+          description: La nota está vacía o es demasiado larga
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/modules/{code}/history:
+    get:
+      tags: [history]
+      operationId: readModuleHistory
+      summary: Cambios y notas de un módulo
+      description: Requiere el rol ADM. Las 100 entradas más recientes primero.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^MOD-[0-9]{2}$"
+      responses:
+        "200":
+          description: Historial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [history]
+      operationId: addModuleNote
+      summary: Añade una nota al historial de un módulo
+      description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^MOD-[0-9]{2}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryNoteRequest"
+      responses:
+        "204":
+          description: Nota guardada
+        "400":
+          description: La nota está vacía o es demasiado larga
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe
+        "503":
+          description: No se pudo completar la operación. Reintente.
+components:
+  parameters:
+    ParameterCode:
+      name: code
+      in: path
+      required: true
+      description: Código del parámetro, como GRADING_PERIODS; uno desconocido responde 404
+      schema:
+        type: string
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    FundingCode:
+      type: string
+      description: Sostenimiento de la institución
+      enum: [FISCAL, FISCOMISIONAL, MUNICIPAL, PARTICULAR]
+    RegimeCode:
+      type: string
+      description: Régimen escolar
+      enum: [SIERRA_AMAZONIA, COSTA_GALAPAGOS]
+    EducationModelCode:
+      type: string
+      description: |
+        Modelo educativo. Si no se registra, cuenta como HISPANA.
+      enum: [HISPANA, INTERCULTURAL_BILINGUE]
+    OfferTypeCode:
+      type: string
+      description: |
+        Tipo de oferta. Si no se registra, cuenta como ORDINARIA; EXTRAORDINARIA incluye jóvenes
+        y adultos y otras ofertas con lineamientos propios.
+      enum: [ORDINARIA, EXTRAORDINARIA]
+    AreaCode:
+      type: string
+      description: Área de la institución
+      enum: [URBANA, RURAL]
+    InstitutionStatusCode:
+      type: string
+      description: Solo ACTIVE hasta que exista la suspensión (HU-TEN-006)
+      enum: [ACTIVE, SUSPENDED]
+    HistoryResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryItem"
+    HistoryItem:
+      type: object
+      description: Un cambio (con action) o una nota (con note).
+      required: [id, at, changes]
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        authorId:
+          type: string
+          format: uuid
+          description: No aparece cuando el token no identificaba a una persona
+        action:
+          type: string
+          enum: [INSTITUTION_UPDATED, MODULE_UPDATED]
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryChange"
+        note: { type: string }
+    HistoryChange:
+      type: object
+      description: El logo aparece sin before ni after.
+      required: [field]
+      properties:
+        field: { type: string }
+        before: { type: string }
+        after: { type: string }
+    HistoryNoteRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: "^[\\s\\S]*\\S[\\s\\S]*$"
+    InstitutionData:
+      type: object
+      required: [id, name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identificador de la institución, el mismo de la instalación
+        name: { type: string, minLength: 1, maxLength: 200 }
+        amie:
+          type: string
+          maxLength: 20
+          description: Código AMIE; no aparece mientras no se haya registrado
+        funding:
+          $ref: "#/components/schemas/FundingCode"
+        regime:
+          $ref: "#/components/schemas/RegimeCode"
+        educationModel:
+          $ref: "#/components/schemas/EducationModelCode"
+        offerType:
+          $ref: "#/components/schemas/OfferTypeCode"
+        district:
+          type: string
+          maxLength: 40
+        area:
+          $ref: "#/components/schemas/AreaCode"
+        logo:
+          type: string
+          description: Dirección https o imagen pequeña como data URL; no aparece si no hay
+        status:
+          $ref: "#/components/schemas/InstitutionStatusCode"
+        registeredAt:
+          type: string
+          format: date-time
+          description: |
+            Instante en que los datos quedaron completos y se dio de alta la institución; no
+            aparece mientras falte alguno. Una vez escrito no cambia.
+    InstitutionCorrection:
+      type: object
+      description: Todos los campos son opcionales; los que faltan no cambian.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        amie: { type: string, minLength: 1, maxLength: 20 }
+        funding:
+          $ref: "#/components/schemas/FundingCode"
+        regime:
+          $ref: "#/components/schemas/RegimeCode"
+        educationModel:
+          $ref: "#/components/schemas/EducationModelCode"
+        offerType:
+          $ref: "#/components/schemas/OfferTypeCode"
+        district: { type: string, minLength: 1, maxLength: 40 }
+        area:
+          $ref: "#/components/schemas/AreaCode"
+        logo:
+          type: string
+          maxLength: 200000
+          description: |
+            Dirección https o imagen PNG, JPEG o WebP como data URL. Vacío lo quita. El
+            historial anota que cambió, no la imagen.
+    InstitutionRejection:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: |
+            FUNDING_CONFLICTS_WITH_MODULE: el sostenimiento no permite un módulo que está activo.
+            CLASSIFICATION_CONFLICTS_WITH_PERIODS: la institución pasaría a ser fiscal ordinaria
+            (sostenimiento FISCAL, modelo no intercultural bilingüe, oferta no extraordinaria) y
+            los periodos de calificación que rigen hoy no son 3. Los programados no cuentan.
+          enum: [FUNDING_CONFLICTS_WITH_MODULE, CLASSIFICATION_CONFLICTS_WITH_PERIODS]
+    ParameterCode:
+      type: string
+      description: |
+        GRADING_PERIODS: número y tipo de los periodos de calificación del año lectivo
+        (HU-TEN-005). El catálogo crece con las historias que añaden parámetros.
+      enum: [GRADING_PERIODS]
+    GradingPeriodsType:
+      type: string
+      enum: [BIMESTRAL, TRIMESTRAL, QUIMESTRAL, OTRO]
+    ParameterValue:
+      type: object
+      description: |
+        Valor de GRADING_PERIODS, el único parámetro por ahora: cuántos periodos de calificación
+        tiene el año lectivo y de qué tipo. Cuando haya otro parámetro, este esquema pasa a ser
+        un oneOf con un tipo por parámetro.
+      required: [count, type]
+      properties:
+        count: { type: integer, minimum: 1, maximum: 12 }
+        type:
+          $ref: "#/components/schemas/GradingPeriodsType"
+    ParameterVersion:
+      type: object
+      required: [code, value, validFrom, createdAt]
+      properties:
+        code:
+          $ref: "#/components/schemas/ParameterCode"
+        value:
+          $ref: "#/components/schemas/ParameterValue"
+        validFrom:
+          type: string
+          format: date
+          description: Primer día en que rige este valor
+        validUntil:
+          type: string
+          format: date
+          description: |
+            Último día en que rige: el día anterior al validFrom de la versión siguiente. No
+            aparece mientras sea la última versión.
+        createdBy:
+          type: string
+          format: uuid
+          description: |
+            Quién añadió la versión. No aparece si la creó la instalación o si el token de quien
+            la añadió no identifica a una persona.
+        createdAt:
+          type: string
+          format: date-time
+        archivedBy:
+          type: string
+          format: uuid
+          description: |
+            Quién archivó la versión. Solo aparece en el historial, y no si el token de quien la
+            archivó no identifica a una persona.
+        archivedAt:
+          type: string
+          format: date-time
+          description: |
+            Cuándo se archivó. Solo aparece en el historial. Una versión archivada no rige ni
+            está programada, y no tiene validUntil.
+        supportingDocument:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Texto opcional que respalda el cambio, como el número de una resolución
+    Parameter:
+      type: object
+      required: [code, scheduled]
+      properties:
+        code:
+          $ref: "#/components/schemas/ParameterCode"
+        current:
+          $ref: "#/components/schemas/ParameterVersion"
+        scheduled:
+          type: array
+          description: Versiones que empiezan después de hoy, de la más cercana a la más lejana
+          items:
+            $ref: "#/components/schemas/ParameterVersion"
+    ParameterList:
+      type: object
+      required: [parameters]
+      properties:
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/Parameter"
+    ParameterHistory:
+      type: object
+      required: [code, versions]
+      properties:
+        code:
+          $ref: "#/components/schemas/ParameterCode"
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParameterVersion"
+    ParameterChange:
+      type: object
+      required: [value, validFrom]
+      properties:
+        value:
+          $ref: "#/components/schemas/ParameterValue"
+        validFrom:
+          type: string
+          format: date
+        supportingDocument:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ParameterRejection:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: |
+            VALID_FROM_IN_THE_PAST: el validFrom es anterior a hoy.
+            VALID_FROM_NOT_AFTER_LATEST: el validFrom no es posterior al de la última versión.
+            VALID_FROM_NOT_AFTER_TODAY: el validFrom es hoy; los periodos de calificación solo
+            cambian para un año lectivo próximo, así que deben empezar después de hoy.
+            FUNDING_NOT_REGISTERED: la institución no tiene sostenimiento registrado, y sin él no
+            se sabe qué periodos le corresponden.
+            PERIODS_MUST_BE_THREE: una institución fiscal ordinaria trabaja con 3 periodos.
+            PERIODS_OUT_OF_RANGE: cualquier otra institución elige de 2 a 12 periodos.
+            VERSION_NOT_SCHEDULED: solo se archiva una versión que todavía no rige.
+          enum:
+            - VALID_FROM_IN_THE_PAST
+            - VALID_FROM_NOT_AFTER_LATEST
+            - VALID_FROM_NOT_AFTER_TODAY
+            - FUNDING_NOT_REGISTERED
+            - PERIODS_MUST_BE_THREE
+            - PERIODS_OUT_OF_RANGE
+            - VERSION_NOT_SCHEDULED
+    InstalledModules:
+      type: object
+      required: [institutionName, activeModules]
+      properties:
+        institutionName: { type: string }
+        activeModules:
+          type: array
+          description: Códigos de los módulos contratados y encendidos, en orden
+          items: { type: string, example: MOD-05 }
+    ModuleSetting:
+      type: object
+      required: [code, contracted, enabled, mandatory, requires]
+      properties:
+        code: { type: string, example: MOD-09 }
+        contracted:
+          type: boolean
+          description: La institución puede usarlo; un módulo no contratado no se enciende
+        enabled: { type: boolean }
+        mandatory:
+          type: boolean
+          description: No se puede apagar
+        requires:
+          type: array
+          description: Módulos que deben estar encendidos para encender este
+          items: { type: string }
+    ModuleSettingList:
+      type: object
+      required: [modules]
+      properties:
+        modules:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModuleSetting"
+    ModuleSwitchRequest:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+          description: true para encenderlo, false para apagarlo
+    ModuleRejection:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: |
+            MANDATORY_MODULE: el módulo no se puede apagar.
+            MISSING_DEPENDENCY: faltan módulos encendidos que este necesita; van en modules.
+            NOT_ALLOWED_FOR_FUNDING: las pensiones (MOD-09) solo se encienden en instituciones
+            particulares o fiscomisionales con el sostenimiento registrado.
+          enum:
+            - MANDATORY_MODULE
+            - MISSING_DEPENDENCY
+            - NOT_ALLOWED_FOR_FUNDING
+        modules:
+          type: array
+          description: Códigos de los módulos que explican la dependencia
+          items: { type: string }
