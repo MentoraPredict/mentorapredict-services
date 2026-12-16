@@ -15,7 +15,15 @@ service + OpenTelemetry agent --OTLP--> collector --> Tempo       (traces)
 docker compose -f compose.yml -f compose.observability.yml up -d --build
 ```
 
-Add `--profile tenant` or `--profile keycloak` as with `compose.yml` alone. Then open Grafana at
+Profiles are added as with `compose.yml` alone. `tenant-service` also needs the `authorizer` profile
+and `identity-service` writing to Valkey:
+
+```bash
+IDN_AUTHORIZER_ENABLED=true docker compose -f compose.yml -f compose.observability.yml \
+  --profile tenant --profile authorizer up -d --build
+```
+
+Then open Grafana at
 <http://localhost:3000> (`admin` / `grafana_local`): the dashboard is in the `modulo-a` folder,
 traces and logs are under *Explore*. Prometheus and its alert rules are at <http://localhost:9090>.
 
