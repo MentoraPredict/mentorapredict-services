@@ -2,7 +2,9 @@
 
 Usage:
   scan-security.py repo                      secrets in the files tracked by Git
-  scan-security.py image <oci.tar> [...]     vulnerabilities and secrets in a built image
+  scan-security.py image <oci.tar> [...]     vulnerabilities and secrets in a built image;
+                                             --report-only-vulnerabilities warns about them
+                                             instead of blocking
   scan-security.py selftest                  proves that both gates block known bad input
 
 Exit code: 0 passed, 1 blocked by findings, 2 the scan could not be completed.
@@ -225,15 +227,30 @@ def trivy(work: Path, command: str, args: list[str], target: str,
     return json.loads(report.read_text(encoding="utf-8"))
 
 
-def gate(name: str, report: dict, reports: Path | None) -> bool:
+def warn_findings(name: str, found: list[str]) -> None:
+    """Keeps findings that do not block visible in the GitHub run and in its summary."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning::{name}: {len(found)} finding(s) that do not block. See the job summary.")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        listed = "\n".join(found)
+        with open(summary, "a", encoding="utf-8") as stream:
+            stream.write(f"## {name}: {len(found)} finding(s), not blocking\n\n"
+                         f"~~~text\n{listed}\n~~~\n")
+
+
+def gate(name: str, report: dict, reports: Path | None, blocking: bool = True) -> bool:
     if reports:
         reports.mkdir(parents=True, exist_ok=True)
         (reports / f"{name}.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     found = findings(report)
-    print(f"[{name}] {'BLOCKED: ' + str(len(found)) + ' finding(s)' if found else 'passed'}")
+    verdict = "BLOCKED" if blocking else "WARNING (not blocking)"
+    print(f"[{name}] {f'{verdict}: {len(found)} finding(s)' if found else 'passed'}")
     for line in found:
         print(f"  {line}")
-    return not found
+    if found and not blocking:
+        warn_findings(name, found)
+    return not (found and blocking)
 
 
 def scan_repository(root: Path, work: Path, reports: Path | None,
@@ -251,7 +268,7 @@ def scan_repository(root: Path, work: Path, reports: Path | None,
 
 
 def scan_image(archive: Path, expected: str, work: Path, reports: Path | None,
-               exceptions: list[dict]) -> bool:
+               exceptions: list[dict], block_vulnerabilities: bool = True) -> bool:
     layout = work / "layout"
     with tarfile.open(archive) as tar:
         tar.extractall(layout, filter="data")
@@ -266,7 +283,8 @@ def scan_image(archive: Path, expected: str, work: Path, reports: Path | None,
         (reports / "image-identity.txt").write_text(identity, encoding="utf-8")
     # Both gates always run, so one execution reports every problem.
     vulnerabilities = gate("image-vulnerabilities", trivy(
-        work, "image", VULNERABILITY_ARGS, "/work/layout", exceptions), reports)
+        work, "image", VULNERABILITY_ARGS, "/work/layout", exceptions), reports,
+        block_vulnerabilities)
     image_secrets = gate("image-secrets", trivy(
         work, "image", [*SECRET_ARGS, "--image-config-scanners", "secret"],
         "/work/layout", exceptions), reports)
@@ -302,6 +320,7 @@ def main() -> int:
     image.add_argument("archive", type=Path)
     image.add_argument("--expected-digest", default="")
     image.add_argument("--reports", type=Path)
+    image.add_argument("--report-only-vulnerabilities", action="store_true")
     commands.add_parser("selftest")
     args = parser.parse_args()
     try:
@@ -316,7 +335,8 @@ def main() -> int:
             if args.command == "repo":
                 passed = scan_repository(Path.cwd(), work, args.reports, exceptions)
             elif args.command == "image":
-                passed = scan_image(args.archive, args.expected_digest, work, args.reports, exceptions)
+                passed = scan_image(args.archive, args.expected_digest, work, args.reports,
+                                    exceptions, not args.report_only_vulnerabilities)
             else:
                 passed = self_test(work)
     except (ScanError, OSError, ValueError, KeyError, tarfile.TarError,

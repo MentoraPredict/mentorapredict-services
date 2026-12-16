@@ -95,6 +95,16 @@ class GateTest(unittest.TestCase):
         self.assertEqual(len(lines), 2)
         self.assertNotIn("SENSITIVE", "".join(lines))
 
+    def test_report_only_findings_pass_and_stay_visible(self):
+        report = {"Results": [{"Target": "app.jar", "Vulnerabilities": [{
+            "Severity": "HIGH", "VulnerabilityID": "CVE-1", "PkgName": "lib",
+            "InstalledVersion": "1", "FixedVersion": "2"}]}]}
+        with tempfile.TemporaryDirectory() as temp:
+            summary = Path(temp) / "summary.md"
+            with patch.dict(SCAN.os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}, clear=True):
+                self.assertTrue(SCAN.gate("dirty", report, None, blocking=False))
+            self.assertIn("CVE-1", summary.read_text(encoding="utf-8"))
+
     def test_failed_trivy_run_is_an_error_and_not_a_pass(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.object(SCAN.subprocess, "run") as run:
