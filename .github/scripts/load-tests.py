@@ -15,20 +15,26 @@ GITHUB_STEP_SUMMARY, so the same code runs in the workflow and in the tests. See
 """
 
 import json
+import math
 import os
 from pathlib import Path
 import re
 import subprocess
+import ssl
 import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 PROFILES = ("smoke", "load", "stress")
-# The environments that can be tested. Production only takes the smoke profile: a minute of light,
-# read-mostly traffic that proves it answers; the heavier profiles look for the limit and belong in QA.
+# The environments that can be tested. Production accepts only the smoke profile.
 TARGETS = {"qa": "QA", "prod": "production"}
 SCENARIOS = ("public", "sign-in", "authorized")
+B_SCENARIOS = ("query", "list", "isolation", "aca_periods", "aca_structure", "aca_pagination", "aca_denial", "register", "update")
+B_READS = ("query", "list", "isolation")
+B_ACA_READS = ("aca_periods", "aca_structure", "aca_pagination")
+B_DEFAULT_SCRIPT = "tests/load/module-b.js"
 # A route that every installation answers without a token: any answer under 500 proves that the
 # gateway and the service are up. A 502 or 503 is what the gateway says when the service is off.
 PROBE_PATH = "/v1/login-methods"
@@ -52,19 +58,49 @@ def read_inputs(env: dict) -> dict:
         raise InputError(f"PROFILE '{profile}' is unknown: use one of {', '.join(PROFILES)}.")
     if target == "prod" and profile != "smoke":
         raise InputError("In production only the smoke profile is allowed; run the heavier ones in QA.")
-    scenarios = [name.strip() for name in (env.get("SCENARIOS", "").strip() or ",".join(SCENARIOS)).split(",")]
+    module = env.get("MODULO", "A").strip().upper() or "A"
+    if module not in ("A", "B"):
+        raise InputError("MODULO must be A or B.")
+    allowed = B_SCENARIOS if module == "B" else SCENARIOS
+    defaults = B_READS if module == "B" else SCENARIOS
+    scenarios = [name.strip() for name in (env.get("SCENARIOS", "").strip() or ",".join(defaults)).split(",")]
     scenarios = [name for name in scenarios if name]
-    unknown = [name for name in scenarios if name not in SCENARIOS]
+    unknown = [name for name in scenarios if name not in allowed]
     if unknown or not scenarios:
-        raise InputError(f"SCENARIOS must list some of {', '.join(SCENARIOS)}; got '{','.join(unknown)}'.")
+        raise InputError(f"SCENARIOS must list some of {', '.join(allowed)}; got '{','.join(unknown)}'.")
+    if module == "B":
+        if target == "prod" or profile not in ("smoke", "load"):
+            raise InputError("Module B production and stress are unavailable.")
+        if len(set(scenarios)) != len(scenarios) or (profile == "smoke" and len(scenarios) > 5):
+            raise InputError("Module B has duplicate or too many smoke scenarios.")
+        academic = any(name.startswith("aca_") for name in scenarios)
+        if academic and env.get("LOAD_B_ACA_POLICY_APPROVED") != "yes":
+            raise InputError("ACA requires a separately approved remote authorization policy.")
+        if "aca_denial" in scenarios:
+            raise InputError("The remote ACA cross-tenant denial contract is not approved.")
+        if academic:
+            if env.get("LOAD_B_ACA_TENANT_ALIAS") not in ("A", "B"):
+                raise InputError("ACA tenant alias must be A or B.")
+            try:
+                aca_ids = [str(uuid.UUID(env[f"LOAD_B_ACA_{kind}_ID"])) for kind in ("PERIOD", "LEVEL", "COURSE", "GROUP")]
+                if len(set(aca_ids)) != 4:
+                    raise ValueError()
+            except (KeyError, ValueError, TypeError, AttributeError):
+                raise InputError("ACA needs four distinct approved fixture UUIDs.") from None
+        if any(name in ("register", "update") for name in scenarios):
+            raise InputError("PEO writes are blocked until a durable reconciliation oracle is approved.")
     factor = env.get("RATE_FACTOR", "").strip() or "1"
     if not re.fullmatch(r"[0-9]+(\.[0-9]+)?", factor) or float(factor) <= 0:
         raise InputError("RATE_FACTOR must be a positive number.")
-    script = env.get("SCRIPT", "").strip() or DEFAULT_SCRIPT
+    script = env.get("SCRIPT", "").strip() or (B_DEFAULT_SCRIPT if module == "B" else DEFAULT_SCRIPT)
+    if module == "B" and script != B_DEFAULT_SCRIPT:
+        raise InputError("Module B must use tests/load/module-b.js.")
+    if module == "A" and script == B_DEFAULT_SCRIPT:
+        raise InputError("Select MODULO=B for the module B script.")
     # Another module adds its script under tests/load; nothing outside that folder can be run.
     if not re.fullmatch(r"tests/load/[A-Za-z0-9._/-]+\.js", script) or ".." in script.split("/"):
         raise InputError("SCRIPT must be a .js file under tests/load, for example tests/load/module-a.js.")
-    return {"target": target, "profile": profile, "scenarios": scenarios, "factor": factor, "script": script}
+    return {"target": target, "profile": profile, "scenarios": scenarios, "factor": factor, "script": script, "module": module}
 
 
 def normalize_url(raw: str) -> str | None:
@@ -103,12 +139,12 @@ def discover_url(env: dict, target: str, run=subprocess.run) -> tuple[str | None
     return f"https://{identifiers[0]}.execute-api.{region}.amazonaws.com/{target}", ""
 
 
-def answers(url: str, opener=urllib.request.urlopen, attempts: int = 3, wait: float = 5, sleeper=time.sleep) -> str | None:
+def answers(url: str, opener=urllib.request.urlopen, attempts: int = 3, wait: float = 5, sleeper=time.sleep, path: str = PROBE_PATH) -> str | None:
     """None when the address answers; otherwise why not."""
     reason = "no answer"
     for attempt in range(attempts):
         try:
-            with opener(url + PROBE_PATH, timeout=15) as response:
+            with opener(url + path, timeout=15) as response:
                 code = response.status
         except urllib.error.HTTPError as error:
             code = error.code
@@ -124,18 +160,41 @@ def answers(url: str, opener=urllib.request.urlopen, attempts: int = 3, wait: fl
     return reason
 
 
-def precheck(env: dict, probe=answers, discover=discover_url) -> dict:
+def precheck(env: dict, probe=answers, discover=discover_url, peo_probe=None) -> dict:
     """Ready to test, skipped (the laboratory is not there) or broken (it is there and fails)."""
     inputs = read_inputs(env)
     target = inputs["target"]
     label = TARGETS[target]
     decision = {"ready": False, "broken": False, "reasons": [], **inputs}
     decision["default_username"] = TEST_ACCOUNT
-    missing = missing_account(env, inputs["scenarios"])
+    if inputs["module"] == "B":
+        required = ("LOAD_B_USERNAME_A", "LOAD_B_PASSWORD_A", "LOAD_B_USERNAME_B", "LOAD_B_PASSWORD_B", "LOAD_B_TENANT_A", "LOAD_B_TENANT_B", "LOAD_B_FIXTURE_JSON")
+        missing = [name for name in required if not env.get(name, "").strip()]
+        if missing:
+            decision["reasons"] = ["Module B not configured: missing " + ", ".join(missing) + "."]
+            return decision
+        if any(env[f"LOAD_B_USERNAME_{a}"].strip().lower() == "rector" for a in ("A", "B")):
+            raise InputError("rector cannot be a load account.")
+        try:
+            tenants = [str(uuid.UUID(env[f"LOAD_B_TENANT_{a}"])) for a in ("A", "B")]
+            fixture = json.loads(env["LOAD_B_FIXTURE_JSON"])
+            if tenants[0] == tenants[1] or set(fixture) != {"A", "B"} or any(not isinstance(fixture[a], list) or len(fixture[a]) != 100 for a in ("A", "B")):
+                raise ValueError()
+            ids = [str(uuid.UUID(value)) for a in ("A", "B") for value in fixture[a]]
+            if len(set(ids)) != 200:
+                raise ValueError()
+        except (ValueError, TypeError, AttributeError, KeyError):
+            raise InputError("Module B needs distinct tenant UUIDs and 100 distinct fixture UUIDs per tenant.") from None
+        missing = []
+    else:
+        missing = missing_account(env, inputs["scenarios"])
     if missing:
         decision["reasons"] = [f"The environment is not configured. Missing: {'; '.join(missing)}."]
         return decision
     raw = env.get("LOAD_BASE_URL", "").strip()
+    explicit_b = ("LOAD_B_PEO_URL", "LOAD_B_IDENTITY_URL_A", "LOAD_B_IDENTITY_URL_B")
+    if not raw and inputs["module"] == "B" and all(env.get(key, "").strip() for key in explicit_b):
+        raw = env["LOAD_B_IDENTITY_URL_A"].strip()
     if not raw:
         raw, why = discover(env, target)
         if raw is None:
@@ -147,7 +206,20 @@ def precheck(env: dict, probe=answers, discover=discover_url) -> dict:
     if url is None:
         raise InputError("LOAD_BASE_URL must be an https address with no credentials, for example https://abc.execute-api.us-east-1.amazonaws.com/qa.")
     decision["base_url"] = url
-    failure = probe(url)
+    if inputs["module"] == "B":
+        # Identity may use the discovered Gateway or explicit, independently approved HTTPS origins.
+        for key in ("LOAD_B_PEO_URL", "LOAD_B_IDENTITY_URL_A", "LOAD_B_IDENTITY_URL_B"):
+            value = env.get(key, "").strip() or url
+            normalized = normalize_url(value)
+            if not normalized or ".." in normalized.split("/"):
+                raise InputError(f"{key} must be an HTTPS URL without credentials or traversal.")
+            decision[key.lower()] = normalized
+            print(f"::add-mask::{normalized}")
+    failure = probe(decision["load_b_identity_url_a"] if inputs["module"] == "B" else url)
+    if not failure and inputs["module"] == "B":
+        failure = probe(decision["load_b_identity_url_b"])
+    if not failure and inputs["module"] == "B" and peo_probe is not None:
+        failure = peo_probe(decision["load_b_peo_url"])
     if failure:
         decision["broken"] = True
         decision["reasons"] = [f"{label} is deployed but does not answer ({failure}). Is the laboratory on?"]
@@ -160,8 +232,13 @@ def write_outputs(decision: dict, output_path: str | None, summary_path: str | N
     label = TARGETS[decision["target"]]
     if output_path:
         with open(output_path, "a", encoding="utf-8") as output:
+            output.write(f"module={decision['module']}\n")
+            for key in ("load_b_peo_url", "load_b_identity_url_a", "load_b_identity_url_b"):
+                if key in decision:
+                    output.write(f"{key}={decision[key]}\n")
             output.write(f"ready={'true' if decision['ready'] else 'false'}\n")
             output.write(f"target={decision['target']}\n")
+            output.write(f"script={decision['script']}\n")
             output.write(f"base_url={decision.get('base_url', '')}\n")
             output.write(f"default_username={decision['default_username']}\n")
             output.write(f"profile={decision['profile']}\n")
@@ -211,12 +288,58 @@ def summarize(path: Path, laboratory: str, profile: str, label: str = "QA") -> s
     return "\n".join(lines) + "\n"
 
 
+def sanitize_summary(source: Path, destination: Path) -> None:
+    """Allow only aggregate numeric metrics; drop URLs, checks text, tags and setup data."""
+    summary = json.loads(source.read_text(encoding="utf-8"))
+    allowed_exact = {"http_reqs", "http_req_failed", "checks", "http_req_duration", "iterations", "vus", "vus_max", "peo_isolation_violations", "peo_write_indeterminate"}
+    allowed_fields = {"count", "rate", "value", "passes", "fails", "avg", "min", "max", "med", "p(95)", "p(99)"}
+    result = {}
+    for name, data in summary.get("metrics", {}).items():
+        if name not in allowed_exact and not re.fullmatch(r"peo_(?:end_to_end_ms|http_5xx|samples)\{operation:(?:query|list|isolation|aca_periods|aca_structure|aca_pagination|aca_denial)\}", name):
+            continue
+        if not isinstance(data, dict):
+            continue
+        values = data.get("values") if isinstance(data.get("values"), dict) else data
+        result[name] = {k: v for k, v in values.items() if k in allowed_fields and type(v) in (int, float) and math.isfinite(v)}
+    if not result:
+        raise ValueError("No allowed metrics in summary")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps({"metrics": result}, sort_keys=True), encoding="utf-8")
+
+
+def summarize_b(path: Path, laboratory: str, profile: str, label: str) -> str:
+    metrics = json.loads(path.read_text(encoding="utf-8")).get("metrics", {})
+    lines = [f"## Module B {label} {laboratory}, profile `{profile}`", "", "| Operation | Samples | req/s | p50 | p95 | p99 | 5xx |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for name in B_READS + B_ACA_READS:
+        suffix = "{operation:" + name + "}"
+        def show(value, fmt):
+            return "n/a" if value is None else format(value, fmt)
+        samples = "peo_samples" + suffix
+        latency = "peo_end_to_end_ms" + suffix
+        errors = metric(metrics, "peo_http_5xx" + suffix, "value")
+        lines.append(f"| {name} | {show(metric(metrics, samples, 'count'), '.0f')} | {show(metric(metrics, samples, 'rate'), '.2f')} | {show(metric(metrics, latency, 'med'), '.1f')} | {show(metric(metrics, latency, 'p(95)'), '.1f')} | {show(metric(metrics, latency, 'p(99)'), '.1f')} | {show(None if errors is None else errors * 100, '.2f')}% |")
+    lines += ["", "Latencies are client wall time in ms; absence of samples is not a pass. ACA QA/production and write integrity remain blocked by their contracts."]
+    return "\n".join(lines) + "\n"
+
 def main(argv: list[str], env: dict) -> int:
-    if len(argv) != 2 or argv[1] not in ("precheck", "summary", "result"):
+    if len(argv) != 2 or argv[1] not in ("precheck", "summary", "result", "sanitize"):
         print(__doc__)
         return 2
+    if argv[1] == "sanitize":
+        try:
+            sanitize_summary(Path(env["RAW_SUMMARY"]), Path(env.get("SUMMARY_FILE", "tests/load/results/summary.json")))
+        except (KeyError, OSError, ValueError, TypeError):
+            print("::error::Cannot sanitize module B summary.")
+            return 1
+        return 0
     if argv[1] == "result":
         if tested(Path(env.get("RESULTS_FOLDER", "results"))):
+            return 0
+        if env.get("ALLOW_EMPTY_QA_PR") == "true" and (env.get("ENTORNO", "qa").strip().lower() or "qa") == "qa":
+            print("::notice::QA is not configured; load was not run and is not validated.")
+            if env.get("GITHUB_STEP_SUMMARY"):
+                with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                    summary.write("## Load tests: not run\n\nNo QA was configured; no performance result is claimed.\n")
             return 0
         print("::error title=Load tests not run::No laboratory could be tested. Turn one on, with "
               "its QA deployed, and run the failed jobs again. Each job says why it was skipped.")
@@ -224,7 +347,21 @@ def main(argv: list[str], env: dict) -> int:
     laboratory = env.get("LABORATORIO", "A")
     if argv[1] == "precheck":
         try:
-            decision = precheck(env)
+            if env.get("MODULO", "A").strip().upper() == "B":
+                try:
+                    pem = env.get("LOAD_B_CA_PEM", "").strip()
+                    context = ssl.create_default_context(cadata=pem) if pem else ssl.create_default_context()
+                except (ssl.SSLError, ValueError):
+                    raise InputError("LOAD_B_CA_PEM must contain a valid public CA certificate.") from None
+                def open_tls(url, timeout):
+                    return urllib.request.urlopen(url, timeout=timeout, context=context)
+                def identity_probe(url):
+                    return answers(url, opener=open_tls)
+                def people_probe(url):
+                    return answers(url, opener=open_tls, path="/v1/personas")
+                decision = precheck(env, probe=identity_probe, peo_probe=people_probe)
+            else:
+                decision = precheck(env)
         except InputError as error:
             print(f"::error::{error}")
             return 1
@@ -235,7 +372,7 @@ def main(argv: list[str], env: dict) -> int:
         print("::warning::k6 did not write its summary.")
         return 0
     label = TARGETS.get(env.get("ENTORNO", "").strip().lower() or "qa", "QA")
-    text = summarize(path, laboratory, env.get("PROFILE", "smoke"), label)
+    text = (summarize_b if env.get("MODULO") == "B" else summarize)(path, laboratory, env.get("PROFILE", "smoke"), label)
     if env.get("GITHUB_STEP_SUMMARY"):
         with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
             summary.write(text)
