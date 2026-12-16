@@ -17,6 +17,7 @@ services = {
 
     environment = {
       SPRING_PROFILES_ACTIVE = "qa"
+      EUREKA_ENABLED         = "false"
       DB_URL                 = "jdbc:postgresql://<66-identity-data: database_address>:5432/idn?sslmode=require"
       DB_USER                = "idn_app"
       DB_MIGRATION_USER      = "idn_migrator"
@@ -74,6 +75,7 @@ services = {
 
     environment = {
       SPRING_PROFILES_ACTIVE = "qa"
+      EUREKA_ENABLED         = "false"
       DB_URL                 = "jdbc:postgresql://<64-tenant-data: database_address>:5432/ten?sslmode=require"
       DB_USER                = "ten_app"
       DB_MIGRATION_USER      = "ten_migrator"
@@ -106,6 +108,7 @@ services = {
 
     environment = {
       SPRING_PROFILES_ACTIVE = "qa"
+      EUREKA_ENABLED         = "false"
       DB_URL                 = "jdbc:postgresql://<63-audit-data: database_address>:5432/aud?sslmode=require"
       DB_USER                = "aud_app"
       DB_MIGRATION_USER      = "aud_migrator"
@@ -224,6 +227,8 @@ bastion_security_group_id = "<57-connectivity: security_group_id>"
 # Once 62-brokers is applied, turn the events on and apply this layer again: in the environment of
 # each service add <PREFIX>_EVENTS_ENABLED = "true" and <PREFIX>_KAFKA_BOOTSTRAP_SERVERS =
 # "<62-brokers: kafka_bootstrap_servers>", with the prefixes IDN, TEN and AUD.
+# Eureka is on by default in the services: it stays "false" here until 62-brokers exists. Then set
+# EUREKA_ENABLED = "true" and EUREKA_URL = "<eureka_url of 62-brokers>" on identity, tenant and audit.
 #
 # For the notices of account invitations, add to identity-service in the same apply, with the two
 # parts of <62-brokers: rabbitmq_address>:

@@ -299,6 +299,18 @@ def connect_events(services: dict, kafka: str) -> None:
             })
 
 
+def connect_discovery(services: dict, eureka: str | None) -> None:
+    """Registers the services in Eureka, or turns registration off while there is none.
+
+    Only the services of EVENT_SERVICES reach the load balancer of the registry.
+    """
+    variables = ({"EUREKA_ENABLED": "true", "EUREKA_URL": eureka} if eureka
+                 else {"EUREKA_ENABLED": "false"})
+    for name in EVENT_SERVICES:
+        if name in services:
+            services[name]["environment"].update(variables)
+
+
 def connect_notices(identity: dict, rabbitmq: str, secrets: dict) -> None:
     """identity-service queues the notice of each invitation in RabbitMQ, as host:port."""
     host, port = rabbitmq.rsplit(":", 1)
@@ -345,7 +357,7 @@ def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: di
 def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycloak: dict,
              tenant: dict, audit: dict, images: dict, secrets: dict, public: dict | None = None,
              alb_dns: str | None = None, kafka: str | None = None,
-             rabbitmq: str | None = None) -> dict:
+             rabbitmq: str | None = None, eureka: str | None = None) -> dict:
     """60-platform. Without the public addresses only identity-service and the ALB are created.
 
     Keycloak needs the address API Gateway gives, and API Gateway needs the ALB: the first start
@@ -405,6 +417,7 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
         connect_events(services, kafka)
     if rabbitmq:
         connect_notices(services["identity-service"], rabbitmq, secrets)
+    connect_discovery(services, eureka)
     return platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
