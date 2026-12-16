@@ -17,7 +17,14 @@ class AuditIngestionTest {
   private final Fakes.Records records = new Fakes.Records();
   private final Fakes.Producers producers = new Fakes.Producers("people-service");
   private final AuditIngestion ingestion =
-      new AuditIngestion(records, producers, producers, Translators.standard());
+      new AuditIngestion(
+          records,
+          producers,
+          producers,
+          Translators.standard(),
+          new Fakes.Alerts(),
+          UUID::randomUUID,
+          Fakes.clock());
 
   @Test
   void anEntryOfARegisteredProducerIsStored() {

@@ -31,6 +31,7 @@ import ec.edu.mentora.aud.domain.integrity.IntegrityVerification;
 import ec.edu.mentora.aud.domain.record.AuditRecord;
 import ec.edu.mentora.aud.domain.record.RecordFilter;
 import ec.edu.mentora.aud.domain.record.RecordKind;
+import ec.edu.mentora.platform.permission.PermissionEvaluator;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.time.Instant;
 import java.util.List;
@@ -58,6 +59,7 @@ class AuditApiTest {
   @MockitoBean private QueryRecordsUseCase queries;
   @MockitoBean private IntegrityUseCase integrity;
   @MockitoBean private AnomalyUseCase anomalies;
+  @MockitoBean private PermissionEvaluator permissions;
 
   private final UUID tenant = UUID.randomUUID();
   private final UUID user = UUID.randomUUID();
@@ -81,6 +83,20 @@ class AuditApiTest {
     mvc.perform(post("/v1/integrity-verifications").with(teacher))
         .andExpect(status().isForbidden());
     mvc.perform(get("/v1/anomaly-alerts").with(teacher)).andExpect(status().isForbidden());
+    verify(queries, never()).list(any(), any(), any(Integer.class), any());
+  }
+
+  @Test
+  void anAdministratorWhoWasDeniedTheTrailIsRefusedOnEveryRoute() throws Exception {
+    when(permissions.denies("aud.log.read")).thenReturn(true);
+    JwtRequestPostProcessor admin = token("ADM");
+
+    mvc.perform(get(RECORDS).with(admin)).andExpect(status().isForbidden());
+    mvc.perform(get(RECORDS + "/" + UUID.randomUUID()).with(admin))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/v1/integrity-checkpoints").with(admin)).andExpect(status().isForbidden());
+    mvc.perform(post("/v1/integrity-verifications").with(admin)).andExpect(status().isForbidden());
+    mvc.perform(get("/v1/anomaly-alerts").with(admin)).andExpect(status().isForbidden());
     verify(queries, never()).list(any(), any(), any(Integer.class), any());
   }
 

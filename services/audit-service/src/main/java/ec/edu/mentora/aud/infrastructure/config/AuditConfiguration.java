@@ -2,8 +2,10 @@ package ec.edu.mentora.aud.infrastructure.config;
 
 import ec.edu.mentora.aud.application.anomaly.AnomalyPolicy;
 import ec.edu.mentora.aud.application.anomaly.AuditAnomalies;
+import ec.edu.mentora.aud.application.breach.BreachRegistry;
 import ec.edu.mentora.aud.application.integrity.AuditIntegrity;
 import ec.edu.mentora.aud.application.port.in.AnomalyUseCase;
+import ec.edu.mentora.aud.application.port.in.BreachUseCase;
 import ec.edu.mentora.aud.application.port.in.IngestionUseCase;
 import ec.edu.mentora.aud.application.port.in.IntegrityUseCase;
 import ec.edu.mentora.aud.application.port.in.QueryRecordsUseCase;
@@ -11,6 +13,7 @@ import ec.edu.mentora.aud.application.port.out.AcceptedProducers;
 import ec.edu.mentora.aud.application.port.out.ActivityReader;
 import ec.edu.mentora.aud.application.port.out.AnomalyStore;
 import ec.edu.mentora.aud.application.port.out.AuditRecordStore;
+import ec.edu.mentora.aud.application.port.out.BreachStore;
 import ec.edu.mentora.aud.application.port.out.CheckpointSigner;
 import ec.edu.mentora.aud.application.port.out.CheckpointStore;
 import ec.edu.mentora.aud.application.port.out.RejectionLog;
@@ -22,6 +25,7 @@ import ec.edu.mentora.aud.infrastructure.crypto.Ed25519CheckpointSigner;
 import ec.edu.mentora.aud.infrastructure.persistence.JdbcActivityReader;
 import ec.edu.mentora.aud.infrastructure.persistence.JdbcAnomalyStore;
 import ec.edu.mentora.aud.infrastructure.persistence.JdbcAuditRecordStore;
+import ec.edu.mentora.aud.infrastructure.persistence.JdbcBreachStore;
 import ec.edu.mentora.aud.infrastructure.persistence.JdbcCheckpointStore;
 import ec.edu.mentora.aud.infrastructure.persistence.JdbcRejectionLog;
 import ec.edu.mentora.aud.infrastructure.persistence.JdbcTenantRegistry;
@@ -121,12 +125,27 @@ class AuditConfiguration {
   }
 
   @Bean
+  @SuppressWarnings("checkstyle:ParameterNumber") // Wiring of collaborators, not data.
   IngestionUseCase ingestionUseCase(
       AuditRecordStore records,
       AcceptedProducers producers,
       RejectionLog rejections,
-      Translators translators) {
-    return new AuditIngestion(records, producers, rejections, translators);
+      Translators translators,
+      AnomalyStore alerts,
+      IdGenerator ids,
+      ClockProvider clock) {
+    return new AuditIngestion(records, producers, rejections, translators, alerts, ids, clock);
+  }
+
+  @Bean
+  BreachStore breachStore(TenantJdbc db) {
+    return new JdbcBreachStore(db);
+  }
+
+  @Bean
+  BreachUseCase breachUseCase(
+      BreachStore breaches, AuditRecordStore records, IdGenerator ids, ClockProvider clock) {
+    return new BreachRegistry(breaches, records, ids, clock);
   }
 
   @Bean

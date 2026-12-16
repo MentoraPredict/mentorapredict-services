@@ -621,6 +621,9 @@ class LayersTest(unittest.TestCase):
         service = variables["services"]["audit-service"]
         self.assertEqual("http://alb.internal/oauth2/jwks",
                          service["environment"]["AUD_IDENTITY_JWKS_URI"])
+        # Without it the denials of each user are not asked for.
+        self.assertEqual("http://alb.internal",
+                         service["environment"]["MENTORA_PERMISSIONS_IDENTITY_URL"])
         self.assertEqual({"DB_PASSWORD", "DB_MIGRATION_PASSWORD", "AUD_SIGNING_KEY",
                           "AUD_SIGNING_PUBLIC_KEY"}, set(service["secrets"]))
         self.assertEqual("sg-aud",

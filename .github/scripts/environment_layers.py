@@ -276,6 +276,7 @@ def audit_service(settings: Settings, image: str, audit: dict, secrets: dict,
             "DB_MIGRATION_USER": "aud_migrator",
             "AUD_IDENTITY_ISSUER": settings.issuer,
             "AUD_IDENTITY_JWKS_URI": f"http://{alb_dns}/oauth2/jwks",
+            "MENTORA_PERMISSIONS_IDENTITY_URL": f"http://{alb_dns}",
             "AUD_JOBS_ENABLED": "true",
             "AUD_SIGNING_KEY_ID": "audit-1",
         },
@@ -379,7 +380,8 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
         services["audit-service"] = audit_service(
             settings, images["audit-service"], audit, secrets, alb_dns)
         routes["audit-service"] = {
-            "path_patterns": ["/v1/audit-records*", "/v1/integrity-*", "/v1/anomaly-alerts"],
+            "path_patterns": ["/v1/audit-records*", "/v1/integrity-*", "/v1/anomaly-alerts",
+                              "/v1/access-reports", "/v1/breaches*"],
             "priority": 4}
         connections["audit-database"] = {
             "service": "audit-service", "port": 5432,

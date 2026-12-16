@@ -2,11 +2,14 @@ package ec.edu.mentora.aud.interfaces.rest;
 
 import ec.edu.mentora.aud.domain.Page;
 import ec.edu.mentora.aud.domain.anomaly.AnomalyAlert;
+import ec.edu.mentora.aud.domain.breach.Breach;
+import ec.edu.mentora.aud.domain.breach.BreachReport;
 import ec.edu.mentora.aud.domain.integrity.IntegrityCheckpoint;
 import ec.edu.mentora.aud.domain.integrity.IntegrityVerification;
 import ec.edu.mentora.aud.domain.record.AuditEntry;
 import ec.edu.mentora.aud.domain.record.AuditRecord;
 import ec.edu.mentora.aud.domain.record.FieldChange;
+import ec.edu.mentora.aud.domain.report.ResourceAccess;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -112,6 +115,53 @@ final class RestMappers {
         .actorId(alert.actorId())
         .producer(alert.producer())
         .details(alert.details());
+  }
+
+  static ec.edu.mentora.aud.interfaces.rest.model.AccessReportPage accesses(
+      Page<ResourceAccess> page) {
+    return new ec.edu.mentora.aud.interfaces.rest.model.AccessReportPage(
+            page.items().stream().map(RestMappers::access).toList())
+        .nextCursor(page.nextCursor());
+  }
+
+  private static ec.edu.mentora.aud.interfaces.rest.model.ResourceAccess access(
+      ResourceAccess access) {
+    return new ec.edu.mentora.aud.interfaces.rest.model.ResourceAccess(
+        utc(access.occurredAt()),
+        access.roles(),
+        access.purpose(),
+        ec.edu.mentora.aud.interfaces.rest.model.RecordResult.valueOf(access.result().name()));
+  }
+
+  static ec.edu.mentora.aud.interfaces.rest.model.BreachPage breaches(Page<Breach> page) {
+    return new ec.edu.mentora.aud.interfaces.rest.model.BreachPage(
+            page.items().stream().map(RestMappers::breach).toList())
+        .nextCursor(page.nextCursor());
+  }
+
+  static ec.edu.mentora.aud.interfaces.rest.model.BreachReport report(BreachReport report) {
+    return new ec.edu.mentora.aud.interfaces.rest.model.BreachReport(
+        breach(report.breach()),
+        report.affected().stream()
+            .map(
+                resource ->
+                    new ec.edu.mentora.aud.interfaces.rest.model.AffectedResource(
+                        resource.resourceType(), resource.resourceId()))
+            .toList());
+  }
+
+  private static ec.edu.mentora.aud.interfaces.rest.model.Breach breach(Breach breach) {
+    return new ec.edu.mentora.aud.interfaces.rest.model.Breach()
+        .id(breach.id())
+        .registeredAt(utc(breach.registeredAt()))
+        .registeredBy(breach.registeredBy())
+        .knownAt(utc(breach.knownAt()))
+        .noticeDeadline(utc(breach.noticeDeadline()))
+        .summary(breach.summary())
+        .from(utc(breach.from()))
+        .to(utc(breach.to()))
+        .actorId(breach.actorId())
+        .resourceType(breach.resourceType());
   }
 
   private static OffsetDateTime utc(Instant instant) {

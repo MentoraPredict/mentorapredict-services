@@ -14,9 +14,13 @@ info:
     Cada instalación atiende a una sola institución. Un token solo concede su rol cuando su
     declaración tid es el identificador de la instalación; en otro caso las rutas responden 403.
 
-    Autorización: el permiso del catálogo es aud.log.read. Mientras los servicios no evalúen
-    permisos a partir del token, las rutas exigen el rol ADM (ver libs/contracts/identity/roles-v1.md).
-    Quedan por decidir los recursos /v1/access-reports y /v1/traceability-requests.
+    Autorización: las rutas exigen el rol ADM (las de brechas admiten también AUT, ver
+    libs/contracts/identity/roles-v1.md) y se cierran a quien tenga denegado aud.log.read en
+    identity-service.
+
+    El informe de accesos nunca nombra personas: dice con qué rol se accedió. La consulta por el
+    propio representante queda pendiente, porque requiere el vínculo representante–estudiante de
+    people-service. Sigue por decidir /v1/traceability-requests.
 servers:
   - url: /
 tags:
@@ -25,7 +29,11 @@ tags:
   - name: integrity
     description: Puntos de control firmados y verificación de la cadena
   - name: anomalies
-    description: Alertas de accesos atípicos, huecos de secuencia y servicios en silencio
+    description: Alertas de accesos atípicos o de soporte, huecos de secuencia y servicios en silencio
+  - name: access-reports
+    description: Quién accedió a un recurso, por rol
+  - name: breaches
+    description: Brechas de seguridad y los datos que alcanzaron
 paths:
   /v1/audit-records:
     get:
@@ -240,6 +248,156 @@ paths:
           description: El token no autoriza la consulta en esta institución
         "503":
           description: No se pudo leer el almacenamiento. Reintente.
+  /v1/access-reports:
+    get:
+      tags: [access-reports]
+      operationId: readAccessReport
+      summary: Informa los accesos a un recurso, por rol
+      description: |
+        Requiere ADM y aud.log.read. Del más reciente al más antiguo. No nombra a nadie ni lleva
+        identificadores de quien accedió: dice cuándo, con qué roles, para qué y con qué resultado.
+        Los roles son los que el servicio de origen puso en el registro; si no los puso, se
+        reconstruyen con los cambios de rol que constan hasta ese momento. La propia consulta queda
+        anotada.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: resourceType
+          in: query
+          required: true
+          schema: { type: string, maxLength: 64 }
+        - name: resourceId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+      responses:
+        "200":
+          description: Una página de accesos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessReportPage"
+        "400":
+          description: Recurso, límite o cursor inválido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la operación en esta institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/breaches:
+    get:
+      tags: [breaches]
+      operationId: listBreaches
+      summary: Lista las brechas registradas
+      description: Requiere ADM o AUT y aud.log.read. De la más reciente a la más antigua.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+      responses:
+        "200":
+          description: Una página de brechas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BreachPage"
+        "400":
+          description: Límite o cursor inválido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la operación en esta institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [breaches]
+      operationId: registerBreach
+      summary: Registra una brecha y calcula los datos que alcanzó
+      description: |
+        Requiere ADM o AUT y aud.log.read. Los datos alcanzados son los que los servicios
+        informaron como leídos o modificados, con resultado permitido, dentro del periodo, y si se
+        indican, solo por esa cuenta o de ese tipo. La lista queda fija al registrar. Se publica
+        EVT-AUD-BrechaRegistrada, sin el resumen ni los identificadores. El aviso a los afectados
+        no se envía desde este servicio.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BreachRegistration"
+      responses:
+        "201":
+          description: La brecha registrada y lo que alcanzó
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BreachReport"
+        "400":
+          description: Periodo, resumen o fecha de conocimiento inválidos
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la operación en esta institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/breaches/{breachId}:
+    get:
+      tags: [breaches]
+      operationId: readBreach
+      summary: Consulta una brecha y los datos que alcanzó
+      description: Requiere ADM o AUT y aud.log.read.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: breachId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: La brecha
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BreachReport"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la operación en esta institución
+        "404":
+          description: No existe una brecha con ese identificador en esta institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
 components:
   securitySchemes:
     bearerAuth:
@@ -449,7 +607,9 @@ components:
         SEQUENCE_GAP: a un servicio le faltan números en su secuencia.
         SILENT_PRODUCER: un servicio con tráfico dejó de publicar.
         INTEGRITY_FAILURE: la verificación periódica de la cadena falló.
-      enum: [UNUSUAL_ACCESS_VOLUME, SEQUENCE_GAP, SILENT_PRODUCER, INTEGRITY_FAILURE]
+        SUPPORT_ACCESS: alguien de la plataforma accedió a datos personales para dar soporte; una
+        alerta por persona y día.
+      enum: [UNUSUAL_ACCESS_VOLUME, SEQUENCE_GAP, SILENT_PRODUCER, INTEGRITY_FAILURE, SUPPORT_ACCESS]
     AnomalyAlert:
       type: object
       required: [id, type, detectedAt, details]
@@ -470,4 +630,90 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/AnomalyAlert" }
+        nextCursor: { type: string }
+    ResourceAccess:
+      type: object
+      required: [occurredAt, roles, purpose, result]
+      properties:
+        occurredAt: { type: string, format: date-time }
+        roles:
+          type: array
+          items: { type: string }
+          description: Vacío cuando no consta ningún rol
+        purpose: { type: string }
+        result: { $ref: "#/components/schemas/RecordResult" }
+    AccessReportPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ResourceAccess" }
+        nextCursor: { type: string }
+    BreachRegistration:
+      type: object
+      required: [knownAt, summary, from, to]
+      properties:
+        knownAt:
+          type: string
+          format: date-time
+          description: Cuando la institución la conoció
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Qué pasó, sin datos personales
+        from:
+          type: string
+          format: date-time
+          description: Inicio del periodo, inclusive
+        to:
+          type: string
+          format: date-time
+          description: Fin del periodo, exclusivo
+        actorId:
+          type: string
+          format: uuid
+          description: La cuenta desde la que se accedió, si se conoce
+        resourceType:
+          type: string
+          maxLength: 64
+    Breach:
+      type: object
+      required: [id, registeredAt, registeredBy, knownAt, noticeDeadline, summary, from, to]
+      properties:
+        id: { type: string, format: uuid }
+        registeredAt: { type: string, format: date-time }
+        registeredBy: { type: string, format: uuid }
+        knownAt: { type: string, format: date-time }
+        noticeDeadline:
+          type: string
+          format: date-time
+          description: Límite para avisar a los afectados, 24 horas después de conocerla
+        summary: { type: string }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+        resourceType: { type: string }
+    AffectedResource:
+      type: object
+      required: [resourceType, resourceId]
+      properties:
+        resourceType: { type: string }
+        resourceId: { type: string, format: uuid }
+    BreachReport:
+      type: object
+      required: [breach, affected]
+      properties:
+        breach: { $ref: "#/components/schemas/Breach" }
+        affected:
+          type: array
+          items: { $ref: "#/components/schemas/AffectedResource" }
+    BreachPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Breach" }
         nextCursor: { type: string }

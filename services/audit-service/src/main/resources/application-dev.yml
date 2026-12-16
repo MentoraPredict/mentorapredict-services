@@ -11,6 +11,8 @@ springdoc:
   show-actuator: true
 
 # Local development values only. Override with environment variables when needed.
+# Where the denials of each user are asked for. Without it, only the roles of the token decide.
+mentora.permissions.identity-url: http://localhost:${IDENTITY_PORT:8081}
 DB_URL: jdbc:postgresql://localhost:${AUDIT_DB_PORT:5436}/audit
 DB_USER: aud_app
 DB_PASSWORD: aud_app

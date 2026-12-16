@@ -11,7 +11,8 @@ Contracts: [`audit-service.yaml`](../../libs/contracts/openapi/audit-service.yam
 ## Status
 
 Stages 1 to 3 are implemented (MPC-709 to MPC-717): record table and hash chain, ingestion, query
-API, signed checkpoints and alerts. The unit tests and the integration tests on PostgreSQL and on a
+API, signed checkpoints and alerts. So are the access reports, the register of breaches and the alert
+of support access (MPC-349, MPC-353, MPC-360). The unit tests and the integration tests on PostgreSQL and on a
 Kafka broker pass. See "Known limits".
 
 ## What it does
@@ -28,12 +29,20 @@ Kafka broker pass. See "Known limits".
 - **Queries.** `GET /v1/audit-records` and `/v1/audit-records/{id}`, only for the role `ADM` of the
   institution in the token (`tid`). Every query is itself recorded as an access to `AUDIT_LOG`
   before it is answered; if that cannot be recorded, the query fails.
+- **Access reports.** `GET /v1/access-reports` tells who accessed one resource by role, without
+  naming anybody. Role `ADM`.
+- **Breaches.** `POST /v1/breaches` registers a breach and fixes the list of the data it reached;
+  `GET /v1/breaches` and `/v1/breaches/{breachId}` read them. Roles `ADM` or `AUT`. A breach keeps
+  its deadline of 24 hours to notify; the notice to the people concerned is not sent from here.
+- **Permissions.** Every route above is also closed to whoever was denied `aud.log.read` in
+  identity-service, and when the denials cannot be known the route is closed.
 - **Integrity.** Each institution has a hash chain computed by the database. A job signs a
   checkpoint (Ed25519) over what was stored since the last one, but only when that range verifies.
   `POST /v1/integrity-verifications` checks the chain and the checkpoints on demand; a job checks
   them every hour.
 - **Alerts.** A job looks for unusual access volume, gaps in the sequence of a producer, silent
-  producers and integrity failures. The alert is saved together with its event in
+  producers and integrity failures. An access reported with `supportAccess` raises an alert as soon
+  as it arrives, one per person and day. The alert is saved together with its event in
   `aud.alert_outbox`, and a relay publishes it to `mp.audit.anomalia.v1`. Alerts block nothing.
 
 ## Checkpoint keys
@@ -62,12 +71,13 @@ is not possible yet without losing the verification of the older checkpoints.
 | `AUD_JOBS_ENABLED` | Runs the sealing, verification and detection jobs |
 | `AUD_TOKEN_ISSUER`, `AUD_TOKEN_JWKS_URI`, `AUD_TOKEN_AUDIENCE` | Keycloak tokens the API accepts |
 | `AUD_IDENTITY_ISSUER`, `AUD_IDENTITY_JWKS_URI` | Tokens that identity-service signs (default keys: `<issuer>/oauth2/jwks`) |
+| `MENTORA_PERMISSIONS_IDENTITY_URL` | Where identity-service is asked for the denials of each user. Without it only the roles of the token decide |
 | `AUD_SIGNING_KEY_FILE`, `AUD_SIGNING_KEY_ID`, `AUD_PUBLIC_KEYS_DIR` | Checkpoint keys |
 | `AUD_SIGNING_KEY`, `AUD_SIGNING_PUBLIC_KEY` | The current keys as PEM text, used instead of the files |
 
 ## Known limits
 
-- The service authorizes by role (`ADM`), not by permission. MPC-718 decides who evaluates permissions.
+- The routes are opened by role (`ADM`, `AUT`); a permission of identity-service only takes access away.
 - Derived records have the actor `SYSTEM` unless the envelope has the `actor` extension. Changes of
   permissions and parameters carry it; module activations, user creation and session revocation do
   not yet.

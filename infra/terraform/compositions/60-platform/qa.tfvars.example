@@ -113,6 +113,8 @@ services = {
       # The same value as IDN_ISSUER. Only the tokens of identity-service are accepted.
       AUD_IDENTITY_ISSUER   = "https://identity.qa.mentorapredict.internal"
       AUD_IDENTITY_JWKS_URI = "http://<this layer: alb.dns_name>/oauth2/jwks"
+      # Where the denials of each user are asked for.
+      MENTORA_PERMISSIONS_IDENTITY_URL = "http://<this layer: alb.dns_name>"
       # Seals the chains of records and looks for anomalies.
       AUD_JOBS_ENABLED   = "true"
       AUD_SIGNING_KEY_ID = "audit-1"
@@ -188,7 +190,8 @@ alb = {
     */
     /*
     audit-service = {
-      path_patterns = ["/v1/audit-records*", "/v1/integrity-*", "/v1/anomaly-alerts"]
+      path_patterns = ["/v1/audit-records*", "/v1/integrity-*", "/v1/anomaly-alerts",
+                       "/v1/access-reports", "/v1/breaches*"]
       priority      = 4
     }
     */
