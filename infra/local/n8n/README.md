@@ -66,8 +66,17 @@ taken back to the file. The simulator shows the last mail at `http://127.0.0.1:1
 
 ## The n8n of AWS
 
-Open the tunnel of [`compositions/65-n8n`](../../terraform/compositions/65-n8n/README.md) and point
-the script at it:
+First declare the queues on the broker. A flow whose queue is missing is not published, and
+RabbitMQ publishes no management port in AWS, so the script runs its command line tool inside the
+broker through Session Manager. It needs the AWS CLI with the credentials of the account:
+
+```powershell
+# 62-brokers: instance_ids.rabbitmq
+python infra/local/n8n/flows.py queues <instance id>
+```
+
+Then open the tunnel of [`compositions/65-n8n`](../../terraform/compositions/65-n8n/README.md) and
+point the script at it:
 
 ```powershell
 $env:N8N_URL = "http://localhost:5679"
@@ -77,8 +86,16 @@ $env:MAIL_FROM = "<sender>"
 python infra/local/n8n/flows.py import
 ```
 
-Type the user and password of RabbitMQ in `mentora-rabbitmq`. The script does not create queues
-there, so create them before the import, all durable and of type quorum:
+Type in `mentora-rabbitmq` the user and password of the secrets `rabbitmq/user` and
+`rabbitmq/password` of the environment, and the token of the bot in `mentora-telegram`.
+
+To check the whole path, publish the simulated notice and look for the message in the Telegram chat:
+
+```powershell
+python infra/local/n8n/flows.py try <instance id>
+```
+
+The queues are durable and of type quorum, and `queues` declares them with these arguments:
 
 | Queue | Other arguments |
 | --- | --- |
@@ -86,7 +103,7 @@ there, so create them before the import, all durable and of type quorum:
 | `q.itg.avisar-invitacion.retry.1m`, `q.itg.enviar-mensaje.retry.1m` | `x-message-ttl` `60000`, `x-dead-letter-exchange` empty, `x-dead-letter-routing-key` the queue without `.retry.1m` |
 | `q.itg.dlq` | `x-message-ttl` `1209600000` |
 
-Not tried against AWS: n8n cannot reach the brokers or the port 465 yet.
+Not tried against AWS. The email flow cannot send from there: n8n has no access to port 465.
 
 ## What is kept
 
@@ -123,7 +140,7 @@ docker compose -f compose.yml -f infra/local/n8n/compose.flujo.yml --profile n8n
 
 ## QA
 
-Not deployed. The deployment turns the notices of identity-service on once `62-brokers` exists,
-but `compositions/65-n8n` starts n8n without access to RabbitMQ or port 465: MPC-596 must add them.
-Until then the notices wait in their queue. Do not store tokens, chat IDs or personal data in Git or
-in the ticket.
+Not tried yet. The deployment turns the notices of identity-service on once `62-brokers` exists and
+opens the way from n8n to RabbitMQ. The queues, the flows and the credentials are still loaded with
+the steps above, and until then the notices wait in their queue. Do not store tokens, chat IDs or
+personal data in Git or in the ticket.

@@ -483,7 +483,7 @@ def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
 
 
 def n8n(settings: Settings, net: dict, bastion: dict, cluster: dict, image: str, secrets: dict,
-        certificate: str, backup: str = "") -> dict:
+        certificate: str, brokers_security_group: str, backup: str = "") -> dict:
     return ({"db_snapshot_identifier": backup} if backup else {}) | platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "cluster_name": cluster["cluster_name"],
@@ -495,6 +495,7 @@ def n8n(settings: Settings, net: dict, bastion: dict, cluster: dict, image: str,
                         "db_password": secrets["n8n_db_password"]},
         "db_ca_certificate_file": certificate,
         "bastion_security_group_id": bastion["security_group_id"],
+        "broker_security_group_id": brokers_security_group,
     }
 
 
