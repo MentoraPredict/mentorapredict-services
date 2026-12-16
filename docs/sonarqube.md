@@ -103,7 +103,9 @@ PowerShell, en una sola línea:
 .\gradlew.bat test jacocoTestReport sonar "-Dsonar.host.url=<URL>" "-Dsonar.token=<TU_TOKEN>" "-Dsonar.projectKey=<TU_CLAVE>" "-Dsonar.projectName=<TU_NOMBRE>" --no-configuration-cache
 ```
 
-La versión del análisis está en `build.gradle.kts` y en `sonar-project.properties`: sube las dos.
+La versión del análisis está en `gradle/sonar.gradle` y en `sonar-project.properties`: sube las dos.
+El plugin solo se descarga cuando el comando incluye la tarea `sonar`, así que escribe su nombre
+completo y no una abreviatura.
 
 ## 6. Problemas frecuentes
 
