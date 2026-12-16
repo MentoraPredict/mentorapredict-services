@@ -75,6 +75,33 @@ class AuditEntryTest {
         .isEqualTo("phone");
   }
 
+  @Test
+  void aChangedFieldNeedsAShortNameAndShortValues() {
+    for (String field : List.of("", "f".repeat(129))) {
+      assertThatThrownBy(() -> new FieldChange(field, null, null, null, null))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("name");
+    }
+    for (List<String> values :
+        List.of(List.of("v".repeat(1025), "new"), List.of("old", "v".repeat(1025)))) {
+      String before = values.get(0);
+      String after = values.get(1);
+      assertThatThrownBy(() -> new FieldChange("role", null, null, before, after))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("1024");
+    }
+    assertThat(new FieldChange("f".repeat(128), null, null, "v".repeat(1024), null).before())
+        .hasSize(1024);
+  }
+
+  @Test
+  void theSchemaVersionStartsAtOne() {
+    assertThatThrownBy(() -> withSchemaVersion(0))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("schema version");
+    assertThat(withSchemaVersion(1).schemaVersion()).isOne();
+  }
+
   private AuditEntry entry(
       RecordOrigin origin, @Nullable Long sequence, ActorType actorType, @Nullable UUID actorId) {
     return new AuditEntry(
@@ -134,5 +161,26 @@ class AuditEntryTest {
         changes,
         Map.of(),
         1);
+  }
+
+  private AuditEntry withSchemaVersion(int schemaVersion) {
+    AuditEntry valid = entry(RecordOrigin.REPORTED, 1L, ActorType.USER, UUID.randomUUID());
+    return new AuditEntry(
+        valid.tenantId(),
+        valid.id(),
+        valid.kind(),
+        valid.origin(),
+        valid.producer(),
+        valid.producerSequence(),
+        valid.actorType(),
+        valid.actorId(),
+        valid.resourceType(),
+        valid.resourceId(),
+        valid.purpose(),
+        valid.result(),
+        valid.occurredAt(),
+        valid.changes(),
+        valid.details(),
+        schemaVersion);
   }
 }
