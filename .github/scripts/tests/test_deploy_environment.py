@@ -531,9 +531,10 @@ class ModuleBGuardTest(unittest.TestCase):
                              [call.args[0] for call in cloud.apply.call_args_list])
 
 
-def platform(public=None, name="qa", kafka=None):
+def platform(public=None, name="qa", kafka=None, eureka=None):
     return layers.platform(settings(name), NET, BASTION, IDENTITY, KEYCLOAK, TENANT, AUDIT,
-                           IMAGES, Secrets(), public, "alb.internal" if public else None, kafka)
+                           IMAGES, Secrets(), public, "alb.internal" if public else None, kafka,
+                           eureka)
 
 
 def result(stdout="", code=0, stderr=""):
@@ -601,7 +602,7 @@ class LayersTest(unittest.TestCase):
         # The guide fills 60-platform from this file: a variable added to one must reach the other.
         example = (deploy.TERRAFORM_ROOT / "compositions/60-platform/qa.tfvars.example").read_text(
             encoding="utf-8")
-        written = set(re.findall(r"^\s+((?:IDN|TEN|AUD|DB|KC|MENTORA|SPRING)_[A-Z_]+)\s*=", example,
+        written = set(re.findall(r"^\s+((?:IDN|TEN|AUD|DB|KC|MENTORA|SPRING|EUREKA)_[A-Z_]+)\s*=", example,
                                  re.M))
         services = platform(PUBLIC)["services"]
         generated = {name for service in services.values()
@@ -628,6 +629,18 @@ class LayersTest(unittest.TestCase):
                           "AUD_SIGNING_PUBLIC_KEY"}, set(service["secrets"]))
         self.assertEqual("sg-aud",
                          variables["data_connections"]["audit-database"]["security_group_id"])
+
+    def test_the_services_register_only_once_there_is_a_registry(self):
+        registry = "http://nlb.internal:8761/eureka/"
+        without = platform(PUBLIC)["services"]
+        connected = platform(PUBLIC, eureka=registry)["services"]
+        for name in layers.EVENT_SERVICES:
+            with self.subTest(service=name):
+                self.assertEqual("false", without[name]["environment"]["EUREKA_ENABLED"])
+                environment = connected[name]["environment"]
+                self.assertEqual(("true", registry),
+                                 (environment["EUREKA_ENABLED"], environment["EUREKA_URL"]))
+        self.assertNotIn("EUREKA_ENABLED", connected["keycloak"]["environment"])
 
     def test_the_events_are_on_only_once_there_is_a_broker(self):
         without = platform(PUBLIC)["services"]

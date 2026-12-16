@@ -209,7 +209,7 @@ Check the setup with `./gradlew build`. Work branches start from `dev`. Before o
 
 ## Local environment
 
-`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft) and, when you ask for them, [RabbitMQ](#rabbitmq), [Eureka](#eureka) and [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its shared containers `mentora-postgres`, `mentora-kafka` and `mentora-rabbitmq`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
+`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft), [Eureka](#eureka) and, when you ask for them, [RabbitMQ](#rabbitmq) and [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its shared containers `mentora-postgres`, `mentora-kafka` and `mentora-rabbitmq`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
 
 ```bash
 docker compose up -d                          # PostgreSQL on localhost:5432 and Kafka on localhost:9092
@@ -244,11 +244,11 @@ AMQP listens on `localhost:5672` and the management interface on <http://localho
 
 ### Eureka
 
-The service registry is optional: it is [`eureka-server`](services/eureka-server/README.md), with the `eureka` Compose profile. No service registers yet. The first start builds its image, which downloads Gradle and the dependencies.
+The service registry is [`eureka-server`](services/eureka-server/README.md). It starts with the services, which register in it; `EUREKA_ENABLED=false` turns registration off. The first start builds its image, which downloads Gradle and the dependencies.
 
 ```bash
-docker compose --profile eureka up -d --wait eureka-server
-docker compose --profile eureka stop eureka-server
+docker compose up -d --wait eureka-server
+docker compose stop eureka-server
 ```
 
 The dashboard is on <http://localhost:8761>, reachable only from your machine. It has no authentication.
