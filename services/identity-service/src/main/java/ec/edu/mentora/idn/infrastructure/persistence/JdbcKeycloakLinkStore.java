@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.port.out.account.KeycloakLinkStorePort;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
+import ec.edu.mentora.idn.domain.account.KeycloakAccount;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import java.util.List;
@@ -60,7 +61,9 @@ final class JdbcKeycloakLinkStore implements KeycloakLinkStorePort {
   }
 
   @Override
-  public LinkOutcome link(UUID institutionId, UUID userId, String subject, HistoryRecord record) {
+  public LinkOutcome link(
+      UUID institutionId, UUID userId, KeycloakAccount account, HistoryRecord record) {
+    String subject = account.subject();
     return db.run(
         institutionId,
         () -> {
@@ -79,6 +82,7 @@ final class JdbcKeycloakLinkStore implements KeycloakLinkStorePort {
                   AccessProviders.ownAccountsId(institutionId),
                   subject,
                   userId);
+          keepNames(institutionId, userId, account);
           history.append(institutionId, record);
           return LinkOutcome.LINKED;
         });
@@ -90,10 +94,39 @@ final class JdbcKeycloakLinkStore implements KeycloakLinkStorePort {
         institutionId,
         () -> {
           if (delete(institutionId, userId) > 0) {
+            forgetUsername(institutionId, userId);
             history.append(institutionId, record);
           }
           return Boolean.TRUE;
         });
+  }
+
+  /** Names already given by the institution are not replaced by those of the account. */
+  private void keepNames(UUID institutionId, UUID userId, KeycloakAccount account) {
+    db.jdbc()
+        .update(
+            """
+            insert into idn.user_profiles (tenant_id, user_id, username, first_name, surname)
+            values (?, ?, ?,
+                    nullif(btrim(left(?, 60)), ''), nullif(btrim(left(?, 60)), ''))
+            on conflict (tenant_id, user_id) do update set
+              username = excluded.username,
+              first_name = coalesce(user_profiles.first_name, excluded.first_name),
+              surname = coalesce(user_profiles.surname, excluded.surname)
+            """,
+            institutionId,
+            userId,
+            account.username(),
+            account.firstName(),
+            account.lastName());
+  }
+
+  private void forgetUsername(UUID institutionId, UUID userId) {
+    db.jdbc()
+        .update(
+            "update idn.user_profiles set username = null where tenant_id = ? and user_id = ?",
+            institutionId,
+            userId);
   }
 
   private boolean exists(UUID institutionId, UUID userId) {

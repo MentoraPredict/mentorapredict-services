@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.edu.mentora.idn.domain.account.KeycloakAccount;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.UUID;
@@ -40,13 +41,13 @@ class KeycloakLinkStoreIT {
     var two = links.two();
     var record = links.change();
 
-    assertThat(store.link(institution, one.userId(), "first", record))
+    assertThat(store.link(institution, one.userId(), account("first"), record))
         .isEqualTo(LinkOutcome.LINKED);
-    assertThat(store.link(institution, two.userId(), "first", record))
+    assertThat(store.link(institution, two.userId(), account("first"), record))
         .isEqualTo(LinkOutcome.ACCOUNT_IN_USE);
-    assertThat(store.link(institution, UUID.randomUUID(), "other", record))
+    assertThat(store.link(institution, UUID.randomUUID(), account("other"), record))
         .isEqualTo(LinkOutcome.USER_NOT_FOUND);
-    assertThat(store.link(institution, one.userId(), "second", record))
+    assertThat(store.link(institution, one.userId(), account("second"), record))
         .isEqualTo(LinkOutcome.LINKED);
     assertThat(store.userOf(institution, "first")).isEmpty();
     assertThat(store.userNamed(institution, one.username())).contains(one.userId());
@@ -54,5 +55,9 @@ class KeycloakLinkStoreIT {
     store.unlink(institution, one.userId(), record);
 
     assertThat(store.subjectOf(institution, one.userId())).isEmpty();
+  }
+
+  private static KeycloakAccount account(String subject) {
+    return new KeycloakAccount(subject, subject + ".user", null, "Ana", "Vega");
   }
 }

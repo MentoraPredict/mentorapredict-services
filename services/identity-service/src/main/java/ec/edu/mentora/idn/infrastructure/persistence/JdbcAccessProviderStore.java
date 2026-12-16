@@ -4,6 +4,9 @@ import ec.edu.mentora.idn.application.port.out.access.AccessProviderStorePort;
 import ec.edu.mentora.idn.domain.access.AccessProvider;
 import ec.edu.mentora.idn.domain.access.AccessProviders;
 import ec.edu.mentora.idn.domain.access.ProviderKind;
+import ec.edu.mentora.idn.domain.history.HistoryRecord;
+import ec.edu.mentora.idn.domain.history.HistoryRecord.FieldChange;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,9 +17,11 @@ import org.springframework.stereotype.Component;
 @Component
 final class JdbcAccessProviderStore implements AccessProviderStorePort {
   private final InstitutionJdbc db;
+  private final HistoryStatements history;
 
-  JdbcAccessProviderStore(InstitutionJdbc db) {
+  JdbcAccessProviderStore(InstitutionJdbc db, HistoryStatements history) {
     this.db = db;
+    this.history = history;
   }
 
   @Override
@@ -29,9 +34,17 @@ final class JdbcAccessProviderStore implements AccessProviderStorePort {
     db.run(
         institutionId,
         () -> {
+          UUID author = SignedInSubject.current();
+          List<AccessProvider> before =
+              read(institutionId)
+                  .orElseGet(() -> AccessProviders.initial(institutionId))
+                  .providers();
           List<AccessProvider> all = providers.providers();
           for (int order = 0; order < all.size(); order++) {
             write(institutionId, all.get(order), order);
+            if (author != null) {
+              remember(institutionId, author, before, all.get(order), order);
+            }
           }
           return Boolean.TRUE;
         });
@@ -49,6 +62,38 @@ final class JdbcAccessProviderStore implements AccessProviderStorePort {
                   "idn:access-providers:" + institutionId);
           return operation.get();
         });
+  }
+
+  /** Writes in the history of a provider that it was added, enabled, disabled or moved. */
+  @SuppressWarnings("checkstyle:ParameterNumber") // What a history entry is made of.
+  private void remember(
+      UUID institutionId, UUID author, List<AccessProvider> before, AccessProvider now, int order) {
+    int previousOrder = 0;
+    while (previousOrder < before.size() && !before.get(previousOrder).id().equals(now.id())) {
+      previousOrder++;
+    }
+    if (previousOrder == before.size()) {
+      history.append(institutionId, HistoryRecord.providerCreated(now.id(), author, now.name()));
+      return;
+    }
+    List<FieldChange> changes = new ArrayList<>();
+    boolean wasEnabled = before.get(previousOrder).enabled();
+    if (wasEnabled != now.enabled()) {
+      changes.add(new FieldChange("enabled", state(wasEnabled), state(now.enabled())));
+    }
+    if (previousOrder != order) {
+      changes.add(
+          new FieldChange(
+              "position", String.valueOf(previousOrder + 1), String.valueOf(order + 1)));
+    }
+    if (!changes.isEmpty()) {
+      history.append(institutionId, HistoryRecord.providerUpdated(now.id(), author, changes));
+    }
+  }
+
+  /** How the screens say whether something is on. */
+  private static String state(boolean enabled) {
+    return enabled ? "Activo" : "Desactivado";
   }
 
   private Optional<AccessProviders> read(UUID institutionId) {

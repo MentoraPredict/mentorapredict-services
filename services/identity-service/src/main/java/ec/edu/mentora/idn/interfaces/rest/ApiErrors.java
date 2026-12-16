@@ -16,7 +16,11 @@ class ApiErrors {
   /** The answer gives no reason; the log keeps the message, which never carries request data. */
   @ExceptionHandler(ServiceUnavailableException.class)
   ProblemDetail unavailable(ServiceUnavailableException failure) {
-    LOG.warn("Service unavailable: {}", failure.getMessage());
+    Throwable cause = failure.getCause();
+    LOG.warn(
+        "Service unavailable: {} cause={}",
+        failure.getMessage(),
+        cause == null ? "none" : cause.getClass().getSimpleName());
     return ProblemDetail.forStatus(HttpStatus.SERVICE_UNAVAILABLE);
   }
 }

@@ -7,9 +7,12 @@ import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 import ec.edu.mentora.platform.stereotype.UseCase;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Reads, gives and takes the roles of the users. Only roles that exist in the institution can be
@@ -17,8 +20,12 @@ import java.util.UUID;
  * request can be repeated and nothing is left half done.
  */
 @UseCase
+@SuppressFBWarnings(
+    value = "EI2",
+    justification = "The constructor receives collaborators (ports), not values that can leak.")
 public final class UserRoles implements UserRoleUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(UserRoles.class);
   private final UserRoleStorePort store;
   private final CustomRoleStorePort customRoles;
   private final SessionRevocationUseCase sessions;
@@ -49,7 +56,10 @@ public final class UserRoles implements UserRoleUseCase {
     }
     store.give(institutionId, userId, role);
     Set<String> now = new HashSet<>(held);
-    now.add(role);
+    if (now.add(role)) {
+      // Only here: the role is one of the institution, so it is safe to write.
+      LOG.info("Role assigned: role={} userId={}", role, userId);
+    }
     return RolesResult.done(now);
   }
 
@@ -70,6 +80,7 @@ public final class UserRoles implements UserRoleUseCase {
       return RolesResult.of(RolesResult.Status.USER_NOT_FOUND);
     }
     store.take(institutionId, userId, role);
+    LOG.info("Role removed: role={} userId={}", role, userId);
     Set<String> now = new HashSet<>(held);
     now.remove(role);
     return RolesResult.done(now);

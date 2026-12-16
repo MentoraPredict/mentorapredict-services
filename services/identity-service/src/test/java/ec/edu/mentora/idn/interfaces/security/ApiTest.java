@@ -13,5 +13,11 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import({ProbeController.class, TestApi.class, NoSessionRevocations.class, TestInstallation.class})
+@Import({
+  ProbeController.class,
+  TestApi.class,
+  NoSessionRevocations.class,
+  TestInstallation.class,
+  NoDenials.class
+})
 @interface ApiTest {}

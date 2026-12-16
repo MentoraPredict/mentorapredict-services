@@ -38,6 +38,16 @@ public class HistoryController implements HistoryApi {
   }
 
   @Override
+  public ResponseEntity<HistoryResponse> readAccessProviderHistory(UUID providerId) {
+    return read(HistorySubject.accessProvider(providerId));
+  }
+
+  @Override
+  public ResponseEntity<Void> addAccessProviderNote(UUID providerId, HistoryNoteRequest request) {
+    return write(HistorySubject.accessProvider(providerId), request);
+  }
+
+  @Override
   public ResponseEntity<HistoryResponse> readUserHistory(UUID userId) {
     return read(HistorySubject.user(userId));
   }
@@ -74,8 +84,9 @@ public class HistoryController implements HistoryApi {
       if (entry.author().username() != null) {
         item.setAuthorName(entry.author().username());
       }
-      if (content.action() != null) {
-        item.setAction(HistoryItem.ActionEnum.valueOf(content.action().name()));
+      var action = content.action();
+      if (action != null) {
+        item.setAction(HistoryItem.ActionEnum.valueOf(action.name()));
       }
       if (content.note() != null) {
         item.setNote(content.note());

@@ -10,7 +10,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The names of a person, from which the user name of a local account is built: the initial of the
- * first name, the initial of the second one and the first surname. The names are not kept.
+ * first name, the initial of the second one and the first surname. They are also kept in the
+ * profile of the user.
  */
 public record PersonName(String first, @Nullable String second, String surname) {
 

@@ -36,6 +36,7 @@ final class LocalAccountFixture {
             store.create(
                 institution,
                 person,
+                NAME,
                 NAME.username(store.usernamesStartingWith(institution, NAME.usernameBase())),
                 HASH));
   }
