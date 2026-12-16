@@ -12,21 +12,22 @@ import java.util.Map;
 public final class ModuleToggledTranslator implements AuditTranslator {
   private final String eventType;
   private final String purpose;
+  private final String oldState;
   private final String newState;
 
-  private ModuleToggledTranslator(String eventType, String purpose, String newState) {
+  private ModuleToggledTranslator(String eventType, String purpose, boolean activation) {
     this.eventType = eventType;
     this.purpose = purpose;
-    this.newState = newState;
+    this.oldState = activation ? "INACTIVE" : "ACTIVE";
+    this.newState = activation ? "ACTIVE" : "INACTIVE";
   }
 
   public static ModuleToggledTranslator activated() {
-    return new ModuleToggledTranslator("EVT-TEN-ModuloActivado", "MODULE_ACTIVATION", "ACTIVE");
+    return new ModuleToggledTranslator("EVT-TEN-ModuloActivado", "MODULE_ACTIVATION", true);
   }
 
   public static ModuleToggledTranslator deactivated() {
-    return new ModuleToggledTranslator(
-        "EVT-TEN-ModuloDesactivado", "MODULE_DEACTIVATION", "INACTIVE");
+    return new ModuleToggledTranslator("EVT-TEN-ModuloDesactivado", "MODULE_DEACTIVATION", false);
   }
 
   @Override
@@ -43,7 +44,7 @@ public final class ModuleToggledTranslator implements AuditTranslator {
             "INSTITUTION_MODULE",
             event.tenantId(),
             purpose,
-            List.of(new FieldChange("module." + module, null, null, null, newState)),
+            List.of(new FieldChange("module." + module, null, null, oldState, newState)),
             Map.of("module", module)));
   }
 }

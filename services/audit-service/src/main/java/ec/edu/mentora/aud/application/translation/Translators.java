@@ -24,7 +24,9 @@ public final class Translators {
             new UserCreatedTranslator(),
             new SessionsRevokedTranslator(),
             ModuleToggledTranslator.activated(),
-            ModuleToggledTranslator.deactivated()));
+            ModuleToggledTranslator.deactivated(),
+            new PermissionsChangedTranslator(),
+            new ParameterChangedTranslator()));
   }
 
   public Optional<AuditTranslator> forType(String eventType) {

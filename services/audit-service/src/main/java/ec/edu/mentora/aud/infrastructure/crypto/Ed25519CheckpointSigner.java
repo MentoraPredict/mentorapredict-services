@@ -70,6 +70,28 @@ public final class Ed25519CheckpointSigner implements CheckpointSigner {
     }
   }
 
+  /**
+   * Reads the keys from their PEM text, as a secret store hands them to a container. Only the
+   * current public key arrives this way: checkpoints of an older key need the directory of files.
+   *
+   * @param privateKey PKCS#8 PEM of the key that signs now
+   * @param keyId the identifier of that key
+   * @param publicKey X.509 PEM of its public key
+   */
+  public static Ed25519CheckpointSigner fromPem(String privateKey, String keyId, String publicKey) {
+    try {
+      PrivateKey signing =
+          KeyFactory.getInstance(ALGORITHM)
+              .generatePrivate(new PKCS8EncodedKeySpec(decode(privateKey)));
+      PublicKey verifying =
+          KeyFactory.getInstance(ALGORITHM)
+              .generatePublic(new X509EncodedKeySpec(decode(publicKey)));
+      return new Ed25519CheckpointSigner(signing, keyId, Map.of(keyId, verifying));
+    } catch (GeneralSecurityException | IllegalArgumentException failure) {
+      throw new IllegalStateException("The signing keys could not be read", failure);
+    }
+  }
+
   /** A key that lives only as long as the process. For local development: nothing outlives it. */
   public static Ed25519CheckpointSigner ephemeral() {
     try {
@@ -130,7 +152,10 @@ public final class Ed25519CheckpointSigner implements CheckpointSigner {
   }
 
   private static byte[] pem(Path file) throws IOException {
-    String text = Files.readString(file, StandardCharsets.US_ASCII);
+    return decode(Files.readString(file, StandardCharsets.US_ASCII));
+  }
+
+  private static byte[] decode(String text) {
     String body = text.replaceAll("-----[A-Z ]+-----", "").replaceAll("\\s", "");
     return Base64.getDecoder().decode(body);
   }

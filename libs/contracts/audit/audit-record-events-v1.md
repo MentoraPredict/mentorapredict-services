@@ -82,8 +82,10 @@ event type; these records have `origin = DERIVED` and no `producerseq`:
 
 | Event | Record |
 | --- | --- |
-| Role created, changed or assigned, in `identity-service` | `CHANGE` with `before` and `after` of the role or its permissions. |
-| Parameter of the institution changed, in `tenant-service` | `CHANGE` with `before` and `after` of the parameter. |
+| `EVT-IDN-PermisosModificados`: a role given or taken, or a direct permission or denial changed | `CHANGE` of `USER_PERMISSIONS` with `before` and `after` of the role or of the scopes. |
+| `EVT-TEN-ParametroModificado`: a version of a parameter added or archived | `CHANGE` of `INSTITUTION_PARAMETER` with `before` and `after` of the value. |
+| `EVT-TEN-ModuloActivado` and `EVT-TEN-ModuloDesactivado` | `CHANGE` of `INSTITUTION_MODULE` with `before` and `after` of its state. |
+| `EVT-IDN-UsuarioCreado` and `EVT-IDN-SesionesRevocadas` | `CHANGE` of the account or of its sessions. |
 
 These changes involve no personal data, so they may carry values in `before` and `after`. Adding a
 source means adding one translator.

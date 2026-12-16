@@ -174,9 +174,14 @@ services:
       # Where the denials of each user are asked for, with their own token.
       MENTORA_PERMISSIONS_IDENTITY_URL: http://identity-service:8080
       TEN_VALKEY_URL: redis://identity-valkey:6379
+      # The changes of modules, registration and parameters, which audit-service records.
+      TEN_EVENTS_ENABLED: ${TEN_EVENTS_ENABLED:-true}
+      TEN_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     ports:
       - "${TENANT_PORT:-8100}:8080"
     depends_on:
+      kafka:
+        condition: service_healthy
       tenant-postgres:
         condition: service_healthy
       identity-valkey:
@@ -214,9 +219,14 @@ services:
       # Tokens that identity-service signs, whatever the sign-in method; its keys are read by service name.
       AUD_IDENTITY_ISSUER: http://localhost:${IDENTITY_PORT:-8081}
       AUD_IDENTITY_JWKS_URI: http://identity-service:8080/oauth2/jwks
+      # Reads the audit topic and the business events of identity-service and tenant-service.
+      AUD_EVENTS_ENABLED: ${AUD_EVENTS_ENABLED:-true}
+      AUD_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     ports:
       - "${AUDIT_PORT:-8101}:8080"
     depends_on:
+      kafka:
+        condition: service_healthy
       audit-postgres:
         condition: service_healthy
 

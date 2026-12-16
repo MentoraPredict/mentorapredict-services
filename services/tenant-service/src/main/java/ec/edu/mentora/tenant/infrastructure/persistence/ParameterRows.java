@@ -105,7 +105,7 @@ final class ParameterRows {
   }
 
   /** The JSON of a value. Only numbers and names of constants go in, so nothing needs escaping. */
-  private static String json(ParameterValue value) {
+  static String json(ParameterValue value) {
     return switch (value) {
       case GradingPeriods periods ->
           "{\"count\": %d, \"type\": \"%s\"}".formatted(periods.count(), periods.type().name());

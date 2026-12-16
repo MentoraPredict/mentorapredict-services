@@ -128,8 +128,9 @@ installs. See [institution-events-v1.md](../../libs/contracts/tenant/institution
 
 `EVT-TEN-ModuloActivado` and `EVT-TEN-ModuloDesactivado` go to the topic `mp.a.modulo.v1` on every
 module change (see [module-events-v1.md](../../libs/contracts/tenant/module-events-v1.md)), and
-`EVT-TEN-InstitucionCreada` goes to `mp.a.institucion.v1`. Both go through the outbox table
-`ten.event_outbox`: a relay sends the pending ones oldest first and marks each one only after Kafka
+`EVT-TEN-InstitucionCreada` goes to `mp.a.institucion.v1`. So does `EVT-TEN-ParametroModificado`,
+when a version of a parameter is added or archived, with the value before and after. All of them go
+through the outbox table `ten.event_outbox`: a relay sends the pending ones oldest first and marks each one only after Kafka
 acknowledged it. The relay is off unless `TEN_EVENTS_ENABLED` is `true`; until then the events wait
 in the table.
 
@@ -184,12 +185,11 @@ and the database exist before Flyway runs.
 | `TEN_IDENTITY_ISSUER` / `TEN_IDENTITY_JWKS_URI` | empty | Tokens that identity-service signs, with its `/oauth2/jwks` |
 | `TEN_INITIAL_INSTITUTION_NAME` | `Institución sin nombre` | Name until the administrator corrects it |
 | `TEN_SYNC_DELAY_MS` | `5000` | How often the institution is installed, if missing, and its state is written again |
-| `TEN_EVENTS_ENABLED` | `false` | Turns on the delivery of the module events; the changes are saved either way |
-| `TEN_KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | The Kafka brokers of the module events |
+| `TEN_EVENTS_ENABLED` | `false` | Turns on the delivery of the events; the changes are saved either way |
+| `TEN_KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | The Kafka brokers of the events |
 | `MENTORA_PERMISSIONS_IDENTITY_URL` | empty (`dev`: `http://localhost:8081`) | identity-service, to ask for the denials of each user |
 
-The Compose broker is announced as `localhost`, so a container cannot reach it by name: in Compose
-the events stay off. To see them, run the service with `bootRun` as above plus
+In Compose the events are on and go to the broker at `kafka:29092`. With `bootRun`, add
 `TEN_EVENTS_ENABLED=true` and start `docker compose up -d kafka`.
 
 ## Tests

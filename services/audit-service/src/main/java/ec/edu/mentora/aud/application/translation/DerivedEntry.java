@@ -9,6 +9,7 @@ import ec.edu.mentora.aud.domain.record.RecordResult;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** What every translator shares: the entry of a change that the event announces. */
 final class DerivedEntry {
@@ -72,6 +73,11 @@ final class DerivedEntry {
       throw new IllegalArgumentException(key + " must be a lower case UUID");
     }
     return value;
+  }
+
+  /** A text that the event may leave out. */
+  static @Nullable String optionalText(Map<String, Object> data, String key) {
+    return data.containsKey(key) ? text(data, key) : null;
   }
 
   static String text(Map<String, Object> data, String key) {

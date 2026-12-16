@@ -94,6 +94,40 @@ services = {
   }
   */
 
+  # audit-service. It goes in the second apply, as tenant-service does. Remove the comment marks of
+  # its three blocks and add "audit-service" to alb_callers.
+  /*
+  audit-service = {
+    image  = "<registry>/audit-service@sha256:<digest>"
+    port   = 8080
+    cpu    = 512
+    memory = 1024
+    health_check_grace_seconds = 180
+
+    environment = {
+      SPRING_PROFILES_ACTIVE = "qa"
+      DB_URL                 = "jdbc:postgresql://<63-audit-data: database_address>:5432/aud?sslmode=require"
+      DB_USER                = "aud_app"
+      DB_MIGRATION_USER      = "aud_migrator"
+
+      # The same value as IDN_ISSUER. Only the tokens of identity-service are accepted.
+      AUD_IDENTITY_ISSUER   = "https://identity.qa.mentorapredict.internal"
+      AUD_IDENTITY_JWKS_URI = "http://<this layer: alb.dns_name>/oauth2/jwks"
+      # Seals the chains of records and looks for anomalies.
+      AUD_JOBS_ENABLED   = "true"
+      AUD_SIGNING_KEY_ID = "audit-1"
+    }
+
+    # The ARNs that scripts/qa-audit-secrets.ps1 prints.
+    secrets = {
+      DB_PASSWORD            = "<ARN>"
+      DB_MIGRATION_PASSWORD  = "<ARN>"
+      AUD_SIGNING_KEY        = "<ARN>"
+      AUD_SIGNING_PUBLIC_KEY = "<ARN>"
+    }
+  }
+  */
+
   # Keycloak. Remove the comment marks of its three blocks (here, alb.routes and data_connections)
   # in the second apply, once 70-edge gives its public address: the realm keeps the addresses of its
   # first start.
@@ -152,6 +186,12 @@ alb = {
     }
     */
     /*
+    audit-service = {
+      path_patterns = ["/v1/audit-records*", "/v1/integrity-*", "/v1/anomaly-alerts"]
+      priority      = 4
+    }
+    */
+    /*
     keycloak = {
       path_patterns     = ["/auth/*"]
       priority          = 20
@@ -164,6 +204,10 @@ alb = {
 # identity-service reaches Keycloak through the ALB, and the bastion reaches its console.
 alb_callers               = ["identity-service"]
 bastion_security_group_id = "<57-connectivity: security_group_id>"
+
+# Once 62-brokers is applied, turn the events on and apply this layer again: in the environment of
+# each service add <PREFIX>_EVENTS_ENABLED = "true" and <PREFIX>_KAFKA_BOOTSTRAP_SERVERS =
+# "<62-brokers: kafka_bootstrap_servers>", with the prefixes IDN, TEN and AUD.
 
 data_connections = {
   identity-database = {
@@ -186,6 +230,13 @@ data_connections = {
     service           = "tenant-service"
     security_group_id = "<66-identity-data: valkey_security_group_id>"
     port              = 6379
+  }
+  */
+  /*
+  audit-database = {
+    service           = "audit-service"
+    security_group_id = "<63-audit-data: database_security_group_id>"
+    port              = 5432
   }
   */
   /*

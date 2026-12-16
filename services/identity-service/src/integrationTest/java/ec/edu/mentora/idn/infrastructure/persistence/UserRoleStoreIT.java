@@ -2,6 +2,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import ec.edu.mentora.idn.domain.role.BaseRolePermissions.Scope;
 import ec.edu.mentora.idn.domain.role.DirectPermission;
@@ -12,9 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /** Verifies the stored roles against PostgreSQL and its row-level security. */
 class UserRoleStoreIT {
@@ -61,14 +65,44 @@ class UserRoleStoreIT {
       assertThat(delivered).hasSize(2);
       assertThat(delivered.get(1)).isEqualTo(delivered.get(0));
       assertThat(delivered.get(0).role()).isEqualTo("DOC");
+      assertThat(delivered.get(0).before()).isNull();
+      assertThat(delivered.get(0).after()).isEqualTo("DOC");
+      assertThat(delivered.get(0).actor()).isNull();
       assertThat(delivered.get(0).event().personId()).isEqualTo(person);
       assertThat(delivered.get(0).event().accountId()).isEqualTo(user);
+    } finally {
+      TenantContext.clear();
+    }
+  }
 
+  @Test
+  void namesWhoRemovedTheRoleAndTheValueItHad() {
+    UUID institution = UUID.randomUUID();
+    UUID user = UUID.randomUUID();
+    DATABASE.seed(DATABASE.jdbc(), institution, UUID.randomUUID(), user);
+    JdbcUserRoleStore store = new JdbcUserRoleStore(DATABASE.jdbc());
+    JdbcAccountOutbox outbox = new JdbcAccountOutbox(DATABASE.jdbc());
+    List<PermissionChange> delivered = new ArrayList<>();
+
+    TenantContext.set(institution);
+    try {
+      store.give(institution, user, "DOC");
+      assertThat(outbox.deliverPermissionChange(institution, delivered::add)).isTrue();
+
+      UUID administrator = UUID.randomUUID();
+      SecurityContextHolder.getContext()
+          .setAuthentication(
+              UsernamePasswordAuthenticationToken.authenticated(
+                  administrator.toString(), "n/a", List.of()));
       store.take(institution, user, "DOC");
       assertThat(outbox.deliverPermissionChange(institution, delivered::add)).isTrue();
-      assertThat(delivered.get(2).event().eventId())
+      assertThat(delivered.get(1).event().eventId())
           .isNotEqualTo(delivered.get(0).event().eventId());
+      assertThat(delivered.get(1).before()).isEqualTo("DOC");
+      assertThat(delivered.get(1).after()).isNull();
+      assertThat(delivered.get(1).actor()).isEqualTo(administrator);
     } finally {
+      SecurityContextHolder.clearContext();
       TenantContext.clear();
     }
   }
@@ -95,17 +129,34 @@ class UserRoleStoreIT {
       store.dropDirect(institution, user, Effect.GRANT, "grd.grade.read");
       store.dropDirect(institution, user, Effect.GRANT, "grd.grade.read");
       assertThat(store.findDirect(institution, user).orElseThrow()).containsExactly(wider);
-
-      assertThat(permissionChanges(institution))
-          .hasSize(4)
-          .allSatisfy(
-              change -> {
-                assertThat(change.role()).isNull();
-                assertThat(change.permission()).isEqualTo("grd.grade.read");
-              });
+      assertAnnounced(institution, wider);
     } finally {
       TenantContext.clear();
     }
+  }
+
+  /** The four changes of the direct permission, each with the reach it had and the one it got. */
+  private void assertAnnounced(UUID institution, DirectPermission wider) {
+    List<PermissionChange> changes = permissionChanges(institution);
+    assertThat(changes)
+        .hasSize(4)
+        .allSatisfy(
+            change -> {
+              assertThat(change.role()).isNull();
+              assertThat(change.permission()).isEqualTo("grd.grade.read");
+            });
+    // The denial without scopes reaches every scope of the permission.
+    String every =
+        wider.reach().stream()
+            .map(scope -> String.valueOf(scope.code()))
+            .collect(Collectors.joining());
+    assertThat(changes)
+        .extracting(PermissionChange::effect, PermissionChange::before, PermissionChange::after)
+        .containsExactly(
+            tuple("DENY", null, "t"),
+            tuple("GRANT", null, "c"),
+            tuple("DENY", "t", every),
+            tuple("GRANT", "c", null));
   }
 
   @Test

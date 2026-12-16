@@ -73,6 +73,9 @@ mentora:
       private-key-file: ${AUD_SIGNING_KEY_FILE:}
       key-id: ${AUD_SIGNING_KEY_ID:default}
       public-keys-directory: ${AUD_PUBLIC_KEYS_DIR:}
+      # The same keys as PEM text, for where secrets arrive as variables. Used instead of the files.
+      private-key: ${AUD_SIGNING_KEY:}
+      public-key: ${AUD_SIGNING_PUBLIC_KEY:}
 
 # The local documentation interface is enabled only by the dev profile.
 springdoc:
