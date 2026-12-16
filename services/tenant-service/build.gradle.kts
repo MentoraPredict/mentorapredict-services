@@ -25,6 +25,7 @@ dependencies {
     // Reads the installation that identity-service publishes and writes the state of the
     // institution, both in the Valkey the API Gateway authorizer reads.
     implementation("io.lettuce:lettuce-core")
+    implementation(libs.resilience4j.circuitbreaker)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 

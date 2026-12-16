@@ -22,7 +22,8 @@ public final class ValkeyInstitutionState implements InstitutionStatePort {
   @Override
   public void publish(UUID institutionId, InstitutionStatus status) {
     try {
-      valkey.get().sync().set(PREFIX + "institution:" + institutionId, status.name());
+      // Resilience (circuit breaker): the write of the state of the institution.
+      valkey.call(commands -> commands.set(PREFIX + "institution:" + institutionId, status.name()));
     } catch (RedisException unavailable) {
       throw new ServiceUnavailableException(
           "The institution state could not be written", unavailable);

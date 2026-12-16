@@ -134,6 +134,21 @@ through the outbox table `ten.event_outbox`: a relay sends the pending ones olde
 acknowledged it. The relay is off unless `TEN_EVENTS_ENABLED` is `true`; until then the events wait
 in the table.
 
+## Timeouts, retries and circuit breakers
+
+Search the code for `Resilience (` to find where each one is applied.
+
+- **Valkey** (`ValkeyConnection`): 2 s to connect and 2 s for each command. The
+  circuit breaker opens when half of the last 10 calls (5 at least) failed, for
+  5 s, and then 2 calls try it again; an error that Valkey answers does not
+  count. While it is open a call fails as when Valkey cannot be reached. There is
+  no retry here: the synchronization repeats on its next turn.
+- **Permissions of identity-service** (`libs/platform`): 1 s to connect and 2 s
+  for each answer, one more attempt after a connection failure, a timeout or a
+  `5xx`, and a circuit breaker that stays open 10 s. While it cannot know, the
+  route is closed. The values are in the documentation of the package
+  `ec.edu.mentora.platform.permission`.
+
 ## Packages
 
 NullAway checks everything under `ec.edu.mentora.tenant` (see `build.gradle.kts`).

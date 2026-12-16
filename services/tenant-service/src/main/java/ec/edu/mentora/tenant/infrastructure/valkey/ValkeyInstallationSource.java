@@ -18,17 +18,19 @@ public final class ValkeyInstallationSource implements InstallationSourcePort {
 
   @Override
   public Optional<UUID> installationId() {
-    String text;
+    Optional<String> text;
     try {
-      text = valkey.get().sync().get(KEY);
+      // Resilience (circuit breaker): the read of the installation.
+      text = Optional.ofNullable(valkey.call(commands -> commands.get(KEY)));
     } catch (RedisException unavailable) {
       throw new ServiceUnavailableException("The installation could not be read", unavailable);
     }
-    if (text == null) {
-      return Optional.empty();
-    }
+    return text.map(ValkeyInstallationSource::identifier);
+  }
+
+  private static UUID identifier(String text) {
     try {
-      return Optional.of(UUID.fromString(text));
+      return UUID.fromString(text);
     } catch (IllegalArgumentException notAnId) {
       throw new ServiceUnavailableException("The installation in Valkey is not an identifier");
     }
