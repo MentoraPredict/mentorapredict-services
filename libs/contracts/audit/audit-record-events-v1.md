@@ -83,6 +83,7 @@ event type; these records have `origin = DERIVED` and no `producerseq`:
 | Event | Record |
 | --- | --- |
 | `EVT-IDN-PermisosModificados`: a role given or taken, or a direct permission or denial changed | `CHANGE` of `USER_PERMISSIONS` with `before` and `after` of the role or of the scopes. |
+| `EVT-IDN-PermisosModificados` without `accountId`: a custom role edited or deleted | `CHANGE` of `ROLE_DEFINITION` with one field for each permission added or taken away. |
 | `EVT-TEN-ParametroModificado`: a version of a parameter added or archived | `CHANGE` of `INSTITUTION_PARAMETER` with `before` and `after` of the value. |
 | `EVT-TEN-ModuloActivado` and `EVT-TEN-ModuloDesactivado` | `CHANGE` of `INSTITUTION_MODULE` with `before` and `after` of its state. |
 | `EVT-IDN-UsuarioCreado` and `EVT-IDN-SesionesRevocadas` | `CHANGE` of the account or of its sessions. |

@@ -162,6 +162,31 @@ class TranslatorsTest {
   }
 
   @Test
+  void aRedefinedCustomRoleKeepsThePermissionsAddedAndTakenAway() {
+    UUID role = UUID.randomUUID();
+    AuditEntry entry =
+        translate(
+            "EVT-IDN-PermisosModificados",
+            "urn:mentora:identity-service",
+            Map.of(
+                "role",
+                "CUSTOM:" + role,
+                "before",
+                "grd.grade.read,grd.grade.update",
+                "after",
+                "att.attendance.read,grd.grade.read"),
+            null);
+
+    assertThat(entry.resourceType()).isEqualTo("ROLE_DEFINITION");
+    assertThat(entry.resourceId()).isEqualTo(role);
+    assertThat(entry.purpose()).isEqualTo("ROLE_DEFINITION_CHANGE");
+    assertThat(entry.changes())
+        .containsExactly(
+            new FieldChange("permission:grd.grade.update", null, null, "GRANTED", null),
+            new FieldChange("permission:att.attendance.read", null, null, null, "GRANTED"));
+  }
+
+  @Test
   void aParameterChangeKeepsBothValues() {
     AuditEntry entry =
         translate(
