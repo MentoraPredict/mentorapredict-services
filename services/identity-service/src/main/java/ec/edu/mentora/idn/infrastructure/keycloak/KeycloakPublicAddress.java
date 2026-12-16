@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
+import ec.edu.mentora.idn.domain.access.KeycloakConnection;
 import java.net.URI;
 import java.util.Objects;
 
@@ -13,6 +14,6 @@ public record KeycloakPublicAddress(URI url) {
   }
 
   String realmAddress(String realm) {
-    return url.toString().replaceAll("/+$", "") + "/realms/" + realm;
+    return KeycloakConnection.withoutTrailingSlashes(url.toString()) + "/realms/" + realm;
   }
 }

@@ -14,5 +14,7 @@ FROM ${KEYCLOAK_IMAGE}
 COPY --from=build /opt/keycloak/ /opt/keycloak/
 # Imported only when the realm does not exist yet. Its ${MENTORA_*} values come from the environment.
 COPY realm/ /opt/keycloak/data/import/
+# The user of the base image, said here so that it does not depend on it.
+USER 1000
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
 CMD ["start", "--optimized", "--import-realm"]

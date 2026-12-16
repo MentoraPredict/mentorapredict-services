@@ -11,6 +11,8 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.net.URI;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Remembers what the application asked for, sends the person to the provider and, when they come
@@ -20,6 +22,7 @@ import java.util.UUID;
 @UseCase
 public final class RedirectSignIn implements RedirectSignInUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(RedirectSignIn.class);
   private final SignInMethods methods;
   private final OneTimeSignIns signIns;
   private final RedirectSignInSettings settings;
@@ -59,9 +62,13 @@ public final class RedirectSignIn implements RedirectSignInUseCase {
 
   @Override
   public Optional<URI> complete(UUID institutionId, RedirectAnswer answer) {
-    return signIns
-        .resume(institutionId, answer.state())
-        .map(pending -> back(pending, code(institutionId, pending, answer)));
+    Optional<PendingSignIn> waiting = signIns.resume(institutionId, answer.state());
+    if (waiting.isEmpty()) {
+      LOG.info(
+          "Sign-in refused: method=PROVIDER reason=UNKNOWN_OR_EXPIRED_STATE institutionId={}",
+          institutionId);
+    }
+    return waiting.map(pending -> back(pending, code(institutionId, pending, answer)));
   }
 
   /** Empty when the method is no longer offered or the person may not get in. */

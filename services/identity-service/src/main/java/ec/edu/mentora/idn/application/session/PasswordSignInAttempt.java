@@ -11,10 +11,13 @@ import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Judges the credentials of one sign-in. It must run inside the transaction of the store. */
 @UseCase
 public final class PasswordSignInAttempt {
+  private static final Logger LOG = LoggerFactory.getLogger(PasswordSignInAttempt.class);
   private final LocalCredentialStorePort store;
   private final PasswordCheck check;
   private final VerifiedSignIn verified;
@@ -44,8 +47,7 @@ public final class PasswordSignInAttempt {
       if (credential != null && verdict == PasswordCheck.Verdict.RIGHT) {
         return verified.complete(institutionId, credential, request);
       }
-      return refuse(
-          institutionId, request, username.orElse(null), verdict == PasswordCheck.Verdict.LOCKED);
+      return refuse(institutionId, request, credential, verdict == PasswordCheck.Verdict.LOCKED);
     } finally {
       Arrays.fill(password, '\0');
     }
@@ -54,9 +56,16 @@ public final class PasswordSignInAttempt {
   private SessionResult refuse(
       UUID institutionId,
       PasswordSignInRequest request,
-      @Nullable String username,
+      @Nullable LocalCredential credential,
       boolean locked) {
+    String username = LocalUsername.read(request.credentials().username()).orElse(null);
     audit.signInRefused(institutionId, username, locked, request.origin().address());
+    // The user name stays out of the log: the identifier is enough to find the account.
+    LOG.warn(
+        "Sign-in refused: method=LOCAL reason={} userId={} institutionId={}",
+        locked ? "LOCKED" : "BAD_CREDENTIALS",
+        credential == null ? "unknown" : credential.account().userId(),
+        institutionId);
     return SessionResult.rejected();
   }
 }

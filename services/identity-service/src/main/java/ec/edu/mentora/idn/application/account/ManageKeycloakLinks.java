@@ -13,6 +13,8 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Looks up the accounts of Keycloak and links them with users. The administrator decides the link;
@@ -22,6 +24,7 @@ import java.util.UUID;
 @UseCase
 public final class ManageKeycloakLinks implements KeycloakLinkUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(ManageKeycloakLinks.class);
   private final KeycloakAccountDirectoryPort directory;
   private final KeycloakLinkStorePort links;
   private final UserIdentityStorePort identities;
@@ -76,10 +79,13 @@ public final class ManageKeycloakLinks implements KeycloakLinkUseCase {
         links.link(
             institutionId,
             userId,
-            subject,
+            account.get(),
             HistoryRecord.accountLinked(userId, authorId, previous.orElse(null), account.get()));
-    if (outcome == LinkOutcome.LINKED && previous.isPresent()) {
-      sessions.revoke(institutionId, userId);
+    if (outcome == LinkOutcome.LINKED) {
+      LOG.info("Keycloak account linked: userId={} authorId={}", userId, authorId);
+      if (previous.isPresent()) {
+        sessions.revoke(institutionId, userId);
+      }
     }
     return outcome;
   }
@@ -93,11 +99,11 @@ public final class ManageKeycloakLinks implements KeycloakLinkUseCase {
     links
         .subjectOf(institutionId, userId)
         .ifPresent(
-            previous ->
-                links.unlink(
-                    institutionId,
-                    userId,
-                    HistoryRecord.accountUnlinked(userId, authorId, previous)));
+            previous -> {
+              links.unlink(
+                  institutionId, userId, HistoryRecord.accountUnlinked(userId, authorId, previous));
+              LOG.info("Keycloak account unlinked: userId={} authorId={}", userId, authorId);
+            });
     return sessions.revoke(institutionId, userId).status() != Status.USER_NOT_FOUND;
   }
 

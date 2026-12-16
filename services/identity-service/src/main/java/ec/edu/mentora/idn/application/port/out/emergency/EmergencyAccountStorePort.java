@@ -18,6 +18,11 @@ public interface EmergencyAccountStorePort {
   /** Tells whether the institution already has an emergency administrator who can sign in. */
   boolean hasActive(UUID institutionId);
 
+  /**
+   * Tells whether that account is an emergency administrator of the institution who can sign in.
+   */
+  boolean isActive(UUID institutionId, UUID accountId);
+
   /** Creates the account or replaces what was kept of it. */
   void save(UUID institutionId, EmergencyAccount account);
 

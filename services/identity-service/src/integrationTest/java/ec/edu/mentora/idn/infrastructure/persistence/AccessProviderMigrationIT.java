@@ -70,7 +70,8 @@ class AccessProviderMigrationIT {
   }
 
   private static AccessProviders providersOf(UUID institution) {
-    JdbcAccessProviderStore store = new JdbcAccessProviderStore(DATABASE.jdbc());
+    JdbcAccessProviderStore store =
+        new JdbcAccessProviderStore(DATABASE.jdbc(), new HistoryStatements(DATABASE.jdbc()));
     TenantContext.set(institution);
     try {
       return store.find(institution).orElseThrow();

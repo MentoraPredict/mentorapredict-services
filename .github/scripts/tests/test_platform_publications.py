@@ -46,6 +46,7 @@ class PlatformPublicationsTest(unittest.TestCase):
         import sys
         sys.modules[layers_spec.name] = layers
         layers_spec.loader.exec_module(layers)
+        # Module C publishes its images with QA; they are not platform services.
         self.assertEqual(
             set(platform.SERVICES) | {service["service"] for service in layers.MODULE_C.values()},
             set(layers.IMAGE_SOURCES))

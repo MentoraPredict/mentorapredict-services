@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.interfaces.startup;
 
+import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.account.LinkFirstAdministratorUseCase;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.FirstLinkOutcome;
@@ -51,13 +52,18 @@ class FirstAdministratorLink {
       FirstLinkOutcome outcome = links.execute(institution, username, keycloakUsername);
       done = outcome != FirstLinkOutcome.PENDING;
       if (outcome == FirstLinkOutcome.LINKED) {
-        LOG.info("First administrator linked with its Keycloak account: {}", username);
+        LOG.info("First administrator linked with its Keycloak account");
       }
     } catch (RuntimeException failure) {
       // Once: until Keycloak answers this repeats every few seconds.
       if (!warned) {
         warned = true;
-        LOG.warn("The first administrator is not linked yet: {}", failure.getMessage());
+        // Other messages may repeat the address asked, which names the account.
+        LOG.warn(
+            "The first administrator is not linked yet: {}",
+            failure instanceof ServiceUnavailableException
+                ? failure.getMessage()
+                : failure.getClass().getSimpleName());
       }
     } finally {
       TenantContext.clear();

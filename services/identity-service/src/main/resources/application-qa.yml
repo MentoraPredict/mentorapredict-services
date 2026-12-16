@@ -1,3 +1,7 @@
 logging:
+  # One JSON object per line, with the correlation, tenant and actor ids as fields.
+  structured:
+    format:
+      console: ecs
   level:
     ec.edu.mentora: INFO

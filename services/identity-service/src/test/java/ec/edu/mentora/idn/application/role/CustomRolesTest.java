@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.CreateResult;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
+import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort.SaveOutcome;
 import ec.edu.mentora.idn.domain.role.CustomRole;
 import java.util.List;
 import java.util.Set;
@@ -75,5 +76,18 @@ class CustomRolesTest {
 
     assertThatThrownBy(() -> useCase.create(institution, "Role", List.of("grd.grade.read")))
         .isInstanceOf(ServiceUnavailableException.class);
+  }
+
+  @Test
+  void changesARoleThatExistsAndSaysWhenItDoesNot() {
+    UUID role = UUID.randomUUID();
+    when(store.replace(any(), any())).thenReturn(SaveOutcome.SAVED, SaveOutcome.NOT_FOUND);
+
+    CreateResult changed = useCase.update(institution, role, "Lead", List.of("grd.grade.read"));
+
+    assertThat(changed.status()).isEqualTo(CreateResult.Status.UPDATED);
+    assertThat(changed.role()).isNotNull().extracting(CustomRole::id).isEqualTo(role);
+    assertThat(useCase.update(institution, role, "Lead", List.of("grd.grade.read")).status())
+        .isEqualTo(CreateResult.Status.NOT_FOUND);
   }
 }

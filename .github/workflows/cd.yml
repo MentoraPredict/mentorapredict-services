@@ -235,6 +235,8 @@ jobs:
           # The history tells which published image was built from this code.
           fetch-depth: 0
           persist-credentials: false
+      - name: Usar el espejo de Docker Hub
+        uses: ./.github/actions/docker-hub-mirror
       - name: Exigir B deshabilitado para PLATFORM
         if: inputs.servicio == 'PLATFORM'
         env:
