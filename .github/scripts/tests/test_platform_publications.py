@@ -46,7 +46,9 @@ class PlatformPublicationsTest(unittest.TestCase):
         import sys
         sys.modules[layers_spec.name] = layers
         layers_spec.loader.exec_module(layers)
-        self.assertEqual(set(platform.SERVICES), set(layers.IMAGE_SOURCES))
+        # Module C publishes its images with QA; they are not platform services.
+        self.assertEqual(set(platform.SERVICES) | {"classroom-service", "attendance-service"},
+                         set(layers.IMAGE_SOURCES))
         registry = workflow.split("\n  registry:\n", 1)[1].split("\n  publish:\n", 1)[0]
         publish = workflow.split("\n  publish:\n", 1)[1].split("\n  deploy:\n", 1)[0]
         deploy = workflow.split("\n  deploy:\n", 1)[1].split("\n  production:\n", 1)[0]
