@@ -26,6 +26,8 @@ RUN apt-get update \
         libc6 libc-bin libc-gconv-modules-extra locales \
     && apt-get install --yes --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
+# Rockcraft includes Pebble, but this image starts Java directly and does not use it.
+RUN rm -f /usr/bin/pebble
 WORKDIR /app
 COPY --from=build /workspace/services/attendance-service/build/libs/*.jar /app/attendance-service.jar
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 CMD ["curl", "--fail", "--silent", "--show-error", "--max-time", "3", "http://127.0.0.1:8080/actuator/health/readiness"]
