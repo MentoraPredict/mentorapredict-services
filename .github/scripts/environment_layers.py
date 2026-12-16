@@ -299,6 +299,32 @@ def connect_events(services: dict, kafka: str) -> None:
             })
 
 
+def connect_discovery(services: dict, eureka: str | None) -> None:
+    """Registers the services in Eureka, or turns registration off while there is none.
+
+    Only the services of EVENT_SERVICES reach the load balancer of the registry.
+    """
+    variables = ({"EUREKA_ENABLED": "true", "EUREKA_URL": eureka} if eureka
+                 else {"EUREKA_ENABLED": "false"})
+    for name in EVENT_SERVICES:
+        if name in services:
+            services[name]["environment"].update(variables)
+
+
+def connect_notices(identity: dict, rabbitmq: str, secrets: dict) -> None:
+    """identity-service queues the notice of each invitation in RabbitMQ, as host:port."""
+    host, port = rabbitmq.rsplit(":", 1)
+    identity["environment"].update({
+        "IDN_NOTICES_ENABLED": "true",
+        "IDN_RABBITMQ_HOST": host,
+        "IDN_RABBITMQ_PORT": port,
+    })
+    identity["secrets"].update({
+        "IDN_RABBITMQ_USERNAME": secrets["rabbitmq_user"],
+        "IDN_RABBITMQ_PASSWORD": secrets["rabbitmq_password"],
+    })
+
+
 def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: dict,
                      public: dict) -> dict:
     return {
@@ -330,13 +356,14 @@ def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: di
 
 def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycloak: dict,
              tenant: dict, audit: dict, images: dict, secrets: dict, public: dict | None = None,
-             alb_dns: str | None = None, kafka: str | None = None) -> dict:
+             alb_dns: str | None = None, kafka: str | None = None,
+             rabbitmq: str | None = None, eureka: str | None = None) -> dict:
     """60-platform. Without the public addresses only identity-service and the ALB are created.
 
     Keycloak needs the address API Gateway gives, and API Gateway needs the ALB: the first start
     goes through this function twice. tenant-service and audit-service wait for the second too:
-    they need the address of the ALB to reach identity-service. The events are turned on when the
-    address of Kafka is known, after 62-brokers.
+    they need the address of the ALB to reach identity-service. The events and the invitation
+    notices are turned on when the addresses of Kafka and RabbitMQ are known, after 62-brokers.
     """
     services = {"identity-service": identity_service(
         settings, images["identity-service"], identity, secrets)}
@@ -388,6 +415,9 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
             "security_group_id": audit["database_security_group_id"]}
     if kafka:
         connect_events(services, kafka)
+    if rabbitmq:
+        connect_notices(services["identity-service"], rabbitmq, secrets)
+    connect_discovery(services, eureka)
     return platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],

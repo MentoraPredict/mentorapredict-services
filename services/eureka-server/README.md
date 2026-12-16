@@ -2,15 +2,15 @@
 
 Service registry of the platform (module A), built on Spring Cloud Netflix Eureka. It is infrastructure, not one of the business microservices: it has no domain, database or API contract of its own.
 
-**State:** base server only. No service registers in it yet, and it has **no authentication**: it must stay reachable only from the local machine or a private network, without real data. Registration and discovery are tracked in MPC-300. It does not encrypt traffic between services or authorize them.
+**State:** the services can register in it, but no call uses the registry yet to find another service. It has **no authentication**: it must stay reachable only from the local machine or a private network, without real data. Registration is tracked in MPC-300, and finding each other through the registry in MPC-739. It does not encrypt traffic between services or authorize them.
 
 ## Run it
 
 With Docker, from the repository root (the first start builds the image):
 
 ```bash
-docker compose --profile eureka up -d --wait eureka-server
-docker compose --profile eureka stop eureka-server
+docker compose up -d --wait eureka-server
+docker compose stop eureka-server
 ```
 
 Without Docker (JDK 21):
@@ -25,6 +25,23 @@ Without Docker (JDK 21):
 | <http://localhost:8761/eureka/apps> | Registry API |
 | <http://localhost:8761/actuator/health/readiness> | Health check used by Compose and the platform |
 
+## Registration of the services
+
+Every service gets the Eureka client from [`libs/discovery`](../../libs/discovery), through the `mentora.servicio` convention, so a new service needs no configuration of its own. Registration is on by default; a service without a registry keeps working and retries:
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `EUREKA_ENABLED` | `true` | `false` turns registration off; the tests run like that |
+| `EUREKA_URL` | `http://localhost:8761/eureka/` | Registry API; `compose.yml` sets the name of the container |
+
+A service registers with its private IP address and the name in `spring.application.name`. With Docker:
+
+```powershell
+docker compose up -d --build identity-service
+```
+
+The registry lists it at <http://localhost:8761>. In AWS, `deploy-environment.py` sets both variables on identity, tenant and audit once the brokers layer exists.
+
 ## Configuration
 
 | Variable | Default | Use |
@@ -32,7 +49,7 @@ Without Docker (JDK 21):
 | `EUREKA_HOSTNAME` | `localhost` | Name the server gives itself |
 | `EUREKA_PORT` | `8761` | Host port in `compose.yml` only |
 
-It runs as a single instance that neither registers with itself nor copies another one. The registry is kept in memory: after a restart, clients have to register again.
+The server runs as a single instance that neither registers with itself nor copies another one. The registry is kept in memory: after a restart, clients have to register again.
 
 ## Versions
 

@@ -531,9 +531,10 @@ class ModuleBGuardTest(unittest.TestCase):
                              [call.args[0] for call in cloud.apply.call_args_list])
 
 
-def platform(public=None, name="qa", kafka=None):
+def platform(public=None, name="qa", kafka=None, rabbitmq=None, eureka=None):
     return layers.platform(settings(name), NET, BASTION, IDENTITY, KEYCLOAK, TENANT, AUDIT,
-                           IMAGES, Secrets(), public, "alb.internal" if public else None, kafka)
+                           IMAGES, Secrets(), public, "alb.internal" if public else None, kafka,
+                           rabbitmq, eureka)
 
 
 def result(stdout="", code=0, stderr=""):
@@ -601,7 +602,7 @@ class LayersTest(unittest.TestCase):
         # The guide fills 60-platform from this file: a variable added to one must reach the other.
         example = (deploy.TERRAFORM_ROOT / "compositions/60-platform/qa.tfvars.example").read_text(
             encoding="utf-8")
-        written = set(re.findall(r"^\s+((?:IDN|TEN|AUD|DB|KC|MENTORA|SPRING)_[A-Z_]+)\s*=", example,
+        written = set(re.findall(r"^\s+((?:IDN|TEN|AUD|DB|KC|MENTORA|SPRING|EUREKA)_[A-Z_]+)\s*=", example,
                                  re.M))
         services = platform(PUBLIC)["services"]
         generated = {name for service in services.values()
@@ -629,6 +630,18 @@ class LayersTest(unittest.TestCase):
         self.assertEqual("sg-aud",
                          variables["data_connections"]["audit-database"]["security_group_id"])
 
+    def test_the_services_register_only_once_there_is_a_registry(self):
+        registry = "http://nlb.internal:8761/eureka/"
+        without = platform(PUBLIC)["services"]
+        connected = platform(PUBLIC, eureka=registry)["services"]
+        for name in layers.EVENT_SERVICES:
+            with self.subTest(service=name):
+                self.assertEqual("false", without[name]["environment"]["EUREKA_ENABLED"])
+                environment = connected[name]["environment"]
+                self.assertEqual(("true", registry),
+                                 (environment["EUREKA_ENABLED"], environment["EUREKA_URL"]))
+        self.assertNotIn("EUREKA_ENABLED", connected["keycloak"]["environment"])
+
     def test_the_events_are_on_only_once_there_is_a_broker(self):
         without = platform(PUBLIC)["services"]
         connected = platform(PUBLIC, kafka=KAFKA)["services"]
@@ -643,6 +656,24 @@ class LayersTest(unittest.TestCase):
                 {name: f"sg-{name}" for name in layers.EVENT_SERVICES})},
             "image", Secrets())["client_security_group_ids"]
         self.assertEqual(set(layers.EVENT_SERVICES), set(clients))
+
+    def test_the_invitation_notices_are_on_only_once_there_is_a_broker(self):
+        without = platform(PUBLIC)["services"]["identity-service"]
+        self.assertNotIn("IDN_NOTICES_ENABLED", without["environment"])
+        self.assertNotIn("IDN_RABBITMQ_PASSWORD", without["secrets"])
+        connected = platform(PUBLIC, rabbitmq="brokers.internal:5672")["services"]
+        identity = connected["identity-service"]
+        self.assertEqual(("true", "brokers.internal", "5672"), tuple(
+            identity["environment"][name]
+            for name in ("IDN_NOTICES_ENABLED", "IDN_RABBITMQ_HOST", "IDN_RABBITMQ_PORT")))
+        secrets = Secrets()
+        self.assertEqual(
+            (secrets["rabbitmq_user"], secrets["rabbitmq_password"]),
+            (identity["secrets"]["IDN_RABBITMQ_USERNAME"],
+             identity["secrets"]["IDN_RABBITMQ_PASSWORD"]))
+        # Only identity-service publishes them.
+        for name in ("tenant-service", "audit-service"):
+            self.assertNotIn("IDN_RABBITMQ_HOST", connected[name]["environment"])
 
     def test_the_database_of_audit_has_one_name_everywhere(self):
         name = deploy.layers.AUDIT_DATABASE
@@ -1048,7 +1079,7 @@ class OrderTest(unittest.TestCase):
                         "alb": {"arn": "arn:alb", "dns_name": "alb.internal",
                                 "security_group_id": "sg-alb"}},
         "70-edge": PUBLIC,
-        "62-brokers": {"kafka_bootstrap_servers": KAFKA},
+        "62-brokers": {"kafka_bootstrap_servers": KAFKA, "rabbitmq_address": "brokers.internal:5672"},
         "65-n8n": {},
         "68-backups": {},
     }
@@ -1115,8 +1146,10 @@ class OrderTest(unittest.TestCase):
              "64-tenant-data", "63-audit-data", "60-platform", "70-edge",
              "60-platform +keycloak", "70-edge", "62-brokers", "60-platform +keycloak", "65-n8n"],
             self.applied())
-        environment = self.variables["60-platform"]["services"]["audit-service"]["environment"]
-        self.assertEqual(KAFKA, environment["AUD_KAFKA_BOOTSTRAP_SERVERS"])
+        services = self.variables["60-platform"]["services"]
+        self.assertEqual(KAFKA, services["audit-service"]["environment"]["AUD_KAFKA_BOOTSTRAP_SERVERS"])
+        self.assertEqual("brokers.internal",
+                         services["identity-service"]["environment"]["IDN_RABBITMQ_HOST"])
 
     def test_production_ends_with_backups_copied_to_the_recovery_region(self):
         self.assertEqual("68-backups", self.applied(environment=settings("prod"))[-1])

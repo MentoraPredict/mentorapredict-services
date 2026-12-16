@@ -34,6 +34,11 @@
 # and "mentora-rabbitmq", so they are easy to find in Docker Desktop and in `docker ps`.
 name: mentora-local
 
+# Registration in Eureka of every Java service. EUREKA_ENABLED=false turns it off.
+x-discovery: &discovery
+  EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
+  EUREKA_URL: http://eureka-server:8761/eureka/
+
 services:
   identity-service:
     build:
@@ -41,6 +46,7 @@ services:
       dockerfile: services/identity-service/Dockerfile
     image: mentorapredict/identity-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
       DB_URL: jdbc:postgresql://identity-postgres:5432/identity
       # Tokens name Keycloak as the browser sees it; inside Compose the keys are read by service
@@ -76,11 +82,21 @@ services:
       # (mp.b.persona.v1). The local broker creates the topics on first use.
       IDN_EVENTS_ENABLED: ${IDN_EVENTS_ENABLED:-true}
       IDN_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Queues the internal notice of each account invitation in RabbitMQ
+      # (q.itg.avisar-invitacion), for an n8n flow. Off by default: RabbitMQ has the "rabbitmq"
+      # profile, which must be on too.
+      IDN_NOTICES_ENABLED: ${IDN_NOTICES_ENABLED:-false}
+      IDN_RABBITMQ_HOST: rabbitmq
+      IDN_RABBITMQ_PORT: 5672
+      IDN_RABBITMQ_USERNAME: ${RABBITMQ_USER:-mentora}
+      IDN_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-mentora}
     volumes:
       - identity-keys:/keys:ro
     ports:
       - "${IDENTITY_PORT:-8081}:8080"
     depends_on:
+      eureka-server:
+        condition: service_started
       identity-postgres:
         condition: service_healthy
       identity-keys:
@@ -162,6 +178,7 @@ services:
       dockerfile: services/tenant-service/Dockerfile
     image: mentorapredict/tenant-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
       DB_URL: jdbc:postgresql://tenant-postgres:5432/tenant
       # Tokens name Keycloak as the browser sees it; inside Compose the keys are read by service
@@ -180,6 +197,8 @@ services:
     ports:
       - "${TENANT_PORT:-8100}:8080"
     depends_on:
+      eureka-server:
+        condition: service_started
       kafka:
         condition: service_healthy
       tenant-postgres:
@@ -213,6 +232,7 @@ services:
       dockerfile: services/audit-service/Dockerfile
     image: mentorapredict/audit-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
       DB_URL: jdbc:postgresql://audit-postgres:5432/audit
       AUD_TOKEN_JWKS_URI: http://keycloak:8080/realms/mentora/protocol/openid-connect/certs
@@ -225,6 +245,8 @@ services:
     ports:
       - "${AUDIT_PORT:-8101}:8080"
     depends_on:
+      eureka-server:
+        condition: service_started
       kafka:
         condition: service_healthy
       audit-postgres:
@@ -376,8 +398,9 @@ services:
       retries: 10
       start_period: 60s
 
-  # Broker for work queues (ADR-0028), with the "rabbitmq" profile: no service uses it yet. This is
-  # only the base image; users per module, permissions and queues are configured separately.
+  # Broker for work queues (ADR-0028), with the "rabbitmq" profile: identity-service uses it only
+  # with IDN_NOTICES_ENABLED=true. This is only the base image; users per module, permissions and
+  # queues are configured separately.
   rabbitmq:
     profiles: [rabbitmq]
     image: rabbitmq:4.4.1-management-alpine
@@ -402,10 +425,8 @@ services:
       retries: 10
       start_period: 60s
 
-  # Service registry, with the "eureka" profile: no service registers yet. This is only the base
-  # server, without authentication.
+  # Service registry, without authentication. It starts with the services, which register in it.
   eureka-server:
-    profiles: [eureka]
     build:
       context: .
       dockerfile: services/eureka-server/Dockerfile
@@ -451,6 +472,7 @@ services:
       dockerfile: services/classroom-service/Dockerfile
     image: mentorapredict/classroom-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
       DB_URL: jdbc:postgresql://postgres:5432/mentora
       DB_USER: svc_app
@@ -462,6 +484,8 @@ services:
     ports:
       - "${CLASSROOM_PORT:-8090}:8080"
     depends_on:
+      eureka-server:
+        condition: service_started
       postgres:
         condition: service_healthy
 
@@ -472,6 +496,7 @@ services:
       dockerfile: services/attendance-service/Dockerfile
     image: mentorapredict/attendance-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
       DB_URL: jdbc:postgresql://postgres:5432/mentora
       DB_USER: svc_app
@@ -481,6 +506,8 @@ services:
     ports:
       - "${ATTENDANCE_PORT:-8095}:8080"
     depends_on:
+      eureka-server:
+        condition: service_started
       postgres:
         condition: service_healthy
 
@@ -493,9 +520,13 @@ services:
       dockerfile: services/content-service/Dockerfile
     image: mentorapredict/content-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
     ports:
       - "${CONTENT_PORT:-8091}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
 
   assignment-service:
     profiles: [modulo-c]
@@ -504,9 +535,13 @@ services:
       dockerfile: services/assignment-service/Dockerfile
     image: mentorapredict/assignment-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
     ports:
       - "${ASSIGNMENT_PORT:-8092}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
 
   quiz-service:
     profiles: [modulo-c]
@@ -515,9 +550,13 @@ services:
       dockerfile: services/quiz-service/Dockerfile
     image: mentorapredict/quiz-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
     ports:
       - "${QUIZ_PORT:-8093}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
 
   grading-service:
     profiles: [modulo-c]
@@ -526,9 +565,13 @@ services:
       dockerfile: services/grading-service/Dockerfile
     image: mentorapredict/grading-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
     ports:
       - "${GRADING_PORT:-8094}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
 
   attendance-compliance-service:
     profiles: [modulo-c]
@@ -537,9 +580,13 @@ services:
       dockerfile: services/attendance-compliance-service/Dockerfile
     image: mentorapredict/attendance-compliance-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
     ports:
       - "${ATTENDANCE_COMPLIANCE_PORT:-8096}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
 
   analytics-service:
     profiles: [modulo-c]
@@ -548,9 +595,13 @@ services:
       dockerfile: services/analytics-service/Dockerfile
     image: mentorapredict/analytics-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
     ports:
       - "${ANALYTICS_PORT:-8097}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
 
   reporting-service:
     profiles: [modulo-c]
@@ -559,9 +610,13 @@ services:
       dockerfile: services/reporting-service/Dockerfile
     image: mentorapredict/reporting-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
     ports:
       - "${REPORTING_PORT:-8098}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
 
   risk-service:
     profiles: [modulo-c]
@@ -570,9 +625,13 @@ services:
       dockerfile: services/risk-service/Dockerfile
     image: mentorapredict/risk-service:local
     environment:
+      <<: *discovery
       SPRING_PROFILES_ACTIVE: dev
     ports:
       - "${RISK_PORT:-8099}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
 
 volumes:
   people-postgres-data:
