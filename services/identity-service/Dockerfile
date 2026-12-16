@@ -12,10 +12,11 @@ RUN mkdir /build-files \
 FROM jdk AS build
 WORKDIR /workspace
 # Cached layer: Gradle, build-logic and dependencies. It is rebuilt only when the files above change.
+# The script retries the 429 of Maven Central and limits the parallel downloads.
 COPY --from=build-files /build-files/ ./
-RUN chmod +x gradlew && ./gradlew :services:identity-service:downloadDependencies --no-daemon
+RUN chmod +x gradlew && bash gradle/retry-gradle.sh :services:identity-service:downloadDependencies --no-daemon --max-workers=2
 COPY . .
-RUN chmod +x gradlew && ./gradlew :services:identity-service:bootJar --no-daemon
+RUN chmod +x gradlew && bash gradle/retry-gradle.sh :services:identity-service:bootJar --no-daemon --max-workers=2
 
 FROM eclipse-temurin:21-jre@sha256:d77e090ae1f6970c047b443c6f0a6c1358b0426d44432bb5a7753408cd43de0d
 # Security update of Ubuntu that the base image does not carry yet (CVE-2026-136270). Remove this
