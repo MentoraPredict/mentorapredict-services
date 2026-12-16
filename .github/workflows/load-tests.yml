@@ -3,22 +3,28 @@ name: Load tests
 # k6 load tests (tests/load; module A by default) against the QA or the production of a laboratory,
 # through its API Gateway.
 # - ci.yml calls it as job 9 (environment qa) in a pull request to qa or main and when a manual run of
-#   the CI asks for it. cd.yml calls it after the deployment of production (environment prod).
+#   the CI asks for it. cd.yml calls it after production deployment.
 #   It can also be run alone: Actions > Load tests > Run workflow.
 # - The GitHub environment is MOD-<lab>-QA or MOD-<lab>-PROD. It needs only the secret
 #   LOAD_PASSWORD: the user name is the account the deployment creates, and the address is asked to
-#   the account of the laboratory (LOAD_BASE_URL overrides it). Production takes only the smoke
+#   the account of the laboratory (LOAD_BASE_URL overrides it). Production accepts only the smoke
 #   profile; tests/load/lib/config.js enforces it too, and its environment waits for its reviewers.
 # - QA is tested in every laboratory that is on (TODOS); one that is off or not configured is skipped.
-# - It is red when an environment does not answer or crosses a threshold, and when no laboratory could
-#   be tested. A green run that tested nothing would hide a laboratory that is down.
-# - The repository variable LOAD_TESTS_PROD set to "false" turns off the runs against production (here,
-#   for a direct run, and in cd.yml). There is no switch for QA: it is part of the CI.
+# - It fails when a configured environment does not answer, a threshold fails, or no laboratory could
+#   be tested. A QA pull request may explicitly report no configured QA as not run.
+# - The repository variable LOAD_TESTS_PROD set to "false" turns off production runs.
+#   Module B defaults to reads and production is blocked.
 # The settings are listed in tests/load/README.md, section "In GitHub Actions".
 
 on:
   workflow_dispatch:
     inputs:
+      modulo:
+        description: Modulo de escenarios
+        type: choice
+        options: [A, B]
+        default: A
+        required: true
       entorno:
         description: Entorno que se prueba (producción solo admite el perfil smoke)
         required: true
@@ -54,6 +60,14 @@ on:
         default: "1"
   workflow_call:
     inputs:
+      modulo:
+        required: false
+        type: string
+        default: A
+      permitir_sin_qa:
+        required: false
+        type: boolean
+        default: false
       entorno:
         required: false
         type: string
@@ -159,13 +173,31 @@ jobs:
         env:
           LABORATORIO: ${{ matrix.lab }}
           ENTORNO: ${{ inputs.entorno }}
-          SCRIPT: ${{ inputs.guion }}
+          MODULO: ${{ inputs.modulo || 'A' }}
+          SCRIPT: ${{ inputs.modulo == 'B' && 'tests/load/module-b.js' || inputs.guion }}
           PROFILE: ${{ inputs.perfil }}
-          SCENARIOS: ${{ inputs.escenarios }}
+          SCENARIOS: ${{ inputs.modulo == 'B' && inputs.escenarios == 'public,sign-in,authorized' && 'query,list,isolation' || inputs.escenarios }}
           RATE_FACTOR: ${{ inputs.factor_de_tasa }}
           LOAD_BASE_URL: ${{ vars.LOAD_BASE_URL }}
           LOAD_USERNAME: ${{ secrets.LOAD_USERNAME }}
           LOAD_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
+          LOAD_B_USERNAME_A: ${{ secrets.LOAD_B_USERNAME_A }}
+          LOAD_B_PASSWORD_A: ${{ secrets.LOAD_B_PASSWORD_A }}
+          LOAD_B_USERNAME_B: ${{ secrets.LOAD_B_USERNAME_B }}
+          LOAD_B_PASSWORD_B: ${{ secrets.LOAD_B_PASSWORD_B }}
+          LOAD_B_TENANT_A: ${{ secrets.LOAD_B_TENANT_A }}
+          LOAD_B_TENANT_B: ${{ secrets.LOAD_B_TENANT_B }}
+          LOAD_B_FIXTURE_JSON: ${{ secrets.LOAD_B_FIXTURE_JSON }}
+          LOAD_B_CA_PEM: ${{ secrets.LOAD_B_CA_PEM }}
+          LOAD_B_ACA_POLICY_APPROVED: ${{ vars.LOAD_B_ACA_POLICY_APPROVED }}
+          LOAD_B_ACA_TENANT_ALIAS: ${{ vars.LOAD_B_ACA_TENANT_ALIAS }}
+          LOAD_B_ACA_PERIOD_ID: ${{ secrets.LOAD_B_ACA_PERIOD_ID }}
+          LOAD_B_ACA_LEVEL_ID: ${{ secrets.LOAD_B_ACA_LEVEL_ID }}
+          LOAD_B_ACA_COURSE_ID: ${{ secrets.LOAD_B_ACA_COURSE_ID }}
+          LOAD_B_ACA_GROUP_ID: ${{ secrets.LOAD_B_ACA_GROUP_ID }}
+          LOAD_B_PEO_URL: ${{ vars.LOAD_B_PEO_URL }}
+          LOAD_B_IDENTITY_URL_A: ${{ vars.LOAD_B_IDENTITY_URL_A }}
+          LOAD_B_IDENTITY_URL_B: ${{ vars.LOAD_B_IDENTITY_URL_B }}
           # Only to ask the laboratory for the address of its API when there is no LOAD_BASE_URL.
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -185,11 +217,11 @@ jobs:
           "$HOME/.local/bin/k6" version
       - name: Ejecutar las pruebas de carga
         id: k6
-        if: steps.check.outputs.ready == 'true'
+        if: steps.check.outputs.ready == 'true' && steps.check.outputs.module == 'A'
         env:
           SCRIPT: ${{ steps.check.outputs.script }}
           BASE_URL: ${{ steps.check.outputs.base_url }}
-          # config.js accepts only qa and prod, and only the smoke profile in prod.
+          # config.js accepts only qa and prod, and only smoke in prod.
           TARGET_ENV: ${{ steps.check.outputs.target }}
           PROFILE: ${{ steps.check.outputs.profile }}
           SCENARIOS: ${{ steps.check.outputs.scenarios }}
@@ -203,10 +235,57 @@ jobs:
           set +e
           k6 run --summary-export tests/load/results/summary.json "$SCRIPT"
           echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+      - name: Ejecutar lecturas del modulo B
+        id: k6b
+        if: steps.check.outputs.ready == 'true' && steps.check.outputs.module == 'B'
+        env:
+          TARGET_ENV: ${{ steps.check.outputs.target }}
+          PROFILE: ${{ steps.check.outputs.profile }}
+          SCENARIOS: ${{ steps.check.outputs.scenarios }}
+          PEO_URL: ${{ steps.check.outputs.load_b_peo_url }}
+          IDENTITY_URL_A: ${{ steps.check.outputs.load_b_identity_url_a }}
+          IDENTITY_URL_B: ${{ steps.check.outputs.load_b_identity_url_b }}
+          LOAD_USERNAME_A: ${{ secrets.LOAD_B_USERNAME_A }}
+          LOAD_PASSWORD_A: ${{ secrets.LOAD_B_PASSWORD_A }}
+          LOAD_USERNAME_B: ${{ secrets.LOAD_B_USERNAME_B }}
+          LOAD_PASSWORD_B: ${{ secrets.LOAD_B_PASSWORD_B }}
+          TENANT_A: ${{ secrets.LOAD_B_TENANT_A }}
+          TENANT_B: ${{ secrets.LOAD_B_TENANT_B }}
+          B_FIXTURE_JSON: ${{ secrets.LOAD_B_FIXTURE_JSON }}
+          B_CA_PEM: ${{ secrets.LOAD_B_CA_PEM }}
+          ACA_REMOTE_POLICY_APPROVED: ${{ vars.LOAD_B_ACA_POLICY_APPROVED }}
+          ACA_TENANT_ALIAS: ${{ vars.LOAD_B_ACA_TENANT_ALIAS }}
+          ACA_PERIOD_ID: ${{ secrets.LOAD_B_ACA_PERIOD_ID }}
+          ACA_LEVEL_ID: ${{ secrets.LOAD_B_ACA_LEVEL_ID }}
+          ACA_COURSE_ID: ${{ secrets.LOAD_B_ACA_COURSE_ID }}
+          ACA_GROUP_ID: ${{ secrets.LOAD_B_ACA_GROUP_ID }}
+        run: |
+          set -eu
+          umask 077
+          mkdir -p tests/load/results
+          export FIXTURE_FILE="$RUNNER_TEMP/mpc734-fixture.json"
+          trap 'rm -f "$FIXTURE_FILE" "$RUNNER_TEMP/mpc734-ca.pem" "$RUNNER_TEMP/mpc734-summary.json" "$RUNNER_TEMP/mpc734-run.log"' EXIT
+          printf '%s' "$B_FIXTURE_JSON" > "$FIXTURE_FILE"
+          if [ -n "$B_CA_PEM" ]; then
+            cat /etc/ssl/certs/ca-certificates.crt > "$RUNNER_TEMP/mpc734-ca.pem"
+            printf '\n%s\n' "$B_CA_PEM" >> "$RUNNER_TEMP/mpc734-ca.pem"
+            export SSL_CERT_FILE="$RUNNER_TEMP/mpc734-ca.pem"
+          fi
+          set +e
+          k6 run --summary-export "$RUNNER_TEMP/mpc734-summary.json" tests/load/module-b.js > "$RUNNER_TEMP/mpc734-run.log" 2>&1
+          status=$?
+          set -e
+          if [ ! -f "$RUNNER_TEMP/mpc734-summary.json" ]; then
+            echo "::error::Module B produced no summary; inspect the private target configuration."
+            exit 1
+          fi
+          RAW_SUMMARY="$RUNNER_TEMP/mpc734-summary.json" python3 .github/scripts/load-tests.py sanitize
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
       - name: Resumir el resultado
         if: always() && steps.check.outputs.ready == 'true'
         env:
           LABORATORIO: ${{ matrix.lab }}
+          MODULO: ${{ steps.check.outputs.module }}
           ENTORNO: ${{ steps.check.outputs.target }}
           PROFILE: ${{ steps.check.outputs.profile }}
         run: python3 .github/scripts/load-tests.py summary
@@ -221,14 +300,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Fallar si k6 cruzó un umbral
-        if: steps.check.outputs.ready == 'true' && steps.k6.outputs.exit_code != '0'
+        if: steps.check.outputs.ready == 'true' && ((steps.check.outputs.module == 'A' && steps.k6.outputs.exit_code != '0') || (steps.check.outputs.module == 'B' && steps.k6b.outputs.exit_code != '0'))
         env:
-          EXIT_CODE: ${{ steps.k6.outputs.exit_code }}
+          EXIT_CODE: ${{ steps.check.outputs.module == 'B' && steps.k6b.outputs.exit_code || steps.k6.outputs.exit_code }}
         run: |
           echo "::error::k6 ended with exit code ${EXIT_CODE}: a threshold was crossed or the test could not start. See the summary and the artifact."
           exit 1
 
-  # A laboratory that is off is skipped, so this job is what keeps an empty run from passing.
+  # Explicit PR exception reports absent QA as not run; other empty runs fail.
   resultado:
     name: 3. Resultado de las pruebas de carga
     needs: [seleccion, carga]
@@ -247,6 +326,8 @@ jobs:
       - name: Exigir que se haya probado algún laboratorio
         env:
           CARGA: ${{ needs.carga.result }}
+          ENTORNO: ${{ inputs.entorno }}
+          ALLOW_EMPTY_QA_PR: ${{ github.event_name == 'pull_request' && inputs.entorno == 'qa' && inputs.permitir_sin_qa }}
         run: |
           python3 .github/scripts/load-tests.py result
           test "$CARGA" = success

@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       servicio:
-        description: Nombre del servicio o ALL-SERVICES
+        description: Nombre del servicio, ALL-SERVICES o PLATFORM (solo QA, laboratorio B)
         required: true
         type: string
         default: ALL-SERVICES
@@ -45,7 +45,7 @@ permissions:
 jobs:
   changes:
     name: 1. Seleccionar servicios
-    if: github.ref != 'refs/heads/main'
+    if: github.ref != 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.servicio == 'PLATFORM')
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.select.outputs.servicios }}
@@ -65,6 +65,7 @@ jobs:
           EVENTO: ${{ github.event_name }}
           BASE: ${{ github.event.before }}
           SERVICIO: ${{ inputs.servicio }}
+          LAB: ${{ inputs.laboratorio }}
         run: python3 .github/scripts/detect-changes.py images >> "$GITHUB_OUTPUT"
       - name: Seleccionar laboratorios
         id: labs
@@ -87,10 +88,29 @@ jobs:
             echo 'El responsable de cada servicio mantiene su Dockerfile.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  platform-guard:
+    name: 1. Validar PLATFORM en laboratorio B
+    needs: changes
+    if: inputs.servicio == 'PLATFORM' && needs.changes.result == 'success'
+    runs-on: ubuntu-latest
+    environment: MOD-B-QA
+    steps:
+      - name: Exigir B deshabilitado
+        env:
+          B_ENABLED: ${{ vars.MODULE_B_DEPLOY }}
+        run: |
+          if [ "${B_ENABLED,,}" != false ]; then
+            echo '::error::PLATFORM requiere MODULE_B_DEPLOY=false en MOD-B-QA.'
+            exit 1
+          fi
+
   build:
     name: 2. Construir (${{ matrix.service }})
-    needs: changes
-    if: needs.changes.outputs.services != '[]'
+    needs: [changes, platform-guard]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (inputs.servicio != 'PLATFORM' || needs.platform-guard.result == 'success') &&
+      needs.changes.outputs.services != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -209,9 +229,19 @@ jobs:
           # The history tells which published image was built from this code.
           fetch-depth: 0
           persist-credentials: false
+      - name: Exigir B deshabilitado para PLATFORM
+        if: inputs.servicio == 'PLATFORM'
+        env:
+          B_ENABLED: ${{ vars.MODULE_B_DEPLOY }}
+        run: |
+          if [ "${B_ENABLED,,}" != false ]; then
+            echo '::error::PLATFORM requiere MODULE_B_DEPLOY=false en MOD-B-QA.'
+            exit 1
+          fi
       - name: Crear el estado de Terraform y los repositorios de imágenes
         env:
           ENTORNO: qa
+          MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -231,6 +261,7 @@ jobs:
       needs.build.result == 'success' &&
       needs.changes.outputs.services != '[]' &&
       github.ref == 'refs/heads/qa' &&
+      (inputs.servicio != 'PLATFORM' || needs.registry.result == 'success') &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
@@ -262,8 +293,29 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y skopeo
           fi
-      - name: Publicar la imagen en ECR
+      - name: Registrar si B está habilitado en el laboratorio
+        if: ${{ matrix.service == 'people-service' || matrix.service == 'academic-service' }}
         env:
+          SERVICE: ${{ matrix.service }}
+          LAB: ${{ matrix.lab }}
+          B_ENABLED: ${{ vars.MODULE_B_DEPLOY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/b-selection"
+          if [ "${B_ENABLED,,}" = true ]; then state=enabled; else state=disabled; fi
+          touch "$RUNNER_TEMP/b-selection/$SERVICE.$LAB.$state"
+      - name: Guardar selección de B
+        if: ${{ matrix.service == 'people-service' || matrix.service == 'academic-service' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publication-selection-${{ matrix.service }}-${{ matrix.lab }}-${{ github.sha }}
+          path: ${{ runner.temp }}/b-selection/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar la imagen en ECR
+        if: ${{ (matrix.service != 'people-service' && matrix.service != 'academic-service') || vars.MODULE_B_DEPLOY == 'true' }}
+        env:
+          PLATFORM_REQUEST: ${{ inputs.servicio }}
+          B_ENABLED: ${{ vars.MODULE_B_DEPLOY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -274,6 +326,10 @@ jobs:
           COMMIT: ${{ github.sha }}
           LAB: ${{ matrix.lab }}
         run: |
+          if [ "$PLATFORM_REQUEST" = PLATFORM ] && [ "${B_ENABLED,,}" != false ]; then
+            echo '::error::PLATFORM requiere MODULE_B_DEPLOY=false en MOD-B-QA.'
+            exit 1
+          fi
           python3 .github/scripts/publish-ecr.py \
             --archive "$RUNNER_TEMP/scanned-image/$SERVICE.tar" \
             --identity "$RUNNER_TEMP/scan-identity/image-identity.txt" \
@@ -282,6 +338,7 @@ jobs:
             --evidence "$RUNNER_TEMP/publication/$SERVICE.$LAB.json"
       # There is no evidence when the laboratory was skipped.
       - name: Guardar la evidencia de publicación
+        if: ${{ (matrix.service != 'people-service' && matrix.service != 'academic-service') || vars.MODULE_B_DEPLOY == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: publication-${{ matrix.service }}-${{ matrix.lab }}-${{ github.sha }}
@@ -298,6 +355,7 @@ jobs:
     # when it fails, nothing may change in AWS.
     if: >-
       !cancelled() && github.ref == 'refs/heads/qa' &&
+      (inputs.servicio != 'PLATFORM' || needs.publish.result == 'success') &&
       needs.authorizer.result == 'success' && needs.build.result == 'success'
     strategy:
       fail-fast: false
@@ -323,6 +381,20 @@ jobs:
         with:
           name: authorizer-${{ github.sha }}
           path: ${{ runner.temp }}/authorizer
+      - name: Descargar evidencias de PLATFORM
+        if: inputs.servicio == 'PLATFORM'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: publication-*-${{ github.sha }}
+          path: ${{ runner.temp }}/platform-publications
+          merge-multiple: true
+      - name: Verificar imágenes de PLATFORM
+        if: inputs.servicio == 'PLATFORM'
+        env:
+          B_ENABLED: ${{ vars.MODULE_B_DEPLOY }}
+          COMMIT: ${{ github.sha }}
+          PLATFORM_PUBLICATIONS: ${{ runner.temp }}/platform-publications
+        run: python3 .github/scripts/check-platform-publications.py
       # The database roles and the state of the institution are reached through the bastion.
       - name: Preparar el complemento de Session Manager
         run: |
@@ -335,6 +407,14 @@ jobs:
         id: deploy
         env:
           ENTORNO: qa
+          MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
+          MODULE_B_CONFIG: ${{ secrets.MODULE_B_CONFIG }}
+          MODULE_B_STATE_BUCKET: ${{ vars.MODULE_B_STATE_BUCKET }}
+          MODULE_B_STATE_KMS_KEY_ARN: ${{ vars.MODULE_B_STATE_KMS_KEY_ARN }}
+          MODULE_B_STATE_ROLE_ARN: ${{ vars.MODULE_B_STATE_ROLE_ARN }}
+          MODULE_B_STATE_RECOVERY_ROLE_ARN: ${{ vars.MODULE_B_STATE_RECOVERY_ROLE_ARN }}
+          MODULE_B_LAB_QA_APPROVED: ${{ vars.MODULE_B_LAB_QA_APPROVED }}
+          MODULE_B_LAB_DEPLOY_ROLE_ARN: ${{ vars.MODULE_B_LAB_DEPLOY_ROLE_ARN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -365,7 +445,7 @@ jobs:
   production:
     name: 5. Desplegar producción
     needs: authorizer
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.servicio != 'PLATFORM'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
@@ -422,6 +502,14 @@ jobs:
         id: deploy
         env:
           ENTORNO: prod
+          MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
+          MODULE_B_CONFIG: ${{ secrets.MODULE_B_CONFIG }}
+          MODULE_B_STATE_BUCKET: ${{ vars.MODULE_B_STATE_BUCKET }}
+          MODULE_B_STATE_KMS_KEY_ARN: ${{ vars.MODULE_B_STATE_KMS_KEY_ARN }}
+          MODULE_B_STATE_ROLE_ARN: ${{ vars.MODULE_B_STATE_ROLE_ARN }}
+          MODULE_B_STATE_RECOVERY_ROLE_ARN: ${{ vars.MODULE_B_STATE_RECOVERY_ROLE_ARN }}
+          MODULE_B_LAB_QA_APPROVED: ${{ vars.MODULE_B_LAB_QA_APPROVED }}
+          MODULE_B_LAB_DEPLOY_ROLE_ARN: ${{ vars.MODULE_B_LAB_DEPLOY_ROLE_ARN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -503,6 +591,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           SERVICES: ${{ needs.changes.outputs.services }}
           MISSING: ${{ needs.changes.outputs.missing }}
+          PLATFORM_REQUEST: ${{ inputs.servicio }}
+          DEPLOYED: ${{ steps.deployed.outputs.deployed }}
         run: |
           {
             echo '## Resultado de QA'
@@ -519,6 +609,10 @@ jobs:
           test "$AUTHORIZER" = success
           test "$REGISTRY" = success || test "$REGISTRY" = skipped
           test "$DEPLOY" = success || test "$DEPLOY" = skipped
+          if [ "$PLATFORM_REQUEST" = PLATFORM ]; then
+            test "$DEPLOY" = success
+            test "$DEPLOYED" = true
+          fi
           if [ "$MISSING" != '[]' ]; then
             echo "::warning::Estos servicios no tienen Dockerfile y no se construyeron: $MISSING"
           fi
@@ -533,6 +627,11 @@ jobs:
             missing=0
             for service in $(jq -r '.[]' <<< "$SERVICES"); do
               if ! compgen -G "$RUNNER_TEMP/publications/$service.*.json" > /dev/null; then
+                if { [ "$service" = people-service ] || [ "$service" = academic-service ]; } &&
+                   compgen -G "$RUNNER_TEMP/publications/$service.*.disabled" > /dev/null &&
+                   ! compgen -G "$RUNNER_TEMP/publications/$service.*.enabled" > /dev/null; then
+                  continue
+                fi
                 echo "::error::Ningún laboratorio recibió $service: en alguno ponga PERMITIR_DESPLIEGUE_AWS en true, inícielo, actualice sus credenciales y vuelva a ejecutar todos los trabajos."
                 missing=1
               fi

@@ -55,6 +55,12 @@ In the GitHub environment `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, besides what
 update the three credentials of its session in the environment. A laboratory that is off, or whose
 session ended, is skipped with a warning.
 
+For the first shared platform deployment in laboratory B, a manual `qa` run can select
+`servicio=PLATFORM` and `laboratorio=B`. Set `MODULE_B_DEPLOY=false` explicitly in `MOD-B-QA`.
+This builds, scans and publishes Identity, Eureka and Keycloak, then requires all three publication
+records for the current commit before deploying. The existing platform deployment also provisions
+its shared brokers and n8n. Pushes, individual selections and `ALL-SERVICES` retain their behavior.
+
 A first start can take more than an hour, and the session of a laboratory lasts four: start it right
 before the merge. If the session ends halfway, update the credentials and **Re-run failed jobs**.
 

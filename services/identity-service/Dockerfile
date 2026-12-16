@@ -25,6 +25,8 @@ RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends --only-upgrade \
         libc6 libc-bin libc-gconv-modules-extra locales \
     && rm -rf /var/lib/apt/lists/*
+# Rockcraft includes Pebble, but this image starts Java directly and does not use it.
+RUN rm -f /usr/bin/pebble
 WORKDIR /app
 COPY --from=build /workspace/services/identity-service/build/libs/*.jar /app/identity-service.jar
 USER 10001:10001
