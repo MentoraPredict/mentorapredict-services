@@ -2,6 +2,7 @@ package ec.edu.mentora.aud.infrastructure.persistence;
 
 import ec.edu.mentora.aud.application.ServiceUnavailableException;
 import ec.edu.mentora.platform.tenant.TenantContext;
+import ec.edu.mentora.platform.trace.TraceParent;
 import java.util.UUID;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
@@ -56,6 +57,11 @@ public final class TenantJdbc {
         () -> {
           template.queryForObject(
               "select set_config('app.tenant_id', ?, true)", String.class, tenant.toString());
+          TraceParent.current()
+              .ifPresent(
+                  trace ->
+                      template.queryForObject(
+                          "select set_config('app.traceparent', ?, true)", String.class, trace));
           return operation.get();
         });
   }

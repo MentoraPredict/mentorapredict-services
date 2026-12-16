@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
+import ec.edu.mentora.platform.trace.TraceParent;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -22,10 +23,10 @@ public final class JdbcAccountOutbox {
     return db.run(
         institutionId,
         () -> {
-          List<OutboxEvent> pending =
+          List<Traced<OutboxEvent>> pending =
               pending(
                   """
-                  select event_id, person_id, account_id, revoked_before
+                  select event_id, person_id, account_id, revoked_before, traceparent
                   from idn.session_revocation_outbox
                   where tenant_id = ? and published_at is null
                   order by revoked_before, event_id
@@ -35,8 +36,8 @@ public final class JdbcAccountOutbox {
           if (pending.isEmpty()) {
             return false;
           }
-          OutboxEvent event = pending.getFirst();
-          delivery.accept(event);
+          OutboxEvent event = pending.getFirst().value();
+          deliver(pending.getFirst(), delivery);
           mark(
               """
               update idn.session_revocation_outbox set published_at = CURRENT_TIMESTAMP
@@ -52,12 +53,12 @@ public final class JdbcAccountOutbox {
     return db.run(
         institutionId,
         () -> {
-          List<PermissionChange> pending = pendingPermissionChanges(institutionId);
+          List<Traced<PermissionChange>> pending = pendingPermissionChanges(institutionId);
           if (pending.isEmpty()) {
             return false;
           }
-          PermissionChange change = pending.getFirst();
-          delivery.accept(change);
+          PermissionChange change = pending.getFirst().value();
+          deliver(pending.getFirst(), delivery);
           mark(
               """
               update idn.permission_change_outbox set published_at = CURRENT_TIMESTAMP
@@ -75,30 +76,32 @@ public final class JdbcAccountOutbox {
     return db.run(
         institutionId,
         () -> {
-          List<RoleDefinitionChange> pending =
+          List<Traced<RoleDefinitionChange>> pending =
               db.jdbc()
                   .query(
                       """
-                      select event_id, role, occurred_at, value_before, value_after, actor_id
+                      select event_id, role, occurred_at, value_before, value_after, actor_id, traceparent
                       from idn.permission_change_outbox
                       where tenant_id = ? and user_id is null and published_at is null
                       order by occurred_at, event_id
                       limit 1 for update skip locked
                       """,
                       (row, index) ->
-                          new RoleDefinitionChange(
-                              row.getObject(1, UUID.class),
-                              row.getString(2),
-                              row.getTimestamp(3).toInstant().toString(),
-                              row.getString(4),
-                              row.getString(5),
-                              row.getObject(6, UUID.class)),
+                          new Traced<>(
+                              new RoleDefinitionChange(
+                                  row.getObject(1, UUID.class),
+                                  row.getString(2),
+                                  row.getTimestamp(3).toInstant().toString(),
+                                  row.getString(4),
+                                  row.getString(5),
+                                  row.getObject(6, UUID.class)),
+                              row.getString("traceparent")),
                       institutionId);
           if (pending.isEmpty()) {
             return false;
           }
-          RoleDefinitionChange change = pending.getFirst();
-          delivery.accept(change);
+          RoleDefinitionChange change = pending.getFirst().value();
+          deliver(pending.getFirst(), delivery);
           mark(
               """
               update idn.permission_change_outbox set published_at = CURRENT_TIMESTAMP
@@ -110,12 +113,13 @@ public final class JdbcAccountOutbox {
         });
   }
 
-  private List<PermissionChange> pendingPermissionChanges(UUID institutionId) {
+  private List<Traced<PermissionChange>> pendingPermissionChanges(UUID institutionId) {
     return db.jdbc()
         .query(
             """
             select c.event_id, u.person_id, c.user_id, c.occurred_at, c.role, c.permission,
-                   c.effect, c.value_before, c.value_after, c.actor_id
+                   c.effect, c.value_before, c.value_after, c.actor_id,
+                   c.traceparent
             from idn.permission_change_outbox c
             join idn.institution_users u
               on u.tenant_id = c.tenant_id and u.user_id = c.user_id
@@ -124,14 +128,16 @@ public final class JdbcAccountOutbox {
             limit 1 for update of c skip locked
             """,
             (row, index) ->
-                new PermissionChange(
-                    event(row),
-                    row.getString(5),
-                    row.getString(6),
-                    row.getString(7),
-                    row.getString(8),
-                    row.getString(9),
-                    row.getObject(10, UUID.class)),
+                new Traced<>(
+                    new PermissionChange(
+                        event(row),
+                        row.getString(5),
+                        row.getString(6),
+                        row.getString(7),
+                        row.getString(8),
+                        row.getString(9),
+                        row.getObject(10, UUID.class)),
+                    row.getString("traceparent")),
             institutionId);
   }
 
@@ -139,10 +145,10 @@ public final class JdbcAccountOutbox {
     return db.run(
         institutionId,
         () -> {
-          List<OutboxEvent> pending =
+          List<Traced<OutboxEvent>> pending =
               pending(
                   """
-                  select event_id, person_id, account_id, occurred_at
+                  select event_id, person_id, account_id, occurred_at, traceparent
                   from idn.account_outbox
                   where tenant_id = ? and published_at is null
                   order by occurred_at, event_id
@@ -152,8 +158,8 @@ public final class JdbcAccountOutbox {
           if (pending.isEmpty()) {
             return false;
           }
-          OutboxEvent event = pending.getFirst();
-          delivery.accept(event);
+          OutboxEvent event = pending.getFirst().value();
+          deliver(pending.getFirst(), delivery);
           mark(
               """
               update idn.account_outbox set published_at = CURRENT_TIMESTAMP
@@ -169,10 +175,10 @@ public final class JdbcAccountOutbox {
     return db.run(
         institutionId,
         () -> {
-          List<OutboxEvent> pending =
+          List<Traced<OutboxEvent>> pending =
               pending(
                   """
-                  select i.event_id, i.person_id, u.user_id, i.requested_at
+                  select i.event_id, i.person_id, u.user_id, i.requested_at, i.traceparent
                   from idn.account_invitations i
                   join idn.institution_users u
                     on u.tenant_id = i.tenant_id and u.person_id = i.person_id
@@ -189,8 +195,8 @@ public final class JdbcAccountOutbox {
           if (pending.isEmpty()) {
             return false;
           }
-          OutboxEvent event = pending.getFirst();
-          delivery.accept(event);
+          OutboxEvent event = pending.getFirst().value();
+          deliver(pending.getFirst(), delivery);
           mark(
               """
               update idn.account_invitations set published_at = CURRENT_TIMESTAMP
@@ -202,9 +208,20 @@ public final class JdbcAccountOutbox {
         });
   }
 
-  private List<OutboxEvent> pending(String query, UUID institutionId) {
-    return db.jdbc().query(query, (row, index) -> event(row), institutionId);
+  private List<Traced<OutboxEvent>> pending(String query, UUID institutionId) {
+    return db.jdbc()
+        .query(
+            query,
+            (row, index) -> new Traced<>(event(row), row.getString("traceparent")),
+            institutionId);
   }
+
+  private static <T> void deliver(Traced<T> pending, Consumer<T> delivery) {
+    TraceParent.continuing(pending.traceParent(), () -> delivery.accept(pending.value()));
+  }
+
+  /** What an outbox row holds, with the trace of the request that saved it. */
+  private record Traced<T>(T value, @Nullable String traceParent) {}
 
   /** The first four columns of every outbox query. */
   private static OutboxEvent event(ResultSet row) throws SQLException {

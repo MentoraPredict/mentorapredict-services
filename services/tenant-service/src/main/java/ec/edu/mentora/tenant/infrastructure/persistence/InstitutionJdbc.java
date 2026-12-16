@@ -1,6 +1,7 @@
 package ec.edu.mentora.tenant.infrastructure.persistence;
 
 import ec.edu.mentora.platform.tenant.TenantContext;
+import ec.edu.mentora.platform.trace.TraceParent;
 import ec.edu.mentora.tenant.application.ServiceUnavailableException;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -81,6 +82,12 @@ public final class InstitutionJdbc {
     jdbc()
         .queryForObject(
             "select set_config('app.tenant_id', ?, true)", String.class, institutionId.toString());
+    TraceParent.current()
+        .ifPresent(
+            trace ->
+                jdbc()
+                    .queryForObject(
+                        "select set_config('app.traceparent', ?, true)", String.class, trace));
   }
 
   /** Tells a database that cannot answer from a statement or a use of it that is wrong. */

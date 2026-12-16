@@ -1,16 +1,22 @@
 package ec.edu.mentora.aud.infrastructure.messaging;
 
 import ec.edu.mentora.aud.infrastructure.persistence.JdbcAnomalyStore;
+import ec.edu.mentora.platform.trace.TraceParent;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
 
 /**
  * Publishes the alert events that were saved with their alerts. Each one is marked only after the
@@ -36,18 +42,20 @@ public final class AlertOutboxRelay {
   public int publishPending() {
     List<Pending> pending =
         jdbc.query(
-            "select id, kafka_key, payload from aud.alert_outbox where published_at is null"
+            "select id, kafka_key, payload, traceparent from aud.alert_outbox"
+                + " where published_at is null"
                 + " order by occurred_at, id limit ?",
             (row, n) ->
                 new Pending(
                     row.getObject("id", UUID.class),
                     row.getString("kafka_key"),
-                    row.getString("payload")),
+                    row.getString("payload"),
+                    row.getString("traceparent")),
             BATCH);
     int sent = 0;
     for (Pending event : pending) {
       try {
-        kafka.send(JdbcAnomalyStore.TOPIC, event.key(), event.payload()).get(5, TimeUnit.SECONDS);
+        send(event).get(5, TimeUnit.SECONDS);
       } catch (InterruptedException interrupted) {
         Thread.currentThread().interrupt();
         return sent;
@@ -62,5 +70,15 @@ public final class AlertOutboxRelay {
     return sent;
   }
 
-  private record Pending(UUID id, String key, String payload) {}
+  /** The message is handed to Kafka as part of the trace that raised the alert. */
+  private CompletableFuture<SendResult<String, String>> send(Pending event) {
+    AtomicReference<CompletableFuture<SendResult<String, String>>> sending =
+        new AtomicReference<>();
+    TraceParent.continuing(
+        event.traceParent(),
+        () -> sending.set(kafka.send(JdbcAnomalyStore.TOPIC, event.key(), event.payload())));
+    return Objects.requireNonNull(sending.get());
+  }
+
+  private record Pending(UUID id, String key, String payload, @Nullable String traceParent) {}
 }
