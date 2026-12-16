@@ -566,8 +566,12 @@ class LayersTest(unittest.TestCase):
     def test_the_routes_of_tenant_go_before_the_ones_of_identity(self):
         routes = platform(PUBLIC)["alb"]["routes"]
         self.assertLess(routes["tenant-service"]["priority"], routes["identity-service"]["priority"])
-        # The limit of one rule of the load balancer.
-        self.assertLessEqual(len(routes["tenant-service"]["path_patterns"]), 5)
+        # The module rejects a longer list when it plans, which terraform validate does not show.
+        module = (deploy.TERRAFORM_ROOT / "modules/alb/variables.tf").read_text(encoding="utf-8")
+        limit = int(re.search(r"length\(service\.path_patterns\) <= (\d+)", module).group(1))
+        for name, route in routes.items():
+            with self.subTest(service=name):
+                self.assertLessEqual(len(route["path_patterns"]), limit)
         contract = (deploy.ROOT / "libs/contracts/openapi/tenant-service.yaml").read_text(
             encoding="utf-8")
         for path in re.findall(r"^  (/v1/[^:]+):", contract, re.M):

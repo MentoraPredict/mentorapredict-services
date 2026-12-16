@@ -367,8 +367,8 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
             settings, images["tenant-service"], tenant, identity, secrets, alb_dns)
         # Before the /v1/* of identity-service. A rule of the ALB takes five patterns at most.
         routes["tenant-service"] = {
-            "path_patterns": ["/v1/institution", "/v1/modules*", "/v1/module-settings",
-                              "/v1/parameters*"],
+            "path_patterns": ["/v1/institution", "/v1/institution/history", "/v1/modules*",
+                              "/v1/module-settings", "/v1/parameters*"],
             "priority": 5}
         connections["tenant-database"] = {
             "service": "tenant-service", "port": 5432,

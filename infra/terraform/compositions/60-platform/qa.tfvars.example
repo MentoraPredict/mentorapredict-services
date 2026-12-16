@@ -181,7 +181,8 @@ alb = {
     /*
     # Before the /v1/* of identity-service.
     tenant-service = {
-      path_patterns = ["/v1/institution", "/v1/modules*", "/v1/module-settings", "/v1/parameters*"]
+      path_patterns = ["/v1/institution", "/v1/institution/history", "/v1/modules*",
+                       "/v1/module-settings", "/v1/parameters*"]
       priority      = 5
     }
     */
