@@ -25,7 +25,8 @@ import tempfile
 
 
 # Pinned by digest: version tags were moved in the March 2026 compromise (GHSA-69fq-xp46-6x23).
-TRIVY_IMAGE = ("aquasec/trivy:0.76.2"
+# The GCR mirror serves the same Docker Hub image without the shared anonymous pull quota.
+TRIVY_IMAGE = ("mirror.gcr.io/aquasec/trivy:0.76.2"
                "@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb")
 CACHE_VOLUME = "mentora-trivy-cache"
 CONFIG = Path(__file__).resolve().parents[1] / "trivy"
