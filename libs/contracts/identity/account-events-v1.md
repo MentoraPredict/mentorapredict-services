@@ -28,6 +28,18 @@ The payload contains `personId` and `accountId`, the identifier identity-service
 
 After the user-created event is published, Identity publishes `EVT-IDN-InvitacionSolicitada` with `personId` and `accountId`. The event ID and timestamp are stored with the account link. Publication is retried until Kafka acknowledges it, so consumers must deduplicate by event ID. Acknowledgment confirms only broker publication, not delivery of an email. The recipient lookup, activation link, notification consumer, delivery confirmation and notification retries remain to be defined with the n8n integration. Existing invitations already marked as sent are not published again. If a person is no longer registered when the relay runs, the request remains pending.
 
+## Internal invitation notice (RabbitMQ)
+
+Besides the event above, identity-service queues a notice for the internal automation (n8n) in the RabbitMQ queue `q.itg.avisar-invitacion`, through the default exchange. It is not a CloudEvent and names no person:
+
+```json
+{"type": "invitation-notice", "eventId": "<UUID>", "institutionId": "<UUID>", "occurredAt": "<UTC instant>"}
+```
+
+`eventId` and `occurredAt` are those of `EVT-IDN-InvitacionSolicitada`. The queue is durable and of type quorum, with no other argument: everybody who declares it must give exactly these, or RabbitMQ refuses the declaration. The message is persistent, and identity-service marks it as sent only when the broker confirms it and does not return it as unroutable, so a consumer may receive it twice.
+
+The notice does not wait for Kafka: it only needs an invitation not sent yet and a person registered in the institution. It is off unless `IDN_NOTICES_ENABLED=true`; pending invitations are queued when it is turned on. The invitations that existed before this notice did are not queued. It informs that an invitation was requested; it does not send it to the person.
+
 ## Session revocation
 
 The payload contains `personId`, `accountId` (the identifier of the user) and `revokedBefore` (UTC instant). Every access token of that account in the institution issued up to `revokedBefore` must be rejected; the account is the `sub` claim and the moment of issue is the `iat` claim. Identity applies this rule to its own routes and closes the sessions in Keycloak. Each other service has to apply the event itself, which is not implemented yet. Identity commits the event with the revocation and retries until Kafka acknowledges it, so consumers deduplicate by the event ID and keep the greatest `revokedBefore` per account.

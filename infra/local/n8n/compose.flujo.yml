@@ -1,0 +1,34 @@
+# Draft of the n8n flows (MPC-596). It is added on top of compose.yml:
+#
+#   docker compose -f compose.yml -f infra/local/n8n/compose.flujo.yml --profile n8n --profile rabbitmq up -d rabbitmq n8n telegram-mock smtp-mock
+#
+# Paths are relative to the repository root. All values are local fixtures.
+services:
+  # Only applies when identity-service is started too: it then queues the invitation notices.
+  identity-service:
+    environment:
+      IDN_NOTICES_ENABLED: "true"
+
+  # The health check of compose.yml runs as root: on a slow start it creates the cookie before the
+  # server does and leaves it unreadable.
+  rabbitmq:
+    healthcheck:
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+
+  telegram-mock:
+    profiles: [n8n]
+    image: n8nio/n8n:2.49.8
+    entrypoint: ["node", "/app/mock-telegram.js"]
+    volumes:
+      - ./infra/local/n8n/mock-telegram.js:/app/mock-telegram.js:ro
+    ports:
+      - "127.0.0.1:18082:8080"
+
+  smtp-mock:
+    profiles: [n8n]
+    image: n8nio/n8n:2.49.8
+    entrypoint: ["node", "/app/mock-smtp.js"]
+    volumes:
+      - ./infra/local/n8n/mock-smtp.js:/app/mock-smtp.js:ro
+    ports:
+      - "127.0.0.1:18083:8025"

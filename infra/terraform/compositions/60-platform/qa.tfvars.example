@@ -229,6 +229,13 @@ bastion_security_group_id = "<57-connectivity: security_group_id>"
 # "<62-brokers: kafka_bootstrap_servers>", with the prefixes IDN, TEN and AUD.
 # Eureka is on by default in the services: it stays "false" here until 62-brokers exists. Then set
 # EUREKA_ENABLED = "true" and EUREKA_URL = "<eureka_url of 62-brokers>" on identity, tenant and audit.
+#
+# For the notices of account invitations, add to identity-service in the same apply, with the two
+# parts of <62-brokers: rabbitmq_address>:
+#   environment: IDN_NOTICES_ENABLED = "true", IDN_RABBITMQ_HOST = "<host>",
+#                IDN_RABBITMQ_PORT = "5672"
+#   secrets:     IDN_RABBITMQ_USERNAME = "<ARN of mp-qa/rabbitmq/user>",
+#                IDN_RABBITMQ_PASSWORD = "<ARN of mp-qa/rabbitmq/password>"
 
 data_connections = {
   identity-database = {

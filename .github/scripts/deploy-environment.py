@@ -1498,13 +1498,14 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     create_database_roles(cloud, instance, identity, keycloak,
                           {"tenant": tenant, "audit": audit}, secrets)
     # Empty on a first start: the brokers need the security groups that 60-platform creates.
-    kafka = cloud.outputs("62-brokers").get("kafka_bootstrap_servers")
-    eureka = cloud.outputs("62-brokers").get("eureka_url")
+    known = cloud.outputs("62-brokers")
+    kafka, rabbitmq = known.get("kafka_bootstrap_servers"), known.get("rabbitmq_address")
+    eureka = known.get("eureka_url")
 
     def platform(public=None, alb_dns=None):
         return cloud.apply("60-platform", layers.platform(
             s, net, bastion, identity, keycloak, tenant, audit, images, secrets, public, alb_dns,
-            kafka, eureka))
+            kafka, rabbitmq, eureka))
 
     def edge(alb):
         return cloud.apply("70-edge", layers.edge(
@@ -1524,8 +1525,10 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     step(6, "Kafka, RabbitMQ, Eureka and n8n")
     brokers = cloud.apply(
         "62-brokers", layers.brokers(s, net, cluster, images["eureka-server"], secrets))
-    if (brokers["kafka_bootstrap_servers"], brokers.get("eureka_url")) != (kafka, eureka):
-        kafka, eureka = brokers["kafka_bootstrap_servers"], brokers.get("eureka_url")
+    found = (brokers["kafka_bootstrap_servers"], brokers["rabbitmq_address"],
+             brokers.get("eureka_url"))
+    if found != (kafka, rabbitmq, eureka):
+        kafka, rabbitmq, eureka = found
         cluster = platform(public, cluster["alb"]["dns_name"])
     certificate = cloud.work / "rds-ca.pem"
     with urllib.request.urlopen(f"https://truststore.pki.rds.amazonaws.com/{s.region}/"

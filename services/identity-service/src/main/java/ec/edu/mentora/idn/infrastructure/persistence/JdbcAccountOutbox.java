@@ -208,6 +208,45 @@ public final class JdbcAccountOutbox {
         });
   }
 
+  /**
+   * The internal notice of an invitation. It does not wait for the event to be published to Kafka:
+   * only for the invitation not sent yet and its person registered.
+   */
+  public boolean deliverInvitationNotice(UUID institutionId, Consumer<OutboxEvent> delivery) {
+    return db.run(
+        institutionId,
+        () -> {
+          List<Traced<OutboxEvent>> pending =
+              pending(
+                  """
+                  select i.event_id, i.person_id, u.user_id, i.requested_at, i.traceparent
+                  from idn.account_invitations i
+                  join idn.institution_users u
+                    on u.tenant_id = i.tenant_id and u.person_id = i.person_id
+                  join idn.known_people p
+                    on p.tenant_id = i.tenant_id and p.person_id = i.person_id
+                  where i.tenant_id = ? and i.notice_queued_at is null and i.sent_at is null
+                    and p.registered
+                  order by i.requested_at, i.event_id
+                  limit 1 for update of i skip locked
+                  """,
+                  institutionId);
+          if (pending.isEmpty()) {
+            return false;
+          }
+          OutboxEvent event = pending.getFirst().value();
+          deliver(pending.getFirst(), delivery);
+          mark(
+              """
+              update idn.account_invitations set notice_queued_at = CURRENT_TIMESTAMP
+              where tenant_id = ? and person_id = ?
+              """,
+              institutionId,
+              event.personId());
+          return true;
+        });
+  }
+
   private List<Traced<OutboxEvent>> pending(String query, UUID institutionId) {
     return db.jdbc()
         .query(

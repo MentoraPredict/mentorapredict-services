@@ -1,0 +1,205 @@
+{
+  "name": "itg-enviar-mensaje-correo",
+  "nodes": [
+    {
+      "parameters": {
+        "queue": "q.itg.enviar-mensaje",
+        "options": {
+          "acknowledge": "executionFinishesSuccessfully",
+          "parallelMessages": 1
+        }
+      },
+      "id": "1b0b7a52-6a0e-4c1f-9d55-0b4c1f6c9a01",
+      "name": "Read message",
+      "type": "n8n-nodes-base.rabbitmqTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "rabbitmq": {
+          "name": "mentora-rabbitmq"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const LOGO = '__LOGO__';\nconst content = $input.first().json.content;\nlet message = null;\ntry { message = JSON.parse(content); } catch (error) {}\n\nconst fields = ['correo', 'nombre', 'institucion', 'enlace', 'vence'];\nconst valid = message !== null && message.tipo === 'invitacion'\n  && fields.every((field) => typeof message[field] === 'string' && message[field].trim() !== '')\n  // One address only, a secure link and a date.\n  && /^[^\\s,;<>]+@[^\\s,;<>]+$/.test(message.correo)\n  && message.enlace.startsWith('https://')\n  && !Number.isNaN(Date.parse(message.vence));\nif (!valid) return [{ json: { valid: false, message, content } }];\n\n// The values go into HTML.\nconst escape = (text) => text.replace(/[&<>\"']/g, (c) => `&#${c.charCodeAt(0)};`);\nconst view = Object.fromEntries(fields.map((field) => [field, escape(message[field])]));\nview.vence = new Date(message.vence).toLocaleString('es-EC',\n  { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Guayaquil' });\n\nconst logo = await this.helpers.prepareBinaryData(Buffer.from(LOGO, 'base64'), 'logo.png', 'image/png');\nreturn [{ json: { valid, message, view }, binary: { logo } }];\n"
+      },
+      "id": "1b0b7a52-6a0e-4c1f-9d55-0b4c1f6c9a02",
+      "name": "Prepare email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "valid-message",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1b0b7a52-6a0e-4c1f-9d55-0b4c1f6c9a03",
+      "name": "Is it valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "__REMITENTE__",
+        "toEmail": "={{ $json.message.correo }}",
+        "subject": "Activa tu cuenta de MentoraPredict",
+        "emailFormat": "html",
+        "html": "__PLANTILLA__invitacion-cuenta",
+        "options": {
+          "attachments": "logo",
+          "appendAttribution": false
+        }
+      },
+      "id": "1b0b7a52-6a0e-4c1f-9d55-0b4c1f6c9a04",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        900,
+        200
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "smtp": {
+          "name": "mentora-correo"
+        }
+      },
+      "webhookId": "817c10a0-d356-4360-a3d9-22f4562c5772"
+    },
+    {
+      "parameters": {
+        "jsCode": "// An invalid message goes to the dead letter queue. A failed send waits in the retry queue,\n// and goes to the dead letter queue after five retries.\nconst received = $('Prepare email').first().json;\nif (!received.valid) return [{ json: { queue: 'q.itg.dlq', body: received.content } }];\nconst intento = (received.message.intento || 0) + 1;\nconst queue = intento <= 5 ? 'q.itg.enviar-mensaje.retry.1m' : 'q.itg.dlq';\nreturn [{ json: { queue, body: JSON.stringify({ ...received.message, intento }) } }];\n"
+      },
+      "id": "1b0b7a52-6a0e-4c1f-9d55-0b4c1f6c9a05",
+      "name": "Plan retry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "queue": "={{ $json.queue }}",
+        "sendInputData": false,
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "1b0b7a52-6a0e-4c1f-9d55-0b4c1f6c9a06",
+      "name": "Publish to retry or dead letter",
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        400
+      ],
+      "credentials": {
+        "rabbitmq": {
+          "name": "mentora-rabbitmq"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Read message": {
+      "main": [
+        [
+          {
+            "node": "Prepare email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare email": {
+      "main": [
+        [
+          {
+            "node": "Is it valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it valid": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Plan retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Plan retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan retry": {
+      "main": [
+        [
+          {
+            "node": "Publish to retry or dead letter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  }
+}
