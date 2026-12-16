@@ -76,6 +76,14 @@ services:
       # (mp.b.persona.v1). The local broker creates the topics on first use.
       IDN_EVENTS_ENABLED: ${IDN_EVENTS_ENABLED:-true}
       IDN_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Queues the internal notice of each account invitation in RabbitMQ
+      # (q.itg.avisar-invitacion), for an n8n flow. Off by default: RabbitMQ has the "rabbitmq"
+      # profile, which must be on too.
+      IDN_NOTICES_ENABLED: ${IDN_NOTICES_ENABLED:-false}
+      IDN_RABBITMQ_HOST: rabbitmq
+      IDN_RABBITMQ_PORT: 5672
+      IDN_RABBITMQ_USERNAME: ${RABBITMQ_USER:-mentora}
+      IDN_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-mentora}
     volumes:
       - identity-keys:/keys:ro
     ports:
@@ -376,8 +384,9 @@ services:
       retries: 10
       start_period: 60s
 
-  # Broker for work queues (ADR-0028), with the "rabbitmq" profile: no service uses it yet. This is
-  # only the base image; users per module, permissions and queues are configured separately.
+  # Broker for work queues (ADR-0028), with the "rabbitmq" profile: identity-service uses it only
+  # with IDN_NOTICES_ENABLED=true. This is only the base image; users per module, permissions and
+  # queues are configured separately.
   rabbitmq:
     profiles: [rabbitmq]
     image: rabbitmq:4.4.1-management-alpine

@@ -224,6 +224,13 @@ bastion_security_group_id = "<57-connectivity: security_group_id>"
 # Once 62-brokers is applied, turn the events on and apply this layer again: in the environment of
 # each service add <PREFIX>_EVENTS_ENABLED = "true" and <PREFIX>_KAFKA_BOOTSTRAP_SERVERS =
 # "<62-brokers: kafka_bootstrap_servers>", with the prefixes IDN, TEN and AUD.
+#
+# For the notices of account invitations, add to identity-service in the same apply, with the two
+# parts of <62-brokers: rabbitmq_address>:
+#   environment: IDN_NOTICES_ENABLED = "true", IDN_RABBITMQ_HOST = "<host>",
+#                IDN_RABBITMQ_PORT = "5672"
+#   secrets:     IDN_RABBITMQ_USERNAME = "<ARN of mp-qa/rabbitmq/user>",
+#                IDN_RABBITMQ_PASSWORD = "<ARN of mp-qa/rabbitmq/password>"
 
 data_connections = {
   identity-database = {
