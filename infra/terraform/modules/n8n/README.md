@@ -11,10 +11,12 @@ Use it through [`compositions/65-n8n`](../../compositions/65-n8n/README.md).
 - An RDS PostgreSQL instance in the data subnets: encrypted, not public, single zone. n8n connects
   over TLS and verifies the certificate.
 - Security groups. The editor accepts connections only from the SSM bastion. The task can only
-  open connections to PostgreSQL and to port 443.
+  open connections to PostgreSQL, to port 443 and, with `broker_security_group_id`, to RabbitMQ
+  (port 5672) on the load balancer of the brokers.
 - A CloudWatch log group.
 
-It adds one outbound rule to the bastion security group. It creates no IAM role, secret value,
+It adds one outbound rule to the bastion security group and, with `broker_security_group_id`, one
+inbound rule to the security group of the brokers. It creates no IAM role, secret value,
 cluster or load balancer, and no workflow or workflow credential.
 
 ## Secrets
@@ -27,7 +29,8 @@ database password, also increase `db_password_version`.
 ## Limits
 
 - Outbound HTTPS is open to any address: there is no egress proxy.
-- No access to Kafka. The task that adds the first Kafka workflow (MPC-596) must open it.
+- No access to Kafka: the flows use RabbitMQ, which carries tasks, and Kafka carries events.
+- No access to port 465, so the email flow cannot send from AWS yet (MPC-738).
 - Workflows cannot read environment variables.
 - One task and one database zone: a deployment or a zone failure stops n8n.
 

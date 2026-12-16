@@ -1535,7 +1535,9 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
                                 f"{s.region}-bundle.pem", timeout=60) as response:
         certificate.write_bytes(response.read())
     automation = cloud.apply("65-n8n", layers.n8n(s, net, bastion, cluster, n8n_image(), secrets,
-                                                  "/work/rds-ca.pem", saved.get("n8n", "")))
+                                                  "/work/rds-ca.pem",
+                                                  brokers["nlb_security_group_id"],
+                                                  saved.get("n8n", "")))
 
     step(7, "waiting for the services to be stable, up to 15 minutes")
     wait_for_services(cloud, cluster["cluster_name"], images)

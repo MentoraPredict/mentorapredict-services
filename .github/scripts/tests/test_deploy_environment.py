@@ -1079,7 +1079,8 @@ class OrderTest(unittest.TestCase):
                         "alb": {"arn": "arn:alb", "dns_name": "alb.internal",
                                 "security_group_id": "sg-alb"}},
         "70-edge": PUBLIC,
-        "62-brokers": {"kafka_bootstrap_servers": KAFKA, "rabbitmq_address": "brokers.internal:5672"},
+        "62-brokers": {"kafka_bootstrap_servers": KAFKA, "rabbitmq_address": "brokers.internal:5672",
+                      "nlb_security_group_id": "sg-brokers"},
         "65-n8n": {},
         "68-backups": {},
     }
@@ -1159,6 +1160,10 @@ class OrderTest(unittest.TestCase):
         self.assertEqual("us-west-2", self.variables["68-backups"]["copy_region"])
         self.fakes["replicate_secrets"].assert_called_once()
         self.assertNotIn("database_snapshot_identifier", self.variables["66-identity-data"])
+
+    def test_n8n_gets_the_way_to_the_brokers(self):
+        self.applied()
+        self.assertEqual("sg-brokers", self.variables["65-n8n"]["broker_security_group_id"])
 
     def test_a_recovery_creates_the_databases_from_their_copies(self):
         applied = self.applied(environment=regional("prod", "us-west-2"), restore=True)

@@ -8,6 +8,8 @@ vpc_id                    = "vpc-REPLACE"                              # 40-netw
 application_subnet_ids    = ["subnet-REPLACE_A", "subnet-REPLACE_B"]   # 40-network: subnet_ids_by_tier.aplicacion
 data_subnet_ids           = ["subnet-REPLACE_A", "subnet-REPLACE_B"]   # 40-network: subnet_ids_by_tier.datos
 bastion_security_group_id = "sg-REPLACE"                               # 57-connectivity: security_group_id
+# Opens the way to RabbitMQ. Remove the line while 62-brokers is not applied.
+broker_security_group_id  = "sg-REPLACE"                               # 62-brokers: nlb_security_group_id
 cluster_name              = "REPLACE"                                  # 60-platform: cluster_name
 execution_role_arn        = "arn:aws:iam::ACCOUNT:role/REPLACE"        # same role as 60-platform
 
