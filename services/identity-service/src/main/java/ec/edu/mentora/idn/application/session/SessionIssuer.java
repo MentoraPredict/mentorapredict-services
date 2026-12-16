@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.IssuedSession;
+import ec.edu.mentora.idn.application.port.out.authorizer.InstitutionStatePort;
 import ec.edu.mentora.idn.domain.session.UserSession;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;
@@ -19,16 +20,27 @@ public final class SessionIssuer {
   private final AdmittedRoles admitted;
   private final SessionTokens tokens;
   private final Clock clock;
+  private final InstitutionStatePort institutions;
 
-  public SessionIssuer(AdmittedRoles admitted, SessionTokens tokens, Clock clock) {
+  public SessionIssuer(
+      AdmittedRoles admitted,
+      SessionTokens tokens,
+      Clock clock,
+      InstitutionStatePort institutions) {
     this.admitted = admitted;
     this.tokens = tokens;
     this.clock = clock;
+    this.institutions = institutions;
   }
 
-  /** Empty when the roles of the user ask for more than that way of signing in gives. */
+  /**
+   * Empty when the institution is suspended, or when the roles of the user ask for more than that
+   * way of signing in gives. Every session is opened and renewed through here.
+   */
   Optional<SessionRoles> rolesFor(UUID institutionId, UUID userId, SessionSource source) {
-    return admitted.of(institutionId, userId, source);
+    return institutions.suspended(institutionId)
+        ? Optional.empty()
+        : admitted.of(institutionId, userId, source);
   }
 
   IssuedSession open(UUID institutionId, SessionRoles user, SessionClient client) {

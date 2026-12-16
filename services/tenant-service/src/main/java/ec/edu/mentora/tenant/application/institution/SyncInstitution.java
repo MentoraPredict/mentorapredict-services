@@ -10,6 +10,7 @@ import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
 import ec.edu.mentora.tenant.domain.institution.InstitutionStatus;
 import ec.edu.mentora.tenant.domain.institution.ModuleCatalogue;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +20,9 @@ import java.util.UUID;
  * or any other data is allowed: the administrator completes it later.
  */
 @UseCase
+@SuppressFBWarnings(
+    value = "EI2",
+    justification = "The constructor receives collaborators (ports), not values that can leak.")
 public final class SyncInstitution implements SyncInstitutionUseCase {
   private final InstitutionStorePort store;
   private final InstallationSourcePort installation;

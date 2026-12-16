@@ -6,6 +6,7 @@ import ec.edu.mentora.idn.infrastructure.persistence.InstitutionJdbc;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.OutboxEvent;
 import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.PermissionChange;
+import ec.edu.mentora.idn.infrastructure.persistence.JdbcAccountOutbox.RoleDefinitionChange;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -95,6 +96,7 @@ class AccountEventConfiguration {
                     "EVT-IDN-PermisosModificados",
                     permissionChange(change),
                     change.actor()));
+        outbox.deliverRoleDefinitionChange(institutionId, this::sendRoleDefinition);
         outbox.deliverAccount(
             institutionId, event -> send(event, "EVT-IDN-UsuarioCreado", account(event)));
         outbox.deliverInvitation(
@@ -146,17 +148,42 @@ class AccountEventConfiguration {
 
     private void send(
         OutboxEvent event, String eventType, Map<String, Object> data, @Nullable UUID actor) {
+      publish(event.eventId(), eventType, event.occurredAt(), event.personId(), data, actor);
+    }
+
+    /** No person is named: the key is the role, and a consumer forgets every answer it keeps. */
+    private void sendRoleDefinition(RoleDefinitionChange change) {
+      Map<String, Object> data = new LinkedHashMap<>();
+      data.put("role", change.role());
+      putIfPresent(data, "before", change.before());
+      putIfPresent(data, "after", change.after());
+      publish(
+          change.eventId(),
+          "EVT-IDN-PermisosModificados",
+          change.occurredAt(),
+          UUID.fromString(change.role().substring(change.role().indexOf(':') + 1)),
+          data,
+          change.actor());
+    }
+
+    @SuppressWarnings("checkstyle:ParameterNumber") // The attributes of a CloudEvent.
+    private void publish(
+        UUID eventId,
+        String eventType,
+        String occurredAt,
+        UUID subject,
+        Map<String, Object> data,
+        @Nullable UUID actor) {
       Map<String, Object> envelope = new LinkedHashMap<>();
       envelope.put("specversion", "1.0");
-      envelope.put("id", event.eventId());
+      envelope.put("id", eventId);
       envelope.put("type", eventType);
       envelope.put("source", "urn:mentora:identity-service");
       envelope.put("tenantid", institutionId);
-      envelope.put("time", event.occurredAt());
+      envelope.put("time", occurredAt);
       putIfPresent(envelope, "actor", actor);
       envelope.put("data", data);
-      publication.send(
-          TOPIC, institutionId + ":" + event.personId(), json.writeValueAsString(envelope));
+      publication.send(TOPIC, institutionId + ":" + subject, json.writeValueAsString(envelope));
     }
 
     /** Sends a message and returns only when the broker has acknowledged it. */

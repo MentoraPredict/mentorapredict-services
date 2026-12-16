@@ -10,6 +10,9 @@ extra["mentora.nullaway.unannotatedPackages"] =
     "ec.edu.mentora.idn.interfaces.rest.api,ec.edu.mentora.idn.interfaces.rest.model"
 
 dependencies {
+    compileOnly(libs.spotbugs.annotations)
+    testCompileOnly(libs.spotbugs.annotations)
+    "integrationTestCompileOnly"(libs.spotbugs.annotations)
     implementation(project(":libs:platform"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")

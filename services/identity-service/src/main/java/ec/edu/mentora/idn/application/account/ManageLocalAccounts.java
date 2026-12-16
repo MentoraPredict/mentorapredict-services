@@ -139,7 +139,7 @@ public final class ManageLocalAccounts implements LocalAccountUseCase {
         name.username(accounts.usernamesStartingWith(institutionId, name.usernameBase()));
     return temporary.issue(
         CreateLocalAccountResult.Status.CREATED,
-        hash -> accounts.create(institutionId, personId, username, hash));
+        hash -> accounts.create(institutionId, personId, name, username, hash));
   }
 
   private CreateLocalAccountResult createAdministratorAccount(UUID institutionId, String username) {

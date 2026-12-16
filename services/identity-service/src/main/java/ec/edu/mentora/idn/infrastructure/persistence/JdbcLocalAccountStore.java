@@ -3,6 +3,7 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.out.account.LocalAccountStorePort;
 import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
+import ec.edu.mentora.idn.domain.account.PersonName;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -79,8 +80,9 @@ public final class JdbcLocalAccountStore implements LocalAccountStorePort {
   }
 
   @Override
+  @SuppressWarnings("checkstyle:ParameterNumber") // The signature comes from the port.
   public LocalAccount create(
-      UUID institutionId, UUID personId, String username, String passwordHash) {
+      UUID institutionId, UUID personId, PersonName name, String username, String passwordHash) {
     return db.run(
         institutionId,
         () -> {
@@ -95,6 +97,21 @@ public final class JdbcLocalAccountStore implements LocalAccountStorePort {
                   userId,
                   username,
                   passwordHash);
+          db.jdbc()
+              .update(
+                  """
+                  insert into idn.user_profiles
+                    (tenant_id, user_id, first_name, second_name, surname)
+                  values (?, ?, ?, ?, ?)
+                  on conflict (tenant_id, user_id) do update set
+                    first_name = excluded.first_name, second_name = excluded.second_name,
+                    surname = excluded.surname
+                  """,
+                  institutionId,
+                  userId,
+                  name.first(),
+                  name.second(),
+                  name.surname());
           return new LocalAccount(userId, username, true);
         });
   }

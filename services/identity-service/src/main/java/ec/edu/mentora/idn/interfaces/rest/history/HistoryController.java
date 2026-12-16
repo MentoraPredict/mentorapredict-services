@@ -38,6 +38,16 @@ public class HistoryController implements HistoryApi {
   }
 
   @Override
+  public ResponseEntity<HistoryResponse> readAccessProviderHistory(UUID providerId) {
+    return read(HistorySubject.accessProvider(providerId));
+  }
+
+  @Override
+  public ResponseEntity<Void> addAccessProviderNote(UUID providerId, HistoryNoteRequest request) {
+    return write(HistorySubject.accessProvider(providerId), request);
+  }
+
+  @Override
   public ResponseEntity<HistoryResponse> readUserHistory(UUID userId) {
     return read(HistorySubject.user(userId));
   }

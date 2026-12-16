@@ -46,7 +46,7 @@ tags:
   - name: keycloak-accounts
     description: Enlace de usuarios con cuentas que ya existen en Keycloak
   - name: users
-    description: Búsqueda de usuarios
+    description: Usuarios de la institución, sus nombres y sus fotos
 paths:
   /v1/keycloak-configuration:
     get:
@@ -251,32 +251,76 @@ paths:
   /v1/users:
     get:
       tags: [users]
-      operationId: findUser
-      summary: Encuentra un usuario por su usuario local
-      description: Requiere el rol ADM.
+      operationId: readUsers
+      summary: Lista los usuarios o encuentra uno por su usuario local
+      description: |
+        Requiere el rol ADM. Sin username devuelve todos los usuarios de la institución,
+        ordenados por apellido. Con username devuelve su userId y solo ese usuario. La
+        respuesta lleva datos personales y no se guarda en caché.
       security:
         - bearerAuth: []
       parameters:
         - name: username
           in: query
-          required: true
+          required: false
           schema:
             type: string
             minLength: 1
             maxLength: 72
       responses:
         "200":
-          description: Usuario
+          description: Usuarios
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UserReference"
+                $ref: "#/components/schemas/UsersResponse"
         "401":
           description: Token de acceso ausente o inválido
         "403":
           description: El token no tiene el rol ADM
         "404":
           description: No hay un usuario local con ese nombre
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/users/{userId}:
+    patch:
+      tags: [users]
+      operationId: updateUser
+      summary: Cambia los nombres y la foto de un usuario
+      description: |
+        Requiere el rol ADM. No cambia el usuario con el que ingresa. Sin picture la foto se
+        conserva; con picture vacío se quita. El historial anota qué campos cambiaron, no su
+        contenido.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserProfileChange"
+      responses:
+        "200":
+          description: El usuario como quedó
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserItem"
+        "400":
+          description: Un nombre o la foto no son válidos
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe el usuario
         "503":
           description: No se pudo completar la operación. Reintente.
   /v1/users/{userId}/keycloak-account:
@@ -530,6 +574,65 @@ paths:
           description: |
             Se rechaza el cambio porque no quedaría ningún proveedor activo o porque activa uno
             que no está disponible. El detalle indica el motivo.
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/access-providers/{providerId}/history:
+    get:
+      tags: [history]
+      operationId: readAccessProviderHistory
+      summary: Cambios y notas de un método de acceso
+      description: Requiere el rol ADM. Las 100 entradas más recientes primero.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Historial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [history]
+      operationId: addAccessProviderNote
+      summary: Añade una nota sobre un método de acceso
+      description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryNoteRequest"
+      responses:
+        "204":
+          description: Nota guardada
+        "400":
+          description: La nota está vacía o es demasiado larga
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no tiene el rol ADM
         "503":
           description: No se pudo completar la operación. Reintente.
   /v1/login-methods:
@@ -1271,6 +1374,81 @@ paths:
                 $ref: "#/components/schemas/UnknownPermissionsResponse"
         "503":
           description: No se pudo completar la operación
+  /v1/roles/{roleId}:
+    put:
+      tags: [roles]
+      operationId: updateRole
+      summary: Cambia el nombre y los permisos de un rol personalizado
+      description: |
+        Requiere el rol ADM. Quienes tienen el rol ven el cambio en menos de un minuto, sin
+        volver a ingresar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: roleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleRequest"
+      responses:
+        "200":
+          description: Rol cambiado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        "400":
+          description: Solicitud inválida
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza el cambio en una institución
+        "404":
+          description: No existe el rol
+        "409":
+          description: La institución ya tiene otro rol con ese nombre
+        "422":
+          description: Algún permiso no existe en el catálogo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnknownPermissionsResponse"
+        "503":
+          description: No se pudo completar la operación
+    delete:
+      tags: [roles]
+      operationId: deleteRole
+      summary: Borra un rol personalizado que nadie tiene
+      description: Requiere el rol ADM. Primero hay que quitar el rol a quienes lo tengan.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: roleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Rol borrado
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza el borrado en una institución
+        "404":
+          description: No existe el rol
+        "409":
+          description: Algún usuario tiene el rol
+        "503":
+          description: No se pudo completar la operación
   /v1/users/{userId}/session-revocations:
     post:
       tags: [sessions]
@@ -1574,11 +1752,53 @@ components:
           type: string
           format: uuid
           description: Usuario ya enlazado con esta cuenta, si lo hay
-    UserReference:
+    UsersResponse:
       type: object
-      required: [userId]
+      required: [users]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: Solo cuando se buscó por username
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserItem"
+    UserItem:
+      type: object
+      required: [userId, username, name, roles, method, active]
       properties:
         userId: { type: string, format: uuid }
+        username:
+          type: string
+          description: |
+            Usuario con el que ingresa. Una cuenta de Keycloak recién creada aún no tiene uno
+            aquí y lleva su identificador.
+        name:
+          type: string
+          description: Nombres y apellido juntos; el usuario cuando no se conocen
+        firstName: { type: string }
+        secondName: { type: string }
+        surname: { type: string }
+        picture:
+          type: string
+          description: Dirección https o imagen pequeña como data URL
+        roles:
+          type: array
+          items: { type: string }
+        method:
+          $ref: "#/components/schemas/AccessProviderKind"
+        active:
+          type: boolean
+          description: false cuando la persona dejó de estar registrada en la institución
+    UserProfileChange:
+      type: object
+      required: [firstName, surname]
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 60 }
+        secondName: { type: string, maxLength: 60 }
+        surname: { type: string, minLength: 1, maxLength: 60 }
+        picture: { type: string, maxLength: 200000 }
     UserKeycloakAccount:
       type: object
       required: [subject, found]
@@ -1628,6 +1848,9 @@ components:
             - KEYCLOAK_RESTORED
             - KEYCLOAK_ACCOUNT_LINKED
             - KEYCLOAK_ACCOUNT_UNLINKED
+            - USER_PROFILE_CHANGED
+            - PROVIDER_CREATED
+            - PROVIDER_UPDATED
         changes:
           type: array
           items:

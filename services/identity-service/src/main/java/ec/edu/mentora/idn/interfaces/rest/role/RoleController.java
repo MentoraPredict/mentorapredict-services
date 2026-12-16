@@ -20,6 +20,7 @@ import ec.edu.mentora.platform.tenant.TenantContext;
 import java.util.List;
 import java.util.Objects;
 import java.util.TreeSet;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -47,15 +48,37 @@ public class RoleController implements RolesApi, PermissionsApi {
 
   @Override
   public ResponseEntity<Role> createRole(CreateRoleRequest request) {
-    CreateResult result =
-        roles.create(TenantContext.require(), request.getName(), request.getPermissions());
+    return saved(
+        roles.create(TenantContext.require(), request.getName(), request.getPermissions()));
+  }
+
+  @Override
+  public ResponseEntity<Role> updateRole(UUID roleId, CreateRoleRequest request) {
+    return saved(
+        roles.update(TenantContext.require(), roleId, request.getName(), request.getPermissions()));
+  }
+
+  @Override
+  public ResponseEntity<Void> deleteRole(UUID roleId) {
+    return switch (roles.delete(TenantContext.require(), roleId)) {
+      case DELETED -> ResponseEntity.noContent().build();
+      case NOT_FOUND -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+      case IN_USE ->
+          throw new ResponseStatusException(
+              HttpStatus.CONFLICT, "Some users hold the role; take it from them first");
+    };
+  }
+
+  private static ResponseEntity<Role> saved(CreateResult result) {
     return switch (result.status()) {
       case CREATED -> ResponseEntity.status(201).body(role(Objects.requireNonNull(result.role())));
+      case UPDATED -> ResponseEntity.ok(role(Objects.requireNonNull(result.role())));
       case INVALID -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
       case UNKNOWN_PERMISSIONS -> throw unknownPermissions(result.unknownPermissions());
       case NAME_TAKEN ->
           throw new ResponseStatusException(
               HttpStatus.CONFLICT, "The institution has a role with that name");
+      case NOT_FOUND -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     };
   }
 

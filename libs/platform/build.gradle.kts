@@ -42,6 +42,8 @@ dependencies {
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("org.springframework.boot:spring-boot-test")
     testFixturesCompileOnly(libs.jspecify)
+    compileOnly(libs.spotbugs.annotations)
+    testCompileOnly(libs.spotbugs.annotations)
 }
 
 dependencies {

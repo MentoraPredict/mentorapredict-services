@@ -8,6 +8,8 @@ import ec.edu.mentora.tenant.domain.institution.Institution;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.Correction;
 import ec.edu.mentora.tenant.domain.institution.InstitutionProfile.FieldChange;
+import ec.edu.mentora.tenant.domain.institution.Logo;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -19,6 +21,9 @@ import org.jspecify.annotations.Nullable;
  * also its registration (HU-TEN-001), which the store records with the event.
  */
 @UseCase
+@SuppressFBWarnings(
+    value = "EI2",
+    justification = "The constructor receives collaborators (ports), not values that can leak.")
 public final class ManageInstitution implements InstitutionUseCase {
   private final InstitutionStorePort store;
   private final Clock clock;
@@ -33,6 +38,19 @@ public final class ManageInstitution implements InstitutionUseCase {
     return store
         .find(institutionId)
         .orElseThrow(() -> new ServiceUnavailableException("The institution is not installed"));
+  }
+
+  @Override
+  public @Nullable String logo(UUID institutionId) {
+    return store.logo(institutionId).orElse(null);
+  }
+
+  @Override
+  public void changeLogo(UUID institutionId, @Nullable UUID authorId, String logo) {
+    if (!Logo.acceptable(logo)) {
+      throw new IllegalArgumentException("A logo is an https address or a small image");
+    }
+    store.replaceLogo(institutionId, logo.isEmpty() ? null : logo, authorId, clock.instant());
   }
 
   @Override

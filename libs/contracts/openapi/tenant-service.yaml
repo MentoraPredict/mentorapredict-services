@@ -24,6 +24,8 @@ info:
 servers:
   - url: /
 tags:
+  - name: history
+    description: Cambios y notas de la institución y de sus módulos
   - name: institution
     description: Datos de la institución de la instalación
   - name: modules
@@ -354,6 +356,118 @@ paths:
                 $ref: "#/components/schemas/InstitutionRejection"
         "503":
           description: No se pudo completar la operación. Reintente.
+  /v1/institution/history:
+    get:
+      tags: [history]
+      operationId: readInstitutionHistory
+      summary: Cambios y notas de la institución
+      description: Requiere el rol ADM. Las 100 entradas más recientes primero.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Historial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [history]
+      operationId: addInstitutionNote
+      summary: Añade una nota al historial de la institución
+      description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryNoteRequest"
+      responses:
+        "204":
+          description: Nota guardada
+        "400":
+          description: La nota está vacía o es demasiado larga
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/modules/{code}/history:
+    get:
+      tags: [history]
+      operationId: readModuleHistory
+      summary: Cambios y notas de un módulo
+      description: Requiere el rol ADM. Las 100 entradas más recientes primero.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^MOD-[0-9]{2}$"
+      responses:
+        "200":
+          description: Historial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [history]
+      operationId: addModuleNote
+      summary: Añade una nota al historial de un módulo
+      description: Requiere el rol ADM. Las notas no se pueden editar ni borrar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^MOD-[0-9]{2}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryNoteRequest"
+      responses:
+        "204":
+          description: Nota guardada
+        "400":
+          description: La nota está vacía o es demasiado larga
+        "401":
+          description: Falta el token o no es válido
+        "403":
+          description: El token no tiene el rol ADM
+        "404":
+          description: No existe
+        "503":
+          description: No se pudo completar la operación. Reintente.
 components:
   parameters:
     ParameterCode:
@@ -396,6 +510,50 @@ components:
       type: string
       description: Solo ACTIVE hasta que exista la suspensión (HU-TEN-006)
       enum: [ACTIVE, SUSPENDED]
+    HistoryResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryItem"
+    HistoryItem:
+      type: object
+      description: Un cambio (con action) o una nota (con note).
+      required: [id, at, changes]
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        authorId:
+          type: string
+          format: uuid
+          description: No aparece cuando el token no identificaba a una persona
+        action:
+          type: string
+          enum: [INSTITUTION_UPDATED, MODULE_UPDATED]
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryChange"
+        note: { type: string }
+    HistoryChange:
+      type: object
+      description: El logo aparece sin before ni after.
+      required: [field]
+      properties:
+        field: { type: string }
+        before: { type: string }
+        after: { type: string }
+    HistoryNoteRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: "^[\\s\\S]*\\S[\\s\\S]*$"
     InstitutionData:
       type: object
       required: [id, name, status]
@@ -422,6 +580,9 @@ components:
           maxLength: 40
         area:
           $ref: "#/components/schemas/AreaCode"
+        logo:
+          type: string
+          description: Dirección https o imagen pequeña como data URL; no aparece si no hay
         status:
           $ref: "#/components/schemas/InstitutionStatusCode"
         registeredAt:
@@ -447,6 +608,12 @@ components:
         district: { type: string, minLength: 1, maxLength: 40 }
         area:
           $ref: "#/components/schemas/AreaCode"
+        logo:
+          type: string
+          maxLength: 200000
+          description: |
+            Dirección https o imagen PNG, JPEG o WebP como data URL. Vacío lo quita. El
+            historial anota que cambió, no la imagen.
     InstitutionRejection:
       type: object
       required: [code]

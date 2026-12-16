@@ -29,6 +29,7 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
   public record Entry(UUID institutionId, @Nullable UUID authorId, FieldChange change) {}
 
   private @Nullable Institution institution;
+  private @Nullable String logo;
   private List<InstitutionModule> modules = List.of();
   private final List<Entry> history = new ArrayList<>();
   private final List<ModuleSwitched> switched = new ArrayList<>();
@@ -48,6 +49,7 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
     switched.clear();
     registered.clear();
     periods = null;
+    logo = null;
   }
 
   @Override
@@ -58,6 +60,20 @@ public final class FakeInstitutionStore implements InstitutionStorePort {
   @Override
   public List<InstitutionModule> modules(UUID institutionId) {
     return List.copyOf(modules);
+  }
+
+  @Override
+  public Optional<String> logo(UUID institutionId) {
+    return Optional.ofNullable(logo);
+  }
+
+  @Override
+  public void replaceLogo(
+      UUID institutionId, @Nullable String next, @Nullable UUID authorId, Instant at) {
+    if (!Objects.equals(logo, next)) {
+      logo = next;
+      history.add(new Entry(institutionId, authorId, new FieldChange("logo", null, null)));
+    }
   }
 
   @Override

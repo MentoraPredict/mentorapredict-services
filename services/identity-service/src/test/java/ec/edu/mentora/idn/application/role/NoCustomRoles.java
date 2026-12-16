@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.role;
 
+import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase.DeleteOutcome;
 import ec.edu.mentora.idn.application.port.out.role.CustomRoleStorePort;
 import ec.edu.mentora.idn.domain.role.CustomRole;
 import java.util.List;
@@ -15,5 +16,15 @@ final class NoCustomRoles implements CustomRoleStorePort {
   @Override
   public List<CustomRole> findAll(UUID institutionId) {
     return List.of();
+  }
+
+  @Override
+  public SaveOutcome replace(UUID institutionId, CustomRole role) {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  public DeleteOutcome delete(UUID institutionId, UUID roleId) {
+    throw new UnsupportedOperationException();
   }
 }

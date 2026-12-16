@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.application.port.out.role;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
+import ec.edu.mentora.idn.application.port.in.role.CustomRoleUseCase;
 import ec.edu.mentora.idn.domain.role.CustomRole;
 import java.util.List;
 import java.util.UUID;
@@ -21,4 +22,16 @@ public interface CustomRoleStorePort {
    * @throws ServiceUnavailableException when the storage cannot answer
    */
   List<CustomRole> findAll(UUID institutionId);
+
+  /** Replaces the name and the permissions of a role that exists, and announces the change. */
+  SaveOutcome replace(UUID institutionId, CustomRole role);
+
+  /** Removes a role nobody holds, and announces it. */
+  CustomRoleUseCase.DeleteOutcome delete(UUID institutionId, UUID roleId);
+
+  enum SaveOutcome {
+    SAVED,
+    NOT_FOUND,
+    NAME_TAKEN
+  }
 }

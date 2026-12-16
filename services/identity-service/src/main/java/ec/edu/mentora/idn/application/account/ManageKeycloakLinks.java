@@ -79,7 +79,7 @@ public final class ManageKeycloakLinks implements KeycloakLinkUseCase {
         links.link(
             institutionId,
             userId,
-            subject,
+            account.get(),
             HistoryRecord.accountLinked(userId, authorId, previous.orElse(null), account.get()));
     if (outcome == LinkOutcome.LINKED) {
       LOG.info("Keycloak account linked: userId={} authorId={}", userId, authorId);

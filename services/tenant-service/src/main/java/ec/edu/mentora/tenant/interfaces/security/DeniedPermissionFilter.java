@@ -34,6 +34,10 @@ final class DeniedPermissionFilter extends OncePerRequestFilter {
       List.of(
           guard(GET, "/v1/institution", "ten.institution.read"),
           guard(PATCH, "/v1/institution", "ten.institution.update"),
+          guard(GET, "/v1/institution/history", "ten.institution.read"),
+          guard(POST, "/v1/institution/history", "ten.institution.update"),
+          guard(GET, "/v1/modules/*/history", "ten.module.read"),
+          guard(POST, "/v1/modules/*/history", "ten.institution.update"),
           guard(GET, "/v1/module-settings", "ten.module.read"),
           guard(PUT, "/v1/modules/*", "ten.institution.update"),
           guard(PUT, "/v1/parameters/*", "ten.institution.update"),

@@ -10,6 +10,7 @@ import ec.edu.mentora.idn.domain.account.KeycloakAccount.ExternalIdentity;
 import ec.edu.mentora.idn.domain.role.CustomRole.BaseRole;
 import ec.edu.mentora.idn.domain.role.EffectivePermissions;
 import ec.edu.mentora.platform.stereotype.UseCase;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -20,6 +21,9 @@ import java.util.UUID;
  * and holds no stored role: it administers its institution, as its token says.
  */
 @UseCase
+@SuppressFBWarnings(
+    value = "EI2",
+    justification = "The constructor receives collaborators (ports), not values that can leak.")
 public final class ReadEffectivePermissions implements EffectivePermissionsUseCase {
 
   private final UserRoleStorePort userRoles;
