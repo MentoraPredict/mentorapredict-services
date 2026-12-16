@@ -35,7 +35,7 @@ nimbus-jose-jwt = "10.9.1"
 aws-sdk = "2.31.54"
 # Core modules only, without the Spring Boot starter: timeouts, retries and circuit breakers are
 # applied by hand where a dependency is called.
-resilience4j = "2.3.0"
+resilience4j = "2.4.0"
 protobuf = "4.37.0"
 protobuf-plugin = "0.10.1"
 grpc = "1.86.0"
