@@ -119,6 +119,8 @@ jobs:
           # mode=max also stores the intermediate stages, where the dependency layer lives.
           cache-from: type=gha,scope=image-${{ matrix.service }}
           cache-to: type=gha,scope=image-${{ matrix.service }},mode=max
+      # The vulnerabilities only warn: they come from base images and libraries that change every
+      # day. A secret in the image, or a scan that cannot finish, still stops the job.
       - name: Escanear la imagen
         env:
           ARCHIVE: ${{ runner.temp }}/${{ matrix.service }}.tar
@@ -127,7 +129,7 @@ jobs:
         run: |
           test -n "$DIGEST"
           python3 .github/scripts/scan-security.py image "$ARCHIVE" \
-            --expected-digest "$DIGEST" --reports "$REPORTS"
+            --expected-digest "$DIGEST" --reports "$REPORTS" --report-only-vulnerabilities
       - name: Guardar los reportes del escaneo
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
