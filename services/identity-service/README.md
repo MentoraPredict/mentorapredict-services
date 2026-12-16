@@ -189,8 +189,8 @@ Admin API.
   `tid` attribute has exactly one value: the institution.
 - Reading an account throws an exception, so nothing is recorded, when Keycloak
   rejects the client, fails, redirects, answers something else or cannot be
-  reached. It waits at most 2 seconds to connect and 5 seconds for each answer.
-  It does not retry.
+  reached. How long it waits and what it repeats is in
+  [Timeouts, retries and circuit breakers](#timeouts-retries-and-circuit-breakers).
 - It does not check whether the account is enabled.
 
 Keycloak settings come from the environment; never commit the secret.
@@ -594,6 +594,24 @@ $env:IDN_AUTHORIZER_ENABLED = "true"
 docker compose --profile authorizer up -d --build identity-valkey identity-service
 docker compose --profile authorizer exec identity-valkey valkey-cli get mp:authz:v1:installation
 ```
+
+## Timeouts, retries and circuit breakers
+
+Search the code for `Resilience (` to find where each one is applied.
+
+| Calls | Timeout | Retry | Circuit breaker |
+| --- | --- | --- | --- |
+| Keycloak (`KeycloakRestClients`) | 2 s to connect, 5 s for each answer | Only `GET`: one more attempt, 200 ms later. A `POST`, `PUT` or `DELETE` is sent once, the token request included | One per Keycloak address; open 10 s |
+| Valkey (`ValkeyConnection`) | 2 s to connect, 2 s for each command | None here; the publication of the state repeats on its next turn | One for publishing and reading; open 5 s |
+
+A circuit opens when half of its last 10 calls (5 at least) failed, and then 2
+calls try the dependency again. Only no connection, no answer in time and a `5xx`
+count: a `401`, `403`, `404` or `409` of Keycloak, or an error that Valkey
+answers, do not. While a circuit is open a call fails as when the dependency
+cannot be reached.
+
+The download of the Keycloak keys that check an ID token is done by Spring
+Security and is outside these.
 
 ## Logs
 

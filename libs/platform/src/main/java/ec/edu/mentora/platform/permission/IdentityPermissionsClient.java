@@ -1,6 +1,11 @@
 package ec.edu.mentora.platform.permission;
 
 import ec.edu.mentora.platform.correlation.CorrelationContext;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryConfig;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,22 +20,26 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Asks identity-service for the effective permissions of the user of one token, with {@code GET
- * /v1/me/permissions}. Anything but a complete, readable answer in time gives nothing. The token
- * only goes in the header of that request: it is never logged and redirects are not followed.
+ * /v1/me/permissions}. Anything but a complete, readable answer in time gives nothing. A failure of
+ * the service (no connection, no answer in time, 5xx) is tried once more, and after several of them
+ * the service is left alone for a while, which also gives nothing. The token only goes in the
+ * header of that request: it is never logged and redirects are not followed.
  */
 final class IdentityPermissionsClient {
 
   private static final System.Logger LOG =
       System.getLogger(IdentityPermissionsClient.class.getName());
+  // Resilience (timeout): 1 s to connect and 2 s for the whole answer, on each attempt.
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(1);
   private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(2);
+  private static final int ATTEMPTS = 2;
+  private static final Duration PAUSE_BETWEEN_ATTEMPTS = Duration.ofMillis(100);
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final URI address;
@@ -39,6 +48,32 @@ final class IdentityPermissionsClient {
           .connectTimeout(CONNECT_TIMEOUT)
           .followRedirects(HttpClient.Redirect.NEVER)
           .build();
+
+  // Resilience (retry): the query only reads, so a failure of the service is tried once more.
+  private final Retry retry =
+      Retry.of(
+          "identity-permissions",
+          RetryConfig.<HttpResponse<String>>custom()
+              .maxAttempts(ATTEMPTS)
+              .waitDuration(PAUSE_BETWEEN_ATTEMPTS)
+              .retryExceptions(ExecutionException.class, TimeoutException.class)
+              .retryOnResult(IdentityPermissionsClient::isServerError)
+              .build());
+
+  // Resilience (circuit breaker): opens when half of the last 10 queries (5 at least) failed, for
+  // 10 s; then 2 queries try it. Only failures of the service count, not a 401, 403 or 404.
+  private final CircuitBreaker breaker =
+      CircuitBreaker.of(
+          "identity-permissions",
+          CircuitBreakerConfig.custom()
+              .slidingWindowSize(10)
+              .minimumNumberOfCalls(5)
+              .failureRateThreshold(50)
+              .waitDurationInOpenState(Duration.ofSeconds(10))
+              .permittedNumberOfCallsInHalfOpenState(2)
+              .recordExceptions(ExecutionException.class, TimeoutException.class)
+              .recordResult(IdentityPermissionsClient::isServerError)
+              .build());
 
   /**
    * @throws IllegalStateException when the address is not an http or https URL
@@ -64,7 +99,6 @@ final class IdentityPermissionsClient {
   }
 
   private Optional<String> answerTo(String token) {
-    CompletableFuture<HttpResponse<String>> exchange = null;
     try {
       HttpRequest.Builder request =
           HttpRequest.newBuilder(address)
@@ -75,30 +109,52 @@ final class IdentityPermissionsClient {
       CorrelationContext.current()
           .filter(CorrelationContext::isValid)
           .ifPresent(id -> request.header(CorrelationContext.HEADER, id));
-      exchange = http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
-      // Bounds the whole exchange, the body included.
-      HttpResponse<String> response =
-          exchange.get(ANSWER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+      HttpResponse<String> response = send(request.build());
       if (response.statusCode() == 200) {
         return Optional.of(response.body());
       }
       warn("status " + response.statusCode());
+    } catch (CallNotPermittedException open) {
+      warn("circuit breaker open");
     } catch (ExecutionException | TimeoutException | IllegalArgumentException failure) {
       // Only the kind of failure: its message could repeat the token.
       warn(failure.getClass().getSimpleName());
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
-    } finally {
-      cancel(exchange);
     }
     return Optional.empty();
   }
 
-  private static void cancel(@Nullable CompletableFuture<?> exchange) {
-    if (exchange != null) {
+  /** The circuit breaker sees one query, with its attempts inside. */
+  private HttpResponse<String> send(HttpRequest request)
+      throws ExecutionException, TimeoutException, InterruptedException {
+    try {
+      // Resilience (circuit breaker): around the query, its attempts included.
+      // Resilience (retry): inside the breaker, so an open circuit is not retried.
+      return breaker.executeCallable(Retry.decorateCallable(retry, () -> exchange(request)));
+    } catch (ExecutionException | TimeoutException | InterruptedException | RuntimeException e) {
+      throw e;
+    } catch (Exception impossible) {
+      // Callable declares any exception; the exchange only throws the ones above.
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  private HttpResponse<String> exchange(HttpRequest request)
+      throws ExecutionException, TimeoutException, InterruptedException {
+    CompletableFuture<HttpResponse<String>> exchange =
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+    try {
+      // Resilience (timeout): bounds the whole exchange, the body included.
+      return exchange.get(ANSWER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+    } finally {
       // Does nothing to an exchange that already ended.
       exchange.cancel(true);
     }
+  }
+
+  private static boolean isServerError(Object answer) {
+    return answer instanceof HttpResponse<?> response && response.statusCode() >= 500;
   }
 
   private static Optional<Permissions> read(String body) {

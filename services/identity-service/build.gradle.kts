@@ -26,6 +26,8 @@ dependencies {
     implementation(libs.springdoc.webmvc.ui)
     // Writes the state the API Gateway authorizer reads from Valkey.
     implementation("io.lettuce:lettuce-core")
+    implementation(libs.resilience4j.circuitbreaker)
+    implementation(libs.resilience4j.retry)
     // Spring Security hashes passwords with Argon2id through BouncyCastle.
     runtimeOnly(libs.bouncycastle.provider)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")

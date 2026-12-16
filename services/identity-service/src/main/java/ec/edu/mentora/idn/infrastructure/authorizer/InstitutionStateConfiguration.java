@@ -34,7 +34,8 @@ class InstitutionStateConfiguration {
   /** Only the exact word suspends: tenant-service writes it again every few seconds. */
   private static boolean suspended(ValkeyConnection valkey, UUID institutionId) {
     try {
-      return "SUSPENDED".equals(valkey.get().sync().get(PREFIX + institutionId));
+      // Resilience (circuit breaker): the read at sign-in.
+      return "SUSPENDED".equals(valkey.call(commands -> commands.get(PREFIX + institutionId)));
     } catch (RedisException unavailable) {
       throw new ServiceUnavailableException(
           "The state of the institution could not be read", unavailable);

@@ -178,13 +178,14 @@ class CachedPermissionEvaluatorTest {
     status = 503;
     assertThat(permissions.allows("grd.grade.read")).isFalse();
     assertThat(permissions.allows("grd.grade.read")).isFalse();
-    assertThat(requests).hasSize(1);
+    // One query, with its second attempt.
+    assertThat(requests).hasSize(2);
     status = 200;
 
     caller = callerOf(TENANT, USER, "token-new");
 
     assertThat(permissions.allows("grd.grade.read")).isTrue();
-    assertThat(requests).hasSize(2);
+    assertThat(requests).hasSize(3);
   }
 
   @Test
@@ -225,7 +226,7 @@ class CachedPermissionEvaluatorTest {
     caller = Optional.empty();
 
     assertThat(permissions.denies("grd.grade.read")).isTrue();
-    assertThat(requests).hasSize(1);
+    assertThat(requests).hasSize(2);
   }
 
   @Test
