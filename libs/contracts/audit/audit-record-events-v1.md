@@ -72,6 +72,13 @@ as another.
 | `changes` | Only in change events. Carries the fingerprint of the old and the new value, never the value. The fingerprint is an HMAC-SHA-256 in hexadecimal with a key of the institution. |
 | `details` | Optional object with data of the source, without personal data. |
 
+Two keys of `details` have a meaning for `audit-service`:
+
+| Key | Meaning |
+| --- | --- |
+| `actorRoles` | List of the roles the actor held when it happened. The access report uses it; without it, the roles are rebuilt from the role changes the trail holds. |
+| `supportAccess` | `true` when the access was made to give support. It raises a `SUPPORT_ACCESS` alert, one per actor and day. |
+
 The `schemaVersion` of the stored record starts at 1 and grows when the shape of `details` changes
 for a source; the topic version does not change for that.
 

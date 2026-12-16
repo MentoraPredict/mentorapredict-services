@@ -1,7 +1,12 @@
 package ec.edu.mentora.aud.interfaces.security;
 
+import ec.edu.mentora.platform.permission.PermissionEvaluator;
 import jakarta.servlet.DispatcherType;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,13 +29,15 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 /**
  * Stateless API protected with bearer access tokens. Every route needs the role ADM of an
- * institution until the services evaluate permissions such as {@code aud.log.read} (MPC-718). A
+ * institution, or AUT for the breaches, and is closed to who was denied {@code aud.log.read}. A
  * route without a rule is denied.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AccessTokenSettings.class)
 class SecurityConfiguration {
   private static final String READER_ROLE = "ADM";
+  private static final String AUTHORITY_ROLE = "AUT";
+  private static final Logger LOG = LoggerFactory.getLogger(SecurityConfiguration.class);
 
   @Bean
   JwtDecoder accessTokenDecoder(AccessTokenSettings settings) {
@@ -47,9 +54,11 @@ class SecurityConfiguration {
   }
 
   @Bean
-  SecurityFilterChain apiSecurity(HttpSecurity http) throws Exception {
+  SecurityFilterChain apiSecurity(
+      HttpSecurity http, ObjectProvider<PermissionEvaluator> permissions) throws Exception {
     JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
     authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles());
+    applyDenials(http, permissions.getIfAvailable());
     return http
         // No server sessions and no cookies: routes read the token from a header.
         .csrf(csrf -> csrf.disable())
@@ -72,8 +81,13 @@ class SecurityConfiguration {
                         "/v1/audit-records",
                         "/v1/audit-records/{recordId}",
                         "/v1/integrity-checkpoints",
-                        "/v1/anomaly-alerts")
+                        "/v1/anomaly-alerts",
+                        "/v1/access-reports")
                     .hasRole(READER_ROLE)
+                    .requestMatchers(HttpMethod.GET, "/v1/breaches", "/v1/breaches/{breachId}")
+                    .hasAnyRole(READER_ROLE, AUTHORITY_ROLE)
+                    .requestMatchers(HttpMethod.POST, "/v1/breaches")
+                    .hasAnyRole(READER_ROLE, AUTHORITY_ROLE)
                     .requestMatchers(HttpMethod.POST, "/v1/integrity-verifications")
                     .hasRole(READER_ROLE)
                     .anyRequest()
@@ -82,6 +96,14 @@ class SecurityConfiguration {
             server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
         .addFilterAfter(new TenantFilter(), AuthorizationFilter.class)
         .build();
+  }
+
+  private static void applyDenials(HttpSecurity http, @Nullable PermissionEvaluator evaluator) {
+    if (evaluator == null) {
+      LOG.warn("Denials are not applied: mentora.permissions.identity-url is not set");
+    } else {
+      http.addFilterAfter(new DeniedPermissionFilter(evaluator), AuthorizationFilter.class);
+    }
   }
 
   /** The public keys are read on the first token, not at start. */
