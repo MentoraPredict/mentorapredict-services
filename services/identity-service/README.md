@@ -22,7 +22,7 @@ The service has no `package-info.java`: NullAway checks everything under `ec.edu
 | `infrastructure.persistence` | PostgreSQL adapters |
 | `infrastructure.keycloak` | Adapters that talk to Keycloak |
 | `infrastructure.crypto` | Signing keys, tokens, password hashing and second factors |
-| `infrastructure.messaging` | Kafka adapters |
+| `infrastructure.messaging` | Kafka and RabbitMQ adapters |
 | `infrastructure.authorizer` | The state the API Gateway authorizer reads from Valkey |
 | `infrastructure.config` | Wiring of the use cases |
 | `interfaces.rest.<capability>` | The HTTP API; the generated interfaces and models are in `interfaces.rest.api` and `interfaces.rest.model` |
@@ -110,6 +110,30 @@ in the database and are published when they are turned on again. Run with Gradle
 the service has them off unless `IDN_EVENTS_ENABLED=true`, and reaches Kafka at
 `localhost:9092`.
 
+### Invitation notices
+
+For each account invitation identity-service can also queue a
+[notice without personal data](../../libs/contracts/identity/account-events-v1.md#internal-invitation-notice-rabbitmq)
+in the RabbitMQ queue `q.itg.avisar-invitacion`, which an
+[n8n flow](../../infra/local/n8n/README.md) turns into a Telegram message. It is
+off by default. To turn it on with Compose, set `IDN_NOTICES_ENABLED=true` in
+`.env` and start RabbitMQ too:
+
+```powershell
+docker compose --profile rabbitmq up -d --build rabbitmq identity-service
+```
+
+| Variable | Use | Default |
+| --- | --- | --- |
+| `IDN_NOTICES_ENABLED` | Turns the notices on | `false` |
+| `IDN_RABBITMQ_HOST` | Host of the broker | `localhost` |
+| `IDN_RABBITMQ_PORT` | AMQP port | `5672` |
+| `IDN_RABBITMQ_USERNAME` | User | `guest` |
+| `IDN_RABBITMQ_PASSWORD` | Password; a secret outside this machine | `guest` |
+
+While the broker does not answer, the notices stay pending and the service stays
+healthy. The deployment turns them on once the brokers exist.
+
 Before the service, Compose runs `identity-keys` once: it creates the signing
 key and the key of the second factors in the `identity-keys` volume, and exits.
 With Compose the service therefore issues its own tokens, with
@@ -124,9 +148,10 @@ services of the local environment do not trust that issuer yet.
 ```
 
 The integration tests need Docker. They start throwaway PostgreSQL and Keycloak
-containers; Keycloak uses the same image as `compose.yml` and imports
-`infra/local/keycloak/mentora-realm.json`, so they need neither your `.env` nor the
-local Keycloak. Starting Keycloak adds a few minutes.
+containers, and the test of the invitation notices a RabbitMQ one. Keycloak uses the
+same image as `compose.yml` and imports `infra/local/keycloak/mentora-realm.json`,
+so they need neither your `.env` nor the local Keycloak. Starting Keycloak adds a
+few minutes.
 
 The shared identity contracts are indexed in [libs/contracts](../../libs/contracts/README.md).
 Federated login, identity policies and deployment to AWS are covered by separate tasks.
