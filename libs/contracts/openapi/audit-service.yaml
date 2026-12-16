@@ -1,0 +1,719 @@
+openapi: 3.1.0
+info:
+  title: Servicio de auditoría
+  version: 1.0.0
+  description: |
+    Guarda los registros de acceso y de cambio de datos personales que publican los servicios, y
+    los que audit-service deriva de sus eventos de negocio. Cada institución tiene su propia cadena
+    de registros: cada uno incluye el hash del anterior, y un punto de control firmado sella la
+    cadena cada cierto tiempo. Los registros solo se añaden; ninguna ruta los modifica ni los borra.
+
+    Los registros llegan por el tópico mp.audit.registro.v1 (libs/contracts/audit/audit-record-events-v1.md),
+    nunca por esta API. Solo se guardan identificadores y metadatos, nunca datos personales.
+
+    Cada instalación atiende a una sola institución. Un token solo concede su rol cuando su
+    declaración tid es el identificador de la instalación; en otro caso las rutas responden 403.
+
+    Autorización: las rutas exigen el rol ADM (las de brechas admiten también AUT, ver
+    libs/contracts/identity/roles-v1.md) y se cierran a quien tenga denegado aud.log.read en
+    identity-service.
+
+    El informe de accesos nunca nombra personas: dice con qué rol se accedió. La consulta por el
+    propio representante queda pendiente, porque requiere el vínculo representante–estudiante de
+    people-service. Sigue por decidir /v1/traceability-requests.
+servers:
+  - url: /
+tags:
+  - name: audit-records
+    description: Registros de acceso y de cambio, en orden de llegada
+  - name: integrity
+    description: Puntos de control firmados y verificación de la cadena
+  - name: anomalies
+    description: Alertas de accesos atípicos o de soporte, huecos de secuencia y servicios en silencio
+  - name: access-reports
+    description: Quién accedió a un recurso, por rol
+  - name: breaches
+    description: Brechas de seguridad y los datos que alcanzaron
+paths:
+  /v1/audit-records:
+    get:
+      tags: [audit-records]
+      operationId: listAuditRecords
+      summary: Consulta los registros de la institución
+      description: |
+        Requiere aud.log.read. Del más reciente al más antiguo, con paginación por cursor. Cada
+        consulta queda anotada como un acceso a la bitácora. Los filtros se combinan con AND.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: actorId
+          in: query
+          required: false
+          description: Quien actuó
+          schema: { type: string, format: uuid }
+        - name: resourceType
+          in: query
+          required: false
+          description: Tipo del recurso, como STUDENT o GRADE
+          schema: { type: string, maxLength: 64 }
+        - name: resourceId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/RecordKind"
+        - name: producer
+          in: query
+          required: false
+          description: Servicio que lo publicó, como identity-service
+          schema: { type: string, maxLength: 64 }
+        - name: from
+          in: query
+          required: false
+          description: Instante inicial, inclusive, de cuando ocurrió el hecho
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: false
+          description: Instante final, exclusivo
+          schema: { type: string, format: date-time }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          description: El nextCursor de la página anterior, sin interpretarlo
+          schema: { type: string, maxLength: 512 }
+      responses:
+        "200":
+          description: Una página de registros
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditRecordPage"
+        "400":
+          description: Filtro, límite o cursor inválido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en esta institución
+        "503":
+          description: No se pudo leer el almacenamiento. Reintente.
+  /v1/audit-records/{recordId}:
+    get:
+      tags: [audit-records]
+      operationId: readAuditRecord
+      summary: Consulta un registro
+      description: Requiere aud.log.read. Incluye el hash propio y el del registro anterior.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: recordId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: El registro
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditRecord"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en esta institución
+        "404":
+          description: No existe un registro con ese identificador en esta institución
+        "503":
+          description: No se pudo leer el almacenamiento. Reintente.
+  /v1/integrity-checkpoints:
+    get:
+      tags: [integrity]
+      operationId: listIntegrityCheckpoints
+      summary: Lista los puntos de control firmados
+      description: |
+        Requiere aud.log.read. Del más reciente al más antiguo. Cada punto de control cubre los
+        registros desde el anterior, lleva la firma de su contenido y el hash del punto de control
+        anterior, de modo que quitar uno se nota.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+      responses:
+        "200":
+          description: Una página de puntos de control
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrityCheckpointPage"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en esta institución
+        "503":
+          description: No se pudo leer el almacenamiento. Reintente.
+  /v1/integrity-verifications:
+    post:
+      tags: [integrity]
+      operationId: verifyIntegrity
+      summary: Verifica la cadena de registros y sus puntos de control
+      description: |
+        Requiere aud.log.read. Recalcula los hashes desde el número indicado (o desde el primero) y
+        comprueba la firma de cada punto de control. No modifica nada. Si algo no coincide, informa
+        el primer número de registro afectado.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntegrityVerificationRequest"
+      responses:
+        "200":
+          description: Resultado de la verificación, sea que la cadena esté intacta o no
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrityVerification"
+        "400":
+          description: Número de inicio inválido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la verificación en esta institución
+        "503":
+          description: No se pudo completar la verificación. Reintente.
+  /v1/anomaly-alerts:
+    get:
+      tags: [anomalies]
+      operationId: listAnomalyAlerts
+      summary: Lista las alertas de auditoría
+      description: |
+        Requiere aud.log.read. Del más reciente al más antiguo. Una alerta no bloquea ni autoriza
+        nada: avisa para que alguien revise.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AnomalyType"
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+      responses:
+        "200":
+          description: Una página de alertas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnomalyAlertPage"
+        "400":
+          description: Tipo, límite o cursor inválido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la consulta en esta institución
+        "503":
+          description: No se pudo leer el almacenamiento. Reintente.
+  /v1/access-reports:
+    get:
+      tags: [access-reports]
+      operationId: readAccessReport
+      summary: Informa los accesos a un recurso, por rol
+      description: |
+        Requiere ADM y aud.log.read. Del más reciente al más antiguo. No nombra a nadie ni lleva
+        identificadores de quien accedió: dice cuándo, con qué roles, para qué y con qué resultado.
+        Los roles son los que el servicio de origen puso en el registro; si no los puso, se
+        reconstruyen con los cambios de rol que constan hasta ese momento. La propia consulta queda
+        anotada.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: resourceType
+          in: query
+          required: true
+          schema: { type: string, maxLength: 64 }
+        - name: resourceId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+      responses:
+        "200":
+          description: Una página de accesos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessReportPage"
+        "400":
+          description: Recurso, límite o cursor inválido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la operación en esta institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/breaches:
+    get:
+      tags: [breaches]
+      operationId: listBreaches
+      summary: Lista las brechas registradas
+      description: Requiere ADM o AUT y aud.log.read. De la más reciente a la más antigua.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+      responses:
+        "200":
+          description: Una página de brechas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BreachPage"
+        "400":
+          description: Límite o cursor inválido
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la operación en esta institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+    post:
+      tags: [breaches]
+      operationId: registerBreach
+      summary: Registra una brecha y calcula los datos que alcanzó
+      description: |
+        Requiere ADM o AUT y aud.log.read. Los datos alcanzados son los que los servicios
+        informaron como leídos o modificados, con resultado permitido, dentro del periodo, y si se
+        indican, solo por esa cuenta o de ese tipo. La lista queda fija al registrar. Se publica
+        EVT-AUD-BrechaRegistrada, sin el resumen ni los identificadores. El aviso a los afectados
+        no se envía desde este servicio.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BreachRegistration"
+      responses:
+        "201":
+          description: La brecha registrada y lo que alcanzó
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BreachReport"
+        "400":
+          description: Periodo, resumen o fecha de conocimiento inválidos
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la operación en esta institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+  /v1/breaches/{breachId}:
+    get:
+      tags: [breaches]
+      operationId: readBreach
+      summary: Consulta una brecha y los datos que alcanzó
+      description: Requiere ADM o AUT y aud.log.read.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: breachId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: La brecha
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BreachReport"
+        "401":
+          description: Token de acceso ausente o inválido
+        "403":
+          description: El token no autoriza la operación en esta institución
+        "404":
+          description: No existe una brecha con ese identificador en esta institución
+        "503":
+          description: No se pudo completar la operación. Reintente.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Problem:
+      type: object
+      description: Error según RFC 9457
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+    RecordKind:
+      type: string
+      description: |
+        ACCESS: alguien vio o descargó datos. CHANGE: alguien modificó datos. Los dos llegan
+        publicados por el servicio de origen; los cambios de roles y de parámetros los deriva
+        audit-service de los eventos de negocio y llevan DERIVED en origin.
+      enum: [ACCESS, CHANGE]
+    RecordOrigin:
+      type: string
+      description: |
+        REPORTED: el servicio de origen lo publicó en mp.audit.registro.v1.
+        DERIVED: audit-service lo creó al traducir un evento de negocio.
+      enum: [REPORTED, DERIVED]
+    RecordResult:
+      type: string
+      enum: [ALLOWED, DENIED]
+    ActorType:
+      type: string
+      enum: [USER, SERVICE, SYSTEM]
+    FieldChange:
+      type: object
+      description: |
+        El cambio de un campo. No lleva los valores, sino su huella (HMAC-SHA-256 en hexadecimal,
+        con una llave de la institución, porque un hash simple de un valor corto como una nota se
+        adivina) para saber que cambió sin guardar datos personales.
+        Los cambios de roles y de parámetros, que no son datos personales, pueden llevar valores
+        en before y after.
+      required: [field]
+      properties:
+        field: { type: string, maxLength: 128 }
+        beforeFingerprint: { type: string, pattern: "^[0-9a-f]{64}$" }
+        afterFingerprint: { type: string, pattern: "^[0-9a-f]{64}$" }
+        before: { type: string, maxLength: 1024 }
+        after: { type: string, maxLength: 1024 }
+    AuditRecord:
+      type: object
+      required:
+        - id
+        - number
+        - kind
+        - origin
+        - producer
+        - actorType
+        - resourceType
+        - resourceId
+        - purpose
+        - result
+        - occurredAt
+        - recordedAt
+        - schemaVersion
+        - previousHash
+        - hash
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Es el id del evento que lo originó
+        number:
+          type: integer
+          format: int64
+          description: Posición en la cadena de la institución, desde 1 y sin saltos
+        kind: { $ref: "#/components/schemas/RecordKind" }
+        origin: { $ref: "#/components/schemas/RecordOrigin" }
+        producer:
+          type: string
+          description: Servicio que lo publicó, como identity-service
+        producerSequence:
+          type: integer
+          format: int64
+          description: Número del registro dentro de lo que ese servicio publicó. Se omite en los derivados.
+        actorType: { $ref: "#/components/schemas/ActorType" }
+        actorId:
+          type: string
+          format: uuid
+          description: Se omite cuando el actor es el sistema
+        resourceType: { type: string }
+        resourceId: { type: string, format: uuid }
+        purpose:
+          type: string
+          description: Finalidad declarada, como READ_PROFILE o GRADE_CORRECTION
+        result: { $ref: "#/components/schemas/RecordResult" }
+        occurredAt:
+          type: string
+          format: date-time
+          description: Cuando ocurrió, según el servicio de origen
+        recordedAt:
+          type: string
+          format: date-time
+          description: Cuando audit-service lo guardó
+        changes:
+          type: array
+          description: Solo en los registros CHANGE
+          items: { $ref: "#/components/schemas/FieldChange" }
+        details:
+          type: object
+          additionalProperties: true
+          description: Datos propios de la fuente, sin datos personales. Su forma la fija schemaVersion.
+        schemaVersion:
+          type: integer
+          minimum: 1
+        previousHash:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: Hash del registro anterior; en el primero, 64 ceros
+        hash:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+    AuditRecordPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AuditRecord" }
+        nextCursor:
+          type: string
+          description: Se omite en la última página
+    IntegrityCheckpoint:
+      type: object
+      required:
+        - id
+        - number
+        - fromRecordNumber
+        - toRecordNumber
+        - recordsHash
+        - previousCheckpointHash
+        - signedAt
+        - keyId
+        - signature
+      properties:
+        id: { type: string, format: uuid }
+        number:
+          type: integer
+          format: int64
+          description: Posición en la cadena de puntos de control, desde 1
+        fromRecordNumber: { type: integer, format: int64 }
+        toRecordNumber: { type: integer, format: int64 }
+        recordsHash:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: Hash del último registro cubierto
+        previousCheckpointHash:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: Hash del punto de control anterior; en el primero, 64 ceros
+        signedAt: { type: string, format: date-time }
+        keyId:
+          type: string
+          description: Llave que firmó, para saber cuál usar al verificar
+        signature:
+          type: string
+          description: Firma en base64
+    IntegrityCheckpointPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IntegrityCheckpoint" }
+        nextCursor: { type: string }
+    IntegrityVerificationRequest:
+      type: object
+      properties:
+        fromRecordNumber:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Por omisión, el primero
+    IntegrityVerification:
+      type: object
+      required: [intact, checkedFrom, checkedTo, checkpointsChecked]
+      properties:
+        intact: { type: boolean }
+        checkedFrom: { type: integer, format: int64 }
+        checkedTo: { type: integer, format: int64 }
+        checkpointsChecked: { type: integer }
+        firstBrokenRecordNumber:
+          type: integer
+          format: int64
+          description: Solo cuando intact es false y falla un registro
+        firstBrokenCheckpointNumber:
+          type: integer
+          format: int64
+          description: Solo cuando intact es false y falla un punto de control
+        reason:
+          type: string
+          enum: [RECORD_HASH_MISMATCH, CHAIN_LINK_BROKEN, MISSING_RECORD, CHECKPOINT_SIGNATURE_INVALID, CHECKPOINT_CHAIN_BROKEN, CHECKPOINT_MISMATCH]
+    AnomalyType:
+      type: string
+      description: |
+        UNUSUAL_ACCESS_VOLUME: un actor accedió a más registros de lo habitual.
+        SEQUENCE_GAP: a un servicio le faltan números en su secuencia.
+        SILENT_PRODUCER: un servicio con tráfico dejó de publicar.
+        INTEGRITY_FAILURE: la verificación periódica de la cadena falló.
+        SUPPORT_ACCESS: alguien de la plataforma accedió a datos personales para dar soporte; una
+        alerta por persona y día.
+      enum: [UNUSUAL_ACCESS_VOLUME, SEQUENCE_GAP, SILENT_PRODUCER, INTEGRITY_FAILURE, SUPPORT_ACCESS]
+    AnomalyAlert:
+      type: object
+      required: [id, type, detectedAt, details]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/AnomalyType" }
+        detectedAt: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+        producer: { type: string }
+        details:
+          type: object
+          additionalProperties: true
+          description: Lo que la detección midió, como el conteo y el umbral o los números faltantes
+    AnomalyAlertPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AnomalyAlert" }
+        nextCursor: { type: string }
+    ResourceAccess:
+      type: object
+      required: [occurredAt, roles, purpose, result]
+      properties:
+        occurredAt: { type: string, format: date-time }
+        roles:
+          type: array
+          items: { type: string }
+          description: Vacío cuando no consta ningún rol
+        purpose: { type: string }
+        result: { $ref: "#/components/schemas/RecordResult" }
+    AccessReportPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ResourceAccess" }
+        nextCursor: { type: string }
+    BreachRegistration:
+      type: object
+      required: [knownAt, summary, from, to]
+      properties:
+        knownAt:
+          type: string
+          format: date-time
+          description: Cuando la institución la conoció
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Qué pasó, sin datos personales
+        from:
+          type: string
+          format: date-time
+          description: Inicio del periodo, inclusive
+        to:
+          type: string
+          format: date-time
+          description: Fin del periodo, exclusivo
+        actorId:
+          type: string
+          format: uuid
+          description: La cuenta desde la que se accedió, si se conoce
+        resourceType:
+          type: string
+          maxLength: 64
+    Breach:
+      type: object
+      required: [id, registeredAt, registeredBy, knownAt, noticeDeadline, summary, from, to]
+      properties:
+        id: { type: string, format: uuid }
+        registeredAt: { type: string, format: date-time }
+        registeredBy: { type: string, format: uuid }
+        knownAt: { type: string, format: date-time }
+        noticeDeadline:
+          type: string
+          format: date-time
+          description: Límite para avisar a los afectados, 24 horas después de conocerla
+        summary: { type: string }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+        resourceType: { type: string }
+    AffectedResource:
+      type: object
+      required: [resourceType, resourceId]
+      properties:
+        resourceType: { type: string }
+        resourceId: { type: string, format: uuid }
+    BreachReport:
+      type: object
+      required: [breach, affected]
+      properties:
+        breach: { $ref: "#/components/schemas/Breach" }
+        affected:
+          type: array
+          items: { $ref: "#/components/schemas/AffectedResource" }
+    BreachPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Breach" }
+        nextCursor: { type: string }

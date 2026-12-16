@@ -18,6 +18,12 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(libs.findLibrary("archunit").get())
+
+    // Registers the service in Eureka when EUREKA_ENABLED is true. The registry itself is not one
+    // of its clients.
+    if (project.name != "eureka-server") {
+        implementation(project(":libs:discovery"))
+    }
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -34,6 +40,9 @@ tasks.register("downloadDependencies") {
         }
     doLast { classpaths.forEach { it.files } }
 }
+
+// Tests run without a registry: no test depends on one being up.
+tasks.withType<Test>().configureEach { environment("EUREKA_ENABLED", "false") }
 
 // Integration tests live in src/integrationTest and run with ./gradlew integrationTest.
 // They talk to real PostgreSQL and Kafka through Testcontainers (DOC-ARQ-13 section 6), so they
