@@ -1,0 +1,201 @@
+{
+  "name": "idn-avisar-invitacion-telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "queue": "q.itg.avisar-invitacion",
+        "options": {
+          "acknowledge": "executionFinishesSuccessfully",
+          "parallelMessages": 1
+        }
+      },
+      "id": "04e7657d-6f69-49b5-b28f-fd0a36e736bd",
+      "name": "Read notice",
+      "type": "n8n-nodes-base.rabbitmqTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "rabbitmq": {
+          "name": "mentora-rabbitmq"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.first().json.content;\nlet message = null;\ntry { message = JSON.parse(content); } catch (error) {}\n\nconst uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nconst valid = message !== null && message.type === 'invitation-notice'\n  && uuid.test(message.eventId) && uuid.test(message.institutionId)\n  && typeof message.occurredAt === 'string' && !Number.isNaN(Date.parse(message.occurredAt));\nreturn [{ json: { valid, message, content } }];\n"
+      },
+      "id": "6c1e2f48-3a7b-4d15-9e02-7f5a8b1c2d01",
+      "name": "Prepare notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "valid-message",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6c1e2f48-3a7b-4d15-9e02-7f5a8b1c2d02",
+      "name": "Is it valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "__TELEGRAM_CHAT_ID__",
+        "text": "=Mentora: invitación de cuenta solicitada\nEvento: {{ $json.message.eventId }}\nInstitución: {{ $json.message.institutionId }}\nFecha: {{ $json.message.occurredAt }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "654c3db9-20fb-4c0a-99c1-4f62e8451a1f",
+      "name": "Telegram internal notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        200
+      ],
+      "webhookId": "8ed5ad12-b0f9-4d93-81a9-49009d6cb02c",
+      "credentials": {
+        "telegramApi": {
+          "name": "mentora-telegram"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// An invalid notice goes to the dead letter queue. A failed send waits in the retry queue,\n// and goes to the dead letter queue after five retries.\nconst received = $('Prepare notice').first().json;\nif (!received.valid) return [{ json: { queue: 'q.itg.dlq', body: received.content } }];\nconst intento = (received.message.intento || 0) + 1;\nconst queue = intento <= 5 ? 'q.itg.avisar-invitacion.retry.1m' : 'q.itg.dlq';\nreturn [{ json: { queue, body: JSON.stringify({ ...received.message, intento }) } }];\n"
+      },
+      "id": "6c1e2f48-3a7b-4d15-9e02-7f5a8b1c2d03",
+      "name": "Plan retry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "queue": "={{ $json.queue }}",
+        "sendInputData": false,
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "6c1e2f48-3a7b-4d15-9e02-7f5a8b1c2d04",
+      "name": "Publish to retry or dead letter",
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        400
+      ],
+      "credentials": {
+        "rabbitmq": {
+          "name": "mentora-rabbitmq"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Read notice": {
+      "main": [
+        [
+          {
+            "node": "Prepare notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare notice": {
+      "main": [
+        [
+          {
+            "node": "Is it valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it valid": {
+      "main": [
+        [
+          {
+            "node": "Telegram internal notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Plan retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram internal notice": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Plan retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan retry": {
+      "main": [
+        [
+          {
+            "node": "Publish to retry or dead letter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
