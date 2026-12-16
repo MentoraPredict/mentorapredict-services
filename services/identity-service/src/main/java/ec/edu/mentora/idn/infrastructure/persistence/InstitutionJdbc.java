@@ -2,6 +2,8 @@ package ec.edu.mentora.idn.infrastructure.persistence;
 
 import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.platform.tenant.TenantContext;
+import ec.edu.mentora.platform.trace.TraceParent;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
@@ -53,16 +55,13 @@ public final class InstitutionJdbc {
 
   private <T> T inTransaction(
       TransactionTemplate template, UUID institutionId, Supplier<T> operation) {
-    @Nullable T result =
+    return Objects.requireNonNull(
         template.execute(
             status -> {
               establish(institutionId);
               return operation.get();
-            });
-    if (result == null) {
-      throw new IllegalStateException("Transaction returned no result");
-    }
-    return result;
+            }),
+        "Transaction returned no result");
   }
 
   private void establish(UUID institutionId) {
@@ -76,6 +75,12 @@ public final class InstitutionJdbc {
     jdbc()
         .queryForObject(
             "select set_config('app.tenant_id', ?, true)", String.class, institutionId.toString());
+    TraceParent.current()
+        .ifPresent(
+            trace ->
+                jdbc()
+                    .queryForObject(
+                        "select set_config('app.traceparent', ?, true)", String.class, trace));
   }
 
   /** Tells a database that cannot answer from a statement or a use of it that is wrong. */

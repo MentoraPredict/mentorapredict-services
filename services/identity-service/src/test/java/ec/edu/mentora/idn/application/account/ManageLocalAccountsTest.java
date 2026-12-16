@@ -68,7 +68,7 @@ class ManageLocalAccountsTest {
     @Test
     void createsTheAccountWithTheHashAndAnswersThePasswordOnce() {
       when(accounts.usernamesStartingWith(institution, NAME.usernameBase())).thenReturn(Set.of());
-      when(accounts.create(institution, person, "mjperez", "hash"))
+      when(accounts.create(institution, person, NAME, "mjperez", "hash"))
           .thenReturn(new LocalAccount(user, "mjperez", true));
 
       CreateLocalAccountResult result = locals.createForPerson(institution, person, NAME);

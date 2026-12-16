@@ -16,6 +16,19 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
         max.block.ms: 5000
+  # Only used by the notices of mentora.notices. The relay marks a notice as sent after the broker
+  # confirms it and does not return it, and waits a few seconds at most.
+  rabbitmq:
+    host: ${IDN_RABBITMQ_HOST:localhost}
+    port: ${IDN_RABBITMQ_PORT:5672}
+    username: ${IDN_RABBITMQ_USERNAME:guest}
+    password: ${IDN_RABBITMQ_PASSWORD:guest}
+    connection-timeout: 5s
+    channel-rpc-timeout: 5s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
   mvc:
     problemdetails:
       enabled: true
@@ -30,7 +43,21 @@ spring:
     clean-disabled: true
     validate-migration-naming: true
 
+# Readable logs with the ids of each request; the qa and prod profiles write them as JSON instead.
+logging:
+  pattern:
+    level: "%5p [corr=%X{correlationId:-} trace=%X{trace_id:-} tenant=%X{tenantId:-} actor=%X{actorId:-}]"
+  level:
+    # It repeats the content of a message that could not be sent; the relay already writes it.
+    org.springframework.kafka.support.LoggingProducerListener: "OFF"
+    # With the broker down it announces every attempt; the relay of notices already writes it.
+    org.springframework.amqp.rabbit.connection.CachingConnectionFactory: WARN
+
 management:
+  # Without a broker the service is still healthy: the notices wait in the database.
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -51,6 +78,10 @@ management:
 # business routes cannot be used. The JWKS address is optional: set it when the service reaches
 # Keycloak through another address than the one in the tokens.
 mentora:
+  # X-Correlation-Id of each request, and the ids of its token, in every log line.
+  logging:
+    correlation:
+      enabled: true
   keycloak:
     base-url: ${IDN_KEYCLOAK_BASE_URL:http://localhost:8180}
     realm: ${IDN_KEYCLOAK_REALM:mentora}
@@ -102,6 +133,9 @@ mentora:
     cookie-same-site: ${IDN_SESSION_COOKIE_SAME_SITE:Strict}
   events:
     enabled: ${IDN_EVENTS_ENABLED:false}
+  # Internal notice of each account invitation, queued in RabbitMQ (q.itg.avisar-invitacion).
+  notices:
+    enabled: ${IDN_NOTICES_ENABLED:false}
   # State the API Gateway authorizer reads from Valkey. The address may carry a password, as in
   # rediss://:password@host:6379, so pass it as a secret.
   authorizer:

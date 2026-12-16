@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.application.port.out.account;
 
 import ec.edu.mentora.idn.domain.account.LocalCredential.LocalAccount;
+import ec.edu.mentora.idn.domain.account.PersonName;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -27,7 +28,9 @@ public interface LocalAccountStorePort {
    *
    * @param passwordHash the slow hash of the password; the password itself is never kept
    */
-  LocalAccount create(UUID institutionId, UUID personId, String username, String passwordHash);
+  @SuppressWarnings("checkstyle:ParameterNumber") // Each one is a different datum of the account.
+  LocalAccount create(
+      UUID institutionId, UUID personId, PersonName name, String username, String passwordHash);
 
   /** Replaces a password the person has not changed yet. */
   void renewTemporaryPassword(UUID institutionId, UUID userId, String passwordHash);

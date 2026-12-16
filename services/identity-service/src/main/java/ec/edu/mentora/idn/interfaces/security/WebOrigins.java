@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.interfaces.security;
 
+import ec.edu.mentora.platform.correlation.CorrelationContext;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,10 @@ class WebOrigins {
       // Spring refuses "*" together with credentials, so every origin has to be named.
       web.setAllowedOrigins(origins);
       web.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-      web.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Mentora-CSRF"));
+      web.setAllowedHeaders(
+          List.of("Authorization", "Content-Type", "X-Mentora-CSRF", CorrelationContext.HEADER));
+      // So the application can quote it when it reports a failure.
+      web.setExposedHeaders(List.of(CorrelationContext.HEADER));
       web.setAllowCredentials(true);
       web.setMaxAge(600L);
       source.registerCorsConfiguration("/**", web);

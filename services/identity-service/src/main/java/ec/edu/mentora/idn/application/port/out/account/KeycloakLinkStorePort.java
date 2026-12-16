@@ -1,5 +1,6 @@
 package ec.edu.mentora.idn.application.port.out.account;
 
+import ec.edu.mentora.idn.domain.account.KeycloakAccount;
 import ec.edu.mentora.idn.domain.account.KeycloakAccount.LinkOutcome;
 import ec.edu.mentora.idn.domain.history.HistoryRecord;
 import java.util.Optional;
@@ -18,7 +19,7 @@ public interface KeycloakLinkStorePort {
    * Replaces the link of the user and writes the history together, or changes nothing. It never
    * answers that the account does not exist: that is known only by Keycloak.
    */
-  LinkOutcome link(UUID institutionId, UUID userId, String subject, HistoryRecord record);
+  LinkOutcome link(UUID institutionId, UUID userId, KeycloakAccount account, HistoryRecord record);
 
   /** Removes the link of the user and writes the history together. */
   void unlink(UUID institutionId, UUID userId, HistoryRecord record);

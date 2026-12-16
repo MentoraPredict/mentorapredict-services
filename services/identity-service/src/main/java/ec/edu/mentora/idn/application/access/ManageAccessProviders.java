@@ -11,6 +11,8 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Reads, adds and arranges the providers of an institution. Adding or arranging only writes the
@@ -20,6 +22,7 @@ import java.util.UUID;
 @UseCase
 public final class ManageAccessProviders implements AccessProviderUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(ManageAccessProviders.class);
   private final AccessProviderStorePort store;
   private final ProviderAvailabilityPort availability;
 
@@ -49,13 +52,27 @@ public final class ManageAccessProviders implements AccessProviderUseCase {
     } catch (IllegalArgumentException invalid) {
       return AddResult.of(AddStatus.INVALID);
     }
-    return store.inTransaction(institutionId, () -> append(institutionId, provider));
+    AddResult result = store.inTransaction(institutionId, () -> append(institutionId, provider));
+    if (result.status() == AddStatus.ADDED) {
+      // The name is free text, so only the identifier and the kind are written.
+      LOG.info("Access method added: providerId={} kind={}", provider.id(), kind);
+    }
+    return result;
   }
 
   @Override
   public ConfigureResult configure(UUID institutionId, AccessProviderChange change) {
-    return new ConfigureResult(
-        store.inTransaction(institutionId, () -> arrange(institutionId, change)));
+    ConfigureStatus status =
+        store.inTransaction(institutionId, () -> arrange(institutionId, change));
+    if (status == ConfigureStatus.SAVED) {
+      LOG.info(
+          "Access methods changed: enabled={}",
+          change.settings().stream()
+              .filter(AccessProviders.ProviderSetting::enabled)
+              .map(AccessProviders.ProviderSetting::providerId)
+              .toList());
+    }
+    return new ConfigureResult(status);
   }
 
   @Override

@@ -12,6 +12,8 @@ import ec.edu.mentora.platform.stereotype.UseCase;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Records local accounts with the hash of a temporary password, which is answered once and never
@@ -22,6 +24,7 @@ import java.util.function.Consumer;
 @UseCase
 public final class ManageLocalAccounts implements LocalAccountUseCase {
 
+  private static final Logger LOG = LoggerFactory.getLogger(ManageLocalAccounts.class);
   private final PersonLookupPort people;
   private final LocalAccountStorePort accounts;
   private final AdministratorStorePort administrators;
@@ -41,20 +44,24 @@ public final class ManageLocalAccounts implements LocalAccountUseCase {
   @Override
   public CreateLocalAccountResult createForPerson(
       UUID institutionId, UUID personId, PersonName name) {
-    return accounts.forPerson(
-        institutionId, personId, () -> createOrReissue(institutionId, personId, name));
+    CreateLocalAccountResult result =
+        accounts.forPerson(
+            institutionId, personId, () -> createOrReissue(institutionId, personId, name));
+    return logged("PERSON", result);
   }
 
   @Override
   public CreateLocalAccountResult createAdministrator(UUID institutionId, String username) {
-    return administrators.forUsername(
-        institutionId,
-        username,
-        () ->
-            administrators
-                .find(institutionId, username)
-                .map(existing -> reissueAdministrator(institutionId, existing))
-                .orElseGet(() -> createAdministratorAccount(institutionId, username)));
+    CreateLocalAccountResult result =
+        administrators.forUsername(
+            institutionId,
+            username,
+            () ->
+                administrators
+                    .find(institutionId, username)
+                    .map(existing -> reissueAdministrator(institutionId, existing))
+                    .orElseGet(() -> createAdministratorAccount(institutionId, username)));
+    return logged("ADMINISTRATIVE", result);
   }
 
   @Override
@@ -73,6 +80,21 @@ public final class ManageLocalAccounts implements LocalAccountUseCase {
         username,
         password,
         hash -> administrators.createWithLastingPassword(institutionId, username, hash));
+  }
+
+  /** The identifier of the account only: never its user name or its temporary password. */
+  private static CreateLocalAccountResult logged(String kind, CreateLocalAccountResult result) {
+    var issued = result.issued();
+    if (issued != null) {
+      LOG.info(
+          "Temporary password issued: kind={} status={} userId={}",
+          kind,
+          result.status(),
+          issued.userId());
+    } else if (result.status() == CreateLocalAccountResult.Status.CONFLICT) {
+      LOG.warn("Local account not created: kind={} reason=CONFLICT", kind);
+    }
+    return result;
   }
 
   private boolean createOnce(
@@ -117,7 +139,7 @@ public final class ManageLocalAccounts implements LocalAccountUseCase {
         name.username(accounts.usernamesStartingWith(institutionId, name.usernameBase()));
     return temporary.issue(
         CreateLocalAccountResult.Status.CREATED,
-        hash -> accounts.create(institutionId, personId, username, hash));
+        hash -> accounts.create(institutionId, personId, name, username, hash));
   }
 
   private CreateLocalAccountResult createAdministratorAccount(UUID institutionId, String username) {
