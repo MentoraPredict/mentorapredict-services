@@ -232,7 +232,8 @@ An empty list is normal on a new broker. It has no authentication and is for loc
 
 ### RabbitMQ
 
-RabbitMQ is optional: it has the `rabbitmq` Compose profile and its own volume. No service uses it yet.
+RabbitMQ is optional: it has the `rabbitmq` Compose profile and its own volume. Only identity-service uses it, for its
+[invitation notices](services/identity-service/README.md#invitation-notices), which are off by default.
 
 ```bash
 docker compose --profile rabbitmq up -d --wait rabbitmq
