@@ -95,7 +95,7 @@ locals {
         },
         service.valkey_enabled ? {
           SPRING_DATA_REDIS_HOST        = data.terraform_remote_state.modulo_c_data.outputs.valkey_endpoint
-          SPRING_DATA_REDIS_PORT        = tostring(data.terraform_remote_state.modulo_c_data.outputs.valkey_port)
+          SPRING_DATA_REDIS_PORT        = tostring(coalesce(try(data.terraform_remote_state.modulo_c_data.outputs.valkey_port, null), 6379))
           SPRING_DATA_REDIS_SSL_ENABLED = "true"
         } : {},
         length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0 ? {
