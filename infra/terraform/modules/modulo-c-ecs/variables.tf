@@ -64,6 +64,11 @@ variable "alb_security_group_id" {
   default  = null
   nullable = true
 }
+variable "alb_port" {
+  description = "Listener port of the shared internal ALB that the tasks reach for the public keys."
+  type        = number
+  default     = 80
+}
 variable "target_group_arns" {
   description = "Existing ALB target groups keyed by ECS service name; no target groups or listeners are created."
   type        = map(string)
@@ -117,6 +122,11 @@ variable "services" {
     environment                       = map(string)
     secrets                           = map(string)
     health_check_grace_period_seconds = number
+    extra_ports = optional(list(object({
+      name         = string
+      port         = number
+      app_protocol = optional(string, "tcp")
+    })), [])
   }))
   validation {
     condition = alltrue([
@@ -134,7 +144,8 @@ variable "services" {
       service.desired_count <= service.max_count &&
       service.max_count >= service.min_count &&
       service.target_cpu > 0 && service.target_cpu <= 100 &&
-      service.target_memory > 0 && service.target_memory <= 100
+      service.target_memory > 0 && service.target_memory <= 100 &&
+      alltrue([for extra in service.extra_ports : extra.port >= 1 && extra.port <= 65535])
     ])
     error_message = "Ports, replica ranges and scaling percentages must be valid."
   }

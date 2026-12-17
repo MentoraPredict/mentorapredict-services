@@ -70,6 +70,7 @@ locals {
       max_count      = var.service_profiles[code].max_count
       target_cpu     = var.service_profiles[code].target_cpu
       target_memory  = var.service_profiles[code].target_memory
+      extra_ports    = var.service_profiles[code].extra_ports
       valkey_enabled = service.valkey_enabled
       kafka_enabled  = length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0
       s3_enabled     = service.s3_enabled
@@ -163,6 +164,65 @@ check "production_public_route_contract" {
     error_message = "Production classroom-service must attach the approved existing shared-ALB target group."
   }
 }
+
+locals {
+  # classroom-service publishes the REST facade of AUL and forwards attendance calls over gRPC.
+  aul_target_groups = var.alb_listener_arn == null ? {} : {
+    "classroom-service" = aws_lb_target_group.aul[0].arn
+  }
+  target_group_arns = merge(var.target_group_arns, local.aul_target_groups)
+}
+
+resource "aws_lb_target_group" "aul" {
+  count       = var.alb_listener_arn == null ? 0 : 1
+  name_prefix = "mp-aul"
+  port        = try(var.service_profiles["AUL"].port, 8080)
+  protocol    = "HTTP"
+  target_type = "ip"
+  vpc_id      = var.vpc_id
+  health_check {
+    enabled = true
+    path    = "/actuator/health/readiness"
+    matcher = "200-399"
+  }
+  lifecycle {
+    create_before_destroy = true
+  }
+  tags = module.tags.tags
+}
+
+resource "aws_lb_listener_rule" "aul_classrooms" {
+  count        = var.alb_listener_arn == null ? 0 : 1
+  listener_arn = var.alb_listener_arn
+  priority     = 1
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.aul[0].arn
+  }
+  condition {
+    path_pattern {
+      values = ["/v1/aulas*", "/v1/calendario-del-aula*", "/v1/paralelos*",
+      "/v1/pases-de-lista*"]
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "aul_attendance" {
+  count        = var.alb_listener_arn == null ? 0 : 1
+  listener_arn = var.alb_listener_arn
+  priority     = 2
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.aul[0].arn
+  }
+  condition {
+    path_pattern {
+      values = ["/v1/asistencias*", "/v1/justificaciones*", "/v1/reglas-de-inasistencia*",
+      "/v1/resumenes-de-asistencia*"]
+    }
+  }
+}
+
 module "ecs" {
   source                          = "../../modules/modulo-c-ecs"
   name_prefix                     = module.tags.name_prefix
@@ -181,7 +241,8 @@ module "ecs" {
   s3_prefix_list_id               = var.s3_prefix_list_id
   vpc_endpoint_security_group_ids = var.vpc_endpoint_security_group_ids
   alb_security_group_id           = var.alb_security_group_id
-  target_group_arns               = var.target_group_arns
+  alb_port                        = var.alb_port
+  target_group_arns               = local.target_group_arns
   service_dependencies            = var.service_dependencies
   log_retention_days              = var.log_retention_days
   log_kms_key_arn                 = var.log_kms_key_arn

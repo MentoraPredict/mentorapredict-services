@@ -21,8 +21,8 @@ locals {
 }
 
 provider "postgresql" {
-  host            = data.terraform_remote_state.modulo_c.outputs.rds_address
-  port            = data.terraform_remote_state.modulo_c.outputs.rds_port
+  host            = var.database_host != null ? var.database_host : data.terraform_remote_state.modulo_c.outputs.rds_address
+  port            = var.database_port != null ? var.database_port : data.terraform_remote_state.modulo_c.outputs.rds_port
   username        = local.master["username"]
   password        = local.master["password"]
   database        = var.master_dbname
