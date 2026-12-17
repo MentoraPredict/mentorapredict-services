@@ -1123,3 +1123,21 @@ class JobSummaryTest(unittest.TestCase):
                 env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)})
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertFalse(summary.exists() and summary.read_text(encoding="utf-8"))
+
+
+class TerraformContainerTest(unittest.TestCase):
+    def test_mounts_the_repository_so_compositions_read_contracts(self):
+        calls = []
+
+        def runner(args, **options):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "{}", "")
+
+        with tempfile.TemporaryDirectory() as temp:
+            cloud = deploy.Cloud(settings(), Path(temp), runner=runner)
+            cloud.terraform("80-modulo-c", "plan")
+        command = calls[0]
+        self.assertIn(f"{deploy.ROOT}:/repo", command)
+        self.assertIn("/repo/infra/terraform/compositions/80-modulo-c", command)
+        self.assertNotIn("/src", command)
+
