@@ -233,8 +233,9 @@ class Cloud:
                    "-e", "AWS_ACCESS_KEY_ID", "-e", "AWS_SECRET_ACCESS_KEY",
                    "-e", "AWS_SESSION_TOKEN", "-e", "TF_IN_AUTOMATION=1",
                    "-e", f"TF_DATA_DIR=/work/data/{layer}",
-                   "-v", f"{TERRAFORM_ROOT}:/src", "-v", f"{self.work}:/work",
-                   "-w", f"/src/compositions/{layer}", TERRAFORM_IMAGE, *args]
+                   # The whole repository is mounted: compositions read contracts outside infra/terraform.
+                   "-v", f"{ROOT}:/repo", "-v", f"{self.work}:/work",
+                   "-w", f"/repo/infra/terraform/compositions/{layer}", TERRAFORM_IMAGE, *args]
         return self.command(command, f"terraform {args[0]} of {layer}", on_line=on_line)
 
     def init(self, layer: str, network_host=False, hosts: dict | None = None) -> None:
