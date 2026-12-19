@@ -40,6 +40,7 @@ module "alb" {
 module "ecs" {
   source              = "../../modules/ecs"
   name                = "${module.tags.name_prefix}-ecs"
+  service_name_prefix = "${module.tags.name_prefix}-"
   region              = var.region
   vpc_id              = var.vpc_id
   subnet_ids          = var.subnet_ids
