@@ -1,0 +1,86 @@
+spring:
+  application:
+    name: tenant-service
+  threads:
+    virtual:
+      enabled: true
+  kafka:
+    bootstrap-servers: ${TEN_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        max.block.ms: 5000
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    url: ${DB_MIGRATION_URL:${DB_URL}}
+    user: ${DB_MIGRATION_USER}
+    password: ${DB_MIGRATION_PASSWORD}
+    clean-disabled: true
+    validate-migration-naming: true
+
+logging:
+  # trace_id is written by the OpenTelemetry agent when it runs; qa and prod write JSON instead.
+  pattern:
+    level: "%5p [corr=%X{correlationId:-} trace=%X{trace_id:-} tenant=%X{tenantId:-} actor=%X{actorId:-}]"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      show-components: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+
+mentora:
+  # X-Correlation-Id of each request, and the ids of its token, in every log line.
+  logging:
+    correlation:
+      enabled: true
+  tenant:
+    # Name of the institution until its administrator corrects it.
+    initial-name: ${TEN_INITIAL_INSTITUTION_NAME:Institución sin nombre}
+    sync:
+      enabled: ${TEN_SYNC_ENABLED:true}
+      # How often the institution is installed, if missing, and its state is written to Valkey.
+      delay-ms: ${TEN_SYNC_DELAY_MS:5000}
+  # Module events (topic mp.a.modulo.v1). While they are off, the changes are saved with their
+  # event in the outbox and the events wait there until they are turned on.
+  events:
+    enabled: ${TEN_EVENTS_ENABLED:false}
+  # The Valkey the API Gateway authorizer reads, the same identity-service writes to. The address
+  # may carry a password, as in rediss://:password@host:6379, so pass it as a secret.
+  authorizer:
+    valkey-url: ${TEN_VALKEY_URL:redis://localhost:6380}
+  # Access tokens. Without an issuer the service starts and rejects every token. Keycloak is read
+  # at its JWKS address, which may differ from the issuer inside a private network. The tokens
+  # that identity-service signs are accepted when its issuer and the address of its keys are set.
+  security:
+    access-token:
+      issuer: ${TEN_TOKEN_ISSUER:}
+      jwks-uri: ${TEN_TOKEN_JWKS_URI:}
+      identity-issuer: ${TEN_IDENTITY_ISSUER:}
+      identity-jwks-uri: ${TEN_IDENTITY_JWKS_URI:}
+
+# The local documentation interface is enabled only by the dev profile.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
