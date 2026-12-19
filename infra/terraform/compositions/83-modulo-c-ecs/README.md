@@ -14,7 +14,7 @@ The assistant cannot apply AWS resources without the account credentials and app
 
 ## Ownership
 
-C creates task definitions/services, task security groups, a C-owned Service Connect namespace, log groups, CPU/memory scaling policies and minimum-running-task alarms. It does **not** create ECS task roles or IAM policies: `80-modulo-c` is the single source of the per-service role and its policy, and this composition reads `service_role_arns` from the layer 80 remote state. In QA that ARN may be the shared `LabRole`; in production it is the dedicated role from layer 80.
+C creates task definitions/services, task security groups, log groups, CPU/memory scaling policies and minimum-running-task alarms. It does **not** create ECS task roles or IAM policies: `80-modulo-c` is the single source of the per-service role and its policy, and this composition reads `service_role_arns` from the layer 80 remote state. In QA that ARN may be the shared `LabRole`; in production it is the dedicated role from layer 80.
 
 A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners/target groups, ECR repositories, Kafka broker, private endpoints and shared observability. Existing target groups are attached only when explicitly supplied. No second VPC, cluster, ALB, broker or ECR is created.
 
@@ -22,7 +22,9 @@ Tasks run in private subnets with no public IP. Task security groups allow only 
 
 ## Service Connect and the QA task role
 
-Service-to-service traffic uses the C-owned AWS Cloud Map namespace and Service Connect services created by this layer. A caller resolves the target service by its catalogue name and port instead of going through the ALB; the shared platform does not create this namespace or these services.
+Service Connect is **off by default** (`service_connect_enabled = false` in the module). When it is on, the module creates a C-owned AWS Cloud Map namespace and registers each service in it, so a caller resolves the target by its catalogue name and port instead of going through the ALB. It is off because the Learner Lab role (`voclabs`) denies `servicediscovery:CreateHttpNamespace`, which made this layer fail in QA; service discovery in the platform goes through Eureka (see the `60-platform` README, MPC-300).
+
+With it off, no Service Connect alias resolves. Any service-to-service call that relies on one (for example classroom calling attendance over gRPC in QA) must discover its target through Eureka or another path that needs no Cloud Map. The services still start and pass their health checks. Turn it on only in an account whose role may create the namespace.
 
 The layer attaches the task role read from `service_role_arns`: layer 80 owns the role and its policy, and this composition never creates a second one. In QA the Learner Lab cannot create IAM roles, so `service_role_arns` resolves to the shared `LabRole`. `LabRole` is broader than a per-service policy and gives no isolation between Module C services; use it only with synthetic QA data. In production every task uses its dedicated role from layer 80.
 
