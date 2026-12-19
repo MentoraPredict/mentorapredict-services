@@ -46,10 +46,10 @@ class PlatformPublicationsTest(unittest.TestCase):
         import sys
         sys.modules[layers_spec.name] = layers
         layers_spec.loader.exec_module(layers)
-        # Module C publishes its images with QA, and tenant-service is promoted with this part.
+        # Module C publishes its images with QA; tenant-service and audit-service are Module A.
         self.assertEqual(
             set(platform.SERVICES) | {service["service"] for service in layers.MODULE_C.values()}
-            | {"tenant-service"},
+            | {"tenant-service", "audit-service"},
             set(layers.IMAGE_SOURCES))
         registry = workflow.split("\n  registry:\n", 1)[1].split("\n  publish:\n", 1)[0]
         publish = workflow.split("\n  publish:\n", 1)[1].split("\n  deploy:\n", 1)[0]

@@ -36,6 +36,7 @@ SHARED_SOURCES = ("libs", "build-logic", "gradle", "config", "settings.gradle.kt
 IMAGE_SOURCES = {
     "identity-service": ("services/identity-service",) + SHARED_SOURCES,
     "tenant-service": ("services/tenant-service",) + SHARED_SOURCES,
+    "audit-service": ("services/audit-service",) + SHARED_SOURCES,
     "eureka-server": ("services/eureka-server",) + SHARED_SOURCES,
     "classroom-service": ("services/classroom-service",) + SHARED_SOURCES,
     "attendance-service": ("services/attendance-service",) + SHARED_SOURCES,
@@ -195,6 +196,9 @@ def identity_service(settings: Settings, image: str, identity: dict, secrets: di
         "health_check_grace_seconds": 180,
         "environment": {
             "SPRING_PROFILES_ACTIVE": settings.name,
+            # libs/discovery turns the Eureka client on and points it at localhost, so a service
+            # that finds no registry fails to start. This layer has none to give it.
+            "EUREKA_ENABLED": "false",
             "DB_URL": f"jdbc:postgresql://{identity['database_address']}:5432/{IDENTITY_DATABASE}?sslmode=require",
             "DB_USER": "idn_app",
             "DB_MIGRATION_USER": "idn_migrator",
@@ -467,6 +471,9 @@ def module_c_ecs(settings: Settings, net: dict, cluster: dict, kafka: dict,
         "common_environment": {
             "JWT_ISSUER_URI": settings.issuer,
             "JWT_JWK_SET_URI": f"http://{cluster['alb']['dns_name']}/oauth2/jwks",
+            # libs/discovery registers in Eureka at localhost by default and the start fails when
+            # it cannot. Discovery of Module C through the registry of the brokers layer is MPC-755.
+            "EUREKA_ENABLED": "false",
         },
         "additional_kafka_read_topics": {},
         "database_max_connections": 10,

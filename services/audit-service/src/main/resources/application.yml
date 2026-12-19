@@ -1,0 +1,94 @@
+spring:
+  application:
+    name: audit-service
+  threads:
+    virtual:
+      enabled: true
+  kafka:
+    bootstrap-servers: ${AUD_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # Records are read from the beginning of the topic when the service has no offset yet.
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        max.block.ms: 5000
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    url: ${DB_MIGRATION_URL:${DB_URL}}
+    user: ${DB_MIGRATION_USER}
+    password: ${DB_MIGRATION_PASSWORD}
+    clean-disabled: true
+    validate-migration-naming: true
+
+logging:
+  # trace_id is written by the OpenTelemetry agent when it runs; qa and prod write JSON instead.
+  pattern:
+    level: "%5p [corr=%X{correlationId:-} trace=%X{trace_id:-} tenant=%X{tenantId:-} actor=%X{actorId:-}]"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      show-components: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+
+mentora:
+  # X-Correlation-Id of each request, and the ids of its token, in every log line.
+  logging:
+    correlation:
+      enabled: true
+  # Events are off until a broker is configured: the service then neither reads the audit topic nor
+  # publishes alerts.
+  events:
+    enabled: ${AUD_EVENTS_ENABLED:false}
+  # Access tokens: those of Keycloak and those that identity-service signs, whatever method the
+  # user signed in with. Without any issuer the service starts and rejects every token.
+  security:
+    access-token:
+      issuer: ${AUD_TOKEN_ISSUER:}
+      jwks-uri: ${AUD_TOKEN_JWKS_URI:}
+      audience: ${AUD_TOKEN_AUDIENCE:mentora-api}
+      identity-issuer: ${AUD_IDENTITY_ISSUER:}
+      identity-jwks-uri: ${AUD_IDENTITY_JWKS_URI:}
+  audit:
+    # Seals the chains, checks them and looks for anomalies. Off until the signing key is set.
+    jobs:
+      enabled: ${AUD_JOBS_ENABLED:false}
+    # The key that signs the checkpoints: a PKCS#8 PEM file kept outside the repository, and a
+    # directory with the public key of each key that ever signed, named <keyId>.pub.
+    signing:
+      private-key-file: ${AUD_SIGNING_KEY_FILE:}
+      key-id: ${AUD_SIGNING_KEY_ID:default}
+      public-keys-directory: ${AUD_PUBLIC_KEYS_DIR:}
+      # The same keys as PEM text, for where secrets arrive as variables. Used instead of the files.
+      private-key: ${AUD_SIGNING_KEY:}
+      public-key: ${AUD_SIGNING_PUBLIC_KEY:}
+
+# The local documentation interface is enabled only by the dev profile.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
