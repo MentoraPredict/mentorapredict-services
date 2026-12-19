@@ -147,3 +147,9 @@ variable "services" {
   }
 }
 variable "tags" { type = map(string) }
+
+variable "service_connect_enabled" {
+  description = "Create the Cloud Map namespace and register the services in ECS Service Connect. Off by default: the AWS Academy Learner Lab denies servicediscovery:CreateHttpNamespace, and the services find each other through Eureka (MPC-300)."
+  type        = bool
+  default     = false
+}
