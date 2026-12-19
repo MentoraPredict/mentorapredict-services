@@ -2,7 +2,8 @@
 
 Usage:
   detect-changes.py ci       ci.yml: services to check and images to build before a merge
-  detect-changes.py images   cd.yml: images to build and publish
+  detect-changes.py images   cd.yml: images that the CD can build
+  detect-changes.py reuse    cd.yml: of those, the images that a laboratory still lacks
 
 Prints key=value lines for $GITHUB_OUTPUT. The ci command also adds to $GITHUB_STEP_SUMMARY what
 it selected and, for a pull request, what each changed file did to the selection.
@@ -16,6 +17,8 @@ Environment:
   BASE      commit to compare with: base of the pull request, or previous tip of the branch
   RAMA      base branch of the pull request (ci)
   SERVICIO  a service name or ALL-SERVICES: selects it without comparing
+  CANDIDATES, EXISTING_FOLDER  reuse: the images the CD can build (JSON list) and the folder with
+            the missing.<lab>.json that each laboratory wrote (deploy-environment.py images)
   GITHUB_STEP_SUMMARY  file where the summary of the step is added (set by GitHub Actions)
 """
 
@@ -590,7 +593,38 @@ def images(root: Path) -> None:
     output("sin_dockerfile", [name for name in selected if name not in buildable])
 
 
-COMMANDS = {"ci": (ci, "CI projects"), "images": (images, "image builds")}
+def reuse(root: Path) -> None:
+    """Of the images that the CD can build, the ones that some laboratory still lacks.
+
+    A laboratory that answered lists the images it has no copy of this code for. The union of those
+    lists is built. A laboratory that is off, or whose session ended, does not answer and does not
+    count. When none answered, or when someone asked for a service by hand, everything that was
+    selected is built, as before: nothing is skipped on a guess.
+    """
+    candidates = json.loads(os.environ.get("CANDIDATES") or "[]")
+    folder = Path(os.environ.get("EXISTING_FOLDER") or "")
+    reports = sorted(folder.glob("missing.*.json")) if folder.is_dir() else []
+    if os.environ.get("SERVICIO") or not reports:
+        selected = candidates
+        write_summary("- Se construye todo lo seleccionado: " + (
+            "se pidió a mano." if os.environ.get("SERVICIO")
+            else "ningún laboratorio respondió qué imágenes tiene."))
+    else:
+        lacking = set()
+        for report in reports:
+            lab = report.name.split(".")[1]
+            missing = json.loads(report.read_text(encoding="utf-8"))
+            write_summary(f"- Laboratorio {lab} no tiene: `{missing}`")
+            lacking.update(missing)
+        selected = [name for name in candidates if name in lacking]
+        reused = [name for name in candidates if name not in lacking]
+        write_summary(f"- Se construye: `{selected}`")
+        write_summary(f"- Ya existen en todos los laboratorios que respondieron: `{reused}`")
+    output("servicios", selected)
+
+
+COMMANDS = {"ci": (ci, "CI projects"), "images": (images, "image builds"),
+            "reuse": (reuse, "images to build")}
 
 
 def main(arguments: list[str]) -> int:

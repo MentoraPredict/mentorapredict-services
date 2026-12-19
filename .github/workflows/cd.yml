@@ -1,8 +1,9 @@
 name: CD
 
 # Delivery of everything that runs. See .github/DEPLOY.md and .github/BUILD-IMAGES.md.
-# - Push to qa: builds, scans and publishes the images, and creates or updates the whole QA of each
-#   laboratory (A, B and C) that allows it, with Terraform.
+# - Push to qa: builds, scans and publishes the images that some laboratory does not have yet for this
+#   code, and creates or updates the whole QA of each laboratory (A, B and C) that allows it, with
+#   Terraform. ECR is asked first (jobs 1): an image built from the same sources is reused.
 # - Push to main: after the approval of the environment MOD-<lab>-PROD, creates or updates
 #   production with the images that QA published. Only the Lambda authorizer is built again.
 # - After a deployment, the job "6. Pruebas de carga" runs the load profile of k6 (5 minutes) against
@@ -87,14 +88,91 @@ jobs:
             echo 'El responsable de cada servicio mantiene su Dockerfile.'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  build:
-    name: 2. Construir (${{ matrix.service }})
+  # A laboratory keeps the images it already has: ECR is asked, for each service, whether an image
+  # tagged sha-<commit> was built from the same sources as this commit (the rule the deployment
+  # follows to choose what to run). Only a push to qa asks: a manual run builds what it was told to.
+  existing:
+    name: 1. Buscar imágenes existentes en ${{ matrix.lab }}
     needs: changes
-    if: needs.changes.outputs.services != '[]'
+    if: >-
+      github.ref == 'refs/heads/qa' && github.event_name == 'push' &&
+      needs.changes.outputs.services != '[]'
     strategy:
       fail-fast: false
       matrix:
-        service: ${{ fromJSON(needs.changes.outputs.services) }}
+        lab: ${{ fromJSON(needs.changes.outputs.labs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: MOD-${{ matrix.lab }}-QA
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history tells which published image was built from this code.
+          fetch-depth: 0
+          persist-credentials: false
+      # A laboratory that is off or whose session ended answers nothing and does not count. If it
+      # answers but ECR cannot be asked, it reports every image as missing.
+      - name: Preguntar a ECR qué imágenes de este código ya existen
+        env:
+          ENTORNO: qa
+          CANDIDATES: ${{ needs.changes.outputs.services }}
+          MISSING_IMAGES_FILE: ${{ runner.temp }}/existing/missing.${{ matrix.lab }}.json
+          MODULE_B_DEPLOY: ${{ vars.MODULE_B_DEPLOY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          PERMITIR_DESPLIEGUE_AWS: ${{ vars.PERMITIR_DESPLIEGUE_AWS }}
+        run: python3 .github/scripts/deploy-environment.py images
+      - name: Guardar lo que falta en el laboratorio
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: existing-${{ matrix.lab }}-${{ github.sha }}
+          path: ${{ runner.temp }}/existing/missing.${{ matrix.lab }}.json
+          if-no-files-found: ignore
+          retention-days: 1
+
+  select:
+    name: 1. Elegir las imágenes por construir
+    needs: [changes, existing]
+    if: "!cancelled() && needs.changes.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      services: ${{ steps.select.outputs.servicios }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reunir lo que falta en cada laboratorio
+        # Without answers everything is built, never a failed run.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: existing-*-${{ github.sha }}
+          path: ${{ runner.temp }}/existing
+          merge-multiple: true
+      - name: Elegir las imágenes por construir
+        id: select
+        env:
+          CANDIDATES: ${{ needs.changes.outputs.services }}
+          SERVICIO: ${{ inputs.servicio }}
+          EXISTING_FOLDER: ${{ runner.temp }}/existing
+        run: |
+          echo '## Imágenes que ya existen' >> "$GITHUB_STEP_SUMMARY"
+          python3 .github/scripts/detect-changes.py reuse >> "$GITHUB_OUTPUT"
+
+  build:
+    name: 2. Construir (${{ matrix.service }})
+    needs: select
+    if: needs.select.outputs.services != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.select.outputs.services) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -191,9 +269,13 @@ jobs:
   # A new laboratory has no image repository, and the publication needs it.
   registry:
     name: 3. Preparar la cuenta ${{ matrix.lab }}
-    needs: [changes, build]
+    needs: [changes, select, build]
+    # The build is skipped when every laboratory already has its images; the account is still prepared.
     if: >-
-      !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/qa'
+      !cancelled() && needs.select.result == 'success' &&
+      (needs.build.result == 'success' ||
+      (needs.build.result == 'skipped' && needs.select.outputs.services == '[]')) &&
+      github.ref == 'refs/heads/qa'
     strategy:
       fail-fast: false
       matrix:
@@ -227,18 +309,18 @@ jobs:
 
   publish:
     name: 4. Publicar ${{ matrix.service }} en ${{ matrix.lab }}
-    needs: [changes, build, registry]
+    needs: [changes, select, build, registry]
     # A laboratory whose preparation failed does not keep the others from receiving the images.
     if: >-
       !cancelled() &&
       needs.build.result == 'success' &&
-      needs.changes.outputs.services != '[]' &&
+      needs.select.outputs.services != '[]' &&
       github.ref == 'refs/heads/qa' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
       matrix:
-        service: ${{ fromJSON(needs.changes.outputs.services) }}
+        service: ${{ fromJSON(needs.select.outputs.services) }}
         lab: ${{ fromJSON(needs.changes.outputs.labs) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -315,13 +397,16 @@ jobs:
   # One job creates or updates the whole environment, so a run that failed can simply be repeated.
   deploy:
     name: 5. Desplegar QA en ${{ matrix.lab }}
-    needs: [changes, build, authorizer, publish]
+    needs: [changes, select, build, authorizer, publish]
     # Not tied to the publication: one laboratory that failed there must not stop the others, and
     # the deployment itself fails when the image of this code is missing. The build does count:
-    # when it fails, nothing may change in AWS.
+    # when it fails, nothing may change in AWS. It is skipped, and the deployment goes on, only
+    # when every laboratory already had the images.
     if: >-
       !cancelled() && github.ref == 'refs/heads/qa' &&
-      needs.authorizer.result == 'success' && needs.build.result == 'success'
+      needs.select.result == 'success' && needs.authorizer.result == 'success' &&
+      (needs.build.result == 'success' ||
+      (needs.build.result == 'skipped' && needs.select.outputs.services == '[]'))
     strategy:
       fail-fast: false
       matrix:
@@ -485,7 +570,7 @@ jobs:
   result:
     name: 6. Resultado de QA
     if: always() && github.ref != 'refs/heads/main'
-    needs: [changes, build, authorizer, registry, publish, deploy]
+    needs: [changes, select, build, authorizer, registry, publish, deploy]
     runs-on: ubuntu-latest
     outputs:
       deployed: ${{ steps.deployed.outputs.deployed }}
@@ -515,6 +600,7 @@ jobs:
       - name: Verificar el resultado
         env:
           CHANGES: ${{ needs.changes.result }}
+          SELECT: ${{ needs.select.result }}
           BUILD: ${{ needs.build.result }}
           PUBLISH: ${{ needs.publish.result }}
           AUTHORIZER: ${{ needs.authorizer.result }}
@@ -522,12 +608,13 @@ jobs:
           DEPLOY: ${{ needs.deploy.result }}
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
-          SERVICES: ${{ needs.changes.outputs.services }}
+          SERVICES: ${{ needs.select.outputs.services }}
           MISSING: ${{ needs.changes.outputs.missing }}
         run: |
           {
             echo '## Resultado de QA'
             printf -- '- Selección: `%s`\n' "$CHANGES"
+            printf -- '- Imágenes por construir: `%s`\n' "$SELECT"
             printf -- '- Construcción, escaneo y arranque: `%s`\n' "$BUILD"
             printf -- '- Preparación de la cuenta: `%s`\n' "$REGISTRY"
             printf -- '- Publicación: `%s`\n' "$PUBLISH"
@@ -535,6 +622,7 @@ jobs:
             printf -- '- Servicios sin Dockerfile: `%s`\n' "${MISSING:-no disponible}"
           } >> "$GITHUB_STEP_SUMMARY"
           test "$CHANGES" = success
+          test "$SELECT" = success
           test -n "$MISSING"
           test -n "$SERVICES"
           test "$AUTHORIZER" = success

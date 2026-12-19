@@ -20,8 +20,18 @@ it does not activate the candidate facade, validate JWT or prove PEO–ACA TLS.
 The Module B smoke refuses to run outside a GitHub Actions CI environment.
 
 `cd.yml`, the workflow `CD`, builds on every push to `qa` each service that has a
-Dockerfile, and Keycloak from `infra/keycloak`: a merge deploys the whole
-environment (see [continuous delivery](DEPLOY.md)). It does not repeat the tests:
+Dockerfile, and Keycloak from `infra/keycloak`, **unless every active laboratory
+already has an image of that code**: a merge deploys the whole environment (see
+[continuous delivery](DEPLOY.md)), but only the missing images are built. Before
+building, one job per laboratory asks its ECR, read only, which services have an
+image tagged `sha-<commit>` whose commit has the same sources as the merged one
+(`IMAGE_SOURCES` in `environment_layers.py`, the same rule the deployment uses to
+choose what to run). The images missing in at least one laboratory are built,
+scanned and published to all of them; the others are reused. A laboratory that is
+off or whose session ended does not answer and does not count. If none answers,
+or if ECR cannot be asked, everything is built, as before; a manual run builds
+what it was asked for. When nothing is missing, the build and the publication are
+skipped and the deployment goes on. It does not repeat the tests:
 the CI of the pull request runs them, and the rule of `qa` requires the branch to
 be up to date, so the merged code is the tested code. Manual and reusable
 invocations accept a service directory such as `identity-service` or

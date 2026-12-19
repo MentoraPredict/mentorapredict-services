@@ -612,5 +612,45 @@ class ImagesOfADeploymentTest(unittest.TestCase):
         self.assertEqual((["keycloak"], []), (found["servicios"], found["sin_dockerfile"]))
 
 
+class ReuseImagesTest(unittest.TestCase):
+    CANDIDATES = ["identity-service", "eureka-server", "keycloak"]
+
+    def selection(self, reports, env=None):
+        """`reports`: laboratory -> images it lacks; None writes no report (it did not answer)."""
+        with tempfile.TemporaryDirectory() as temp:
+            for lab, missing in (reports or {}).items():
+                (Path(temp) / f"missing.{lab}.json").write_text(json.dumps(missing))
+            variables = {"CANDIDATES": json.dumps(self.CANDIDATES), "EXISTING_FOLDER": temp,
+                         **(env or {})}
+            printed = io.StringIO()
+            with mock.patch.dict(os.environ, variables, clear=True), \
+                    contextlib.redirect_stdout(printed):
+                DETECT.reuse(Path(temp))
+        return json.loads(printed.getvalue().partition("=")[2])
+
+    def test_it_builds_what_any_laboratory_lacks(self):
+        self.assertEqual(["identity-service", "keycloak"],
+                         self.selection({"A": ["keycloak"], "B": ["identity-service"]}))
+
+    def test_it_builds_in_the_order_of_the_candidates(self):
+        self.assertEqual(["identity-service", "eureka-server"],
+                         self.selection({"A": ["eureka-server", "identity-service"]}))
+
+    def test_it_builds_nothing_when_every_laboratory_has_everything(self):
+        self.assertEqual([], self.selection({"A": [], "B": []}))
+
+    def test_a_laboratory_that_did_not_answer_does_not_count(self):
+        self.assertEqual([], self.selection({"A": []}))
+
+    def test_without_any_answer_everything_is_built(self):
+        self.assertEqual(self.CANDIDATES, self.selection({}))
+
+    def test_a_service_asked_by_hand_is_built_even_if_the_laboratories_have_it(self):
+        self.assertEqual(self.CANDIDATES, self.selection({"A": []}, {"SERVICIO": "ALL-SERVICES"}))
+
+    def test_a_service_that_is_not_a_candidate_is_never_added(self):
+        self.assertEqual(["keycloak"], self.selection({"A": ["keycloak", "ghost-service"]}))
+
+
 if __name__ == "__main__":
     unittest.main()

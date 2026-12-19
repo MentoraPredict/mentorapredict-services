@@ -1,6 +1,7 @@
 """Create or update one environment in an AWS laboratory, layer by layer, and deploy its images.
 
 Usage:
+  deploy-environment.py images     which images of this code the laboratory does not have (read only)
   deploy-environment.py registry   Terraform state and image repositories, before publishing
   deploy-environment.py apply      every other layer, secrets, database roles and checks
 
@@ -20,6 +21,8 @@ Environment variables:
                                  us-east-1 (infra/guides/recovery.md)
   TF_STATE_BUCKET, WEB_BUCKET, COST_CENTER   optional
   SOURCE_AWS_*                   prod: the registry of QA, where its images come from
+  CANDIDATES, MISSING_IMAGES_FILE   images: the images the CD can build (JSON list) and the file
+                                 where the ones this laboratory lacks are written
 """
 
 import base64
@@ -550,6 +553,49 @@ def built_from_this_code(details: list[dict], service: str, running: str = "",
 def images_of(ask, service: str) -> list[dict]:
     answer = ask("ecr", "describe-images", "--repository-name", service, "--output", "json")
     return json.loads(answer).get("imageDetails", [])
+
+
+def missing_images(cloud: Cloud, candidates: list[str], module_b: bool = False,
+                   matches=same_source) -> list[str]:
+    """The candidates that this laboratory has no image of this code for, so they must be built.
+
+    Read only. An image counts when ECR holds one tagged sha-<commit> whose commit has the same
+    sources as this one, the same rule that the deployment follows to choose what to run.
+    """
+    missing = []
+    for service in candidates:
+        if service in MODULE_B_IMAGES and not module_b:
+            continue  # Not published to this laboratory, so it cannot lack it.
+        if service not in layers.IMAGE_SOURCES and service not in MODULE_B_IMAGES:
+            missing.append(service)  # Its sources are unknown: build it, as before.
+            say(f"{service}: its sources are not registered, so it is built.")
+            continue
+        answer = cloud.find("ecr", "describe-images", "--repository-name", service,
+                            "--output", "json")
+        found = (built_from_this_code(json.loads(answer).get("imageDetails", []), service,
+                                      matches=matches) if answer else None)
+        if found:
+            say(f"{service}: {found[1]} already exists, it is not built again.")
+        else:
+            missing.append(service)
+            say(f"{service}: no image of this code, it is built.")
+    return missing
+
+
+def report_missing_images(cloud: Cloud, env) -> None:
+    """Writes the images this laboratory lacks. If it cannot tell, it says that it lacks them all."""
+    candidates = json.loads(env.get("CANDIDATES") or "[]")
+    module_b = env.get("MODULE_B_DEPLOY", "").strip().lower() == "true"
+    try:
+        missing = missing_images(cloud, candidates, module_b)
+    except (DeployError, ValueError, KeyError) as error:
+        print(f"::warning::Could not ask ECR, so every image is built: {error}")
+        missing = [name for name in candidates if module_b or name not in MODULE_B_IMAGES]
+    path = env.get("MISSING_IMAGES_FILE")
+    if path:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps(missing), encoding="utf-8")
+    say(f"Images to build for this laboratory: {missing or 'none'}.")
 
 
 def resolve_images(cloud: Cloud, env, running: dict) -> dict:
@@ -1585,8 +1631,8 @@ def report_deployed(env) -> None:
 
 
 def main(arguments: list[str]) -> int:
-    if arguments not in (["registry"], ["apply"]):
-        print("Usage: deploy-environment.py registry|apply", file=sys.stderr)
+    if arguments not in (["images"], ["registry"], ["apply"]):
+        print("Usage: deploy-environment.py images|registry|apply", file=sys.stderr)
         return 2
     try:
         settings = settings_from(os.environ)
@@ -1594,6 +1640,9 @@ def main(arguments: list[str]) -> int:
         with tempfile.TemporaryDirectory() as temp:
             cloud = Cloud(settings, Path(temp))
             check_account(os.environ, cloud)
+            if arguments == ["images"]:
+                report_missing_images(cloud, os.environ)
+                return 0
             b_config = prepare_module_b(cloud, os.environ) if arguments == ["apply"] else None
             if b_config is not None:
                 cloud.module_b_backend = validate_module_b_state_backend(cloud, os.environ)
