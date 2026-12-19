@@ -36,6 +36,7 @@ SHARED_SOURCES = ("libs", "build-logic", "gradle", "config", "settings.gradle.kt
 IMAGE_SOURCES = {
     "identity-service": ("services/identity-service",) + SHARED_SOURCES,
     "tenant-service": ("services/tenant-service",) + SHARED_SOURCES,
+    "audit-service": ("services/audit-service",) + SHARED_SOURCES,
     "eureka-server": ("services/eureka-server",) + SHARED_SOURCES,
     "classroom-service": ("services/classroom-service",) + SHARED_SOURCES,
     "attendance-service": ("services/attendance-service",) + SHARED_SOURCES,
