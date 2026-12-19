@@ -78,7 +78,10 @@ resource "aws_security_group" "task" {
   name        = format("%s-%s-tasks", var.name_prefix, each.key)
   description = format("Private task security group for Module C %s.", each.key)
   vpc_id      = var.vpc_id
-  egress      = []
+  # No inline egress here, not even an empty list: the egress rules of this group are the separate
+  # aws_vpc_security_group_egress_rule resources below, and an inline list is authoritative, so it
+  # would delete them the next time the group is updated. The AWS provider revokes the default allow-all rule
+  # when it creates the group.
   tags = merge(var.tags, {
     Name     = format("%s-%s-tasks", var.name_prefix, each.key)
     servicio = each.value.service_code

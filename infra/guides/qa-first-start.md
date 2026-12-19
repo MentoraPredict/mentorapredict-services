@@ -392,7 +392,8 @@ Check:
 
 ```powershell
 $cluster = terraform output -raw cluster_name
-aws ecs describe-services --cluster $cluster --services identity-service --query "services[].[serviceName,runningCount,desiredCount]"
+$identity = (terraform output -json services | ConvertFrom-Json).'identity-service'.name
+aws ecs describe-services --cluster $cluster --services $identity --query "services[].[serviceName,runningCount,desiredCount]"
 terraform output -json alb
 ```
 
