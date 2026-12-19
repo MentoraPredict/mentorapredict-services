@@ -142,6 +142,56 @@ services:
       timeout: 3s
       retries: 10
 
+  # Institution of the installation (tenant-service). Optional, with the "tenant" profile:
+  #
+  #   docker compose --profile tenant --profile authorizer up -d --wait tenant-service
+  tenant-service:
+    profiles: [tenant]
+    build:
+      context: .
+      dockerfile: services/tenant-service/Dockerfile
+    image: mentorapredict/tenant-service:local
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://tenant-postgres:5432/tenant
+      # Tokens name Keycloak as the browser sees it; inside Compose the keys are read by service
+      # name. Keycloak is only needed when a request carries a token.
+      TEN_TOKEN_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/mentora
+      TEN_TOKEN_JWKS_URI: http://keycloak:8080/realms/mentora/protocol/openid-connect/certs
+      # Tokens that identity-service signs, such as those of the emergency administrators.
+      TEN_IDENTITY_ISSUER: http://localhost:${IDENTITY_PORT:-8081}
+      TEN_IDENTITY_JWKS_URI: http://identity-service:8080/oauth2/jwks
+      # Where the denials of each user are asked for, with their own token.
+      MENTORA_PERMISSIONS_IDENTITY_URL: http://identity-service:8080
+      TEN_VALKEY_URL: redis://identity-valkey:6379
+    ports:
+      - "${TENANT_PORT:-8100}:8080"
+    depends_on:
+      tenant-postgres:
+        condition: service_healthy
+      identity-valkey:
+        condition: service_healthy
+
+  tenant-postgres:
+    profiles: [tenant]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tenant_local_admin
+      POSTGRES_PASSWORD: tenant_local_admin
+      POSTGRES_DB: tenant
+    ports:
+      - "${TENANT_DB_PORT:-5435}:5432"
+    volumes:
+      - tenant-postgres-data:/var/lib/postgresql/data
+      - ./infra/local/tenant-postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: while the database is being created, PostgreSQL only listens on its local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tenant_local_admin -d tenant"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 120s
+
   # Independent database instance for Module B PEO; local credentials only.
   people-postgres:
     image: postgres:17-alpine
@@ -469,6 +519,7 @@ volumes:
   people-postgres-data:
   identity-postgres-data:
   identity-keys:
+  tenant-postgres-data:
   keycloak-postgres-data:
   postgres-data:
   kafka-data:
