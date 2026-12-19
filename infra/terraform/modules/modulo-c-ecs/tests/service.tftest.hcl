@@ -176,8 +176,8 @@ run "creates_the_namespace_and_registers_the_service_when_turned_on" {
         health_check_grace_period_seconds = 60
       }
     }
-  
-    service_connect_enabled          = true
+
+    service_connect_enabled = true
   }
   assert {
     condition     = length(aws_service_discovery_http_namespace.modulo_c) == 1
