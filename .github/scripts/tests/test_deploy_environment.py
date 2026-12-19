@@ -778,6 +778,30 @@ class LoadTestAccountTest(unittest.TestCase):
                 self.assertNotIn("IDN_LOAD_TEST_USERNAME", environment)
 
 
+class ServiceNamesTest(unittest.TestCase):
+    """The ECS services carry the prefix of the environment; the images are named by container."""
+
+    class Cloud:
+        def __init__(self):
+            self.asked = []
+
+        def aws(self, *args):
+            if args[1] == "describe-services":
+                self.asked.append(args[args.index("--services") + 1])
+                return "task-definition"
+            if args[1] == "describe-task-definition":
+                return "image"
+            return "arn:service"
+
+    def test_the_running_image_is_read_from_the_service_with_the_prefix(self):
+        names = {name: {"name": f"mp-stg-use1-{name}"} for name in (
+            "identity-service", "tenant-service", "audit-service", "keycloak")}
+        images = {name: "image" for name in names}
+        cloud = self.Cloud()
+        deploy.wait_for_services(cloud, "cluster", images, names)
+        self.assertEqual([f"mp-stg-use1-{name}" for name in names], cloud.asked)
+
+
 class FakeCloud:
     """Answers the questions of a recovery."""
 
@@ -1165,6 +1189,8 @@ class OrderTest(unittest.TestCase):
         "64-tenant-data": TENANT,
         "63-audit-data": AUDIT,
         "60-platform": {"cluster_name": "cluster", "task_security_group_ids": Secrets(),
+                        "services": {name: {"name": f"mp-stg-use1-{name}"} for name in (
+                            "identity-service", "tenant-service", "audit-service", "keycloak")},
                         "alb": {"arn": "arn:alb", "dns_name": "alb.internal",
                                 "security_group_id": "sg-alb"}},
         "70-edge": PUBLIC,

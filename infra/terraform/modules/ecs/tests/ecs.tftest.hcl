@@ -14,6 +14,13 @@ variables {
 
 run "private_services" {
   command = plan
+  variables {
+    service_name_prefix = "mp-stg-use1-"
+  }
+  assert {
+    condition     = aws_ecs_service.service["identity"].name == "mp-stg-use1-identity" && jsondecode(aws_ecs_task_definition.service["identity"].container_definitions)[0].name == "identity"
+    error_message = "The ECS service takes the prefix and the container keeps the bare name."
+  }
   assert {
     condition     = aws_ecs_service.service["identity"].network_configuration[0].assign_public_ip == false && aws_ecs_service.service["identity"].launch_type == "FARGATE"
     error_message = "Fargate services must use private addresses."

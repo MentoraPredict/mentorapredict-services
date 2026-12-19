@@ -2,6 +2,12 @@ variable "name" {
   type = string
 }
 
+variable "service_name_prefix" {
+  description = "Prefix of the ECS service names, such as mp-stg-use1-, so that they read like the ones of the brokers and Module C. The containers keep the bare name."
+  type        = string
+  default     = ""
+}
+
 variable "region" {
   type = string
 }

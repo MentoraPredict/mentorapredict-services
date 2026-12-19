@@ -999,7 +999,9 @@ def configure_console(cloud: Cloud, bastion: str, alb_dns: str, secrets: dict,
 
 # --- Checks ----------------------------------------------------------------------------------
 
-def wait_for_services(cloud: Cloud, cluster: str, images: dict) -> None:
+def wait_for_services(cloud: Cloud, cluster: str, images: dict, names: dict) -> None:
+    """`names` is the services output of 60-platform: the ECS services carry the prefix of the
+    environment, while the images are named by container."""
     arns = cloud.aws("ecs", "list-services", "--cluster", cluster,
                      "--query", "serviceArns", "--output", "text").split()
     say(f"Waiting for {len(arns)} services to be stable.")
@@ -1014,7 +1016,7 @@ def wait_for_services(cloud: Cloud, cluster: str, images: dict) -> None:
     # ECS rolls a failed deployment back and stays stable, so the running image is compared.
     for service in ("identity-service", "tenant-service", "audit-service", "keycloak"):
         definition = cloud.aws("ecs", "describe-services", "--cluster", cluster,
-                               "--services", service,
+                               "--services", names[service]["name"],
                                "--query", "services[0].taskDefinition", "--output", "text")
         running = cloud.aws("ecs", "describe-task-definition", "--task-definition", definition,
                             "--query", "taskDefinition.containerDefinitions[0].image",
@@ -1586,7 +1588,7 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
                                                   saved.get("n8n", "")))
 
     step(7, "waiting for the services to be stable, up to 15 minutes")
-    wait_for_services(cloud, cluster["cluster_name"], images)
+    wait_for_services(cloud, cluster["cluster_name"], images, cluster["services"])
     step(8, "institution, console of Keycloak and public check")
     check_institution_state(cloud, instance, identity, secrets)
     configure_console(cloud, instance, cluster["alb"]["dns_name"], secrets,
