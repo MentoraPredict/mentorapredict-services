@@ -1,6 +1,6 @@
 # Module C ECS/Fargate runtime
 
-Creates only Module C-owned runtime resources: task definitions, Fargate services, task security groups, a C-owned Service Connect namespace, log groups, CPU/memory target tracking and minimum-running-task alarms.
+Creates only Module C-owned runtime resources: task definitions, Fargate services, task security groups, log groups, CPU/memory target tracking and minimum-running-task alarms. An optional C-owned Service Connect namespace is created only when `service_connect_enabled = true`; it is off by default because the AWS Academy Learner Lab denies `servicediscovery:CreateHttpNamespace` and service discovery goes through Eureka.
 
 Consumes the shared ECS cluster, execution role, VPC/CIDR, private subnets, broker security group, S3 endpoint prefix list, interface endpoint security groups and (optionally) an existing ALB security group/target group. It never creates a VPC, ECS cluster, ALB, target group, listener, ECR repository, Kafka broker or shared observability platform. It only adds egress rules to C-owned task security groups; the platform owner must add inbound broker and interface-endpoint rules for the C task security groups.
 

@@ -330,6 +330,7 @@ resource "aws_ecs_task_definition" "service" {
 }
 
 resource "aws_service_discovery_http_namespace" "modulo_c" {
+  count       = var.service_connect_enabled ? 1 : 0
   name        = format("%s-modulo-c", var.name_prefix)
   description = format("Private ECS Service Connect namespace for Module C %s.", var.environment)
   tags        = var.tags
@@ -358,25 +359,28 @@ resource "aws_ecs_service" "service" {
     security_groups  = [aws_security_group.task[each.key].id]
     assign_public_ip = false
   }
-  service_connect_configuration {
-    enabled   = true
-    namespace = aws_service_discovery_http_namespace.modulo_c.arn
-    service {
-      port_name      = "http"
-      discovery_name = each.key
-      client_alias {
-        dns_name = each.key
-        port     = each.value.port
-      }
-    }
-    dynamic "service" {
-      for_each = each.value.extra_ports
-      content {
-        port_name      = service.value.name
-        discovery_name = format("%s-%s", each.key, service.value.name)
+  dynamic "service_connect_configuration" {
+    for_each = var.service_connect_enabled ? [1] : []
+    content {
+      enabled   = true
+      namespace = aws_service_discovery_http_namespace.modulo_c[0].arn
+      service {
+        port_name      = "http"
+        discovery_name = each.key
         client_alias {
-          dns_name = format("%s-%s", each.key, service.value.name)
-          port     = service.value.port
+          dns_name = each.key
+          port     = each.value.port
+        }
+      }
+      dynamic "service" {
+        for_each = each.value.extra_ports
+        content {
+          port_name      = service.value.name
+          discovery_name = format("%s-%s", each.key, service.value.name)
+          client_alias {
+            dns_name = format("%s-%s", each.key, service.value.name)
+            port     = service.value.port
+          }
         }
       }
     }
