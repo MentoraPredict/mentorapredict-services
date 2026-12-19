@@ -1,8 +1,8 @@
 # QA: first start of a laboratory
 
 How to bring up QA in an empty AWS Academy Learner Lab, in order. Each step says what to run, how to
-check it and where the detail of the layer is. It ends with `identity-service` and the web published
-through API Gateway, without a domain.
+check it and where the detail of the layer is. It ends with `identity-service`, `tenant-service`,
+`audit-service` and the web published through API Gateway, without a domain.
 
 **Verification state:** this guide has not yet been followed from start to end in an empty
 laboratory. Treat every command as unverified until someone runs it, then record the result in the
@@ -64,11 +64,11 @@ The last command must answer with your laboratory account.
 | [4](#4-bastion) | Bastion | Can be done |
 | [5](#5-ecs-cluster) | ECS cluster | Can be done |
 | [6](#6-kafka-rabbitmq-and-eureka) | Kafka, RabbitMQ and Eureka | Written, never applied as a whole. Not needed to sign in |
-| [7](#7-data-of-identity-service-and-keycloak) | RDS PostgreSQL of `identity-service` and of Keycloak, and Valkey | Written, never applied |
+| [7](#7-data-of-the-services) | RDS PostgreSQL of `identity-service`, Keycloak, `tenant-service` and `audit-service`, and Valkey | Written, never applied |
 | [8](#8-secrets-and-database-roles) | Secrets, API key and database roles | Written, never run |
 | [9](#9-identity-service-and-the-load-balancer) | `identity-service` and the internal ALB | Written, never applied |
 | [10](#10-bucket-of-the-web-and-api-gateway) | S3 bucket of the web, API Gateway and authorizer | Written, never applied |
-| [11](#11-keycloak-the-web-and-their-addresses) | Keycloak, the web, their addresses and the state of the institution | Written, never applied. Keycloak was run locally behind a stand-in of the gateway |
+| [11](#11-keycloak-tenant-service-the-web-and-their-addresses) | Keycloak, `tenant-service`, `audit-service`, the web and their addresses | Written, never applied. Keycloak was run locally behind a stand-in of the gateway |
 | [12](#12-first-sign-in-of-the-administrator) | First sign-in of the administrator | Written, never run |
 | [13](#13-n8n) | `n8n` | Written, never applied. Not needed to sign in |
 
@@ -138,9 +138,11 @@ In `infra\terraform\compositions\15-shared`, copy `backend.hcl.example` to `back
 
 ```hcl
 repositories = {
+  "audit-service"    = { consumer_account_ids = [] }
   "eureka-server"    = { consumer_account_ids = [] }
   "identity-service" = { consumer_account_ids = [] }
   "keycloak"         = { consumer_account_ids = [] }
+  "tenant-service"   = { consumer_account_ids = [] }
 }
 ```
 
@@ -168,8 +170,9 @@ aws ecr describe-images --repository-name eureka-server --image-ids imageTag=$ta
 ```
 
 Keep the digest of the last command for step 6. Tags are immutable: an existing one is never
-overwritten. Repeat it for `identity-service` (step 9). Keycloak has its own folder, with the realm
-it starts with (step 11):
+overwritten. Repeat it for `identity-service` (step 9), `tenant-service` and `audit-service`
+(step 11). Keycloak has
+its own folder, with the realm it starts with (step 11):
 
 ```powershell
 $repository = aws ecr describe-repositories --repository-names keycloak --query "repositories[0].repositoryUri" --output text
@@ -308,15 +311,17 @@ replacing it. This composition has not been applied.
 
 To sign in to the web, step 6 can be skipped: go on with step 7.
 
-### 7. Data of `identity-service` and Keycloak
+### 7. Data of the services
 
-Detail: [`66-identity-data`](../terraform/compositions/66-identity-data/README.md) and
-[`67-keycloak-data`](../terraform/compositions/67-keycloak-data/README.md). Two RDS for PostgreSQL
+Detail: [`66-identity-data`](../terraform/compositions/66-identity-data/README.md),
+[`67-keycloak-data`](../terraform/compositions/67-keycloak-data/README.md),
+[`64-tenant-data`](../terraform/compositions/64-tenant-data/README.md) and
+[`63-audit-data`](../terraform/compositions/63-audit-data/README.md). Four RDS for PostgreSQL
 databases and a Valkey node, all of which charge.
 
 In `infra\terraform\compositions\66-identity-data`, copy `backend.hcl.example` to `backend.hcl` and
 `qa.tfvars.example` to `qa.tfvars`, with the outputs of steps 3 and 4. Apply it with `qa.tfvars`.
-Do the same in `67-keycloak-data`.
+Do the same in `67-keycloak-data`, `64-tenant-data` and `63-audit-data`.
 
 Check:
 
@@ -353,7 +358,23 @@ password the administrator uses once in Keycloak:
 .\infra\terraform\scripts\qa-keycloak-database.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<67: database_address>" -MasterSecretArn "<67: database_master_secret_arn>"
 ```
 
-Expected: `keycloak`.
+Expected: `keycloak`. And for `tenant-service`:
+
+```powershell
+.\infra\terraform\scripts\qa-tenant-secrets.ps1
+.\infra\terraform\scripts\qa-tenant-database.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<64: database_address>" -MasterSecretArn "<64: database_master_secret_arn>"
+```
+
+Expected: `ten_app` and `ten_migrator`. And for `audit-service`, whose script also creates the key
+that signs its checkpoints with the `openssl` of its local image (`docker compose build
+audit-service`):
+
+```powershell
+.\infra\terraform\scripts\qa-audit-secrets.ps1
+.\infra\terraform\scripts\qa-audit-database.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<63: database_address>" -MasterSecretArn "<63: database_master_secret_arn>"
+```
+
+Expected: `aud_app` and `aud_migrator`.
 
 State: not verified.
 
@@ -365,7 +386,7 @@ In `infra\terraform\compositions\60-platform`, replace `qa.tfvars` with a copy o
 `qa.tfvars.example` and fill it: the image by digest, the outputs of steps 3 and 7 and the ARNs of
 step 8. Leave `IDN_WEB_ORIGINS` and the two sign-in addresses empty, delete the four `IDN_KEYCLOAK_*`
 and `IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` lines of its environment for now, and leave the
-blocks of Keycloak commented. Apply it with `qa.tfvars`.
+blocks of Keycloak, `tenant-service` and `audit-service` commented. Apply it with `qa.tfvars`.
 
 Check:
 
@@ -418,9 +439,9 @@ Expected: the sign-in methods, one key, and `401` for the last one, which has no
 
 State: not verified.
 
-### 11. Keycloak, the web and their addresses
+### 11. Keycloak, `tenant-service`, the web and their addresses
 
-1. Publish the image of Keycloak (step 2).
+1. Publish the images of Keycloak, `tenant-service` and `audit-service` (step 2).
 2. Publish the web from `mentorapredict-clients`, with the output `public_url` of `70-edge` and the
    name of the bucket. It needs the support for `WEB_BASE_PATH` of MPC-662:
 
@@ -440,13 +461,16 @@ Remove-Item Env:VITE_API_BASE_URL, Env:WEB_BASE_PATH, Env:WEB_BUCKET
    - Put back the `IDN_KEYCLOAK_*` and `IDN_FIRST_ADMINISTRATOR_KEYCLOAK_USERNAME` lines, with the
      output `keycloak_url` of `70-edge`.
    - Remove the comment marks of the three blocks of Keycloak and fill them.
+   - Do the same with the three blocks of `tenant-service`, with the output `alb.dns_name` of this
+     layer, and add `"tenant-service"` to `alb_callers`. The same for `audit-service`.
 
    Check every address before applying: Keycloak creates its realm on its first start and keeps it.
-4. Load the state of the institution, without which every request with a token is rejected:
-
-```powershell
-.\infra\terraform\scripts\qa-institution-state.ps1 -BastionInstanceId "<57: an instance id>" -DatabaseAddress "<66: database_address>" -ValkeyAddress "<66: valkey_endpoint>" -ValkeySecretArn "<66: valkey_secret_arn>"
-```
+4. `tenant-service` writes the state of the institution by itself, a few seconds after it starts.
+   Until then every request with a token is rejected.
+5. If `62-brokers` is applied (step 6), add its three services to `client_security_group_ids` there,
+   then add to each one in `60-platform` `<PREFIX>_EVENTS_ENABLED = "true"` and
+   `<PREFIX>_KAFKA_BOOTSTRAP_SERVERS` with the output `kafka_bootstrap_servers` (prefixes `IDN`, `TEN`
+   and `AUD`) and apply again. Without it `audit-service` records nothing that the others do.
 
 Check. Keycloak needs some minutes the first time:
 
@@ -458,7 +482,8 @@ curl.exe -o NUL -w "%{http_code}" "$url/auth/realms/master/.well-known/openid-co
 
 Expected: the issuer `<public_url>/auth/realms/mentora`, and `404` for the master realm.
 
-Open `<public_url>/web/`. Loading another address of the web directly answers with status 404 and
+A request without a token to `<public_url>/v1/institution` answers `401`, and one of the
+administrator, `200`. Open `<public_url>/web/`. Loading another address of the web directly answers with status 404 and
 the application, which then shows the right screen: that is how an S3 website behaves.
 
 State: not verified.

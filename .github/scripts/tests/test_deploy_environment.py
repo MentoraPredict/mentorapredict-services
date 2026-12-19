@@ -1,3 +1,4 @@
+import fnmatch
 import importlib.util
 import contextlib
 import json
@@ -42,6 +43,9 @@ IDENTITY = {"database_address": "idn.db", "database_security_group_id": "sg-idn"
             "valkey_security_group_id": "sg-valkey", "valkey_secret_arn": "arn:valkey",
             "valkey_endpoint": "valkey"}
 KEYCLOAK = {"database_address": "kc.db", "database_security_group_id": "sg-kc"}
+TENANT = {"database_address": "ten.db", "database_security_group_id": "sg-ten"}
+AUDIT = {"database_address": "aud.db", "database_security_group_id": "sg-aud"}
+KAFKA = "kafka.internal:9092"
 BASTION = {"security_group_id": "sg-bastion", "instance_ids": {"us-east-1a": "i-1"}}
 PUBLIC = {"public_url": "https://api.example/qa", "origin": "https://api.example",
           "keycloak_url": "https://api.example/qa/auth"}
@@ -528,9 +532,10 @@ class ModuleBGuardTest(unittest.TestCase):
                              [call.args[0] for call in cloud.apply.call_args_list])
 
 
-def platform(public=None, name="qa"):
-    return layers.platform(settings(name), NET, BASTION, IDENTITY, KEYCLOAK, IMAGES, Secrets(),
-                           public, "alb.internal" if public else None)
+def platform(public=None, name="qa", kafka=None, rabbitmq=None, eureka=None):
+    return layers.platform(settings(name), NET, BASTION, IDENTITY, KEYCLOAK, TENANT, AUDIT,
+                           IMAGES, Secrets(), public, "alb.internal" if public else None, kafka,
+                           rabbitmq, eureka)
 
 
 def result(stdout="", code=0, stderr=""):
@@ -549,6 +554,41 @@ class LayersTest(unittest.TestCase):
         self.assertEqual("http://alb.internal/auth",
                          services["identity-service"]["environment"]["IDN_KEYCLOAK_BASE_URL"])
 
+    def test_tenant_reaches_identity_through_the_load_balancer_once_it_exists(self):
+        variables = platform(PUBLIC)
+        environment = variables["services"]["tenant-service"]["environment"]
+        self.assertEqual(
+            ("http://alb.internal", "http://alb.internal/oauth2/jwks",
+             variables["services"]["identity-service"]["environment"]["IDN_ISSUER"]),
+            (environment["MENTORA_PERMISSIONS_IDENTITY_URL"], environment["TEN_IDENTITY_JWKS_URI"],
+             environment["TEN_IDENTITY_ISSUER"]))
+        self.assertIn("tenant-service", variables["alb_callers"])
+        self.assertEqual(["identity-service"], platform()["alb_callers"])
+
+    def test_the_routes_of_tenant_go_before_the_ones_of_identity(self):
+        routes = platform(PUBLIC)["alb"]["routes"]
+        self.assertLess(routes["tenant-service"]["priority"], routes["identity-service"]["priority"])
+        # The module rejects a longer list when it plans, which terraform validate does not show.
+        module = (deploy.TERRAFORM_ROOT / "modules/alb/variables.tf").read_text(encoding="utf-8")
+        limit = int(re.search(r"length\(service\.path_patterns\) <= (\d+)", module).group(1))
+        for name, route in routes.items():
+            with self.subTest(service=name):
+                self.assertLessEqual(len(route["path_patterns"]), limit)
+        contract = (deploy.ROOT / "libs/contracts/openapi/tenant-service.yaml").read_text(
+            encoding="utf-8")
+        for path in re.findall(r"^  (/v1/[^:]+):", contract, re.M):
+            with self.subTest(path=path):
+                self.assertTrue(any(
+                    fnmatch.fnmatchcase(path, pattern)
+                    for pattern in routes["tenant-service"]["path_patterns"]))
+
+    def test_tenant_writes_to_the_valkey_the_authorizer_reads(self):
+        variables = platform(PUBLIC)
+        self.assertEqual(variables["services"]["identity-service"]["secrets"]["IDN_VALKEY_URL"],
+                         variables["services"]["tenant-service"]["secrets"]["TEN_VALKEY_URL"])
+        self.assertEqual("sg-valkey",
+                         variables["data_connections"]["tenant-valkey"]["security_group_id"])
+
     def test_a_sign_in_returns_to_the_web_or_to_the_mobile_application(self):
         environment = platform(PUBLIC)["services"]["identity-service"]["environment"]
         self.assertEqual("https://api.example/qa/web/callback,mentorapredict://callback",
@@ -563,11 +603,88 @@ class LayersTest(unittest.TestCase):
         # The guide fills 60-platform from this file: a variable added to one must reach the other.
         example = (deploy.TERRAFORM_ROOT / "compositions/60-platform/qa.tfvars.example").read_text(
             encoding="utf-8")
-        written = set(re.findall(r"^\s+((?:IDN|DB|KC|MENTORA|SPRING|EUREKA)_[A-Z_]+)\s*=", example, re.M))
+        written = set(re.findall(r"^\s+((?:IDN|TEN|AUD|DB|KC|MENTORA|SPRING|EUREKA)_[A-Z_]+)\s*=", example,
+                                 re.M))
         services = platform(PUBLIC)["services"]
         generated = {name for service in services.values()
                      for group in ("environment", "secrets") for name in service[group]}
         self.assertEqual(written, generated)
+
+    def test_audit_has_its_routes_its_database_and_its_keys(self):
+        variables = platform(PUBLIC)
+        routes = variables["alb"]["routes"]
+        self.assertLess(routes["audit-service"]["priority"], routes["identity-service"]["priority"])
+        contract = (deploy.ROOT / "libs/contracts/openapi/audit-service.yaml").read_text(
+            encoding="utf-8")
+        for path in re.findall(r"^  (/v1/[^:{]+)", contract, re.MULTILINE):
+            with self.subTest(path=path):
+                self.assertTrue(any(fnmatch.fnmatch(path, pattern)
+                                    for pattern in routes["audit-service"]["path_patterns"]))
+        service = variables["services"]["audit-service"]
+        self.assertEqual("http://alb.internal/oauth2/jwks",
+                         service["environment"]["AUD_IDENTITY_JWKS_URI"])
+        # Without it the denials of each user are not asked for.
+        self.assertEqual("http://alb.internal",
+                         service["environment"]["MENTORA_PERMISSIONS_IDENTITY_URL"])
+        self.assertEqual({"DB_PASSWORD", "DB_MIGRATION_PASSWORD", "AUD_SIGNING_KEY",
+                          "AUD_SIGNING_PUBLIC_KEY"}, set(service["secrets"]))
+        self.assertEqual("sg-aud",
+                         variables["data_connections"]["audit-database"]["security_group_id"])
+
+    def test_the_services_register_only_once_there_is_a_registry(self):
+        registry = "http://nlb.internal:8761/eureka/"
+        without = platform(PUBLIC)["services"]
+        connected = platform(PUBLIC, eureka=registry)["services"]
+        for name in layers.EVENT_SERVICES:
+            with self.subTest(service=name):
+                self.assertEqual("false", without[name]["environment"]["EUREKA_ENABLED"])
+                environment = connected[name]["environment"]
+                self.assertEqual(("true", registry),
+                                 (environment["EUREKA_ENABLED"], environment["EUREKA_URL"]))
+        self.assertNotIn("EUREKA_ENABLED", connected["keycloak"]["environment"])
+
+    def test_the_events_are_on_only_once_there_is_a_broker(self):
+        without = platform(PUBLIC)["services"]
+        connected = platform(PUBLIC, kafka=KAFKA)["services"]
+        for name, prefix in layers.EVENT_SERVICES.items():
+            with self.subTest(service=name):
+                self.assertNotIn(f"{prefix}_EVENTS_ENABLED", without[name]["environment"])
+                environment = connected[name]["environment"]
+                self.assertEqual(("true", KAFKA), (environment[f"{prefix}_EVENTS_ENABLED"],
+                                                   environment[f"{prefix}_KAFKA_BOOTSTRAP_SERVERS"]))
+        clients = layers.brokers(
+            settings(), NET, {"cluster_name": "c", "task_security_group_ids": Secrets(
+                {name: f"sg-{name}" for name in layers.EVENT_SERVICES})},
+            "image", Secrets())["client_security_group_ids"]
+        self.assertEqual(set(layers.EVENT_SERVICES), set(clients))
+
+    def test_the_invitation_notices_are_on_only_once_there_is_a_broker(self):
+        without = platform(PUBLIC)["services"]["identity-service"]
+        self.assertNotIn("IDN_NOTICES_ENABLED", without["environment"])
+        self.assertNotIn("IDN_RABBITMQ_PASSWORD", without["secrets"])
+        connected = platform(PUBLIC, rabbitmq="brokers.internal:5672")["services"]
+        identity = connected["identity-service"]
+        self.assertEqual(("true", "brokers.internal", "5672"), tuple(
+            identity["environment"][name]
+            for name in ("IDN_NOTICES_ENABLED", "IDN_RABBITMQ_HOST", "IDN_RABBITMQ_PORT")))
+        secrets = Secrets()
+        self.assertEqual(
+            (secrets["rabbitmq_user"], secrets["rabbitmq_password"]),
+            (identity["secrets"]["IDN_RABBITMQ_USERNAME"],
+             identity["secrets"]["IDN_RABBITMQ_PASSWORD"]))
+        # Only identity-service publishes them.
+        for name in ("tenant-service", "audit-service"):
+            self.assertNotIn("IDN_RABBITMQ_HOST", connected[name]["environment"])
+
+    def test_the_database_of_audit_has_one_name_everywhere(self):
+        name = deploy.layers.AUDIT_DATABASE
+        for path, text in (
+                ("compositions/63-audit-data/main.tf", f'database_name   = "{name}"'),
+                ("compositions/60-platform/qa.tfvars.example", f":5432/{name}?"),
+                ("scripts/sql/audit-roles.sql", f"ON DATABASE {name} TO"),
+                ("scripts/qa-audit-database.ps1", f'$sql "{name}"')):
+            with self.subTest(path=path):
+                self.assertIn(text, (deploy.TERRAFORM_ROOT / path).read_text(encoding="utf-8"))
 
     def test_production_has_aurora_replicas_and_a_cluster_of_keycloak(self):
         data = layers.identity_data(settings("prod"), NET, BASTION)
@@ -623,6 +740,16 @@ class LayersTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn(text, (deploy.TERRAFORM_ROOT / path).read_text(encoding="utf-8"))
 
+    def test_the_database_of_tenant_has_one_name_everywhere(self):
+        name = deploy.layers.TENANT_DATABASE
+        for path, text in (
+                ("compositions/64-tenant-data/main.tf", f'database_name   = "{name}"'),
+                ("compositions/60-platform/qa.tfvars.example", f":5432/{name}?"),
+                ("scripts/sql/tenant-roles.sql", f"ON DATABASE {name} TO"),
+                ("scripts/qa-tenant-database.ps1", f'$sql "{name}"')):
+            with self.subTest(path=path):
+                self.assertIn(text, (deploy.TERRAFORM_ROOT / path).read_text(encoding="utf-8"))
+
 
 def regional(name, region):
     return layers.Settings(name=name, account=ACCOUNT, region=region, bucket="state",
@@ -671,6 +798,30 @@ class EurekaOffTest(unittest.TestCase):
         images = {service["service"]: "image" for service in layers.MODULE_C.values()}
         config = layers.module_c_ecs(settings("qa"), net, cluster, kafka, images)
         self.assertEqual("false", config["common_environment"]["EUREKA_ENABLED"])
+
+
+class ServiceNamesTest(unittest.TestCase):
+    """The ECS services carry the prefix of the environment; the images are named by container."""
+
+    class Cloud:
+        def __init__(self):
+            self.asked = []
+
+        def aws(self, *args):
+            if args[1] == "describe-services":
+                self.asked.append(args[args.index("--services") + 1])
+                return "task-definition"
+            if args[1] == "describe-task-definition":
+                return "image"
+            return "arn:service"
+
+    def test_the_running_image_is_read_from_the_service_with_the_prefix(self):
+        names = {name: {"name": f"mp-stg-use1-{name}"} for name in (
+            "identity-service", "tenant-service", "audit-service", "keycloak")}
+        expected = {service["name"]: "image" for service in names.values()}
+        cloud = self.Cloud()
+        deploy.wait_for_services(cloud, "cluster", expected)
+        self.assertEqual([f"mp-stg-use1-{name}" for name in names], cloud.asked)
 
 
 class FakeCloud:
@@ -730,7 +881,8 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual({name: f"arn:copy:{name}:7" for name in layers.DATABASES}, chosen)
 
     def test_does_not_restore_without_every_backup_and_secret(self):
-        incomplete = [point("identity", 7), point("keycloak", 7)]
+        incomplete = [point("identity", 7), point("keycloak", 7), point("tenant", 7),
+                      point("audit", 7)]
         with mock.patch.object(deploy, "say"), self.assertRaisesRegex(deploy.DeployError, "n8n"):
             deploy.latest_backups(FakeCloud(self.secrets, incomplete))
         with self.assertRaisesRegex(deploy.DeployError, "signing-key"):
@@ -835,6 +987,95 @@ class ImagesTest(unittest.TestCase):
     def test_has_nothing_when_no_image_is_of_this_code(self):
         self.assertIsNone(deploy.built_from_this_code(
             self.DETAILS, "keycloak", matches=lambda *_: False))
+
+
+class MissingImagesTest(unittest.TestCase):
+    """The CD builds only the images that a laboratory does not have for this code."""
+
+    def cloud(self, repositories):
+        """A cloud whose ECR holds `repositories`: service -> list of image details, or None."""
+        cloud = deploy.Cloud(settings(), Path("."), runner=lambda *a, **k: None)
+        asked = []
+
+        def find(*args):
+            asked.append(args[args.index("--repository-name") + 1])
+            details = repositories.get(args[args.index("--repository-name") + 1])
+            return None if details is None else json.dumps({"imageDetails": details})
+
+        cloud.find = find
+        cloud.asked = asked
+        return cloud
+
+    def image(self, commit="aaaaaaa"):
+        return [{"imageDigest": "sha256:1", "imagePushedAt": "2026-01-01",
+                 "imageTags": [f"sha-{commit}"]}]
+
+    def missing(self, repositories, candidates, module_b=False, same=True):
+        cloud = self.cloud(repositories)
+        lacking = deploy.missing_images(cloud, candidates, module_b, matches=lambda *_: same)
+        return lacking, cloud.asked
+
+    def test_an_image_of_this_code_is_not_built_again(self):
+        lacking, _ = self.missing({"identity-service": self.image()}, ["identity-service"])
+        self.assertEqual([], lacking)
+
+    def test_an_image_of_other_code_is_built(self):
+        lacking, _ = self.missing({"identity-service": self.image()}, ["identity-service"],
+                                  same=False)
+        self.assertEqual(["identity-service"], lacking)
+
+    def test_a_repository_that_does_not_exist_yet_is_built(self):
+        lacking, _ = self.missing({}, ["identity-service", "keycloak"])
+        self.assertEqual(["identity-service", "keycloak"], lacking)
+
+    def test_a_repository_without_images_is_built(self):
+        lacking, _ = self.missing({"eureka-server": []}, ["eureka-server"])
+        self.assertEqual(["eureka-server"], lacking)
+
+    def test_only_the_missing_ones_are_reported(self):
+        lacking, _ = self.missing({"identity-service": self.image(), "keycloak": []},
+                                  ["identity-service", "keycloak"])
+        self.assertEqual(["keycloak"], lacking)
+
+    def test_module_b_is_not_asked_for_while_it_is_off_in_the_laboratory(self):
+        lacking, asked = self.missing({}, ["people-service", "identity-service"])
+        self.assertEqual((["identity-service"], ["identity-service"]), (lacking, asked))
+        lacking, _ = self.missing({}, ["people-service"], module_b=True)
+        self.assertEqual(["people-service"], lacking)
+
+    def test_a_service_whose_sources_are_unknown_is_built(self):
+        lacking, asked = self.missing({}, ["unregistered-service"])
+        self.assertEqual((["unregistered-service"], []), (lacking, asked))
+
+
+class ReportMissingImagesTest(unittest.TestCase):
+    def report(self, cloud, env):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "nested" / "missing.A.json"
+            deploy.report_missing_images(cloud, {**env, "MISSING_IMAGES_FILE": str(path)})
+            return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_it_writes_what_the_laboratory_lacks(self):
+        cloud = deploy.Cloud(settings(), Path("."), runner=lambda *a, **k: None)
+        with mock.patch.object(deploy, "missing_images", return_value=["keycloak"]) as ask:
+            written = self.report(cloud, {"CANDIDATES": '["identity-service","keycloak"]'})
+        self.assertEqual(["keycloak"], written)
+        self.assertEqual((["identity-service", "keycloak"], False), ask.call_args.args[1:])
+
+    def test_when_ecr_cannot_be_asked_every_image_is_built(self):
+        cloud = deploy.Cloud(settings(), Path("."), runner=lambda *a, **k: None)
+        with mock.patch.object(deploy, "missing_images", side_effect=deploy.DeployError("denied")):
+            written = self.report(cloud, {
+                "CANDIDATES": '["identity-service","people-service","keycloak"]'})
+        self.assertEqual(["identity-service", "keycloak"], written)
+
+    def test_a_laboratory_that_is_off_answers_nothing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "missing.A.json"
+            env = {"ENTORNO": "qa", "CANDIDATES": '["keycloak"]', "MISSING_IMAGES_FILE": str(path)}
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(0, deploy.main(["images"]))
+            self.assertFalse(path.exists())
 
 
 class AccountTest(unittest.TestCase):
@@ -967,15 +1208,17 @@ class OrderTest(unittest.TestCase):
         "57-connectivity": BASTION,
         "66-identity-data": IDENTITY,
         "67-keycloak-data": KEYCLOAK,
+        "64-tenant-data": TENANT,
+        "63-audit-data": AUDIT,
         "60-platform": {"cluster_name": "cluster", "task_security_group_ids": Secrets(),
-                        "services": {"identity-service": {"name": "mp-stg-use1-identity-service"},
-                                     "keycloak": {"name": "mp-stg-use1-keycloak"}},
+                        "services": {name: {"name": f"mp-stg-use1-{name}"} for name in (
+                            "identity-service", "tenant-service", "audit-service", "keycloak")},
                         "alb": {"arn": "arn:alb", "dns_name": "alb.internal",
                                 "listener_arn": "arn:listener",
                                 "security_group_id": "sg-alb"}},
         "70-edge": PUBLIC,
-        "62-brokers": {"kafka_bootstrap_servers": "nlb.internal:9092",
-                       "kafka_security_group_id": "sg-kafka"},
+        "62-brokers": {"kafka_bootstrap_servers": KAFKA, "rabbitmq_address": "brokers.internal:5672",
+                       "nlb_security_group_id": "sg-brokers", "kafka_security_group_id": "sg-brokers"},
         "65-n8n": {},
         "68-backups": {},
         "80-modulo-c": {"rds_address": "rds.internal", "rds_port": 5432},
@@ -1001,7 +1244,8 @@ class OrderTest(unittest.TestCase):
                 case.variables[layer] = variables
                 case.options[layer] = options
                 outputs = case.OUTPUTS[layer]
-                if layer in ("66-identity-data", "67-keycloak-data", "65-n8n"):
+                if layer in ("63-audit-data", "64-tenant-data", "66-identity-data",
+                             "67-keycloak-data", "65-n8n"):
                     outputs = outputs | {"database_arn": f"arn:{layer}"}
                 return outputs
 
@@ -1011,7 +1255,7 @@ class OrderTest(unittest.TestCase):
         silenced = ["resolve_images", "running_images", "ensure_secrets", "ensure_web_bucket",
                     "replicate_secrets", "latest_backups",
                     "wait_for_bastion", "create_database_roles", "wait_for_services",
-                    "load_institution_state", "configure_console", "check_public_api",
+                    "check_institution_state", "configure_console", "check_public_api",
                     "check_module_c", "bastion_image", "verify_module_b_platform", "deploy_module_b"]
         with tempfile.TemporaryDirectory() as temp:
             package = Path(temp) / "package.zip"
@@ -1050,17 +1294,22 @@ class OrderTest(unittest.TestCase):
     def test_a_first_start_goes_twice_through_the_platform(self):
         self.assertEqual(
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
-             "60-platform", "70-edge", "60-platform +keycloak", "70-edge", "62-brokers", "65-n8n",
+             "64-tenant-data", "63-audit-data", "60-platform", "70-edge",
+             "60-platform +keycloak", "70-edge", "62-brokers", "60-platform +keycloak", "65-n8n",
              "80-modulo-c", "81-modulo-c-databases", "82-modulo-c-topics", "83-modulo-c-ecs"],
             self.applied())
+        services = self.variables["60-platform"]["services"]
+        self.assertEqual(KAFKA, services["audit-service"]["environment"]["AUD_KAFKA_BOOTSTRAP_SERVERS"])
+        self.assertEqual("brokers.internal",
+                         services["identity-service"]["environment"]["IDN_RABBITMQ_HOST"])
 
     def test_module_c_follows_the_brokers_and_reaches_them_through_the_tunnel(self):
         self.applied()
         self.assertTrue(self.options["81-modulo-c-databases"]["network_host"])
         self.assertTrue(self.options["82-modulo-c-topics"]["network_host"])
-        self.assertEqual({"nlb.internal": "127.0.0.1"},
+        self.assertEqual({"kafka.internal": "127.0.0.1"},
                          self.options["82-modulo-c-topics"]["hosts"])
-        self.assertEqual("nlb.internal:9092", self.variables["82-modulo-c-topics"]
+        self.assertEqual(KAFKA, self.variables["82-modulo-c-topics"]
                          ["kafka_bootstrap_brokers"])
         self.assertEqual(15432, self.variables["81-modulo-c-databases"]["database_port"])
         self.assertEqual(["AUL", "ATT"], self.variables["83-modulo-c-ecs"]["enabled_services"])
@@ -1078,21 +1327,29 @@ class OrderTest(unittest.TestCase):
         applied = self.applied(environment=settings("prod"))
         self.assertNotIn("80-modulo-c", applied)
         self.assertEqual("68-backups", applied[-1])
-        self.assertEqual(["arn:66-identity-data", "arn:67-keycloak-data", "arn:65-n8n"],
+        self.assertEqual(["arn:66-identity-data", "arn:67-keycloak-data", "arn:65-n8n",
+                          "arn:64-tenant-data", "arn:63-audit-data"],
                          self.variables["68-backups"]["database_arns"])
         self.assertEqual("us-west-2", self.variables["68-backups"]["copy_region"])
         self.fakes["replicate_secrets"].assert_called_once()
         self.assertNotIn("database_snapshot_identifier", self.variables["66-identity-data"])
+
+    def test_n8n_gets_the_way_to_the_brokers(self):
+        self.applied()
+        self.assertEqual("sg-brokers", self.variables["65-n8n"]["broker_security_group_id"])
 
     def test_a_recovery_creates_the_databases_from_their_copies(self):
         applied = self.applied(environment=regional("prod", "us-west-2"), restore=True)
         # The fake never gives the password of the administrator, so each database is applied twice.
         self.assertEqual(2, applied.count("66-identity-data"))
         self.assertEqual(
-            ["arn:copy:identity", "arn:copy:keycloak", "arn:copy:n8n"],
+            ["arn:copy:identity", "arn:copy:keycloak", "arn:copy:n8n", "arn:copy:tenant",
+             "arn:copy:audit"],
             [self.variables["66-identity-data"]["database_snapshot_identifier"],
              self.variables["67-keycloak-data"]["database_snapshot_identifier"],
-             self.variables["65-n8n"]["db_snapshot_identifier"]])
+             self.variables["65-n8n"]["db_snapshot_identifier"],
+             self.variables["64-tenant-data"]["database_snapshot_identifier"],
+             self.variables["63-audit-data"]["database_snapshot_identifier"]])
         self.fakes["replicate_secrets"].assert_not_called()
         self.assertNotIn("copy_region", self.variables["68-backups"])
         self.assertTrue(self.fakes["configure_console"].call_args.args[-1].endswith(
@@ -1101,9 +1358,10 @@ class OrderTest(unittest.TestCase):
     def test_later_runs_never_remove_keycloak_on_the_way(self):
         self.assertEqual(
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
-             "60-platform +keycloak", "70-edge", "62-brokers", "65-n8n",
-             "80-modulo-c", "81-modulo-c-databases", "82-modulo-c-topics", "83-modulo-c-ecs"],
-            self.applied(already=("60-platform", "70-edge")))
+             "64-tenant-data", "63-audit-data", "60-platform +keycloak", "70-edge", "62-brokers",
+             "65-n8n", "80-modulo-c", "81-modulo-c-databases", "82-modulo-c-topics",
+             "83-modulo-c-ecs"],
+            self.applied(already=("60-platform", "70-edge", "62-brokers")))
 
 
 class ConsoleTest(unittest.TestCase):

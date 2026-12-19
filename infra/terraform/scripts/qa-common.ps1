@@ -15,6 +15,20 @@ $SecretNames = @{
     Authorizer        = "$SecretPrefix/api-authorizer"
 }
 
+# Names of the secrets of tenant-service.
+$TenantSecretNames = @{
+    AppPassword       = "$SecretPrefix/tenant-service/db-app-password"
+    MigrationPassword = "$SecretPrefix/tenant-service/db-migration-password"
+}
+
+# Names of the secrets of audit-service.
+$AuditSecretNames = @{
+    AppPassword       = "$SecretPrefix/audit-service/db-app-password"
+    MigrationPassword = "$SecretPrefix/audit-service/db-migration-password"
+    SigningKey        = "$SecretPrefix/audit-service/signing-key"
+    PublicKey         = "$SecretPrefix/audit-service/signing-public-key"
+}
+
 # Names of the secrets of Keycloak.
 $KeycloakSecretNames = @{
     DatabasePassword      = "$SecretPrefix/keycloak/db-password"

@@ -38,6 +38,21 @@ variable "services" {
   }))
 }
 
+variable "otel" {
+  description = "Starts the OpenTelemetry agent of the listed services; null leaves them unchanged."
+  type = object({
+    collector_endpoint = string
+    environment        = string
+    # Service name => module it belongs to (a, b, c or plataforma).
+    services = map(string)
+  })
+  default = null
+  validation {
+    condition     = var.otel == null ? true : alltrue([for name in keys(var.otel.services) : contains(keys(var.services), name)])
+    error_message = "Every service that sends telemetry must be a configured ECS service."
+  }
+}
+
 variable "alb" {
   description = "Optional internal ALB routes; null leaves the current ECS services unchanged."
   type = object({

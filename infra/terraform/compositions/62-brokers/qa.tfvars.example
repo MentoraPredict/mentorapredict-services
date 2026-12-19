@@ -11,7 +11,9 @@ execution_role_arn     = "arn:aws:iam::ACCOUNT:role/LabRole"        # same role 
 
 # 60-platform: task_security_group_ids. Only these services can connect.
 client_security_group_ids = {
-  # identity = "sg-REPLACE"
+  # identity-service = "sg-REPLACE"
+  # tenant-service   = "sg-REPLACE"
+  # audit-service    = "sg-REPLACE"
 }
 
 # ARNs only. Never write a secret value in this file. Without them RabbitMQ has no remote user.

@@ -31,7 +31,7 @@ valkey_security_group_id = "<66-identity-data: valkey_security_group_id>"
 identity_issuer          = "https://identity.qa.mentorapredict.internal"
 
 usage_plans = {
-  installation = { rate_limit = 20, burst_limit = 40 }
+  installation = { rate_limit = 500, burst_limit = 1000 }
 }
 
 # The two lines that scripts/qa-identity-secrets.ps1 prints.

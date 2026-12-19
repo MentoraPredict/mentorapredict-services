@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+scrape_configs:
+  # The metrics of every service arrive through the collector, with their own service_name.
+  - job_name: otel-collector
+    honor_labels: true
+    static_configs:
+      - targets: [otel-collector:8889]

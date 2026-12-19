@@ -1,7 +1,8 @@
 locals {
-  port        = 5678
-  db_name     = "n8n"
-  db_username = "n8n"
+  port          = 5678
+  db_name       = "n8n"
+  db_username   = "n8n"
+  rabbitmq_port = 5672
 }
 
 # --- Network ------------------------------------------------------------------------------------
@@ -42,6 +43,26 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
+}
+
+# RabbitMQ, the only broker the flows use. The security group is the one of the internal load
+# balancer of 62-brokers; without it n8n starts with no access to any broker.
+resource "aws_vpc_security_group_egress_rule" "rabbitmq" {
+  count                        = var.broker_security_group_id == null ? 0 : 1
+  security_group_id            = aws_security_group.task.id
+  referenced_security_group_id = var.broker_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = local.rabbitmq_port
+  to_port                      = local.rabbitmq_port
+}
+
+resource "aws_vpc_security_group_ingress_rule" "rabbitmq" {
+  count                        = var.broker_security_group_id == null ? 0 : 1
+  security_group_id            = var.broker_security_group_id
+  referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = local.rabbitmq_port
+  to_port                      = local.rabbitmq_port
 }
 
 resource "aws_vpc_security_group_egress_rule" "database" {
@@ -207,6 +228,8 @@ resource "aws_ecs_service" "this" {
   depends_on = [
     aws_vpc_security_group_egress_rule.https,
     aws_vpc_security_group_egress_rule.database,
+    aws_vpc_security_group_egress_rule.rabbitmq,
+    aws_vpc_security_group_ingress_rule.rabbitmq,
     aws_vpc_security_group_ingress_rule.database,
   ]
 }
