@@ -4,7 +4,7 @@ The workflow `CD` (`workflows/cd.yml`) creates and updates the environments in A
 
 | When | What it does |
 | --- | --- |
-| A merge into `qa` | Builds, scans and publishes the images, and creates or updates the whole QA of each laboratory that allows it |
+| A merge into `qa` | Builds, scans and publishes the images that some laboratory does not have yet for that code (it asks ECR first), and creates or updates the whole QA of each laboratory that allows it |
 | A merge into `main` | Waits for an approval, then creates or updates production with the images that QA published |
 
 The web is published by the `cd.yml` of `mentorapredict-clients`.

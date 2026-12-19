@@ -473,7 +473,7 @@ One workflow, `.github/workflows/ci.yml`, verifies the services of every module 
 | Anything whose effect cannot be determined, such as a removed service or a catalog entry that nobody or `build-logic` uses | Everything |
 | A `README.md` | Nothing |
 
-Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images are another matter: `cd.yml` builds all of them on every push to `qa`.
+Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images are another matter: on every push to `qa`, `cd.yml` asks the ECR of each laboratory and builds the images that any of them does not have for that code (all of them in a new laboratory).
 
 The jobs run in this order. Unit and functional tests run in parallel after the static analysis, and the image check goes last: it does not start when an earlier job fails.
 
