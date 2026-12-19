@@ -943,6 +943,95 @@ class ImagesTest(unittest.TestCase):
             self.DETAILS, "keycloak", matches=lambda *_: False))
 
 
+class MissingImagesTest(unittest.TestCase):
+    """The CD builds only the images that a laboratory does not have for this code."""
+
+    def cloud(self, repositories):
+        """A cloud whose ECR holds `repositories`: service -> list of image details, or None."""
+        cloud = deploy.Cloud(settings(), Path("."), runner=lambda *a, **k: None)
+        asked = []
+
+        def find(*args):
+            asked.append(args[args.index("--repository-name") + 1])
+            details = repositories.get(args[args.index("--repository-name") + 1])
+            return None if details is None else json.dumps({"imageDetails": details})
+
+        cloud.find = find
+        cloud.asked = asked
+        return cloud
+
+    def image(self, commit="aaaaaaa"):
+        return [{"imageDigest": "sha256:1", "imagePushedAt": "2026-01-01",
+                 "imageTags": [f"sha-{commit}"]}]
+
+    def missing(self, repositories, candidates, module_b=False, same=True):
+        cloud = self.cloud(repositories)
+        lacking = deploy.missing_images(cloud, candidates, module_b, matches=lambda *_: same)
+        return lacking, cloud.asked
+
+    def test_an_image_of_this_code_is_not_built_again(self):
+        lacking, _ = self.missing({"identity-service": self.image()}, ["identity-service"])
+        self.assertEqual([], lacking)
+
+    def test_an_image_of_other_code_is_built(self):
+        lacking, _ = self.missing({"identity-service": self.image()}, ["identity-service"],
+                                  same=False)
+        self.assertEqual(["identity-service"], lacking)
+
+    def test_a_repository_that_does_not_exist_yet_is_built(self):
+        lacking, _ = self.missing({}, ["identity-service", "keycloak"])
+        self.assertEqual(["identity-service", "keycloak"], lacking)
+
+    def test_a_repository_without_images_is_built(self):
+        lacking, _ = self.missing({"eureka-server": []}, ["eureka-server"])
+        self.assertEqual(["eureka-server"], lacking)
+
+    def test_only_the_missing_ones_are_reported(self):
+        lacking, _ = self.missing({"identity-service": self.image(), "keycloak": []},
+                                  ["identity-service", "keycloak"])
+        self.assertEqual(["keycloak"], lacking)
+
+    def test_module_b_is_not_asked_for_while_it_is_off_in_the_laboratory(self):
+        lacking, asked = self.missing({}, ["people-service", "identity-service"])
+        self.assertEqual((["identity-service"], ["identity-service"]), (lacking, asked))
+        lacking, _ = self.missing({}, ["people-service"], module_b=True)
+        self.assertEqual(["people-service"], lacking)
+
+    def test_a_service_whose_sources_are_unknown_is_built(self):
+        lacking, asked = self.missing({}, ["unregistered-service"])
+        self.assertEqual((["unregistered-service"], []), (lacking, asked))
+
+
+class ReportMissingImagesTest(unittest.TestCase):
+    def report(self, cloud, env):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "nested" / "missing.A.json"
+            deploy.report_missing_images(cloud, {**env, "MISSING_IMAGES_FILE": str(path)})
+            return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_it_writes_what_the_laboratory_lacks(self):
+        cloud = deploy.Cloud(settings(), Path("."), runner=lambda *a, **k: None)
+        with mock.patch.object(deploy, "missing_images", return_value=["keycloak"]) as ask:
+            written = self.report(cloud, {"CANDIDATES": '["identity-service","keycloak"]'})
+        self.assertEqual(["keycloak"], written)
+        self.assertEqual((["identity-service", "keycloak"], False), ask.call_args.args[1:])
+
+    def test_when_ecr_cannot_be_asked_every_image_is_built(self):
+        cloud = deploy.Cloud(settings(), Path("."), runner=lambda *a, **k: None)
+        with mock.patch.object(deploy, "missing_images", side_effect=deploy.DeployError("denied")):
+            written = self.report(cloud, {
+                "CANDIDATES": '["identity-service","people-service","keycloak"]'})
+        self.assertEqual(["identity-service", "keycloak"], written)
+
+    def test_a_laboratory_that_is_off_answers_nothing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "missing.A.json"
+            env = {"ENTORNO": "qa", "CANDIDATES": '["keycloak"]', "MISSING_IMAGES_FILE": str(path)}
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(0, deploy.main(["images"]))
+            self.assertFalse(path.exists())
+
+
 class AccountTest(unittest.TestCase):
     def cloud(self, answer):
         return deploy.Cloud(settings(), Path("."), runner=lambda *a, **k: answer)
