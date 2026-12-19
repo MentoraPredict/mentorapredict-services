@@ -35,6 +35,26 @@ def compose_service(config: dict, service: str) -> tuple[str, int]:
     return image, int(ports[0]["target"])
 
 
+def dependencies_to_build(config: dict, service: str, present) -> list[str]:
+    """Dependencies of the service, direct or not, that Compose builds and whose image is missing.
+
+    The image under test is the one of the build; the others (Eureka, for example) are only
+    dependencies, and `up --no-build` would fail on them if nobody built them first.
+    """
+    services = config.get("services", {})
+    pending, seen, missing = [service], {service}, []
+    while pending:
+        for name in services.get(pending.pop(), {}).get("depends_on") or {}:
+            if name in seen:
+                continue
+            seen.add(name)
+            pending.append(name)
+            definition = services.get(name, {})
+            if definition.get("build") and not present(definition.get("image", "")):
+                missing.append(name)
+    return missing
+
+
 def is_ready(url: str) -> bool:
     try:
         with urllib.request.urlopen(url, timeout=5) as response:
@@ -74,12 +94,19 @@ def smoke_test(service: str, archive: Path | None, timeout: float) -> None:
     # Every profile: an optional service must be found, and also removed at the end.
     compose = ["docker", "compose", "--project-name", f"smoke-{service}", "--file", "compose.yml",
                "--profile", "*"]
-    image, port = compose_service(json.loads(output(*compose, "config", "--format", "json")),
-                                  service)
+    config = json.loads(output(*compose, "config", "--format", "json"))
+    image, port = compose_service(config, service)
     if archive:
         load_archive(archive, image)
     # Never test an image that Compose would build or download instead.
     subprocess.check_call(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL)
+    missing = dependencies_to_build(
+        config, service, lambda name: bool(name) and subprocess.call(
+            ["docker", "image", "inspect", name],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0)
+    if missing:
+        print(f"Building the dependencies without an image: {', '.join(missing)}.")
+        subprocess.check_call([*compose, "build", *missing])
     try:
         subprocess.check_call([*compose, "up", "--detach", "--no-build", service])
         address = output(*compose, "port", service, str(port))
