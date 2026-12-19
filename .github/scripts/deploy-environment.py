@@ -1551,7 +1551,9 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
                                    bastion["security_group_id"])
 
     step(8, "waiting for the services to be stable, up to 15 minutes")
-    expected = {name: images[name] for name in ("identity-service", "keycloak")}
+    # The ECS services carry the prefix of the environment; the images are named by container.
+    expected = {cluster["services"][name]["name"]: images[name]
+                for name in ("identity-service", "keycloak")}
     expected.update({module_c["ecs_service_names"][service["service"]]: images[service["service"]]
                      for service in layers.MODULE_C.values()} if module_c else {})
     wait_for_services(cloud, cluster["cluster_name"], expected)

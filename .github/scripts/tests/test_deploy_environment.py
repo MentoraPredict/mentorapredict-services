@@ -968,6 +968,8 @@ class OrderTest(unittest.TestCase):
         "66-identity-data": IDENTITY,
         "67-keycloak-data": KEYCLOAK,
         "60-platform": {"cluster_name": "cluster", "task_security_group_ids": Secrets(),
+                        "services": {"identity-service": {"name": "mp-stg-use1-identity-service"},
+                                     "keycloak": {"name": "mp-stg-use1-keycloak"}},
                         "alb": {"arn": "arn:alb", "dns_name": "alb.internal",
                                 "listener_arn": "arn:listener",
                                 "security_group_id": "sg-alb"}},
