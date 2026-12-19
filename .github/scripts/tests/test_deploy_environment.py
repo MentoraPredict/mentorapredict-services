@@ -563,7 +563,7 @@ class LayersTest(unittest.TestCase):
         # The guide fills 60-platform from this file: a variable added to one must reach the other.
         example = (deploy.TERRAFORM_ROOT / "compositions/60-platform/qa.tfvars.example").read_text(
             encoding="utf-8")
-        written = set(re.findall(r"^\s+((?:IDN|DB|KC|MENTORA|SPRING)_[A-Z_]+)\s*=", example, re.M))
+        written = set(re.findall(r"^\s+((?:IDN|DB|KC|MENTORA|SPRING|EUREKA)_[A-Z_]+)\s*=", example, re.M))
         services = platform(PUBLIC)["services"]
         generated = {name for service in services.values()
                      for group in ("environment", "secrets") for name in service[group]}
@@ -650,6 +650,27 @@ class LoadTestAccountTest(unittest.TestCase):
             with self.subTest(name=name):
                 environment = self.identity(name, Secrets())["environment"]
                 self.assertNotIn("IDN_LOAD_TEST_USERNAME", environment)
+
+
+class EurekaOffTest(unittest.TestCase):
+    """libs/discovery registers every service in Eureka at localhost unless told otherwise."""
+
+    def test_identity_does_not_look_for_a_registry_that_this_layer_does_not_have(self):
+        for name in ("qa", "prod"):
+            with self.subTest(name=name):
+                service = layers.identity_service(settings(name), "image", IDENTITY, Secrets())
+                self.assertEqual("false", service["environment"]["EUREKA_ENABLED"])
+
+    def test_module_c_does_not_look_for_a_registry_that_this_layer_does_not_have(self):
+        net = {"vpc_id": "vpc", "vpc_cidr_block": "10.0.0.0/16",
+               "subnet_ids_by_tier": {"aplicacion": ["subnet-a", "subnet-b"]}}
+        cluster = {"cluster_name": "cluster", "cluster_arn": "arn:cluster",
+                   "alb": {"dns_name": "alb.internal", "listener_arn": "arn:listener",
+                           "security_group_id": "sg-alb"}}
+        kafka = {"kafka_bootstrap_servers": "kafka:9092", "kafka_security_group_id": "sg-kafka"}
+        images = {service["service"]: "image" for service in layers.MODULE_C.values()}
+        config = layers.module_c_ecs(settings("qa"), net, cluster, kafka, images)
+        self.assertEqual("false", config["common_environment"]["EUREKA_ENABLED"])
 
 
 class FakeCloud:
