@@ -4,7 +4,7 @@ The workflow `CD` (`workflows/cd.yml`) creates and updates the environments in A
 
 | When | What it does |
 | --- | --- |
-| A merge into `qa` | Builds, scans and publishes the images, and creates or updates the whole QA of each laboratory that allows it |
+| A merge into `qa` | Builds, scans and publishes the images that some laboratory does not have yet for that code (it asks ECR first), and creates or updates the whole QA of each laboratory that allows it |
 | A merge into `main` | Waits for an approval, then creates or updates production with the images that QA published |
 
 The web is published by the `cd.yml` of `mentorapredict-clients`.
@@ -17,12 +17,15 @@ In this order, one Terraform state per layer, the same layers as the
 [manual guide of QA](../infra/guides/qa-first-start.md):
 
 1. The state bucket and its KMS key, and the image repositories.
-2. Network, bastion, the databases of `identity-service` and Keycloak, and Valkey.
+2. Network, bastion, the databases of `identity-service`, Keycloak, `tenant-service` and
+   `audit-service`, and Valkey.
 3. Secrets, API key, bucket of the web and database roles.
-4. `identity-service`, Keycloak, the internal ALB, API Gateway and the authorizer.
-5. Kafka, RabbitMQ, Eureka and `n8n`. Production runs three nodes of each broker.
-6. The state of the institution and the address of the Keycloak console, and a check that the API and
-   the sign-in answer.
+4. `identity-service`, Keycloak, `tenant-service`, `audit-service`, the internal ALB, API Gateway
+   and the authorizer.
+5. Kafka, RabbitMQ, Eureka and `n8n`. Production runs three nodes of each broker. The first time,
+   the services are applied again with the address of Kafka, which turns their events on.
+6. A check that `tenant-service` wrote the state of the institution, the address of the Keycloak
+   console, and a check that the API and the sign-in answer.
 7. Only in production, the [backups of the databases](../infra/terraform/compositions/68-backups/README.md)
    with their copy in `us-west-2`. The images and the secrets are replicated there too.
 
@@ -49,7 +52,7 @@ In the GitHub environment `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, besides what
 | `TF_STATE_BUCKET` | Variable, optional | Default `mentora-qa-state-<account>-<region>` |
 | `WEB_BUCKET` | Variable, optional | Default `mentora-qa-web-<account>-<region>` |
 | `COST_CENTER` | Variable, optional | Budget code of the tags. Default `academico` |
-| `LOAD_PASSWORD` | Secret, optional | Password of `pruebascarga`, the account of the load tests, which `identity-service` creates. 12 to 128 characters. See [tests/load](../tests/load/README.md#in-github-actions) |
+| `LOAD_PASSWORD` | Secret | Password of `pruebascarga`, the account of the load tests, which `identity-service` creates. 12 to 128 characters. The job `6. Pruebas de carga` runs after each deployment and is red when no laboratory could be tested, so set it before the merge. See [tests/load](../tests/load/README.md#in-github-actions) |
 
 `PERMITIR_DESPLIEGUE_AWS` must be `true`. Then, **before each merge**: start the laboratory and
 update the three credentials of its session in the environment. A laboratory that is off, or whose

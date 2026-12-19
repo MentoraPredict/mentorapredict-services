@@ -164,6 +164,37 @@ def read_load(root: Path) -> dict | None:
     return {**total, **worst, "laboratories": len(measures)}
 
 
+def read_module_b(root: Path) -> dict:
+    """Combine only fixed, sanitized per-operation metrics without exposing tags or IDs."""
+    result = {}
+    for path in sorted(root.rglob("summary.json")) if root.is_dir() else []:
+        try:
+            metrics = json.loads(path.read_text(encoding="utf-8")).get("metrics", {})
+        except (ValueError, OSError):
+            continue
+        for operation in ("query", "list", "isolation", "aca_periods", "aca_structure", "aca_pagination"):
+            suffix = "{operation:" + operation + "}"
+            count = metrics.get("peo_samples" + suffix, {}).get("count")
+            latency = metrics.get("peo_end_to_end_ms" + suffix, {})
+            if not isinstance(count, (int, float)) or not isinstance(latency, dict):
+                continue
+            row = result.setdefault(operation, {"count": 0, "rate": 0, "has_rate": False, "error": None, "med": None, "p95": None, "p99": None})
+            row["count"] += count
+            rate = metrics.get("peo_samples" + suffix, {}).get("rate")
+            if isinstance(rate, (int, float)):
+                row["rate"] += rate
+                row["has_rate"] = True
+            errors = metrics.get("peo_http_5xx" + suffix, {})
+            error = errors.get("rate", errors.get("value")) if isinstance(errors, dict) else None
+            if isinstance(error, (int, float)):
+                row["error"] = max(row["error"], error) if row["error"] is not None else error
+            for field in ("med", "p95", "p99"):
+                key = {"med": "med", "p95": "p(95)", "p99": "p(99)"}[field]
+                value = latency.get(key)
+                if isinstance(value, (int, float)):
+                    row[field] = max(row[field], value) if row[field] is not None else value
+    return result
+
 def measures_of(summary: dict) -> dict:
     metrics = summary.get("metrics", {})
 
@@ -191,14 +222,25 @@ def skip_reason(job: str, env: dict) -> str:
     return "el cambio no le afecta"
 
 
+# What the analysis answered when it does not block: the job succeeds and this says what happened.
+SAST_STATES = {"": "⚪ Sin análisis: ningún ambiente tiene SONAR_ENABLED",
+               "gate": "⚠️ Quality gate no superado (no bloquea)",
+               "down": "⚠️ Sin analizar: falta configuración o el servidor no responde (no bloquea)",
+               "error": "⚠️ El análisis no llegó al servidor (no bloquea)"}
+
+
 def state(job: str, env: dict) -> str:
     result = env.get(job, "")
-    if job == "CARGA" and not result:
+    if job in ("CARGA", "SAST") and not result:
         return "⚪ Todavía no está en el CI de esta rama"
     if result == "skipped":
         if job == "CARGA":
             return "⚪ Omitido: solo en PR a qa o main, o si se pide"
+        if job == "SAST":
+            return "⚪ Omitido: solo en PR a qa o main y con CI_SONARQUBE"
         return f"⚪ Omitido: {skip_reason(job, env)}"
+    if job == "SAST" and result == "success":
+        return SAST_STATES.get(env.get("SAST_ESTADO", ""), STATES["success"])
     return STATES.get(result, "⚪ Sin resultado")
 
 
@@ -223,12 +265,13 @@ JOBS = [("CAMBIOS", "1. Detectar cambios"), ("ESTATICO", "2. Análisis estático
         ("UNITARIAS", "3. Pruebas unitarias"), ("FUNCIONALES", "4. Pruebas funcionales"),
         ("IMAGEN", "5. Comprobar imagen"), ("SECRETOS", "6. Escaneo de secretos"),
         ("TERRAFORM", "7. Terraform"), ("OPENAPI", "8. Contratos OpenAPI"),
-        ("CARGA", "9. Pruebas de carga")]
+        ("CARGA", "9. Pruebas de carga"), ("SAST", "10. Análisis SAST")]
 
 
 def report(results: Path, load_folder: Path, env: dict) -> str:
     modules, architecture, coverage, failures = read_results(results)
     load = read_load(load_folder)
+    module_b = read_module_b(load_folder)
     broken = [label for job, label in JOBS if env.get(job) in ("failure", "cancelled")]
     lines = ["## Resumen de CI", "",
              f"**❌ Con fallos:** {', '.join(broken)}." if broken else "**✅ Ningún trabajo falló.**", "",
@@ -245,7 +288,10 @@ def report(results: Path, load_folder: Path, env: dict) -> str:
     checks = None
     if load:
         checks = {**counts(), "tests": load["passes"] + load["fails"], "failed": load["fails"]}
-    lines.append(count_row("Carga (k6, verificaciones)", state("CARGA", env), checks, time=False))
+    load_state = state("CARGA", env)
+    if not load and env.get("ALLOW_EMPTY_QA_PR") == "true" and env.get("CARGA") == "success":
+        load_state = "\u26aa No ejecutado: QA sin configurar"
+    lines.append(count_row("Carga (k6, verificaciones)", load_state, checks, time=False))
     lines.append("| Extremo a extremo | ⚪ Todavía no hay una suite | – | – | – | – | – |")
 
     detail = [(kind, part) for kind in LABELS for _, part in sorted(modules.get(kind, {}).items())]
@@ -278,6 +324,12 @@ def report(results: Path, load_folder: Path, env: dict) -> str:
                   f"| Duración p95 | {shown(load['p95'], '{:.0f} ms')} |",
                   f"| Duración p99 | {shown(load['p99'], '{:.0f} ms')} |",
                   f"| Iteraciones descartadas | {shown(load['dropped'], '{:.0f}')} |"]
+    if module_b:
+        lines += ["", "### Modulo B (sumas y peores percentiles por laboratorio)", "", "| Operacion | Muestras | req/s | p50 ms | p95 ms | p99 ms | 5xx % |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+        for name, data in sorted(module_b.items()):
+            def show(value):
+                return "n/d" if value is None else f"{value:.1f}"
+            lines.append(f"| {name} | {data['count']:.0f} | {show(data['rate'] if data['has_rate'] else None)} | {show(data['med'])} | {show(data['p95'])} | {show(data['p99'])} | {show(data['error'] * 100 if data['error'] is not None else None)} |")
     elif env.get("CARGA") == "failure":
         lines += ["", "La carga no dejó mediciones: el entorno no está listo o k6 no arrancó. "
                       "El motivo está en el resumen del trabajo 9."]

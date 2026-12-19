@@ -2,10 +2,9 @@
 // thresholds use to look at each route on its own.
 import http from 'k6/http';
 import { BASE_URL, credentials } from './config.js';
+import { sessionState } from './session-state.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
-// A token is renewed this long before it expires.
-const MARGIN_MS = 60 * 1000;
 
 export function post(path, body, endpoint) {
   return http.post(`${BASE_URL}${path}`, JSON.stringify(body), { headers: JSON_HEADERS, tags: { endpoint } });
@@ -64,13 +63,7 @@ export function assertSignIn(methodId) {
 let session = null;
 
 function store(response) {
-  const body = response.json();
-  session = {
-    accessToken: body.accessToken,
-    refreshToken: body.refreshToken,
-    renewAt: Date.parse(body.expiresAt) - MARGIN_MS,
-    refreshExpiresAt: Date.parse(body.refreshExpiresAt) - MARGIN_MS,
-  };
+  session = sessionState(response.json());
 }
 
 export function accessToken(methodId) {
