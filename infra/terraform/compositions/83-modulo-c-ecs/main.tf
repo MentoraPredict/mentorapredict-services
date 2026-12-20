@@ -57,6 +57,36 @@ locals {
     for code, service in module.catalog.services : code => service
     if contains(var.enabled_services, code)
   }
+  # Learner Lab denies servicediscovery:CreateHttpNamespace. Without Service Connect, the
+  # dependencies that use an extra port (classroom-service to attendance-service over gRPC) go
+  # through an internal C-owned NLB.
+  nlb_extra_ports = {
+    for item in flatten([
+      for code, service in local.enabled_catalog : [
+        for extra in var.service_profiles[code].extra_ports : {
+          service_name = service.name
+          name         = extra.name
+          port         = extra.port
+        }
+      ]
+    ]) : "${item.service_name}-${item.name}" => item
+    if !var.service_connect_enabled && contains(flatten(values(var.service_dependencies)), item.service_name)
+  }
+  nlb_dependency_ports = {
+    for pair in flatten(flatten([
+      for source, destinations in var.service_dependencies : [
+        for destination in destinations : [
+          for item in [for value in values(local.nlb_extra_ports) : value if value.service_name == destination] : {
+            key         = format("%s-%s-%s", source, destination, item.name)
+            source      = source
+            destination = destination
+            port        = item.port
+          }
+        ]
+      ]
+    ])) : pair.key => pair
+  }
+  nlb_enabled = !var.service_connect_enabled && length(local.nlb_extra_ports) > 0
   ecs_services = {
     for code, service in local.enabled_catalog : service.name => {
       service_code   = code
@@ -106,7 +136,8 @@ locals {
           SPRING_KAFKA_PROPERTIES_SASL_CLIENT_CALLBACK_HANDLER_CLASS = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class" : ""
         } : {},
         var.common_environment,
-        try(var.service_profiles[code].environment, {})
+        try(var.service_profiles[code].environment, {}),
+        try(local.nlb_environment[service.name], {})
       )
       secrets = merge(
         {
@@ -171,6 +202,22 @@ locals {
     "classroom-service" = aws_lb_target_group.aul[0].arn
   }
   target_group_arns = merge(var.target_group_arns, local.aul_target_groups)
+  nlb_environment = local.nlb_enabled ? {
+    "classroom-service" = {
+      ATT_GRPC_HOST = aws_lb.modulo_c[0].dns_name
+    }
+  } : {}
+  nlb_service_target_groups = {
+    for service_name in distinct([for item in values(local.nlb_extra_ports) : item.service_name]) :
+    service_name => [
+      for key, item in local.nlb_extra_ports :
+      {
+        target_group_arn = aws_lb_target_group.extra[key].arn
+        container_port   = item.port
+      }
+      if item.service_name == service_name
+    ]
+  }
 }
 
 resource "aws_lb_target_group" "aul" {
@@ -223,6 +270,96 @@ resource "aws_lb_listener_rule" "aul_attendance" {
   }
 }
 
+resource "aws_security_group" "modulo_c_nlb" {
+  count       = local.nlb_enabled ? 1 : 0
+  name        = format("%s-modulo-c-nlb", module.tags.name_prefix)
+  description = "Internal NLB for Module C service-to-service calls."
+  vpc_id      = var.vpc_id
+  # No inline egress: the separate egress rules below are authoritative for this group.
+  tags = module.tags.tags
+}
+
+resource "aws_lb" "modulo_c" {
+  count                            = local.nlb_enabled ? 1 : 0
+  name_prefix                      = "mp-cnl"
+  internal                         = true
+  load_balancer_type               = "network"
+  security_groups                  = [aws_security_group.modulo_c_nlb[0].id]
+  subnets                          = var.private_subnet_ids
+  enable_cross_zone_load_balancing = true
+  tags                             = module.tags.tags
+}
+
+resource "aws_lb_target_group" "extra" {
+  for_each             = local.nlb_extra_ports
+  name_prefix          = "mp-cxt"
+  port                 = each.value.port
+  protocol             = "TCP"
+  target_type          = "ip"
+  vpc_id               = var.vpc_id
+  preserve_client_ip   = false
+  deregistration_delay = 30
+  health_check {
+    protocol = "TCP"
+  }
+  lifecycle {
+    create_before_destroy = true
+  }
+  depends_on = [aws_lb.modulo_c]
+  tags       = module.tags.tags
+}
+
+resource "aws_lb_listener" "extra" {
+  for_each          = local.nlb_extra_ports
+  load_balancer_arn = aws_lb.modulo_c[0].arn
+  port              = each.value.port
+  protocol          = "TCP"
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.extra[each.key].arn
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "nlb_from_source" {
+  for_each                     = local.nlb_dependency_ports
+  security_group_id            = aws_security_group.modulo_c_nlb[0].id
+  referenced_security_group_id = module.ecs.task_security_group_ids[each.value.source]
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  description                  = format("Allow %s to reach the Module C NLB for %s.", each.value.source, each.value.destination)
+}
+
+resource "aws_vpc_security_group_egress_rule" "source_to_nlb" {
+  for_each                     = local.nlb_dependency_ports
+  security_group_id            = module.ecs.task_security_group_ids[each.value.source]
+  referenced_security_group_id = aws_security_group.modulo_c_nlb[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  description                  = format("Allow %s to reach the Module C NLB for %s.", each.value.source, each.value.destination)
+}
+
+resource "aws_vpc_security_group_ingress_rule" "nlb_to_destination" {
+  for_each                     = local.nlb_dependency_ports
+  security_group_id            = module.ecs.task_security_group_ids[each.value.destination]
+  referenced_security_group_id = aws_security_group.modulo_c_nlb[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  description                  = format("Allow the Module C NLB to reach %s for %s.", each.value.destination, each.value.source)
+}
+
+resource "aws_vpc_security_group_egress_rule" "nlb_to_destination" {
+  for_each                     = local.nlb_dependency_ports
+  security_group_id            = aws_security_group.modulo_c_nlb[0].id
+  referenced_security_group_id = module.ecs.task_security_group_ids[each.value.destination]
+  ip_protocol                  = "tcp"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  description                  = format("Allow the Module C NLB to reach %s for %s.", each.value.destination, each.value.source)
+}
+
 module "ecs" {
   source                          = "../../modules/modulo-c-ecs"
   name_prefix                     = module.tags.name_prefix
@@ -243,7 +380,9 @@ module "ecs" {
   alb_security_group_id           = var.alb_security_group_id
   alb_port                        = var.alb_port
   target_group_arns               = local.target_group_arns
+  extra_target_groups             = local.nlb_service_target_groups
   service_dependencies            = var.service_dependencies
+  service_connect_enabled         = var.service_connect_enabled
   log_retention_days              = var.log_retention_days
   log_kms_key_arn                 = var.log_kms_key_arn
   alarm_topic_arn                 = var.alarm_topic_arn
