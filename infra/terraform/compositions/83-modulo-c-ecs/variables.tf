@@ -121,6 +121,11 @@ variable "service_dependencies" {
   type    = map(list(string))
   default = {}
 }
+variable "service_connect_enabled" {
+  description = "Use the C-owned AWS Cloud Map namespace and ECS Service Connect. Disable it in Learner Lab, which denies servicediscovery:CreateHttpNamespace; an internal NLB then carries extra-port dependencies."
+  type        = bool
+  default     = false
+}
 variable "log_retention_days" {
   type    = number
   default = 30

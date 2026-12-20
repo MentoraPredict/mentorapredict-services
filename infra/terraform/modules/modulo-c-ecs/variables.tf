@@ -79,6 +79,14 @@ variable "service_dependencies" {
   type        = map(list(string))
   default     = {}
 }
+variable "extra_target_groups" {
+  description = "Additional load balancer target groups keyed by ECS service name, such as the internal NLB for a service's extra ports."
+  type = map(list(object({
+    target_group_arn = string
+    container_port   = number
+  })))
+  default = {}
+}
 variable "log_retention_days" {
   type    = number
   default = 30
@@ -160,7 +168,7 @@ variable "services" {
 variable "tags" { type = map(string) }
 
 variable "service_connect_enabled" {
-  description = "Create the Cloud Map namespace and register the services in ECS Service Connect. Off by default: the AWS Academy Learner Lab denies servicediscovery:CreateHttpNamespace, and the services find each other through Eureka (MPC-300)."
+  description = "Create the Cloud Map namespace and register the services in ECS Service Connect. Off by default: the AWS Academy Learner Lab denies servicediscovery:CreateHttpNamespace, so QA attaches an internal NLB through extra_target_groups instead."
   type        = bool
   default     = false
 }

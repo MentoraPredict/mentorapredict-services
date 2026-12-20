@@ -1066,6 +1066,7 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(["AUL", "ATT"], self.variables["83-modulo-c-ecs"]["enabled_services"])
         self.assertEqual("attendance-service-grpc", self.variables["83-modulo-c-ecs"]
                          ["service_profiles"]["AUL"]["environment"]["ATT_GRPC_HOST"])
+        self.assertFalse(self.variables["83-modulo-c-ecs"]["service_connect_enabled"])
 
     def test_module_c_opens_the_bastion_to_the_private_endpoints_it_tunnels(self):
         self.applied()
