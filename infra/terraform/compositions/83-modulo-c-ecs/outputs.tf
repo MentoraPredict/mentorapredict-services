@@ -26,6 +26,6 @@ output "task_security_group_ids" {
   value       = module.ecs.task_security_group_ids
 }
 output "service_connect_namespace_arn" {
-  description = "C-owned ECS Service Connect namespace."
+  description = "C-owned ECS Service Connect namespace; null when Service Connect is disabled."
   value       = module.ecs.service_connect_namespace_arn
 }

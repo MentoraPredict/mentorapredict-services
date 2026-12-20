@@ -488,6 +488,8 @@ def module_c_ecs(settings: Settings, net: dict, cluster: dict, kafka: dict,
         "alb_port": 80,
         "target_group_arns": {},
         "service_dependencies": {"classroom-service": ["attendance-service"]},
+        # Learner Lab denies servicediscovery:CreateHttpNamespace; QA uses an internal NLB.
+        "service_connect_enabled": settings.production,
         "log_retention_days": 30,
         "log_kms_key_arn": None,
         "alarm_topic_arn": None,

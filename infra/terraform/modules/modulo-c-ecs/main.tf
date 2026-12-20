@@ -93,6 +93,12 @@ check "service_dependency_contract" {
     error_message = "service_dependencies must reference only enabled Module C services."
   }
 }
+check "extra_target_group_contract" {
+  assert {
+    condition     = length(setsubtract(toset(keys(var.extra_target_groups)), toset(keys(var.services)))) == 0
+    error_message = "extra_target_groups must reference only enabled Module C services."
+  }
+}
 
 resource "aws_security_group" "task" {
   for_each    = var.services
@@ -235,7 +241,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_tasks" {
   description                  = format("Allow %s to reach the shared ALB.", each.key)
 }
 resource "aws_vpc_security_group_egress_rule" "service_mesh" {
-  for_each                     = local.service_mesh_pairs
+  for_each                     = var.service_connect_enabled ? local.service_mesh_pairs : {}
   security_group_id            = aws_security_group.task[each.value.source].id
   referenced_security_group_id = aws_security_group.task[each.value.destination].id
   ip_protocol                  = "tcp"
@@ -244,7 +250,7 @@ resource "aws_vpc_security_group_egress_rule" "service_mesh" {
   description                  = format("%s to %s over ECS Service Connect.", each.value.source, each.value.destination)
 }
 resource "aws_vpc_security_group_ingress_rule" "service_mesh" {
-  for_each                     = local.service_mesh_pairs
+  for_each                     = var.service_connect_enabled ? local.service_mesh_pairs : {}
   security_group_id            = aws_security_group.task[each.value.destination].id
   referenced_security_group_id = aws_security_group.task[each.value.source].id
   ip_protocol                  = "tcp"
@@ -253,7 +259,7 @@ resource "aws_vpc_security_group_ingress_rule" "service_mesh" {
   description                  = format("Allow %s to reach %s.", each.value.source, each.value.destination)
 }
 resource "aws_vpc_security_group_egress_rule" "service_mesh_extra" {
-  for_each                     = local.service_mesh_extra_pairs
+  for_each                     = var.service_connect_enabled ? local.service_mesh_extra_pairs : {}
   security_group_id            = aws_security_group.task[each.value.source].id
   referenced_security_group_id = aws_security_group.task[each.value.destination].id
   ip_protocol                  = "tcp"
@@ -262,7 +268,7 @@ resource "aws_vpc_security_group_egress_rule" "service_mesh_extra" {
   description                  = format("%s to %s on its extra port over ECS Service Connect.", each.value.source, each.value.destination)
 }
 resource "aws_vpc_security_group_ingress_rule" "service_mesh_extra" {
-  for_each                     = local.service_mesh_extra_pairs
+  for_each                     = var.service_connect_enabled ? local.service_mesh_extra_pairs : {}
   security_group_id            = aws_security_group.task[each.value.destination].id
   referenced_security_group_id = aws_security_group.task[each.value.source].id
   ip_protocol                  = "tcp"
@@ -396,8 +402,19 @@ resource "aws_ecs_service" "service" {
       container_port   = each.value.port
     }
   }
-  health_check_grace_period_seconds = lookup(var.target_group_arns, each.key, null) == null ? null : each.value.health_check_grace_period_seconds
-  tags                              = merge(var.tags, { servicio = each.value.service_code })
+  dynamic "load_balancer" {
+    for_each = lookup(var.extra_target_groups, each.key, [])
+    content {
+      target_group_arn = load_balancer.value.target_group_arn
+      container_name   = each.key
+      container_port   = load_balancer.value.container_port
+    }
+  }
+  health_check_grace_period_seconds = (
+    lookup(var.target_group_arns, each.key, null) == null &&
+    length(lookup(var.extra_target_groups, each.key, [])) == 0
+  ) ? null : each.value.health_check_grace_period_seconds
+  tags = merge(var.tags, { servicio = each.value.service_code })
   depends_on = [
     aws_vpc_security_group_ingress_rule.database,
     aws_vpc_security_group_ingress_rule.service_mesh,

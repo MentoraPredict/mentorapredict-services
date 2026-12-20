@@ -22,7 +22,14 @@ image_uris = {
 }
 # QA keeps one task per functional service and a bounded Hikari pool.
 service_profiles = {
-  AUL = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  AUL = {
+    port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
+    target_cpu = 60, target_memory = 70, db_pool_max = 5
+    environment = {
+      ATT_GRPC_HOST = "attendance-service-grpc"
+      ATT_GRPC_PORT = "9095"
+    }
+  }
   ATT = {
     port        = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
     target_cpu  = 60, target_memory = 70, db_pool_max = 5,
@@ -49,7 +56,11 @@ vpc_endpoint_security_group_ids = []
 alb_security_group_id           = null
 alb_listener_arn                = null
 target_group_arns               = {}
-service_dependencies            = {}
+# Learner Lab denies servicediscovery:CreateHttpNamespace; an internal NLB carries extra-port calls.
+service_connect_enabled         = false
+service_dependencies = {
+  "classroom-service" = ["attendance-service"]
+}
 
 log_retention_days = 30
 log_kms_key_arn    = null
