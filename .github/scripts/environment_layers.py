@@ -13,6 +13,10 @@ LOAD_TEST_ACCOUNT = "pruebascarga"
 REALM = "mentora"
 # The database of identity-service in AWS: RDS reserves the word "identity".
 IDENTITY_DATABASE = "idn"
+TENANT_DATABASE = "ten"
+AUDIT_DATABASE = "aud"
+# The services that publish or read events, and the prefix of the variables that turn them on.
+EVENT_SERVICES = {"identity-service": "IDN", "tenant-service": "TEN", "audit-service": "AUD"}
 # The port of the tunnel to the administration console of Keycloak.
 CONSOLE_PORT = 8180
 # Production runs in the first region and is rebuilt in the second if the first one fails.
@@ -23,6 +27,8 @@ RECOVERY_VAULT = "mp-prod-usw2-recovery"
 DATABASES = {
     "identity": ":cluster:mp-prod-use1-idn-db",
     "keycloak": ":cluster:mp-prod-use1-kc-db",
+    "tenant": ":cluster:mp-prod-use1-ten-db",
+    "audit": ":cluster:mp-prod-use1-aud-db",
     "n8n": ":db:mp-prod-use1-n8n-db",
 }
 # The client of Keycloak whose address of return is the public one of the environment.
@@ -58,6 +64,8 @@ STATE_KEYS = {
     "57-connectivity": "57-connectivity/terraform.tfstate",
     "60-platform": "60-platform/terraform.tfstate",
     "62-brokers": "62-brokers/terraform.tfstate",
+    "63-audit-data": "63-audit-data/terraform.tfstate",
+    "64-tenant-data": "64-tenant-data/terraform.tfstate",
     "65-n8n": "65-n8n/terraform.tfstate",
     "66-identity-data": "66-identity-data/terraform.tfstate",
     "67-keycloak-data": "67-keycloak-data/terraform.tfstate",
@@ -228,6 +236,112 @@ def identity_service(settings: Settings, image: str, identity: dict, secrets: di
     return service
 
 
+def tenant_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -> dict:
+    return keycloak_data(settings, net, bastion, backup)
+
+
+def tenant_service(settings: Settings, image: str, tenant: dict, identity: dict, secrets: dict,
+                   alb_dns: str) -> dict:
+    """It reaches identity-service through the internal ALB, for its keys and the denials.
+
+    Only the tokens of identity-service are accepted, as in the authorizer: Keycloak is not set.
+    """
+    return {
+        "image": image,
+        "port": 8080,
+        "cpu": 512,
+        "memory": 1024,
+        "desired_count": 2 if settings.production else 1,
+        "health_check_grace_seconds": 180,
+        "environment": {
+            "SPRING_PROFILES_ACTIVE": settings.name,
+            "DB_URL": f"jdbc:postgresql://{tenant['database_address']}:5432/{TENANT_DATABASE}?sslmode=require",
+            "DB_USER": "ten_app",
+            "DB_MIGRATION_USER": "ten_migrator",
+            "TEN_IDENTITY_ISSUER": settings.issuer,
+            "TEN_IDENTITY_JWKS_URI": f"http://{alb_dns}/oauth2/jwks",
+            "MENTORA_PERMISSIONS_IDENTITY_URL": f"http://{alb_dns}",
+        },
+        "secrets": {
+            "DB_PASSWORD": secrets["TEN_DB_PASSWORD"],
+            "DB_MIGRATION_PASSWORD": secrets["TEN_DB_MIGRATION_PASSWORD"],
+            # The same Valkey identity-service writes to, which the authorizer reads.
+            "TEN_VALKEY_URL": f"{identity['valkey_secret_arn']}:url::",
+        },
+    }
+
+
+def audit_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -> dict:
+    return keycloak_data(settings, net, bastion, backup)
+
+
+def audit_service(settings: Settings, image: str, audit: dict, secrets: dict,
+                  alb_dns: str) -> dict:
+    """It only reads: the events of the other services and the keys of identity-service."""
+    return {
+        "image": image,
+        "port": 8080,
+        "cpu": 512,
+        "memory": 1024,
+        # Several instances may run the jobs at once.
+        "desired_count": 2 if settings.production else 1,
+        "health_check_grace_seconds": 180,
+        "environment": {
+            "SPRING_PROFILES_ACTIVE": settings.name,
+            "DB_URL": f"jdbc:postgresql://{audit['database_address']}:5432/{AUDIT_DATABASE}?sslmode=require",
+            "DB_USER": "aud_app",
+            "DB_MIGRATION_USER": "aud_migrator",
+            "AUD_IDENTITY_ISSUER": settings.issuer,
+            "AUD_IDENTITY_JWKS_URI": f"http://{alb_dns}/oauth2/jwks",
+            "MENTORA_PERMISSIONS_IDENTITY_URL": f"http://{alb_dns}",
+            "AUD_JOBS_ENABLED": "true",
+            "AUD_SIGNING_KEY_ID": "audit-1",
+        },
+        "secrets": {
+            "DB_PASSWORD": secrets["AUD_DB_PASSWORD"],
+            "DB_MIGRATION_PASSWORD": secrets["AUD_DB_MIGRATION_PASSWORD"],
+            "AUD_SIGNING_KEY": secrets["AUD_SIGNING_KEY"],
+            "AUD_SIGNING_PUBLIC_KEY": secrets["AUD_SIGNING_PUBLIC_KEY"],
+        },
+    }
+
+
+def connect_events(services: dict, kafka: str) -> None:
+    """Turns the events on, once there is a broker to reach."""
+    for name, prefix in EVENT_SERVICES.items():
+        if name in services:
+            services[name]["environment"].update({
+                f"{prefix}_EVENTS_ENABLED": "true",
+                f"{prefix}_KAFKA_BOOTSTRAP_SERVERS": kafka,
+            })
+
+
+def connect_discovery(services: dict, eureka: str | None) -> None:
+    """Registers the services in Eureka, or turns registration off while there is none.
+
+    Only the services of EVENT_SERVICES reach the load balancer of the registry.
+    """
+    variables = ({"EUREKA_ENABLED": "true", "EUREKA_URL": eureka} if eureka
+                 else {"EUREKA_ENABLED": "false"})
+    for name in EVENT_SERVICES:
+        if name in services:
+            services[name]["environment"].update(variables)
+
+
+def connect_notices(identity: dict, rabbitmq: str, secrets: dict) -> None:
+    """identity-service queues the notice of each invitation in RabbitMQ, as host:port."""
+    host, port = rabbitmq.rsplit(":", 1)
+    identity["environment"].update({
+        "IDN_NOTICES_ENABLED": "true",
+        "IDN_RABBITMQ_HOST": host,
+        "IDN_RABBITMQ_PORT": port,
+    })
+    identity["secrets"].update({
+        "IDN_RABBITMQ_USERNAME": secrets["rabbitmq_user"],
+        "IDN_RABBITMQ_PASSWORD": secrets["rabbitmq_password"],
+    })
+
+
 def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: dict,
                      public: dict) -> dict:
     return {
@@ -258,12 +372,15 @@ def keycloak_service(settings: Settings, image: str, keycloak: dict, secrets: di
 
 
 def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycloak: dict,
-             images: dict, secrets: dict, public: dict | None = None,
-             alb_dns: str | None = None) -> dict:
+             tenant: dict, audit: dict, images: dict, secrets: dict, public: dict | None = None,
+             alb_dns: str | None = None, kafka: str | None = None,
+             rabbitmq: str | None = None, eureka: str | None = None) -> dict:
     """60-platform. Without the public addresses only identity-service and the ALB are created.
 
     Keycloak needs the address API Gateway gives, and API Gateway needs the ALB: the first start
-    goes through this function twice.
+    goes through this function twice. tenant-service and audit-service wait for the second too:
+    they need the address of the ALB to reach identity-service. The events and the invitation
+    notices are turned on when the addresses of Kafka and RabbitMQ are known, after 62-brokers.
     """
     services = {"identity-service": identity_service(
         settings, images["identity-service"], identity, secrets)}
@@ -291,13 +408,41 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
         connections["keycloak-database"] = {
             "service": "keycloak", "port": 5432,
             "security_group_id": keycloak["database_security_group_id"]}
+        services["tenant-service"] = tenant_service(
+            settings, images["tenant-service"], tenant, identity, secrets, alb_dns)
+        # Before the /v1/* of identity-service. A rule of the ALB takes five patterns at most.
+        routes["tenant-service"] = {
+            "path_patterns": ["/v1/institution", "/v1/institution/history", "/v1/modules*",
+                              "/v1/module-settings", "/v1/parameters*"],
+            "priority": 5}
+        connections["tenant-database"] = {
+            "service": "tenant-service", "port": 5432,
+            "security_group_id": tenant["database_security_group_id"]}
+        connections["tenant-valkey"] = {
+            "service": "tenant-service", "port": 6379,
+            "security_group_id": identity["valkey_security_group_id"]}
+        services["audit-service"] = audit_service(
+            settings, images["audit-service"], audit, secrets, alb_dns)
+        routes["audit-service"] = {
+            "path_patterns": ["/v1/audit-records*", "/v1/integrity-*", "/v1/anomaly-alerts",
+                              "/v1/access-reports", "/v1/breaches*"],
+            "priority": 4}
+        connections["audit-database"] = {
+            "service": "audit-service", "port": 5432,
+            "security_group_id": audit["database_security_group_id"]}
+    if kafka:
+        connect_events(services, kafka)
+    if rabbitmq:
+        connect_notices(services["identity-service"], rabbitmq, secrets)
+    connect_discovery(services, eureka)
     return platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
         "execution_role_arn": settings.lab_role,
         "services": services,
         "alb": {"listener_port": 80, "routes": routes},
-        "alb_callers": ["identity-service"],
+        "alb_callers": ["identity-service"]
+        + (["tenant-service", "audit-service"] if public else []),
         "bastion_security_group_id": bastion["security_group_id"],
         "data_connections": connections,
     }
@@ -323,7 +468,9 @@ def edge(settings: Settings, net: dict, alb: dict, identity: dict, secrets: dict
         "authorizer_secret_arn": secrets["authorizer"],
         "valkey_security_group_id": identity["valkey_security_group_id"],
         "identity_issuer": settings.issuer,
-        "usage_plans": {"installation": {"rate_limit": 20, "burst_limit": 40}},
+        # 500 per second leaves room for the load test (104 now, up to 4x with RATE_FACTOR). It is the
+        # limit of the whole installation: raise it together with the profile of tests/load.
+        "usage_plans": {"installation": {"rate_limit": 500, "burst_limit": 1000}},
         "api_key_plan_bindings": {
             "installation": {"api_key_id": api_key_id, "plan": "installation"}},
     }
@@ -337,7 +484,9 @@ def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
                 "password_secret_arn": secrets["rabbitmq_password"]}
     if settings.production:
         rabbitmq["cookie_secret_arn"] = secrets["rabbitmq_cookie"]
-    clients = {"identity-service": cluster["task_security_group_ids"]["identity-service"]}
+    clients = {
+        name: cluster["task_security_group_ids"][name]
+        for name in EVENT_SERVICES if name in cluster["task_security_group_ids"]}
     # The bastion tunnels the Module C topic layer to the private NLB.
     if bastion_security_group_id:
         clients["bastion"] = bastion_security_group_id
@@ -355,7 +504,7 @@ def brokers(settings: Settings, net: dict, cluster: dict, eureka_image: str,
 
 
 def n8n(settings: Settings, net: dict, bastion: dict, cluster: dict, image: str, secrets: dict,
-        certificate: str, backup: str = "") -> dict:
+        certificate: str, brokers_security_group: str, backup: str = "") -> dict:
     return ({"db_snapshot_identifier": backup} if backup else {}) | platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "cluster_name": cluster["cluster_name"],
@@ -367,6 +516,7 @@ def n8n(settings: Settings, net: dict, bastion: dict, cluster: dict, image: str,
                         "db_password": secrets["n8n_db_password"]},
         "db_ca_certificate_file": certificate,
         "bastion_security_group_id": bastion["security_group_id"],
+        "broker_security_group_id": brokers_security_group,
     }
 
 

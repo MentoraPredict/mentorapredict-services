@@ -64,3 +64,26 @@ run "rejects_unpinned_image" {
   }
   expect_failures = [var.image]
 }
+
+run "no_broker_access_without_brokers" {
+  command = plan
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.rabbitmq) == 0 && length(aws_vpc_security_group_ingress_rule.rabbitmq) == 0
+    error_message = "Without brokers there is nothing to open."
+  }
+}
+
+run "reaches_only_rabbitmq" {
+  command = plan
+  variables {
+    broker_security_group_id = "sg-0123456789abcdef2"
+  }
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.rabbitmq[0].from_port == 5672 && aws_vpc_security_group_egress_rule.rabbitmq[0].to_port == 5672 && aws_vpc_security_group_egress_rule.rabbitmq[0].referenced_security_group_id == var.broker_security_group_id
+    error_message = "n8n may only reach RabbitMQ on the load balancer of the brokers."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.rabbitmq[0].security_group_id == var.broker_security_group_id && aws_vpc_security_group_ingress_rule.rabbitmq[0].cidr_ipv4 == null
+    error_message = "The brokers must accept n8n by its security group, not by address."
+  }
+}

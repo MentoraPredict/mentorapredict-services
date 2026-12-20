@@ -1,0 +1,133 @@
+# OpenTelemetry Collector: receives the traces, metrics and logs of the services, removes personal
+# data and sends them to Tempo, Prometheus and Loki (DOC-A-INF-08).
+#
+# TRACE_SAMPLE_PERCENT and SLOW_TRACE_MS set the tail sampling: every trace with an error and every
+# slow one is kept, plus that percentage of the rest. Locally all of them are kept.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+    spike_limit_mib: 50
+
+  # What the agent says about the process and the machine. The command line could carry secrets,
+  # and each of these would become a label of every metric.
+  resource/private:
+    attributes:
+      - { key: process.command_args, action: delete }
+      - { key: process.command_line, action: delete }
+      - { key: process.executable.path, action: delete }
+      - { key: process.pid, action: delete }
+      - { key: process.runtime.description, action: delete }
+      - { key: host.name, action: delete }
+      - { key: host.id, action: delete }
+      - { key: os.description, action: delete }
+
+  # The health probes and the polling of the relays would be most of the traces.
+  filter/health:
+    error_mode: ignore
+    traces:
+      span:
+        - IsMatch(attributes["url.path"], "^/actuator/.*")
+        # Queries that belong to no request, such as the polling of the outbox relays.
+        - IsRootSpan() and kind == SPAN_KIND_CLIENT
+
+  # Second line of defence: the services must not send personal data in the first place. Paths, query
+  # strings and message keys carry identifiers of people, so only the route template stays.
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - delete_key(attributes, "url.full")
+          - delete_key(attributes, "url.path")
+          - delete_key(attributes, "url.query")
+          - delete_key(attributes, "client.address")
+          - delete_key(attributes, "network.peer.address")
+          - delete_key(attributes, "user_agent.original")
+          - delete_key(attributes, "enduser.id")
+          - delete_key(attributes, "messaging.kafka.message.key")
+          - replace_pattern(status.message, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[email]")
+          - replace_pattern(status.message, "\\b[0-9]{10}\\b", "[id-number]")
+      - context: spanevent
+        statements:
+          - replace_pattern(attributes["exception.message"], "Key \\([^)]*\\)=\\([^)]*\\)", "Key [redacted]")
+          - replace_pattern(attributes["exception.message"], "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[email]")
+          - replace_pattern(attributes["exception.message"], "\\b[0-9]{10}\\b", "[id-number]")
+          - replace_pattern(attributes["exception.stacktrace"], "Key \\([^)]*\\)=\\([^)]*\\)", "Key [redacted]")
+          - replace_pattern(attributes["exception.stacktrace"], "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[email]")
+          - replace_pattern(attributes["exception.stacktrace"], "\\b[0-9]{10}\\b", "[id-number]")
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(body, "Key \\([^)]*\\)=\\([^)]*\\)", "Key [redacted]") where IsString(body)
+          - replace_pattern(body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[email]") where IsString(body)
+          - replace_pattern(body, "\\b[0-9]{10}\\b", "[id-number]") where IsString(body)
+          - replace_pattern(attributes["exception.message"], "Key \\([^)]*\\)=\\([^)]*\\)", "Key [redacted]")
+          - replace_pattern(attributes["exception.message"], "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[email]")
+          - replace_pattern(attributes["exception.message"], "\\b[0-9]{10}\\b", "[id-number]")
+          - replace_pattern(attributes["exception.stacktrace"], "Key \\([^)]*\\)=\\([^)]*\\)", "Key [redacted]")
+          - replace_pattern(attributes["exception.stacktrace"], "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[email]")
+          - replace_pattern(attributes["exception.stacktrace"], "\\b[0-9]{10}\\b", "[id-number]")
+
+  # The labels of every metric: only these, not everything the agent says about the process.
+  transform/labels:
+    error_mode: ignore
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(attributes["service_name"], resource.attributes["service.name"])
+          - set(attributes["modulo"], resource.attributes["modulo"])
+          - set(attributes["deployment_environment"], resource.attributes["deployment.environment"])
+
+  tail_sampling:
+    decision_wait: 10s
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: ${env:SLOW_TRACE_MS:-1000}
+      - name: rest
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: ${env:TRACE_SAMPLE_PERCENT:-100}
+
+  batch: {}
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+  # Prometheus scrapes this endpoint.
+  prometheus:
+    endpoint: 0.0.0.0:8889
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors:
+        [memory_limiter, resource/private, filter/health, transform/redact, tail_sampling, batch]
+      exporters: [otlp/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/private, transform/labels, batch]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/private, transform/redact, batch]
+      exporters: [otlphttp/loki]

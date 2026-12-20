@@ -54,6 +54,24 @@ class SmokeTestImageTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "not ready"):
             self.wait([], timeout=9)
 
+    def test_builds_only_the_dependencies_that_have_a_build_and_no_image(self):
+        config = {"services": {
+            "identity-service": {"image": "identity:local", "build": {"context": "."},
+                                 "depends_on": {"eureka-server": {}, "kafka": {}}},
+            "eureka-server": {"image": "eureka:local", "build": {"context": "."}, "depends_on": {"relay": {}}},
+            "relay": {"image": "relay:local", "build": {"context": "."}},
+            "kafka": {"image": "kafka:4"}}}
+        self.assertEqual(["eureka-server", "relay"], sorted(SMOKE.dependencies_to_build(
+            config, "identity-service", lambda image: False)))
+        self.assertEqual(["relay"], SMOKE.dependencies_to_build(
+            config, "identity-service", lambda image: image == "eureka:local"))
+        self.assertEqual([], SMOKE.dependencies_to_build(
+            config, "identity-service", lambda image: True))
+
+    def test_a_service_without_dependencies_builds_nothing(self):
+        config = {"services": {"audit-service": {"image": "audit:local", "build": {"context": "."}}}}
+        self.assertEqual([], SMOKE.dependencies_to_build(config, "audit-service", lambda i: False))
+
     def test_an_unreachable_address_is_not_ready(self):
         self.assertFalse(SMOKE.is_ready("http://127.0.0.1:1/actuator/health/readiness"))
 

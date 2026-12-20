@@ -39,7 +39,7 @@ variable "services" {
       for name, service in var.services :
       can(regex("^[a-z][a-z0-9-]{0,30}$", name)) && service.port >= 1 && service.port <= 65535 && floor(service.port) == service.port &&
       service.priority >= 1 && service.priority <= 50000 && floor(service.priority) == service.priority &&
-      length(service.path_patterns) >= 1 && length(service.path_patterns) <= 3 &&
+      length(service.path_patterns) >= 1 && length(service.path_patterns) <= 5 &&
       alltrue([for pattern in service.path_patterns : startswith(pattern, "/")]) && startswith(service.health_check_path, "/")
     ])
     error_message = "Provide services with valid ports, distinct listener priorities and path patterns."

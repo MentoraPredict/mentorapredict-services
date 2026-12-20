@@ -33,6 +33,10 @@ variable "db_ca_certificate_file" {
   type        = string
 }
 variable "bastion_security_group_id" { type = string }
+variable "broker_security_group_id" {
+  type    = string
+  default = null
+}
 variable "desired_count" {
   type    = number
   default = 1

@@ -14,6 +14,7 @@ dependencies {
     implementation(platform(libs.aws.sdk.bom))
 
     implementation(libs.nimbus.jose.jwt)
+    implementation(libs.resilience4j.retry)
     implementation("io.lettuce:lettuce-core")
     // One call at start-up: the small HTTP client of the JDK is enough.
     implementation("software.amazon.awssdk:secretsmanager") {

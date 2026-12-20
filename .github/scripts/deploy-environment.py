@@ -1,6 +1,7 @@
 """Create or update one environment in an AWS laboratory, layer by layer, and deploy its images.
 
 Usage:
+  deploy-environment.py images     which images of this code the laboratory does not have (read only)
   deploy-environment.py registry   Terraform state and image repositories, before publishing
   deploy-environment.py apply      every other layer, secrets, database roles and checks
 
@@ -20,6 +21,8 @@ Environment variables:
                                  us-east-1 (infra/guides/recovery.md)
   TF_STATE_BUCKET, WEB_BUCKET, COST_CENTER   optional
   SOURCE_AWS_*                   prod: the registry of QA, where its images come from
+  CANDIDATES, MISSING_IMAGES_FILE   images: the images the CD can build (JSON list) and the file
+                                 where the ones this laboratory lacks are written
 """
 
 import base64
@@ -66,6 +69,9 @@ SECRET_NAMES = (
     "identity-service/signing-key", "identity-service/emergency-key",
     "identity-service/provider-secrets-key", "identity-service/db-app-password",
     "identity-service/db-migration-password", "identity-service/first-administrator-password",
+    "tenant-service/db-app-password", "tenant-service/db-migration-password",
+    "audit-service/db-app-password", "audit-service/db-migration-password",
+    "audit-service/signing-key", "audit-service/signing-public-key",
     "keycloak/db-password", "keycloak/console-password", "keycloak/identity-client-secret",
     "keycloak/first-administrator-password", "rabbitmq/user", "rabbitmq/password",
     "rabbitmq/erlang-cookie", "n8n/encryption-key", "n8n/db-password")
@@ -564,6 +570,49 @@ def images_of(ask, service: str) -> list[dict]:
     return json.loads(answer).get("imageDetails", [])
 
 
+def missing_images(cloud: Cloud, candidates: list[str], module_b: bool = False,
+                   matches=same_source) -> list[str]:
+    """The candidates that this laboratory has no image of this code for, so they must be built.
+
+    Read only. An image counts when ECR holds one tagged sha-<commit> whose commit has the same
+    sources as this one, the same rule that the deployment follows to choose what to run.
+    """
+    missing = []
+    for service in candidates:
+        if service in MODULE_B_IMAGES and not module_b:
+            continue  # Not published to this laboratory, so it cannot lack it.
+        if service not in layers.IMAGE_SOURCES and service not in MODULE_B_IMAGES:
+            missing.append(service)  # Its sources are unknown: build it, as before.
+            say(f"{service}: its sources are not registered, so it is built.")
+            continue
+        answer = cloud.find("ecr", "describe-images", "--repository-name", service,
+                            "--output", "json")
+        found = (built_from_this_code(json.loads(answer).get("imageDetails", []), service,
+                                      matches=matches) if answer else None)
+        if found:
+            say(f"{service}: {found[1]} already exists, it is not built again.")
+        else:
+            missing.append(service)
+            say(f"{service}: no image of this code, it is built.")
+    return missing
+
+
+def report_missing_images(cloud: Cloud, env) -> None:
+    """Writes the images this laboratory lacks. If it cannot tell, it says that it lacks them all."""
+    candidates = json.loads(env.get("CANDIDATES") or "[]")
+    module_b = env.get("MODULE_B_DEPLOY", "").strip().lower() == "true"
+    try:
+        missing = missing_images(cloud, candidates, module_b)
+    except (DeployError, ValueError, KeyError) as error:
+        print(f"::warning::Could not ask ECR, so every image is built: {error}")
+        missing = [name for name in candidates if module_b or name not in MODULE_B_IMAGES]
+    path = env.get("MISSING_IMAGES_FILE")
+    if path:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps(missing), encoding="utf-8")
+    say(f"Images to build for this laboratory: {missing or 'none'}.")
+
+
 def resolve_images(cloud: Cloud, env, running: dict) -> dict:
     """The image of each service for this code. Production copies those of QA, never builds."""
     chosen = {}
@@ -631,6 +680,17 @@ def signing_key(cloud: Cloud):
                                   "-pkeyopt", "rsa_keygen_bits:3072"], "openssl genpkey") + "\n"
 
 
+def audit_signing_key(cloud: Cloud):
+    return lambda: cloud.command(["openssl", "genpkey", "-algorithm", "ED25519"],
+                                 "openssl genpkey") + "\n"
+
+
+def public_key_of(cloud: Cloud, private_key_arn: str):
+    """Taken from the stored private key, so the two secrets always belong together."""
+    return lambda: cloud.command(["openssl", "pkey", "-pubout"], "openssl pkey",
+                                 stdin=cloud.read_secret(private_key_arn) + "\n") + "\n"
+
+
 def random_key() -> str:
     return base64.b64encode(random_source.token_bytes(32)).decode()
 
@@ -650,6 +710,9 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
             f"{prefix}/identity-service/db-migration-password", password),
         "IDN_FIRST_ADMINISTRATOR_PASSWORD": cloud.secret(
             f"{prefix}/identity-service/first-administrator-password", first),
+        "TEN_DB_PASSWORD": cloud.secret(f"{prefix}/tenant-service/db-app-password", password),
+        "TEN_DB_MIGRATION_PASSWORD": cloud.secret(
+            f"{prefix}/tenant-service/db-migration-password", password),
         "KC_DB_PASSWORD": cloud.secret(f"{prefix}/keycloak/db-password", password),
         "KC_BOOTSTRAP_ADMIN_PASSWORD": cloud.secret(f"{prefix}/keycloak/console-password",
                                                     password),
@@ -665,6 +728,15 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
         "n8n_db_password": cloud.secret(f"{prefix}/n8n/db-password", password),
     }
     secrets["IDN_KEYCLOAK_CLIENT_SECRET"] = secrets["MENTORA_IDENTITY_CLIENT_SECRET"]
+    secrets["AUD_DB_PASSWORD"] = cloud.secret(
+        f"{prefix}/audit-service/db-app-password", password)
+    secrets["AUD_DB_MIGRATION_PASSWORD"] = cloud.secret(
+        f"{prefix}/audit-service/db-migration-password", password)
+    secrets["AUD_SIGNING_KEY"] = cloud.secret(
+        f"{prefix}/audit-service/signing-key", audit_signing_key(cloud))
+    secrets["AUD_SIGNING_PUBLIC_KEY"] = cloud.secret(
+        f"{prefix}/audit-service/signing-public-key",
+        public_key_of(cloud, secrets["AUD_SIGNING_KEY"]))
     add_load_test_password(cloud, env, secrets)
 
     name = f"{prefix}-installation"
@@ -826,11 +898,16 @@ def psql(cloud: Cloud, user: str, secret: str, port: int, database: str, sql: st
 
 
 def create_database_roles(cloud: Cloud, bastion: str, identity: dict, keycloak: dict,
-                          secrets: dict) -> None:
+                          services: dict, secrets: dict) -> None:
+    """services: the outputs of the database layers of tenant-service and audit-service."""
     databases = (
         (identity, layers.IDENTITY_DATABASE, "identity-roles.sql",
          {"__APP__": "DB_PASSWORD", "__MIGRATION__": "DB_MIGRATION_PASSWORD"}),
         (keycloak, "keycloak", "keycloak-roles.sql", {"__PASSWORD__": "KC_DB_PASSWORD"}),
+        (services["tenant"], layers.TENANT_DATABASE, "tenant-roles.sql",
+         {"__APP__": "TEN_DB_PASSWORD", "__MIGRATION__": "TEN_DB_MIGRATION_PASSWORD"}),
+        (services["audit"], layers.AUDIT_DATABASE, "audit-roles.sql",
+         {"__APP__": "AUD_DB_PASSWORD", "__MIGRATION__": "AUD_DB_MIGRATION_PASSWORD"}),
     )
     for data, database, file, placeholders in databases:
         master = json.loads(cloud.read_secret(data["database_master_secret_arn"]))
@@ -844,8 +921,8 @@ def create_database_roles(cloud: Cloud, bastion: str, identity: dict, keycloak: 
         say(f"Roles of the database {database} are in place.")
 
 
-def load_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: dict) -> None:
-    """Marks the institution ACTIVE: until tenant-service writes it, the authorizer needs it."""
+def check_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: dict) -> None:
+    """Waits until tenant-service has written the state the authorizer needs. Writes nothing."""
     app = cloud.read_secret(secrets["DB_PASSWORD"])
     with tunnel(cloud, bastion, identity["database_address"], 5432, 15432):
         institution = until("identity-service to create the installation", lambda: psql(
@@ -860,13 +937,16 @@ def load_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: 
         # The certificate names the private address, not the end of the tunnel, so it is not
         # verified here; the tunnel itself is encrypted up to the bastion.
         network, host = to_tunnel()
-        cloud.command(
+        secret = cloud.hide(urllib.parse.unquote(url.password))
+        state = until("tenant-service to write the state of the institution", lambda: cloud.command(
             ["docker", "run", "--rm", *network, "-e", "REDISCLI_AUTH", VALKEY_IMAGE,
              "valkey-cli", "--tls", "--insecure", "-e", "-h", host, "-p", "16379", *user,
-             "SET", f"mp:authz:v1:institution:{institution}", "ACTIVE"],
-            "writing the state of the institution",
-            env=os.environ | {"REDISCLI_AUTH": cloud.hide(urllib.parse.unquote(url.password))})
-    say("The institution is marked as active.")
+             "GET", f"mp:authz:v1:institution:{institution}"],
+            "reading the state of the institution",
+            env=os.environ | {"REDISCLI_AUTH": secret}), 300, 10)
+    if state not in ("ACTIVE", "SUSPENDED"):
+        raise DeployError("The state of the institution is not one the authorizer knows.")
+    say(f"tenant-service keeps the institution as {state}.")
 
 
 def request(url: str, method: str = "GET", form: dict | None = None, body: dict | None = None,
@@ -935,6 +1015,8 @@ def configure_console(cloud: Cloud, bastion: str, alb_dns: str, secrets: dict,
 # --- Checks ----------------------------------------------------------------------------------
 
 def wait_for_services(cloud: Cloud, cluster: str, expected: dict) -> None:
+    """`expected` maps each ECS service name to the image it must be running: the services carry
+    the prefix of the environment, while the images are named by container."""
     arns = cloud.aws("ecs", "list-services", "--cluster", cluster,
                      "--query", "serviceArns", "--output", "text").split()
     say(f"Waiting for {len(arns)} services to be stable.")
@@ -1504,17 +1586,27 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
                         layers.identity_data(s, net, bastion, saved.get("identity", "")))
     keycloak = database("67-keycloak-data",
                         layers.keycloak_data(s, net, bastion, saved.get("keycloak", "")))
+    tenant = database("64-tenant-data",
+                      layers.tenant_data(s, net, bastion, saved.get("tenant", "")))
+    audit = database("63-audit-data",
+                     layers.audit_data(s, net, bastion, saved.get("audit", "")))
     step(4, "secrets, bucket of the web and database roles")
     secrets, api_key_id = ensure_secrets(cloud, env, identity["valkey_secret_arn"])
     if s.replicates:
         replicate_secrets(cloud, secrets)
     ensure_web_bucket(cloud)
     wait_for_bastion(cloud, instance)
-    create_database_roles(cloud, instance, identity, keycloak, secrets)
+    create_database_roles(cloud, instance, identity, keycloak,
+                          {"tenant": tenant, "audit": audit}, secrets)
+    # Empty on a first start: the brokers need the security groups that 60-platform creates.
+    known = cloud.outputs("62-brokers")
+    kafka, rabbitmq = known.get("kafka_bootstrap_servers"), known.get("rabbitmq_address")
+    eureka = known.get("eureka_url")
 
     def platform(public=None, alb_dns=None):
         return cloud.apply("60-platform", layers.platform(
-            s, net, bastion, identity, keycloak, images, secrets, public, alb_dns))
+            s, net, bastion, identity, keycloak, tenant, audit, images, secrets, public, alb_dns,
+            kafka, rabbitmq, eureka))
 
     def edge(alb):
         return cloud.apply("70-edge", layers.edge(
@@ -1532,33 +1624,40 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     public = edge(cluster["alb"])
 
     step(6, "Kafka, RabbitMQ, Eureka and n8n")
-    kafka = cloud.apply("62-brokers",
-                        layers.brokers(s, net, cluster, images["eureka-server"], secrets,
-                                       bastion["security_group_id"]))
+    brokers = cloud.apply(
+        "62-brokers", layers.brokers(s, net, cluster, images["eureka-server"], secrets,
+                                     bastion["security_group_id"]))
+    found = (brokers["kafka_bootstrap_servers"], brokers["rabbitmq_address"],
+             brokers.get("eureka_url"))
+    if found != (kafka, rabbitmq, eureka):
+        kafka, rabbitmq, eureka = found
+        cluster = platform(public, cluster["alb"]["dns_name"])
     certificate = cloud.work / "rds-ca.pem"
     with urllib.request.urlopen(f"https://truststore.pki.rds.amazonaws.com/{s.region}/"
                                 f"{s.region}-bundle.pem", timeout=60) as response:
         certificate.write_bytes(response.read())
     automation = cloud.apply("65-n8n", layers.n8n(s, net, bastion, cluster, n8n_image(), secrets,
-                                                  "/work/rds-ca.pem", saved.get("n8n", "")))
+                                                  "/work/rds-ca.pem",
+                                                  brokers["nlb_security_group_id"],
+                                                  saved.get("n8n", "")))
 
     # Module C is promoted to QA first; production keeps its current layers until its network
     # offers the three zones that 80-modulo-c requires.
     module_c = {}
     if not s.production:
         step(7, "Module C: data, databases, topics and services")
-        module_c = deploy_module_c(cloud, s, net, instance, cluster, kafka, images,
+        module_c = deploy_module_c(cloud, s, net, instance, cluster, brokers, images,
                                    bastion["security_group_id"])
 
     step(8, "waiting for the services to be stable, up to 15 minutes")
     # The ECS services carry the prefix of the environment; the images are named by container.
     expected = {cluster["services"][name]["name"]: images[name]
-                for name in ("identity-service", "keycloak")}
+                for name in ("identity-service", "tenant-service", "audit-service", "keycloak")}
     expected.update({module_c["ecs_service_names"][service["service"]]: images[service["service"]]
                      for service in layers.MODULE_C.values()} if module_c else {})
     wait_for_services(cloud, cluster["cluster_name"], expected)
     step(9, "institution, console of Keycloak and public check")
-    load_institution_state(cloud, instance, identity, secrets)
+    check_institution_state(cloud, instance, identity, secrets)
     configure_console(cloud, instance, cluster["alb"]["dns_name"], secrets,
                       f"{public['public_url']}/v1/redirect-sign-ins/callback" if restore else "")
     check_public_api(public["public_url"])
@@ -1570,7 +1669,8 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     # Last: the environment already works if the account does not allow the backups.
     if s.production:
         cloud.apply("68-backups", layers.backups(s, [
-            identity["database_arn"], keycloak["database_arn"], automation["database_arn"]]))
+            identity["database_arn"], keycloak["database_arn"], automation["database_arn"],
+            tenant["database_arn"], audit["database_arn"]]))
     say(f"Environment {s.name} is deployed.")
 
 
@@ -1602,8 +1702,8 @@ def report_deployed(env) -> None:
 
 
 def main(arguments: list[str]) -> int:
-    if arguments not in (["registry"], ["apply"]):
-        print("Usage: deploy-environment.py registry|apply", file=sys.stderr)
+    if arguments not in (["images"], ["registry"], ["apply"]):
+        print("Usage: deploy-environment.py images|registry|apply", file=sys.stderr)
         return 2
     try:
         settings = settings_from(os.environ)
@@ -1611,6 +1711,9 @@ def main(arguments: list[str]) -> int:
         with tempfile.TemporaryDirectory() as temp:
             cloud = Cloud(settings, Path(temp))
             check_account(os.environ, cloud)
+            if arguments == ["images"]:
+                report_missing_images(cloud, os.environ)
+                return 0
             b_config = prepare_module_b(cloud, os.environ) if arguments == ["apply"] else None
             if b_config is not None:
                 cloud.module_b_backend = validate_module_b_state_backend(cloud, os.environ)

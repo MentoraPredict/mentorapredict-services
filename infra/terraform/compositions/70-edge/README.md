@@ -11,7 +11,7 @@ This is not a complete or validated edge deployment. **Do not apply for real tra
 - Network outputs, an internal ALB ARN and its security group, its origin hostname and listener port (with a matching certificate for HTTPS) and, when the web lives elsewhere, an allowed browser origin. All resources of the private integration must be in the same account.
 - The package of the authorizer: `.\gradlew.bat :services:api-authorizer:build`, then `authorizer_package_path`.
 - An existing IAM role for the function (`authorizer_role_arn`) that can run in a VPC, write its logs and read the secret. No role is created here.
-- The Valkey of [`66-identity-data`](../66-identity-data/README.md) and its security group (`valkey_security_group_id`). `identity-service` must publish to it, and in QA `mp:authz:v1:institution:<tid>` is loaded by hand.
+- The Valkey of [`66-identity-data`](../66-identity-data/README.md) and its security group (`valkey_security_group_id`). `identity-service` and `tenant-service` must publish to it: the second writes `mp:authz:v1:institution:<tid>`.
 - An API Gateway API key for the installation, and a secret in Secrets Manager (`authorizer_secret_arn`) with a JSON object: `valkeyUrl` and `usageKey`, the value of that key. Create both outside Terraform and never put the values in variables or state.
 - `identity_issuer`: the `IDN_ISSUER` of `identity-service`. `additional_trusted_issuers` adds Keycloak only while its tokens are in use: the applications sign in through `identity-service`, which issues its own.
 

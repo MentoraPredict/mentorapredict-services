@@ -11,6 +11,7 @@ existing staging infrastructure. This code has not been applied to AWS.
 | `40-network` | `vpc_id`; `subnet_ids_by_tier`: `aplicacion` and `datos` | `vpc_id`, `application_subnet_ids`, `data_subnet_ids` |
 | `57-connectivity` | `security_group_id` and `instance_ids` of the bastion | `bastion_security_group_id`; the tunnel |
 | `60-platform` | `cluster_name`. An empty `services` map is enough | `cluster_name` |
+| `62-brokers` | `nlb_security_group_id`, to reach RabbitMQ. Leave it out while there are no brokers | `broker_security_group_id` |
 | `65-n8n` | n8n and its database | |
 
 The values are copied into `qa.tfvars` by hand, as in the other platform compositions. Read them

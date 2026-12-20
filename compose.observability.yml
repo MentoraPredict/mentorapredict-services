@@ -1,0 +1,94 @@
+# Local monitoring of the services (DOC-A-INF-08): OpenTelemetry Collector, Prometheus, Tempo, Loki
+# and Grafana. It is an addition to compose.yml, so both files are given:
+#
+#   docker compose -f compose.yml -f compose.observability.yml up -d --build
+#   docker compose -f compose.yml -f compose.observability.yml --profile tenant --profile authorizer up -d --build
+#
+# The second one needs IDN_AUTHORIZER_ENABLED=true, as compose.yml explains for tenant-service.
+#
+# Grafana: http://localhost:3000 (admin / grafana_local). See infra/observability/README.md.
+#
+# Without this file the services run as before: the OpenTelemetry agent in their images is only
+# started by JAVA_TOOL_OPTIONS.
+
+# Settings of the agent, the same for every service.
+x-otel-agent: &otel-agent
+  JAVA_TOOL_OPTIONS: -javaagent:/opt/opentelemetry-javaagent.jar
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  # Only the trace context travels between services: "baggage" could carry data of a person.
+  OTEL_PROPAGATORS: tracecontext
+  OTEL_METRIC_EXPORT_INTERVAL: "30000"
+  # The meters the services register themselves, such as those of the outbox.
+  OTEL_INSTRUMENTATION_MICROMETER_ENABLED: "true"
+  # The relays of the outbox poll every second; each poll would be a trace of its own.
+  OTEL_INSTRUMENTATION_SPRING_SCHEDULING_ENABLED: "false"
+  # Log lines carry these two fields; the actor is left out on purpose.
+  OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_MDC_ATTRIBUTES: correlationId,tenantId
+
+services:
+  identity-service:
+    environment:
+      <<: *otel-agent
+      OTEL_SERVICE_NAME: identity-service
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=local,cloud.region=local,service.version=local,modulo=a
+
+  tenant-service:
+    environment:
+      <<: *otel-agent
+      OTEL_SERVICE_NAME: tenant-service
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=local,cloud.region=local,service.version=local,modulo=a
+
+  audit-service:
+    environment:
+      <<: *otel-agent
+      OTEL_SERVICE_NAME: audit-service
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=local,cloud.region=local,service.version=local,modulo=a
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
+    command: ["--config=/etc/otelcol/config.yml"]
+    environment:
+      TRACE_SAMPLE_PERCENT: ${TRACE_SAMPLE_PERCENT:-100}
+      SLOW_TRACE_MS: ${SLOW_TRACE_MS:-1000}
+    volumes:
+      - ./infra/observability/otel-collector.yml:/etc/otelcol/config.yml:ro
+    mem_limit: 256m
+
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/prometheus-rules.yml:/etc/prometheus/rules.yml:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    mem_limit: 384m
+
+  tempo:
+    image: grafana/tempo:2.10.11@sha256:e9b87299373f864bcab2ec24e7c65a02569128587f7db375fd2f6d7a0cd2a745
+    command: ["-config.file=/etc/tempo/config.yml"]
+    volumes:
+      - ./infra/observability/tempo.yml:/etc/tempo/config.yml:ro
+    mem_limit: 512m
+
+  loki:
+    # Its own local configuration: files on disk, with OTLP ingestion.
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    mem_limit: 512m
+
+  grafana:
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-grafana_local}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      # Nothing is downloaded from grafana.com at start-up.
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./gitops/observabilidad:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on: [prometheus, tempo, loki]
+    mem_limit: 384m

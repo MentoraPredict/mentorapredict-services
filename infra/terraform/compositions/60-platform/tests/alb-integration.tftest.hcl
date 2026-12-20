@@ -92,3 +92,38 @@ run "reject_an_unknown_caller" {
   }
   expect_failures = [var.alb_callers]
 }
+
+run "no_telemetry_by_default" {
+  command = plan
+  assert {
+    condition     = length(local.services["sample"].environment) == 0
+    error_message = "Without otel the services must not change."
+  }
+}
+
+run "telemetry_of_the_listed_services" {
+  command = plan
+  variables {
+    otel = {
+      collector_endpoint = "http://observability.mp-staging-obs.internal:4318"
+      environment        = "qa"
+      services           = { sample = "a" }
+    }
+  }
+  assert {
+    condition     = local.services["sample"].environment.OTEL_SERVICE_NAME == "sample" && strcontains(local.services["sample"].environment.OTEL_RESOURCE_ATTRIBUTES, "modulo=a")
+    error_message = "A listed service must send its name and module."
+  }
+}
+
+run "reject_telemetry_of_an_unknown_service" {
+  command = plan
+  variables {
+    otel = {
+      collector_endpoint = "http://observability.mp-staging-obs.internal:4318"
+      environment        = "qa"
+      services           = { missing = "a" }
+    }
+  }
+  expect_failures = [var.otel]
+}
