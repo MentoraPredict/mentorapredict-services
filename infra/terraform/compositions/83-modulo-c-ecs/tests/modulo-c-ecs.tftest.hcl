@@ -43,7 +43,7 @@ variables {
   }
   service_profiles = {
     AUL = {
-      port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
+      port       = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
       target_cpu = 60, target_memory = 70, db_pool_max = 5
       environment = {
         ATT_GRPC_HOST = "attendance-service-grpc"
@@ -51,8 +51,8 @@ variables {
       }
     }
     ATT = {
-      port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
-      target_cpu = 60, target_memory = 70, db_pool_max = 5
+      port        = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
+      target_cpu  = 60, target_memory = 70, db_pool_max = 5
       extra_ports = [{ name = "grpc", port = 9095, app_protocol = "grpc" }]
     }
   }
@@ -111,16 +111,16 @@ override_data {
   target = data.terraform_remote_state.modulo_c_data
   values = {
     outputs = {
-      rds_address                = "rds.internal"
-      rds_port                   = 5432
-      rds_security_group_id      = "sg-0123456789abcdef3"
-      valkey_endpoint            = "valkey.internal"
-      valkey_port                = 6379
-      valkey_secret_arn          = "arn:aws:secretsmanager:us-east-1:123456789012:secret:valkey"
-      valkey_security_group_id   = "sg-0123456789abcdef4"
-      service_secret_arns        = { AUL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:aul-runtime", ATT = "arn:aws:secretsmanager:us-east-1:123456789012:secret:att-runtime" }
-      service_owner_secret_arns  = { AUL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:aul-owner", ATT = "arn:aws:secretsmanager:us-east-1:123456789012:secret:att-owner" }
-      service_role_arns          = { AUL = "arn:aws:iam::123456789012:role/LabRole", ATT = "arn:aws:iam::123456789012:role/LabRole" }
+      rds_address               = "rds.internal"
+      rds_port                  = 5432
+      rds_security_group_id     = "sg-0123456789abcdef3"
+      valkey_endpoint           = "valkey.internal"
+      valkey_port               = 6379
+      valkey_secret_arn         = "arn:aws:secretsmanager:us-east-1:123456789012:secret:valkey"
+      valkey_security_group_id  = "sg-0123456789abcdef4"
+      service_secret_arns       = { AUL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:aul-runtime", ATT = "arn:aws:secretsmanager:us-east-1:123456789012:secret:att-runtime" }
+      service_owner_secret_arns = { AUL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:aul-owner", ATT = "arn:aws:secretsmanager:us-east-1:123456789012:secret:att-owner" }
+      service_role_arns         = { AUL = "arn:aws:iam::123456789012:role/LabRole", ATT = "arn:aws:iam::123456789012:role/LabRole" }
     }
   }
 }
