@@ -97,7 +97,9 @@ aul:
     # The replay endpoint is an operational command; exposing it is an explicit decision.
     habilitado: ${AUL_REPLAY_ENABLED:false}
   attendance:
-    # Private gRPC listener of attendance-service; the facade forwards the caller's token.
+    # Private gRPC listener of attendance-service. The facade resolves the instance and its
+    # att-grpc-port metadata through Eureka; host and port are the fallback when Eureka is
+    # disabled or has no eligible attendance instance.
     grpc:
       host: ${ATT_GRPC_HOST:localhost}
       port: ${ATT_GRPC_PORT:9095}

@@ -589,7 +589,6 @@ def module_c_ecs(settings: Settings, net: dict, cluster: dict, kafka: dict,
                 "CACHE_ENABLED": "true",
                 "AUL_EVENTS_ENABLED": "true",
                 "AUL_ACTIVITY_BATCH_ENABLED": "true",
-                "ATT_GRPC_HOST": "attendance-service-grpc",
                 "ATT_GRPC_PORT": "9095",
                 "JWT_AUDIENCE": "mentora-api",
             },
@@ -621,12 +620,13 @@ def module_c_ecs(settings: Settings, net: dict, cluster: dict, kafka: dict,
                        for code, service in MODULE_C.items()},
         "service_profiles": profiles,
         # identity-service signs the access tokens; its keys are served through the internal ALB.
+        # Both Module C services register in and resolve attendance-service through Eureka; the
+        # broker NLB security group is opened from the Module C task security groups by layer 83.
         "common_environment": {
             "JWT_ISSUER_URI": settings.issuer,
             "JWT_JWK_SET_URI": f"http://{cluster['alb']['dns_name']}/oauth2/jwks",
-            # libs/discovery registers in Eureka at localhost by default and the start fails when
-            # it cannot. Discovery of Module C through the registry of the brokers layer is MPC-755.
-            "EUREKA_ENABLED": "false",
+            "EUREKA_ENABLED": "true",
+            "EUREKA_URL": kafka["eureka_url"],
         },
         "additional_kafka_read_topics": {},
         "database_max_connections": 10,
@@ -639,10 +639,10 @@ def module_c_ecs(settings: Settings, net: dict, cluster: dict, kafka: dict,
         "alb_listener_arn": cluster["alb"]["listener_arn"],
         "alb_security_group_id": cluster["alb"]["security_group_id"],
         "alb_port": 80,
+        "eureka_security_group_id": kafka["nlb_security_group_id"],
+        "eureka_port": 8761,
         "target_group_arns": {},
         "service_dependencies": {"classroom-service": ["attendance-service"]},
-        # Learner Lab denies servicediscovery:CreateHttpNamespace; QA uses an internal NLB.
-        "service_connect_enabled": settings.production,
         "log_retention_days": 30,
         "log_kms_key_arn": None,
         "alarm_topic_arn": None,

@@ -121,10 +121,16 @@ variable "service_dependencies" {
   type    = map(list(string))
   default = {}
 }
-variable "service_connect_enabled" {
-  description = "Use the C-owned AWS Cloud Map namespace and ECS Service Connect. Disable it in Learner Lab, which denies servicediscovery:CreateHttpNamespace; an internal NLB then carries extra-port dependencies."
-  type        = bool
-  default     = false
+variable "eureka_security_group_id" {
+  description = "Security group of the internal NLB that fronts Eureka; null leaves the registry rules out."
+  type        = string
+  default     = null
+  nullable    = true
+}
+variable "eureka_port" {
+  description = "TCP port of Eureka on the brokers NLB."
+  type        = number
+  default     = 8761
 }
 variable "log_retention_days" {
   type    = number

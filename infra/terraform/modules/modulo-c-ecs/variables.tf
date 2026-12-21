@@ -69,6 +69,17 @@ variable "alb_port" {
   type        = number
   default     = 80
 }
+variable "eureka_security_group_id" {
+  description = "Security group of the internal NLB that fronts Eureka; null leaves the registry rules out."
+  type        = string
+  default     = null
+  nullable    = true
+}
+variable "eureka_port" {
+  description = "TCP port of Eureka on the brokers NLB."
+  type        = number
+  default     = 8761
+}
 variable "target_group_arns" {
   description = "Existing ALB target groups keyed by ECS service name; no target groups or listeners are created."
   type        = map(string)
@@ -78,14 +89,6 @@ variable "service_dependencies" {
   description = "Explicit internal calls keyed by source ECS service name, with destination service names as values."
   type        = map(list(string))
   default     = {}
-}
-variable "extra_target_groups" {
-  description = "Additional load balancer target groups keyed by ECS service name, such as the internal NLB for a service's extra ports."
-  type = map(list(object({
-    target_group_arn = string
-    container_port   = number
-  })))
-  default = {}
 }
 variable "log_retention_days" {
   type    = number
@@ -166,9 +169,3 @@ variable "services" {
   }
 }
 variable "tags" { type = map(string) }
-
-variable "service_connect_enabled" {
-  description = "Create the Cloud Map namespace and register the services in ECS Service Connect. Off by default: the AWS Academy Learner Lab denies servicediscovery:CreateHttpNamespace, so QA attaches an internal NLB through extra_target_groups instead."
-  type        = bool
-  default     = false
-}

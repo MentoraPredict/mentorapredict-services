@@ -787,7 +787,7 @@ class LoadTestAccountTest(unittest.TestCase):
                 self.assertNotIn("IDN_LOAD_TEST_USERNAME", environment)
 
 
-class EurekaOffTest(unittest.TestCase):
+class EurekaConfigurationTest(unittest.TestCase):
     """libs/discovery registers every service in Eureka at localhost unless told otherwise."""
 
     def test_identity_does_not_look_for_a_registry_that_this_layer_does_not_have(self):
@@ -796,16 +796,21 @@ class EurekaOffTest(unittest.TestCase):
                 service = layers.identity_service(settings(name), "image", IDENTITY, Secrets())
                 self.assertEqual("false", service["environment"]["EUREKA_ENABLED"])
 
-    def test_module_c_does_not_look_for_a_registry_that_this_layer_does_not_have(self):
+    def test_module_c_uses_the_brokers_eureka_registry(self):
         net = {"vpc_id": "vpc", "vpc_cidr_block": "10.0.0.0/16",
                "subnet_ids_by_tier": {"aplicacion": ["subnet-a", "subnet-b"]}}
         cluster = {"cluster_name": "cluster", "cluster_arn": "arn:cluster",
                    "alb": {"dns_name": "alb.internal", "listener_arn": "arn:listener",
                            "security_group_id": "sg-alb"}}
-        kafka = {"kafka_bootstrap_servers": "kafka:9092", "kafka_security_group_id": "sg-kafka"}
+        kafka = {"kafka_bootstrap_servers": "kafka:9092", "kafka_security_group_id": "sg-kafka",
+                 "nlb_security_group_id": "sg-brokers",
+                 "eureka_url": "http://brokers.internal:8761/eureka/"}
         images = {service["service"]: "image" for service in layers.MODULE_C.values()}
         config = layers.module_c_ecs(settings("qa"), net, cluster, kafka, images)
-        self.assertEqual("false", config["common_environment"]["EUREKA_ENABLED"])
+        self.assertEqual("true", config["common_environment"]["EUREKA_ENABLED"])
+        self.assertEqual(kafka["eureka_url"], config["common_environment"]["EUREKA_URL"])
+        self.assertEqual("sg-brokers", config["eureka_security_group_id"])
+        self.assertEqual(8761, config["eureka_port"])
 
 
 class ServiceNamesTest(unittest.TestCase):
@@ -1226,7 +1231,8 @@ class OrderTest(unittest.TestCase):
                                 "security_group_id": "sg-alb"}},
         "70-edge": PUBLIC,
         "62-brokers": {"kafka_bootstrap_servers": KAFKA, "rabbitmq_address": "brokers.internal:5672",
-                       "nlb_security_group_id": "sg-brokers", "kafka_security_group_id": "sg-brokers"},
+                       "nlb_security_group_id": "sg-brokers", "kafka_security_group_id": "sg-brokers",
+                       "eureka_url": "http://brokers.internal:8761/eureka/"},
         "65-n8n": {},
         "68-backups": {},
         "80-modulo-c": {"rds_address": "rds.internal", "rds_port": 5432},
@@ -1320,10 +1326,16 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(KAFKA, self.variables["82-modulo-c-topics"]
                          ["kafka_bootstrap_brokers"])
         self.assertEqual(15432, self.variables["81-modulo-c-databases"]["database_port"])
-        self.assertEqual(["AUL", "ATT"], self.variables["83-modulo-c-ecs"]["enabled_services"])
-        self.assertEqual("attendance-service-grpc", self.variables["83-modulo-c-ecs"]
-                         ["service_profiles"]["AUL"]["environment"]["ATT_GRPC_HOST"])
-        self.assertFalse(self.variables["83-modulo-c-ecs"]["service_connect_enabled"])
+        module_c = self.variables["83-modulo-c-ecs"]
+        self.assertEqual(["AUL", "ATT"], module_c["enabled_services"])
+        aul = module_c["service_profiles"]["AUL"]["environment"]
+        self.assertNotIn("ATT_GRPC_HOST", aul)
+        self.assertEqual("9095", aul["ATT_GRPC_PORT"])
+        self.assertEqual("true", module_c["common_environment"]["EUREKA_ENABLED"])
+        self.assertEqual("http://brokers.internal:8761/eureka/",
+                         module_c["common_environment"]["EUREKA_URL"])
+        self.assertEqual("sg-brokers", module_c["eureka_security_group_id"])
+        self.assertEqual(8761, module_c["eureka_port"])
 
     def test_module_c_opens_the_bastion_to_the_private_endpoints_it_tunnels(self):
         self.applied()
