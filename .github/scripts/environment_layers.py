@@ -198,8 +198,11 @@ def identity_service(settings: Settings, image: str, identity: dict, secrets: di
     service = {
         "image": image,
         "port": 8080,
-        "cpu": 512,
-        "memory": 1024,
+        # Two vCPU: every sign-in hashes the password with Argon2id, which is CPU, and with 0.5 vCPU the
+        # task reached 100 % at about 25 requests per second, and one whole vCPU was not enough either.
+        # Fargate asks 4 GB of memory at least for 2 vCPU.
+        "cpu": 2048,
+        "memory": 4096,
         "desired_count": 2 if settings.production else 1,
         "health_check_grace_seconds": 180,
         "environment": {
