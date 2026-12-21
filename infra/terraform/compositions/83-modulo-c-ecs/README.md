@@ -18,13 +18,11 @@ C creates task definitions/services, task security groups, log groups, CPU/memor
 
 A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners/target groups, ECR repositories, Kafka broker, private endpoints and shared observability. Existing target groups are attached only when explicitly supplied. No second VPC, cluster, ALB, broker or ECR is created.
 
-Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and explicitly declared service-to-service calls. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so the layer 80 task policy temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
+Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, the Eureka registry port, and the declared `service_dependencies` calls on the destination main and extra ports. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so the layer 80 task policy temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
 
-## Service Connect, the internal NLB and the QA task role
+## Service discovery and the task role
 
-Service Connect is **off by default** (`service_connect_enabled = false`). When it is on, the module creates a C-owned AWS Cloud Map namespace and registers each service in it, so a caller resolves the target by its catalogue name and port instead of going through the ALB. It is off because the Learner Lab role (`voclabs`) denies `servicediscovery:CreateHttpNamespace`, which made this layer fail in QA; service discovery in the platform goes through Eureka (see the `60-platform` README, MPC-300).
-
-With it off, this composition creates a C-owned internal NLB with TCP target groups for the extra ports used by `service_dependencies` (the gRPC port of `attendance-service`), attaches those target groups to the ECS services, and sets `ATT_GRPC_HOST` of `classroom-service` to the NLB DNS name. The same VPC, private subnets and task security groups are used; no shared NLB or ALB is modified. Turn Service Connect on only in an account whose role may create the namespace.
+`classroom-service` resolves `attendance-service` through Eureka and reads the gRPC port from the instance metadata registered by `attendance-service`; the `ATT_GRPC_HOST` and `ATT_GRPC_PORT` variables remain only as a fallback when Eureka is disabled or has no eligible instance. The registry is the internal NLB created by `62-brokers`, and `eureka_security_group_id` opens the registry port from each Module C task security group and back to the registry security group. The direct `service_dependencies` rules open both the destination main port and its declared `extra_ports` between the task security groups.
 
 The layer attaches the task role read from `service_role_arns`: layer 80 owns the role and its policy, and this composition never creates a second one. In QA the Learner Lab cannot create IAM roles, so `service_role_arns` resolves to the shared `LabRole`. `LabRole` is broader than a per-service policy and gives no isolation between Module C services; use it only with synthetic QA data. In production every task uses its dedicated role from layer 80.
 
@@ -47,6 +45,7 @@ The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey repli
 - Shared ECS cluster name and task execution role ARN.
 - VPC ID and two QA / three production private application subnets.
 - Broker security group and, in production, TLS/IAM bootstrap servers and cluster ARN. The QA broker is the shared `62-brokers` node, which is plaintext and uses no IAM authentication. The platform owner must allow inbound broker traffic from the C task security groups.
+- Eureka NLB security group from `62-brokers` and the Eureka registry port, so Module C task security groups can register in and resolve the registry.
 - Interface endpoint security groups for the required AWS APIs. The platform owner must allow inbound HTTPS from AUL/ATT task security groups. No S3 gateway endpoint is required for these two services.
 - Existing ALB security group and approved target-group ARN for AUL, with target type `ip` and health check path `/actuator/health/readiness`.
 - Data state bucket/key and actual ECR image URIs for AUL and ATT only.

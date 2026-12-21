@@ -25,8 +25,9 @@ service_profiles = {
   AUL = {
     port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
     target_cpu = 60, target_memory = 70, db_pool_max = 5
+    # classroom-service discovers attendance-service through Eureka; host and port are only the
+    # fallback when the registry is disabled or has no eligible instance.
     environment = {
-      ATT_GRPC_HOST = "attendance-service-grpc"
       ATT_GRPC_PORT = "9095"
     }
   }
@@ -39,6 +40,8 @@ service_profiles = {
 common_environment = {
   JWT_ISSUER_URI  = "replace-with-qa-jwt-issuer-uri"
   JWT_JWK_SET_URI = "replace-with-qa-jwks-uri"
+  EUREKA_ENABLED  = "true"
+  EUREKA_URL      = "http://replace-with-brokers-nlb-dns:8761/eureka/"
 }
 additional_kafka_read_topics = {}
 # Two services x 5 connections fit the QA database budget.
@@ -50,14 +53,14 @@ kafka_security_group_id = "sg-00000000000000001"
 kafka_port              = 9092
 
 # Bucket ARNs, consumer-group prefixes and other IAM details belong to 80-modulo-c.
-# This layer only needs the S3 gateway prefix list for the task security groups.
+# This layer only creates Module C task security groups and ECS runtime resources.
 
 vpc_endpoint_security_group_ids = []
 alb_security_group_id           = null
 alb_listener_arn                = null
 target_group_arns               = {}
-# Learner Lab denies servicediscovery:CreateHttpNamespace; an internal NLB carries extra-port calls.
-service_connect_enabled         = false
+eureka_security_group_id        = "sg-00000000000000005"
+eureka_port                     = 8761
 service_dependencies = {
   "classroom-service" = ["attendance-service"]
 }
