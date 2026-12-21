@@ -128,13 +128,19 @@ locals {
           SPRING_DATA_REDIS_PORT        = tostring(coalesce(try(data.terraform_remote_state.modulo_c_data.outputs.valkey_port, null), 6379))
           SPRING_DATA_REDIS_SSL_ENABLED = "true"
         } : {},
-        length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0 ? {
-          KAFKA_BOOTSTRAP_SERVERS                                    = var.kafka_bootstrap_brokers
-          SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL                  = var.environment == "production" ? "SASL_SSL" : "PLAINTEXT"
-          SPRING_KAFKA_PROPERTIES_SASL_MECHANISM                     = var.environment == "production" ? "AWS_MSK_IAM" : ""
-          SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG                   = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class required;" : ""
-          SPRING_KAFKA_PROPERTIES_SASL_CLIENT_CALLBACK_HANDLER_CLASS = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class" : ""
-        } : {},
+        length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0 ? merge(
+          {
+            KAFKA_BOOTSTRAP_SERVERS                   = var.kafka_bootstrap_brokers
+            SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL = var.environment == "production" ? "SASL_SSL" : "PLAINTEXT"
+          },
+          # Outside production the properties are not defined at all: an empty value reaches Kafka as
+          # an empty class name and the producer or the listener fails to start.
+          var.environment == "production" ? {
+            SPRING_KAFKA_PROPERTIES_SASL_MECHANISM                     = "AWS_MSK_IAM"
+            SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG                   = "software.amazon.msk.auth.iam.client.callback.handler.class required;"
+            SPRING_KAFKA_PROPERTIES_SASL_CLIENT_CALLBACK_HANDLER_CLASS = "software.amazon.msk.auth.iam.client.callback.handler.class"
+          } : {}
+        ) : {},
         var.common_environment,
         try(var.service_profiles[code].environment, {}),
         try(local.nlb_environment[service.name], {})
