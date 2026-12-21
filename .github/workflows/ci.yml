@@ -4,6 +4,7 @@ name: CI
 #   1. Detectar cambios -> 2. Análisis estático -> 3. Pruebas unitarias   -> 5. Comprobar imagen
 #                                               -> 4. Pruebas funcionales ->
 #   6. Escaneo de secretos (runs in parallel from the start)
+#   10. Análisis SAST (SonarQube of the course; only with the repository variable CI_SONARQUBE, see below)
 #   Resultado de CI (the check that the branch rules require: do not rename or number it)
 #
 # The detection script checks only what a change can affect. When it reaches a library, the tests of
@@ -13,6 +14,10 @@ name: CI
 # on when set to "true". The image check then runs only if the way an image is built changes.
 # Pull request to qa or main, manual and reusable runs: full static analysis and both kinds of tests.
 # Pull request to qa: also an image check of the services that will be built after the merge.
+# Job 10 is optional: only with the repository variable CI_SONARQUBE set to "true" it analyzes the
+# repository with the SonarQube of the course (workflow sast.yml) in a pull request to qa or main, once
+# for each member that enabled their environment. It informs and does not block unless the repository
+# variable SONAR_BLOCKING is "true"; see docs/sonarqube.md.
 
 on:
   pull_request:
@@ -240,8 +245,8 @@ jobs:
           path: resumen-pruebas.json
           if-no-files-found: ignore
           retention-days: 7
-      - name: Guardar reportes si falla el trabajo
-        if: failure()
+      - name: Guardar reportes de pruebas
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reportes-unitarias-${{ matrix.proyecto }}
@@ -454,10 +459,20 @@ jobs:
       - name: Revisar los contratos (Redocly)
         run: npx --yes "@redocly/cli@${REDOCLY_VERSION}" lint --config .github/redocly.yaml libs/contracts/openapi/*.yaml
 
+  # A pull request from a fork gets no secrets, so it is not analyzed.
+  sast:
+    name: 10. Análisis SAST
+    if: >-
+      vars.CI_SONARQUBE == 'true' &&
+      github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/sast.yml
+    secrets: inherit
+
   resultado:
     name: Resultado de CI
     if: always()
-    needs: [cambios, estatico, unitarias, funcionales, imagen, secretos, terraform, openapi]
+    needs: [cambios, estatico, unitarias, funcionales, imagen, secretos, terraform, openapi, sast]
     runs-on: ubuntu-latest
     env:
       PROYECTOS: ${{ needs.cambios.outputs.proyectos }}
@@ -473,6 +488,10 @@ jobs:
       SECRETOS: ${{ needs.secretos.result }}
       TERRAFORM: ${{ needs.terraform.result }}
       OPENAPI: ${{ needs.openapi.result }}
+      SAST: ${{ needs.sast.result }}
+      SAST_ESTADO: ${{ needs.sast.outputs.estado }}
+      HAY_SAST: >-
+        ${{ vars.CI_SONARQUBE == 'true' && github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') && github.event.pull_request.head.repo.full_name == github.repository }}
       RAPIDO: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
       UNITARIAS_EN_DEV: ${{ vars.CI_UNITARIAS_EN_DEV == 'true' }}
       FUNCIONALES_EN_DEV: ${{ vars.CI_FUNCIONALES_EN_DEV == 'true' }}
@@ -526,3 +545,7 @@ jobs:
           if [ "$HAY_OPENAPI" = true ]; then openapi=success; fi
           test "$TERRAFORM" = "$terraform"
           test "$OPENAPI" = "$openapi"
+
+          sast=skipped
+          if [ "$HAY_SAST" = true ]; then sast=success; fi
+          test "$SAST" = "$sast"

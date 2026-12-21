@@ -4,16 +4,34 @@ PEO and ACA include the public AWS RDS global root bundle at `/app/rds-ca.pem`, 
 UID 10001. The smoke test compares the image file with the repository bundle. The source is
 the [AWS RDS certificate bundle](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem)
 (SHA-256 `90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b`).
-Review and update the bundle when AWS rotates its roots. Composition 84 must use the actual RDS
-writer hostname with `sslmode=verify-full`. The local PostgreSQL smoke does not prove RDS TLS.
-The immutable ECR repositories and scanned image digests must exist in each enabled laboratory.
+Review and update the bundle when AWS rotates its roots. Composition 84 must set
+`database_ca_path` to `/app/rds-ca.pem` and use the actual RDS writer hostname; this preserves
+`sslmode=verify-full` for runtime and Flyway. The smoke uses local PostgreSQL and does not prove
+an RDS TLS connection. Both `people-service` and `academic-service` require pre-existing,
+immutable ECR repositories of those names in each enabled laboratory; composition 84 receives
+their published digest URIs under `PEO` and `ACA`. Provisioning and rollout are separate work.
 
-The PEO and ACA smoke tests use isolated Compose projects and ephemeral PostgreSQL. They check
-migrations and readiness, not JWT authorization, PEO–ACA TLS or Kafka delivery.
+PEO and ACA use the existing image smoke-test entry point with unique, isolated
+GitHub Actions projects and an ephemeral PostgreSQL instance. The smoke reuses
+the Module B Compose definitions and database provisioning SQL; ACA receives a
+small synthetic fixture. Only the randomly named projects and their own volumes
+are removed. This checks migrations and HTTP readiness for the selected image;
+it does not activate the candidate facade, validate JWT or prove PEO–ACA TLS.
+The Module B smoke refuses to run outside a GitHub Actions CI environment.
 
 `cd.yml`, the workflow `CD`, builds on every push to `qa` each service that has a
-Dockerfile, and Keycloak from `infra/keycloak`: a merge deploys the whole
-environment (see [continuous delivery](DEPLOY.md)). It does not repeat the tests:
+Dockerfile, and Keycloak from `infra/keycloak`, **unless every active laboratory
+already has an image of that code**: a merge deploys the whole environment (see
+[continuous delivery](DEPLOY.md)), but only the missing images are built. Before
+building, one job per laboratory asks its ECR, read only, which services have an
+image tagged `sha-<commit>` whose commit has the same sources as the merged one
+(`IMAGE_SOURCES` in `environment_layers.py`, the same rule the deployment uses to
+choose what to run). The images missing in at least one laboratory are built,
+scanned and published to all of them; the others are reused. A laboratory that is
+off or whose session ended does not answer and does not count. If none answers,
+or if ECR cannot be asked, everything is built, as before; a manual run builds
+what it was asked for. When nothing is missing, the build and the publication are
+skipped and the deployment goes on. It does not repeat the tests:
 the CI of the pull request runs them, and the rule of `qa` requires the branch to
 be up to date, so the merged code is the tested code. Manual and reusable
 invocations accept a service directory such as `identity-service` or
@@ -190,11 +208,16 @@ advisories, then change the version and the digest together.
 | Gate | Where | Blocks |
 | --- | --- | --- |
 | Repository secrets | `ci.yml` (pull requests and reusable calls) | Any secret in the files tracked by Git |
-| Image vulnerabilities | `cd.yml`, before the archive is uploaded | `HIGH` or `CRITICAL` with a fix available |
+| Image vulnerabilities | `cd.yml`, before the archive is uploaded | Nothing: it warns about `HIGH` or `CRITICAL` with a fix available |
 | Image secrets | Same step, including the image configuration | Any secret |
 
-The gates fail closed: if Trivy cannot finish, the job fails. The vulnerability
-database changes every day, so an image that passed can be blocked later.
+The gates fail closed: if Trivy cannot finish, the job fails.
+
+`cd.yml` passes `--report-only-vulnerabilities`: the image vulnerabilities do not
+stop the delivery. They appear in the log, as a warning of the run, in the job
+summary and in the reports, and whoever owns the service reviews and fixes them.
+The vulnerability database changes every day, so an image without findings can
+have them later. Without that option the script blocks on them.
 `ci.yml` also runs `selftest`, which gives both gates input they must block.
 
 To consume the OCI archive, the script extracts it, checks that its root digest
@@ -227,7 +250,7 @@ False positives or temporarily accepted risks go in
   optional; without it the exception applies to every file, so use it whenever
   possible.
 - `expired_at` can be at most 90 days after the day of the scan. From that date
-  the entry is not applied and the finding blocks again. Renewing it needs a
+  the entry is not applied and the finding is reported again. Renewing it needs a
   change to this file.
 - A missing field, an unknown field, invalid JSON or a longer duration stops the
   scan with an error.

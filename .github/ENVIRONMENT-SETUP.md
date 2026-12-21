@@ -31,6 +31,12 @@ a pull request to `qa` or `main` that must run the load tests:
 | `AWS_SECRET_ACCESS_KEY` | Secret |
 | `AWS_SESSION_TOKEN` | Secret |
 
+## Static security analysis
+
+The analysis is optional: it runs only with the repository variable `CI_SONARQUBE` set to `true`. It uses
+the SonarQube of the course, whose address is the repository variable `SONAR_HOST_URL`. Each member of the team configures one environment
+with their own account; [`docs/sonarqube.md`](../docs/sonarqube.md) explains how.
+
 ## Do not create
 
 The workflows work without them.

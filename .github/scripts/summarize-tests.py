@@ -191,14 +191,25 @@ def skip_reason(job: str, env: dict) -> str:
     return "el cambio no le afecta"
 
 
+# What the analysis answered when it does not block: the job succeeds and this says what happened.
+SAST_STATES = {"": "⚪ Sin análisis: ningún ambiente tiene SONAR_ENABLED",
+               "gate": "⚠️ Quality gate no superado (no bloquea)",
+               "down": "⚠️ Sin analizar: falta configuración o el servidor no responde (no bloquea)",
+               "error": "⚠️ El análisis no llegó al servidor (no bloquea)"}
+
+
 def state(job: str, env: dict) -> str:
     result = env.get(job, "")
-    if job == "CARGA" and not result:
+    if job in ("CARGA", "SAST") and not result:
         return "⚪ Todavía no está en el CI de esta rama"
     if result == "skipped":
         if job == "CARGA":
             return "⚪ Omitido: solo en PR a qa o main, o si se pide"
+        if job == "SAST":
+            return "⚪ Omitido: solo en PR a qa o main y con CI_SONARQUBE"
         return f"⚪ Omitido: {skip_reason(job, env)}"
+    if job == "SAST" and result == "success":
+        return SAST_STATES.get(env.get("SAST_ESTADO", ""), STATES["success"])
     return STATES.get(result, "⚪ Sin resultado")
 
 
@@ -223,7 +234,7 @@ JOBS = [("CAMBIOS", "1. Detectar cambios"), ("ESTATICO", "2. Análisis estático
         ("UNITARIAS", "3. Pruebas unitarias"), ("FUNCIONALES", "4. Pruebas funcionales"),
         ("IMAGEN", "5. Comprobar imagen"), ("SECRETOS", "6. Escaneo de secretos"),
         ("TERRAFORM", "7. Terraform"), ("OPENAPI", "8. Contratos OpenAPI"),
-        ("CARGA", "9. Pruebas de carga")]
+        ("CARGA", "9. Pruebas de carga"), ("SAST", "10. Análisis SAST")]
 
 
 def report(results: Path, load_folder: Path, env: dict) -> str:
