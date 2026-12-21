@@ -53,6 +53,11 @@ variable "service_profiles" {
     environment                       = optional(map(string), {})
     secrets                           = optional(map(string), {})
     health_check_grace_period_seconds = optional(number, 60)
+    extra_ports = optional(list(object({
+      name         = string
+      port         = number
+      app_protocol = optional(string, "tcp")
+    })), [])
   }))
 }
 variable "common_environment" {

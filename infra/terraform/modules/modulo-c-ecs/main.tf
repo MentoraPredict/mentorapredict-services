@@ -6,7 +6,7 @@ locals {
     "2048" = [4096, 5120, 6144, 7168, 8192, 9216, 10240, 11264, 12288, 13312, 14336, 15360, 16384]
     "4096" = [8192, 9216, 10240, 11264, 12288, 13312, 14336, 15360, 16384, 17408, 18432, 19456, 20480, 21504, 22528, 23552, 24576, 25600, 26624, 27648, 28672, 29696, 30720]
   }
-  service_mesh_pairs = {
+  service_dependency_pairs = {
     for pair in flatten([
       for source, destinations in var.service_dependencies : [
         for destination in destinations : {
@@ -16,6 +16,27 @@ locals {
         }
       ]
     ]) : pair.key => pair
+  }
+  # A destination can listen on more than one port, such as the gRPC listener of attendance-service.
+  service_dependency_ports = {
+    for item in flatten([
+      for pair in values(local.service_dependency_pairs) : [
+        for port in concat(
+          [{ name = "http", port = try(var.services[pair.destination].port, 0) }],
+          [
+            for extra in try(var.services[pair.destination].extra_ports, []) : {
+              name = extra.name
+              port = extra.port
+            }
+          ]
+          ) : {
+          key         = format("%s->%s:%s", pair.source, pair.destination, port.name)
+          source      = pair.source
+          destination = pair.destination
+          port        = port.port
+        }
+      ]
+    ]) : item.key => item
   }
   endpoint_pairs = {
     for pair in flatten([
@@ -177,23 +198,23 @@ resource "aws_vpc_security_group_ingress_rule" "alb" {
   to_port                      = var.services[each.key].port
   description                  = format("Allow traffic from the shared ALB to %s.", each.key)
 }
-resource "aws_vpc_security_group_egress_rule" "service_mesh" {
-  for_each                     = local.service_mesh_pairs
+resource "aws_vpc_security_group_egress_rule" "service_dependency" {
+  for_each                     = local.service_dependency_ports
   security_group_id            = aws_security_group.task[each.value.source].id
   referenced_security_group_id = aws_security_group.task[each.value.destination].id
   ip_protocol                  = "tcp"
-  from_port                    = var.services[each.value.destination].port
-  to_port                      = var.services[each.value.destination].port
-  description                  = format("%s to %s over ECS Service Connect.", each.value.source, each.value.destination)
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  description                  = format("%s to %s on port %d.", each.value.source, each.value.destination, each.value.port)
 }
-resource "aws_vpc_security_group_ingress_rule" "service_mesh" {
-  for_each                     = local.service_mesh_pairs
+resource "aws_vpc_security_group_ingress_rule" "service_dependency" {
+  for_each                     = local.service_dependency_ports
   security_group_id            = aws_security_group.task[each.value.destination].id
   referenced_security_group_id = aws_security_group.task[each.value.source].id
   ip_protocol                  = "tcp"
-  from_port                    = var.services[each.value.destination].port
-  to_port                      = var.services[each.value.destination].port
-  description                  = format("Allow %s to reach %s.", each.value.source, each.value.destination)
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  description                  = format("Allow %s to reach %s on port %d.", each.value.source, each.value.destination, each.value.port)
 }
 
 resource "aws_cloudwatch_log_group" "service" {
@@ -224,13 +245,24 @@ resource "aws_ecs_task_definition" "service" {
     essential = true
     cpu       = each.value.cpu
     memory    = each.value.memory
-    portMappings = [{
-      name          = "http"
-      containerPort = each.value.port
-      hostPort      = each.value.port
-      protocol      = "tcp"
-      appProtocol   = "http"
-    }]
+    portMappings = concat(
+      [{
+        name          = "http"
+        containerPort = each.value.port
+        hostPort      = each.value.port
+        protocol      = "tcp"
+        appProtocol   = "http"
+      }],
+      [
+        for extra in each.value.extra_ports : {
+          name          = extra.name
+          containerPort = extra.port
+          hostPort      = extra.port
+          protocol      = "tcp"
+          appProtocol   = extra.app_protocol
+        }
+      ]
+    )
     environment = [for key, value in each.value.environment : { name = key, value = value }]
     secrets     = [for key, value in each.value.secrets : { name = key, valueFrom = value }]
     logConfiguration = {
@@ -244,13 +276,6 @@ resource "aws_ecs_task_definition" "service" {
   }])
   tags = merge(var.tags, { servicio = each.value.service_code })
   lifecycle { create_before_destroy = true }
-}
-
-resource "aws_service_discovery_http_namespace" "modulo_c" {
-  count       = var.service_connect_enabled ? 1 : 0
-  name        = format("%s-modulo-c", var.name_prefix)
-  description = format("Private ECS Service Connect namespace for Module C %s.", var.environment)
-  tags        = var.tags
 }
 
 resource "aws_ecs_service" "service" {
@@ -275,21 +300,6 @@ resource "aws_ecs_service" "service" {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.task[each.key].id]
     assign_public_ip = false
-  }
-  dynamic "service_connect_configuration" {
-    for_each = var.service_connect_enabled ? [1] : []
-    content {
-      enabled   = true
-      namespace = aws_service_discovery_http_namespace.modulo_c[0].arn
-      service {
-        port_name      = "http"
-        discovery_name = each.key
-        client_alias {
-          dns_name = each.key
-          port     = each.value.port
-        }
-      }
-    }
   }
   dynamic "load_balancer" {
     for_each = lookup(var.target_group_arns, each.key, null) == null ? [] : [var.target_group_arns[each.key]]

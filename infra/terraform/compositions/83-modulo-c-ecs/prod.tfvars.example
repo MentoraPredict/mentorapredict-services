@@ -39,6 +39,7 @@ service_profiles = {
   ATT = {
     port = 8080, cpu = 1024, memory = 2048, desired_count = 3, min_count = 3, max_count = 9,
     target_cpu = 60, target_memory = 70, db_pool_max = 15,
+    extra_ports = [{ name = "grpc", port = 9095, app_protocol = "grpc" }],
     environment = { ATTENDANCE_EVIDENCE_BUCKET = "replace-with-production-attendance-evidence" }
   }
   ATC = { port = 8080, cpu = 512, memory = 1024, desired_count = 3, min_count = 3, max_count = 9, target_cpu = 60, target_memory = 70, db_pool_max = 10 }
@@ -75,7 +76,7 @@ s3_prefix_list_id = "pl-00000000000000000"
 vpc_endpoint_security_group_ids = ["sg-00000000000000003"]
 alb_security_group_id           = "sg-00000000000000004"
 target_group_arns               = {}
-service_dependencies            = {}
+service_dependencies            = { "classroom-service" = ["attendance-service"] }
 
 log_retention_days = 90
 log_kms_key_arn    = null

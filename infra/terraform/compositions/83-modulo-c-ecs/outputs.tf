@@ -14,7 +14,3 @@ output "task_security_group_ids" {
   description = "C-owned private task security group IDs keyed by service name."
   value       = module.ecs.task_security_group_ids
 }
-output "service_connect_namespace_arn" {
-  description = "C-owned ECS Service Connect namespace."
-  value       = module.ecs.service_connect_namespace_arn
-}
