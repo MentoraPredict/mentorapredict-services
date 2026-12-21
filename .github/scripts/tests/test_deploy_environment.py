@@ -756,6 +756,14 @@ def regional(name, region):
                            web_bucket="web")
 
 
+class IdentityCapacityTest(unittest.TestCase):
+    def test_identity_gets_a_whole_vcpu_for_the_password_hashing(self):
+        for name in ("qa", "prod"):
+            with self.subTest(name=name):
+                service = layers.identity_service(settings(name), "image", IDENTITY, Secrets())
+                self.assertEqual((1024, 2048), (service["cpu"], service["memory"]))
+
+
 class LoadTestAccountTest(unittest.TestCase):
     def identity(self, name, secrets):
         return layers.identity_service(settings(name), "image", IDENTITY, secrets)
