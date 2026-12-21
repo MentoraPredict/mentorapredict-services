@@ -37,6 +37,13 @@ spring:
     listener:
       ack-mode: record
       auto-startup: ${ATT_KAFKA_LISTENERS_ENABLED:true}
+eureka:
+  instance:
+    metadata-map:
+      # classroom-service reads the internal gRPC endpoint from this metadata: Eureka registers
+      # the HTTP actuator port, not the separate gRPC listener.
+      att-grpc-enabled: ${ATT_GRPC_ENABLED:true}
+      att-grpc-port: ${ATT_GRPC_PORT:9095}
 mentora:
   security:
     jwt:

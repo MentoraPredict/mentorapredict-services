@@ -70,6 +70,7 @@ locals {
       max_count      = var.service_profiles[code].max_count
       target_cpu     = var.service_profiles[code].target_cpu
       target_memory  = var.service_profiles[code].target_memory
+      extra_ports    = var.service_profiles[code].extra_ports
       valkey_enabled = service.valkey_enabled
       kafka_enabled  = length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0
       s3_enabled     = service.s3_enabled

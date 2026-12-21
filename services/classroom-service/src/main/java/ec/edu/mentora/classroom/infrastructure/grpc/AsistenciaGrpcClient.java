@@ -53,7 +53,6 @@ import ec.edu.mentora.contracts.attendance.v1.SyncAttendanceResult;
 import ec.edu.mentora.contracts.attendance.v1.SyncRollCallRequest;
 import ec.edu.mentora.contracts.attendance.v1.UpdateAttendanceRulesRequest;
 import ec.edu.mentora.platform.correlation.CorrelationContext;
-import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.MetadataUtils;
@@ -76,11 +75,11 @@ class AsistenciaGrpcClient implements AsistenciaRemota {
       Metadata.Key.of("x-correlation-id", Metadata.ASCII_STRING_MARSHALLER);
   private static final int PAGE_SIZE_DETALLE = 500;
 
-  private final ManagedChannel channel;
+  private final CanalesAsistenciaGrpc canales;
   private final PropiedadesAsistenciaGrpc properties;
 
-  AsistenciaGrpcClient(ManagedChannel channel, PropiedadesAsistenciaGrpc properties) {
-    this.channel = channel;
+  AsistenciaGrpcClient(CanalesAsistenciaGrpc canales, PropiedadesAsistenciaGrpc properties) {
+    this.canales = canales;
     this.properties = properties;
   }
 
@@ -430,7 +429,7 @@ class AsistenciaGrpcClient implements AsistenciaRemota {
     CorrelationContext.current()
         .filter(correlacion -> !correlacion.isBlank())
         .ifPresent(correlacion -> headers.put(CORRELATION, correlacion));
-    return AttendanceServiceGrpc.newBlockingStub(channel)
+    return AttendanceServiceGrpc.newBlockingStub(canales.canal())
         .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
         .withDeadlineAfter(properties.deadlineMs(), TimeUnit.MILLISECONDS);
   }

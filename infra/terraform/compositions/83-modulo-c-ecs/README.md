@@ -18,13 +18,9 @@ C creates task definitions/services, task security groups, log groups, CPU/memor
 
 A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners/target groups, ECR repositories, Kafka broker, private endpoints and shared observability. Existing target groups are attached only when explicitly supplied. No second VPC, cluster, ALB, broker or ECR is created.
 
-Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and explicitly declared service-to-service calls. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so the layer 80 task policy temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
+Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and the declared `service_dependencies` calls on the destination main and extra ports. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so the layer 80 task policy temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
 
-## Service Connect and the QA task role
-
-Service Connect is **off by default** (`service_connect_enabled = false` in the module). When it is on, the module creates a C-owned AWS Cloud Map namespace and registers each service in it, so a caller resolves the target by its catalogue name and port instead of going through the ALB. It is off because the Learner Lab role (`voclabs`) denies `servicediscovery:CreateHttpNamespace`, which made this layer fail in QA; service discovery in the platform goes through Eureka (see the `60-platform` README, MPC-300).
-
-With it off, no Service Connect alias resolves. Any service-to-service call that relies on one (for example classroom calling attendance over gRPC in QA) must discover its target through Eureka or another path that needs no Cloud Map. The services still start and pass their health checks. Turn it on only in an account whose role may create the namespace.
+## Task role
 
 The layer attaches the task role read from `service_role_arns`: layer 80 owns the role and its policy, and this composition never creates a second one. In QA the Learner Lab cannot create IAM roles, so `service_role_arns` resolves to the shared `LabRole`. `LabRole` is broader than a per-service policy and gives no isolation between Module C services; use it only with synthetic QA data. In production every task uses its dedicated role from layer 80.
 

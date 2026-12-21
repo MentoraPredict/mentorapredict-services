@@ -7,12 +7,13 @@ plugins {
 
 dependencies {
     // Versions: Spring Boot, and the release train of Spring Cloud for the Eureka client.
-    implementation(platform(SpringBootPlugin.BOM_COORDINATES))
-    implementation(platform(libs.spring.cloud.dependencies))
+    api(platform(SpringBootPlugin.BOM_COORDINATES))
+    api(platform(libs.spring.cloud.dependencies))
+    // Services resolve other services through DiscoveryClient and ServiceInstance.
+    api("org.springframework.cloud:spring-cloud-commons")
     // The client without the starter: a service registers, it does not balance calls.
     implementation("org.springframework.cloud:spring-cloud-netflix-eureka-client")
     // Optional for the client module, but it does not start without them.
-    implementation("org.springframework.cloud:spring-cloud-commons")
     implementation("org.springframework.cloud:spring-cloud-context")
     implementation("com.netflix.eureka:eureka-client")
     implementation("org.springframework.boot:spring-boot")
