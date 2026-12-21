@@ -748,6 +748,11 @@ jobs:
         ${{ github.ref == 'refs/heads/main' && (vars.PRODUCTION_LAB || 'A')
         || inputs.laboratorio || 'TODOS' }}
       perfil: load
+      # The rates of the profile are for the design scale. A QA of one small task of identity-service
+      # cannot hold them: the sign-ins of one account queue on its row, hold their connections to the
+      # database and the reads wait behind them until the gateway gives up at 29 seconds. QA runs a
+      # fraction; the variable LOAD_RATE_FACTOR_QA changes it and production keeps the full rate.
+      factor_de_tasa: ${{ github.ref == 'refs/heads/main' && '1' || vars.LOAD_RATE_FACTOR_QA || '0.25' }}
     secrets: inherit
 
   # The candidate of qa, or the version of main (release-tags.yml). Nothing is tagged when the run

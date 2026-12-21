@@ -49,6 +49,12 @@ scaled down. The sign-ins (7 per second, because each one hashes a password) are
 `RNF-EFI-023`. Do not present a pass here as proof of `RNF-EFI-021` or `RNF-EFI-023`, which need the
 design-scale run of `RNF-EFI-034`.
 
+**QA after each deployment.** The CD runs the `load` profile in QA at a factor of 0.25 (about 26 requests
+per second in total): QA runs identity-service as one small task, and the full profile (about 104 requests
+per second, with sign-ins of a single account that queue on its row in the database) made the answers wait
+up to the 29 seconds of the gateway. The repository variable `LOAD_RATE_FACTOR_QA` changes the factor.
+Production keeps the factor 1.
+
 To go up towards the design scale, run with a factor (`RATE_FACTOR`, or `factor_de_tasa` in the workflow):
 2 gives 208 requests per second and 4 gives 416. **The API Gateway caps the whole installation** with its
 usage plan (`usage_plans` in `.github/scripts/environment_layers.py`: 500 per second, burst of 1,000). A

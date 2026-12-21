@@ -48,6 +48,7 @@ The workflows work without them.
 | `COST_CENTER` | The resources are tagged `academico` |
 | `LOAD_BASE_URL` | The load tests ask the laboratory for the address of its API |
 | `LOAD_USERNAME` | The load tests use `pruebascarga`, the account the deployment creates |
+| `LOAD_RATE_FACTOR_QA` | The load test that follows each deployment of QA runs at 0.25 of the rates of its profile. Raise it as QA gets more capacity; production always runs at 1 |
 
 ## The account of the load tests
 
