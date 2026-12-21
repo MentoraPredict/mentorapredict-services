@@ -209,7 +209,7 @@ Check the setup with `./gradlew build`. Work branches start from `dev`. Before o
 
 ## Local environment
 
-`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft) and, when you ask for them, [RabbitMQ](#rabbitmq), [Eureka](#eureka) and [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its shared containers `mentora-postgres`, `mentora-kafka` and `mentora-rabbitmq`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
+`compose.yml` starts the infrastructure a service needs on your machine: PostgreSQL 17, Kafka (single node, KRaft), [Eureka](#eureka) and, when you ask for them, [RabbitMQ](#rabbitmq) and [Keycloak](#keycloak). You need Docker running. The group is named `mentora-local` and its shared containers `mentora-postgres`, `mentora-kafka` and `mentora-rabbitmq`, so you do not need `-p` or any other option: `docker compose up -d` is enough.
 
 ```bash
 docker compose up -d                          # PostgreSQL on localhost:5432 and Kafka on localhost:9092
@@ -232,7 +232,8 @@ An empty list is normal on a new broker. It has no authentication and is for loc
 
 ### RabbitMQ
 
-RabbitMQ is optional: it has the `rabbitmq` Compose profile and its own volume. No service uses it yet.
+RabbitMQ is optional: it has the `rabbitmq` Compose profile and its own volume. Only identity-service uses it, for its
+[invitation notices](services/identity-service/README.md#invitation-notices), which are off by default.
 
 ```bash
 docker compose --profile rabbitmq up -d --wait rabbitmq
@@ -244,11 +245,11 @@ AMQP listens on `localhost:5672` and the management interface on <http://localho
 
 ### Eureka
 
-The service registry is optional: it is [`eureka-server`](services/eureka-server/README.md), with the `eureka` Compose profile. No service registers yet. The first start builds its image, which downloads Gradle and the dependencies.
+The service registry is [`eureka-server`](services/eureka-server/README.md). It starts with the services, which register in it; `EUREKA_ENABLED=false` turns registration off. The first start builds its image, which downloads Gradle and the dependencies.
 
 ```bash
-docker compose --profile eureka up -d --wait eureka-server
-docker compose --profile eureka stop eureka-server
+docker compose up -d --wait eureka-server
+docker compose stop eureka-server
 ```
 
 The dashboard is on <http://localhost:8761>, reachable only from your machine. It has no authentication.
@@ -464,7 +465,7 @@ One workflow, `.github/workflows/ci.yml`, verifies the services of every module 
 | Anything whose effect cannot be determined, such as a removed service or a catalog entry that nobody or `build-logic` uses | Everything |
 | A `README.md` | Nothing |
 
-Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images are another matter: `cd.yml` builds all of them on every push to `qa`.
+Declare a dependency on a library as `implementation(project(":libs:<name>"))`, on one line: written otherwise, a library change checks everything. The images are another matter: on every push to `qa`, `cd.yml` asks the ECR of each laboratory and builds the images that any of them does not have for that code (all of them in a new laboratory).
 
 The jobs run in this order. Unit and functional tests run in parallel after the static analysis, and the image check goes last: it does not start when an earlier job fails.
 
@@ -478,9 +479,12 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
 | 7. Terraform | Format, `init`, `validate` and `test` of the modules and compositions; only when `infra/terraform` changes | Yes | Yes |
 | 8. Contratos OpenAPI | Redocly lint of `libs/contracts/openapi`; only when the contracts change | Yes | Yes |
+| 10. Análisis SAST | SonarQube of the course with its quality gate, once per member with an enabled environment ([guide](docs/sonarqube.md)). Informs without blocking unless `SONAR_BLOCKING` is `true` | No | Yes |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 
 The summary of **Resultado de CI** (`.github/scripts/summarize-tests.py`), on the page of the run, is the evidence to link in a pull request. It shows one row per type of test (unit, of which architecture, functional and integration, Terraform, the checks of k6 and end-to-end) with its state and counts, and why a type did not run. Below it come the counts of each project, the domain line coverage, the measures of k6, the failed tests with their message and the result of every job. There is no suite of end-to-end tests yet, and the summary says so.
+
+The unit-test job also uploads JUnit results and JaCoCo XML/HTML reports as artifacts on both successful and failed runs.
 
 Of the other jobs, Gradle adds its table to that page only when a build fails, the secret scan only when there are exceptions and Terraform only when a check fails; the image check adds nothing, and the changed files of **1. Detectar cambios** are folded.
 
