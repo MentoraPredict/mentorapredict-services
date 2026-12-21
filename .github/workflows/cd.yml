@@ -749,7 +749,7 @@ jobs:
         || inputs.laboratorio || 'TODOS' }}
       perfil: load
       # The rates of the profile are for the design scale. A QA of one task of identity-service cannot
-      # hold them: its CPU reached 100 % at about 25 requests per second (with 0.5 vCPU; now it has 1),
+      # hold them: its CPU reached 100 % at about 25 requests per second (with 0.5 vCPU; now it has 2),
       # the sign-ins of one account queue on their row, and the reads wait behind them until the gateway
       # gives up at 29 seconds. QA runs a fraction; the variable LOAD_RATE_FACTOR_QA changes it and
       # production keeps the full rate.

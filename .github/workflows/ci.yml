@@ -523,6 +523,9 @@ jobs:
       modulo: ${{ inputs.modulo_carga || 'A' }}
       escenarios: ${{ inputs.modulo_carga == 'B' && inputs.escenarios_modulo_b || 'public,sign-in,authorized' }}
       permitir_sin_qa: ${{ github.event_name == 'pull_request' }}
+      # The same fraction as the CD: this job tests the QA that is deployed, which the pull request
+      # itself has not changed yet.
+      factor_de_tasa: ${{ vars.LOAD_RATE_FACTOR_QA || '0.25' }}
     # Without this the secrets of the environment reach the called workflow empty.
     secrets: inherit
 
