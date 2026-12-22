@@ -817,16 +817,32 @@ class ServiceNamesTest(unittest.TestCase):
     """The ECS services carry the prefix of the environment; the images are named by container."""
 
     class Cloud:
-        def __init__(self):
+        def __init__(self, rollouts=("COMPLETED",)):
             self.asked = []
+            self.rollouts = list(rollouts)
+            self.polls = 0
 
         def aws(self, *args):
             if args[1] == "describe-services":
-                self.asked.append(args[args.index("--services") + 1])
-                return "task-definition"
+                services = []
+                for token in args[args.index("--services") + 1:]:
+                    if token.startswith("--"):
+                        break
+                    services.append(token)
+                if "--query" in args:
+                    self.asked.extend(services)
+                    return "task-definition"
+                rollout = self.rollouts[min(self.polls, len(self.rollouts) - 1)]
+                self.polls += 1
+                return json.dumps({"services": [
+                    {"status": "ACTIVE", "desiredCount": 1, "runningCount": 1, "pendingCount": 0,
+                     "deployments": [{"status": "PRIMARY", "rolloutState": rollout}]}
+                    for _ in services], "failures": []})
             if args[1] == "describe-task-definition":
                 return "image"
-            return "arn:service"
+            if args[1] == "list-services":
+                return "arn:service"
+            raise AssertionError(args)
 
     def test_the_running_image_is_read_from_the_service_with_the_prefix(self):
         names = {name: {"name": f"mp-stg-use1-{name}"} for name in (
@@ -835,6 +851,15 @@ class ServiceNamesTest(unittest.TestCase):
         cloud = self.Cloud()
         deploy.wait_for_services(cloud, "cluster", expected)
         self.assertEqual([f"mp-stg-use1-{name}" for name in names], cloud.asked)
+
+    def test_waits_until_every_deployment_is_completed(self):
+        expected = {"mp-stg-use1-identity-service": "image"}
+        cloud = self.Cloud(rollouts=("IN_PROGRESS", "COMPLETED"))
+        with mock.patch.object(deploy.time, "sleep") as sleep:
+            deploy.wait_for_services(cloud, "cluster", expected)
+        self.assertEqual(2, cloud.polls)
+        self.assertEqual(1, sleep.call_count)
+        self.assertEqual(["mp-stg-use1-identity-service"], cloud.asked)
 
 
 class FakeCloud:
