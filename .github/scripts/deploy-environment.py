@@ -1008,10 +1008,25 @@ def wait_for_services(cloud: Cloud, cluster: str, images: dict, names: dict) -> 
 
     def stable():
         for start in range(0, len(arns), 10):
-            cloud.aws("ecs", "wait", "services-stable", "--cluster", cluster,
-                      "--services", *arns[start:start + 10])
+            batch = arns[start:start + 10]
+            described = json.loads(cloud.aws(
+                "ecs", "describe-services", "--cluster", cluster,
+                "--services", *batch, "--output", "json"))
+            services = described.get("services", [])
+            if len(services) != len(batch):
+                return False
+            for service in services:
+                deployments = service.get("deployments", [])
+                if (service.get("status") != "ACTIVE"
+                        or service.get("runningCount") != service.get("desiredCount")
+                        or service.get("pendingCount", 0) != 0
+                        or not deployments
+                        or any(d.get("rolloutState") != "COMPLETED" for d in deployments)):
+                    return False
         return True
-    # One wait of ECS lasts ten minutes; a first start can need more.
+    # ECS only waits for runningCount == desiredCount with one deployment, so a deployment that is
+    # still rolling out or waiting for its ALB health checks passes that wait. Requiring every
+    # deployment to be COMPLETED keeps the next steps from running against services still starting.
     until("the services to be stable", stable, 900)
     # ECS rolls a failed deployment back and stays stable, so the running image is compared.
     for service in ("identity-service", "tenant-service", "audit-service", "keycloak"):
