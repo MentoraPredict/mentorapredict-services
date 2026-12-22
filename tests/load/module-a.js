@@ -63,6 +63,7 @@ export const options = {
   scenarios: Object.fromEntries(SCENARIOS.map((name) => [name, scenarioOf(name, EXEC[name])])),
   thresholds: thresholds(),
   setupTimeout: '2m',
+  summaryTrendStats: ['count', 'avg', 'min', 'med', 'p(95)', 'p(99)', 'max'],
   tags: { profile: PROFILE },
 };
 
