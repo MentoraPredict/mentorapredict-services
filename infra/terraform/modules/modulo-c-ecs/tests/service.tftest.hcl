@@ -93,12 +93,12 @@ run "allows_the_shared_alb_to_reach_the_target_group_task" {
     target_group_arns = {
       "classroom-service" = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/mp-aul/1234567890"
     }
-    service_dependencies            = {}
-    log_retention_days              = 30
-    log_kms_key_arn                 = null
-    alarm_topic_arn                 = null
-    ssm_prefix                      = "/mentora/staging/modulo-c"
-    tags                            = { Environment = "staging" }
+    service_dependencies = {}
+    log_retention_days   = 30
+    log_kms_key_arn      = null
+    alarm_topic_arn      = null
+    ssm_prefix           = "/mentora/staging/modulo-c"
+    tags                 = { Environment = "staging" }
     task_role_arns = {
       "classroom-service" = "arn:aws:iam::123456789012:role/mentora-qa-aul"
     }
