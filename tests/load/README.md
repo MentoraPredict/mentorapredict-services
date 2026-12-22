@@ -37,6 +37,9 @@ non-functional requirements of **DOC-REQ-07** (Confluence), section 6:
   could not reach its rate must not pass.
 - To change a limit for one run: `P95_READ_MS`, `P95_WRITE_MS`, `P99_READ_MS`, `P99_WRITE_MS`, `P95_SIGN_IN_MS`
   and `P95_RENEWAL_MS`.
+- The QA workflows set `P99_READ_MS=10000` and `P99_WRITE_MS=8000` because the shared Learner Lab cannot
+  keep the reference p99 tails. The p95, error and check thresholds stay at DOC-REQ-07; production smoke keeps
+  the reference p99.
 
 ### Scale
 
@@ -44,8 +47,9 @@ The requirements are for the whole product: 2,000 requests per second in the pea
 second for 30 minutes with peaks of 830 per second at the start of the school year (`RNF-EFI-021`,
 `RNF-EFI-023`, scenario `PF-05` of DOC-CAL-04). Neither the local stack nor the Learner Lab can reach that, and
 DOC-GES-02 and DOC-CAL-04 (section 6.5) run the first delivery at a reduced scale: about 50 simultaneous users
-for 5 minutes. `load` is that reduced load. The latencies keep their full value; the rates are the part that
-is scaled down. Do not present a pass here as proof of `RNF-EFI-021` or `RNF-EFI-023`, which need the
+for 5 minutes. `load` is that reduced load. The p95 latencies keep their full value, while QA widens only the
+p99 guard for the shared lab; the rates are the part that is scaled down. Do not present a pass here as proof
+of `RNF-EFI-021` or `RNF-EFI-023`, which need the
 design-scale run of `RNF-EFI-034`.
 
 ## The account
