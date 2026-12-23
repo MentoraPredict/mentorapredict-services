@@ -12,6 +12,8 @@ import ec.edu.mentora.aud.domain.record.RecordResult;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The envelopes that reach the service, as the event contract defines them. */
 class CloudEventsTest {
@@ -157,6 +159,45 @@ class CloudEventsTest {
 
     assertThat(event.data()).isEmpty();
     assertThat(event.actorId()).isNull();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"urn:mentora:a", "urn:mentora:people-service", "urn:mentora:a-1-b2"})
+  void aSourceOfWordsJoinedByHyphensIsAccepted(String source) {
+    assertThat(CloudEvents.businessEvent(from(source)).source()).isEqualTo(source);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "urn:mentora:",
+        "urn:mentora:-a",
+        "urn:mentora:a-",
+        "urn:mentora:a--b",
+        "urn:mentora:A",
+        "urn:mentora:a_b",
+        "urn:other:a"
+      })
+  void anyOtherSourceIsRefused(String source) {
+    assertThatThrownBy(() -> CloudEvents.businessEvent(from(source)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void aVeryLongSourceDoesNotOverflowTheStack() {
+    String source = "urn:mentora:a" + "-a".repeat(100_000);
+
+    assertThat(CloudEvents.businessEvent(from(source)).source()).isEqualTo(source);
+  }
+
+  private String from(String source) {
+    return "{\"specversion\":\"1.0\",\"id\":\""
+        + eventId
+        + "\",\"type\":\"EVT-IDN-X\",\"source\":\""
+        + source
+        + "\",\"tenantid\":\""
+        + tenant
+        + "\",\"time\":\"2026-12-11T15:00:00Z\"}";
   }
 
   private String access(String sequence) {

@@ -88,7 +88,7 @@ final class IdentityPermissionsClient {
   }
 
   private static URI permissionsAddress(String identityUrl) {
-    URI address = URI.create(identityUrl.strip().replaceAll("/+$", "") + "/v1/me/permissions");
+    URI address = URI.create(withoutTrailingSlashes(identityUrl.strip()) + "/v1/me/permissions");
     String scheme = address.getScheme();
     boolean web = "http".equals(scheme) || "https".equals(scheme);
     if (!web || address.getHost() == null) {
@@ -96,6 +96,15 @@ final class IdentityPermissionsClient {
           "mentora.permissions.identity-url must be an http or https URL");
     }
     return address;
+  }
+
+  // A loop and not a regular expression, which would backtrack over a long run of slashes.
+  private static String withoutTrailingSlashes(String url) {
+    int end = url.length();
+    while (end > 0 && url.charAt(end - 1) == '/') {
+      end--;
+    }
+    return url.substring(0, end);
   }
 
   private Optional<String> answerTo(String token) {

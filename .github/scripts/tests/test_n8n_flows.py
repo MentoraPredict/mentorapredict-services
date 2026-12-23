@@ -1,8 +1,11 @@
 import importlib.util
 import json
+import os
 import shlex
+import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location("flows", ROOT / "infra/local/n8n/flows.py")
@@ -37,6 +40,32 @@ class BrokerQueuesTest(unittest.TestCase):
         words = shlex.split(flows.simulated_notice()[0])
         notice = json.loads(words[words.index("--payload") + 1])
         self.assertEqual({"type", "eventId", "institutionId", "occurredAt"}, set(notice))
+
+
+class LocalBrokerLoginTest(unittest.TestCase):
+    def setUp(self):
+        flows.broker_login.cache_clear()
+        self.addCleanup(flows.broker_login.cache_clear)
+
+    def test_the_variables_of_the_shell_win(self):
+        variables = {"RABBITMQ_USER": "someone", "RABBITMQ_PASSWORD": "fixture"}
+        with mock.patch.dict(os.environ, variables), mock.patch.object(subprocess, "run") as run:
+            self.assertEqual(("someone", "fixture"), flows.broker_login())
+        run.assert_not_called()
+
+    def test_without_them_the_container_of_compose_tells(self):
+        answer = subprocess.CompletedProcess([], 0, stdout="someone\nfixture\n")
+        with (mock.patch.dict(os.environ, clear=True),
+              mock.patch.object(subprocess, "run", return_value=answer) as run):
+            self.assertEqual(("someone", "fixture"), flows.broker_login())
+        self.assertIn("mentora-rabbitmq", run.call_args.args[0])
+
+    def test_without_either_it_stops(self):
+        answer = subprocess.CompletedProcess([], 1, stdout="")
+        with (mock.patch.dict(os.environ, clear=True),
+              mock.patch.object(subprocess, "run", return_value=answer),
+              self.assertRaises(SystemExit)):
+            flows.broker_login()
 
 
 if __name__ == "__main__":
