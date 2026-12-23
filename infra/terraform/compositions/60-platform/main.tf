@@ -26,6 +26,7 @@ module "alb" {
   subnet_ids                     = var.subnet_ids
   listener_port                  = var.alb.listener_port
   certificate_arn                = var.alb.certificate_arn
+  access_logs_bucket             = var.alb.access_logs_bucket
   allowed_source_security_groups = var.alb.allowed_source_security_groups
   services = {
     for name, route in var.alb.routes : name => {

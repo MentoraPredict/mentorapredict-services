@@ -58,6 +58,7 @@ variable "alb" {
   type = object({
     listener_port                  = optional(number, 80)
     certificate_arn                = optional(string)
+    access_logs_bucket             = optional(string)
     allowed_source_security_groups = optional(map(string), {})
     routes = map(object({
       path_patterns     = list(string)

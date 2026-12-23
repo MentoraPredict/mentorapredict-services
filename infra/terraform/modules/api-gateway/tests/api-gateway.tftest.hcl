@@ -39,6 +39,14 @@ run "secured_proxy" {
   }
 }
 
+run "traced_stage" {
+  command = plan
+  assert {
+    condition     = aws_api_gateway_stage.this.xray_tracing_enabled
+    error_message = "The stage must be traced with X-Ray."
+  }
+}
+
 run "public_routes_skip_the_authorizer" {
   command = plan
   assert {

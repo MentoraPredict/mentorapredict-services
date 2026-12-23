@@ -190,6 +190,9 @@ services = {
 
 alb = {
   listener_port = 80
+  # Existing bucket for the access logs, with SSE-S3 and the policy for the log delivery of the load
+  # balancer (ensure_logs_bucket of .github/scripts/deploy-environment.py). Without it they are off.
+  # access_logs_bucket = "<bucket>"
   routes = {
     identity-service = {
       path_patterns = ["/v1/*", "/oauth2/*"]
