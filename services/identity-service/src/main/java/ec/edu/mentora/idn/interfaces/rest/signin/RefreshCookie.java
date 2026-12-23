@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
  * HTTPS and only to the routes of the sessions.
  */
 @Component
-class RefreshCookie {
-  static final String NAME = "mentora_refresh";
+public class RefreshCookie {
+  public static final String NAME = "mentora_refresh";
 
   private final String path;
   private final String sameSite;
