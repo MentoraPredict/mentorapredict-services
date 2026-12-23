@@ -1,0 +1,5 @@
+region        = "us-east-1"
+state_bucket  = "replace-with-production-terraform-state-bucket"
+state_key     = "80-modulo-c-production/terraform.tfstate"
+state_region  = "us-east-1"
+master_dbname = "postgres"
