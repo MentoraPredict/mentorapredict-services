@@ -23,6 +23,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
@@ -33,8 +35,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Stateless API protected with bearer access tokens. */
@@ -57,16 +65,41 @@ class SecurityConfiguration {
       http.addFilterAfter(new DeniedPermissionFilter(evaluator), AuthorizationFilter.class);
     }
     return http
-        // No server sessions and no cookies: the token travels in a header that a browser never
-        // sends by itself.
-        .csrf(csrf -> csrf.disable())
+        // A request with a bearer token is exempt: a browser never sends it by itself. Any other
+        // one that changes something needs the value of a cookie repeated in a header.
+        .csrf(csrf -> csrf.csrfTokenRepository(new CookieCsrfTokenRepository()))
         .sessionManagement(
             management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(new RouteRules())
         .oauth2ResourceServer(
-            server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
+            server ->
+                server
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication))
+                    .accessDeniedHandler(new Denial()))
         .addFilterAfter(new TenantContextFilter(), AuthorizationFilter.class)
         .build();
+  }
+
+  /**
+   * A request with a bearer token is exempt from the protection against CSRF, which the resource
+   * server arranges. So a request that protection refuses has no token: it is answered 401.
+   */
+  private static final class Denial implements AccessDeniedHandler {
+    private final AccessDeniedHandler forbidden = new BearerTokenAccessDeniedHandler();
+    private final AuthenticationEntryPoint unauthenticated =
+        new BearerTokenAuthenticationEntryPoint();
+
+    @Override
+    public void handle(
+        HttpServletRequest request, HttpServletResponse response, AccessDeniedException denied)
+        throws IOException, ServletException {
+      if (denied instanceof CsrfException) {
+        unauthenticated.commence(
+            request, response, new InsufficientAuthenticationException("No token", denied));
+      } else {
+        forbidden.handle(request, response, denied);
+      }
+    }
   }
 
   /** Who can call each route. A route without a rule here is denied. */
