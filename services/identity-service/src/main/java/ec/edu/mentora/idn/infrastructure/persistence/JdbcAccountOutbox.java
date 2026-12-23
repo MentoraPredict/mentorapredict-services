@@ -144,68 +144,48 @@ public final class JdbcAccountOutbox {
   public boolean deliverAccount(UUID institutionId, Consumer<OutboxEvent> delivery) {
     return db.run(
         institutionId,
-        () -> {
-          List<Traced<OutboxEvent>> pending =
-              pending(
-                  """
-                  select event_id, person_id, account_id, occurred_at, traceparent
-                  from idn.account_outbox
-                  where tenant_id = ? and published_at is null
-                  order by occurred_at, event_id
-                  limit 1 for update skip locked
-                  """,
-                  institutionId);
-          if (pending.isEmpty()) {
-            return false;
-          }
-          OutboxEvent event = pending.getFirst().value();
-          deliver(pending.getFirst(), delivery);
-          mark(
-              """
-              update idn.account_outbox set published_at = CURRENT_TIMESTAMP
-              where tenant_id = ? and person_id = ?
-              """,
-              institutionId,
-              event.personId());
-          return true;
-        });
+        () ->
+            deliverNext(
+                institutionId,
+                """
+                select event_id, person_id, account_id, occurred_at, traceparent
+                from idn.account_outbox
+                where tenant_id = ? and published_at is null
+                order by occurred_at, event_id
+                limit 1 for update skip locked
+                """,
+                """
+                update idn.account_outbox set published_at = CURRENT_TIMESTAMP
+                where tenant_id = ? and person_id = ?
+                """,
+                delivery));
   }
 
   public boolean deliverInvitation(UUID institutionId, Consumer<OutboxEvent> delivery) {
     return db.run(
         institutionId,
-        () -> {
-          List<Traced<OutboxEvent>> pending =
-              pending(
-                  """
-                  select i.event_id, i.person_id, u.user_id, i.requested_at, i.traceparent
-                  from idn.account_invitations i
-                  join idn.institution_users u
-                    on u.tenant_id = i.tenant_id and u.person_id = i.person_id
-                  join idn.account_outbox o
-                    on o.tenant_id = i.tenant_id and o.person_id = i.person_id
-                  join idn.known_people p
-                    on p.tenant_id = i.tenant_id and p.person_id = i.person_id
-                  where i.tenant_id = ? and i.published_at is null and i.sent_at is null
-                    and o.published_at is not null and p.registered
-                  order by i.requested_at, i.event_id
-                  limit 1 for update of i skip locked
-                  """,
-                  institutionId);
-          if (pending.isEmpty()) {
-            return false;
-          }
-          OutboxEvent event = pending.getFirst().value();
-          deliver(pending.getFirst(), delivery);
-          mark(
-              """
-              update idn.account_invitations set published_at = CURRENT_TIMESTAMP
-              where tenant_id = ? and person_id = ?
-              """,
-              institutionId,
-              event.personId());
-          return true;
-        });
+        () ->
+            deliverNext(
+                institutionId,
+                """
+                select i.event_id, i.person_id, u.user_id, i.requested_at, i.traceparent
+                from idn.account_invitations i
+                join idn.institution_users u
+                  on u.tenant_id = i.tenant_id and u.person_id = i.person_id
+                join idn.account_outbox o
+                  on o.tenant_id = i.tenant_id and o.person_id = i.person_id
+                join idn.known_people p
+                  on p.tenant_id = i.tenant_id and p.person_id = i.person_id
+                where i.tenant_id = ? and i.published_at is null and i.sent_at is null
+                  and o.published_at is not null and p.registered
+                order by i.requested_at, i.event_id
+                limit 1 for update of i skip locked
+                """,
+                """
+                update idn.account_invitations set published_at = CURRENT_TIMESTAMP
+                where tenant_id = ? and person_id = ?
+                """,
+                delivery));
   }
 
   /**
@@ -215,36 +195,42 @@ public final class JdbcAccountOutbox {
   public boolean deliverInvitationNotice(UUID institutionId, Consumer<OutboxEvent> delivery) {
     return db.run(
         institutionId,
-        () -> {
-          List<Traced<OutboxEvent>> pending =
-              pending(
-                  """
-                  select i.event_id, i.person_id, u.user_id, i.requested_at, i.traceparent
-                  from idn.account_invitations i
-                  join idn.institution_users u
-                    on u.tenant_id = i.tenant_id and u.person_id = i.person_id
-                  join idn.known_people p
-                    on p.tenant_id = i.tenant_id and p.person_id = i.person_id
-                  where i.tenant_id = ? and i.notice_queued_at is null and i.sent_at is null
-                    and p.registered
-                  order by i.requested_at, i.event_id
-                  limit 1 for update of i skip locked
-                  """,
-                  institutionId);
-          if (pending.isEmpty()) {
-            return false;
-          }
-          OutboxEvent event = pending.getFirst().value();
-          deliver(pending.getFirst(), delivery);
-          mark(
-              """
-              update idn.account_invitations set notice_queued_at = CURRENT_TIMESTAMP
-              where tenant_id = ? and person_id = ?
-              """,
-              institutionId,
-              event.personId());
-          return true;
-        });
+        () ->
+            deliverNext(
+                institutionId,
+                """
+                select i.event_id, i.person_id, u.user_id, i.requested_at, i.traceparent
+                from idn.account_invitations i
+                join idn.institution_users u
+                  on u.tenant_id = i.tenant_id and u.person_id = i.person_id
+                join idn.known_people p
+                  on p.tenant_id = i.tenant_id and p.person_id = i.person_id
+                where i.tenant_id = ? and i.notice_queued_at is null and i.sent_at is null
+                  and p.registered
+                order by i.requested_at, i.event_id
+                limit 1 for update of i skip locked
+                """,
+                """
+                update idn.account_invitations set notice_queued_at = CURRENT_TIMESTAMP
+                where tenant_id = ? and person_id = ?
+                """,
+                delivery));
+  }
+
+  /**
+   * Delivers the oldest event that {@code select} finds and marks its person with {@code mark}, in
+   * the transaction of the caller. False when there is none.
+   */
+  private boolean deliverNext(
+      UUID institutionId, String select, String mark, Consumer<OutboxEvent> delivery) {
+    List<Traced<OutboxEvent>> pending = pending(select, institutionId);
+    if (pending.isEmpty()) {
+      return false;
+    }
+    OutboxEvent event = pending.getFirst().value();
+    deliver(pending.getFirst(), delivery);
+    mark(mark, institutionId, event.personId());
+    return true;
   }
 
   private List<Traced<OutboxEvent>> pending(String query, UUID institutionId) {
