@@ -36,6 +36,22 @@ class ManageKeycloakConfigurationTest {
   private final ManageKeycloakConfiguration configuration =
       new ManageKeycloakConfiguration(store, protection, connections, installation);
 
+  @Test
+  void theSavedConnectionIsReadWithoutItsSecret() {
+    when(store.find(institution)).thenReturn(Optional.of(stored("https://one")));
+
+    assertThat(configuration.read(institution)).contains(stored("https://one").connection());
+  }
+
+  @Test
+  void restoringWhenNothingWasSavedChangesNothing() {
+    when(store.find(institution)).thenReturn(Optional.empty());
+
+    assertThat(configuration.restore(institution, false, author))
+        .isEqualTo(new ChangeResult.Accepted());
+    verify(store, never()).discard(any(), any());
+  }
+
   @Nested
   class Saving {
 
