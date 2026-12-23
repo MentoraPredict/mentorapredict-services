@@ -1,6 +1,7 @@
 # Terraform state bootstrap
 
-This composition creates the S3 bucket and KMS key for one account and region.
+This composition creates the S3 bucket and KMS key for one account and region, and a second bucket,
+`<bucket>-logs`, with the server access logs of the state bucket.
 It starts with local state and migrates its own state to S3 after the bucket exists.
 The GitHub OIDC provider and the Terraform roles are not implemented: a role could not be created in the AWS Academy Learner Lab.
 

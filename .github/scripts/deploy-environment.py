@@ -804,6 +804,40 @@ def ensure_web_bucket(cloud: Cloud) -> None:
                                               "ErrorDocument": {"Key": "index.html"}}))
 
 
+LOGS_RETENTION_DAYS = 30
+
+
+def ensure_logs_bucket(cloud: Cloud) -> None:
+    """The bucket of the access logs of the load balancer. Not in Terraform: the laboratory denies
+    reading the Object Lock setting, which aws_s3_bucket needs."""
+    bucket = cloud.settings.logs_bucket
+    if cloud.find("s3api", "head-bucket", "--bucket", bucket) is None:
+        create_bucket(cloud, bucket)
+    cloud.aws("s3api", "put-public-access-block", "--bucket", bucket,
+              "--public-access-block-configuration",
+              "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,"
+              "RestrictPublicBuckets=true")
+    # The load balancer only writes to buckets with SSE-S3, not with a KMS key.
+    cloud.aws("s3api", "put-bucket-encryption", "--bucket", bucket,
+              "--server-side-encryption-configuration", cloud.document("logs-encryption.json", {
+                  "Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]}))
+    # The logs delete themselves, so the bucket does not grow without end.
+    cloud.aws("s3api", "put-bucket-lifecycle-configuration", "--bucket", bucket,
+              "--lifecycle-configuration", cloud.document("logs-lifecycle.json", {"Rules": [{
+                  "ID": "expire-access-logs", "Status": "Enabled", "Filter": {"Prefix": ""},
+                  "Expiration": {"Days": LOGS_RETENTION_DAYS}}]}))
+    cloud.aws("s3api", "put-bucket-policy", "--bucket", bucket, "--policy",
+              cloud.document("logs-policy.json", {"Version": "2012-10-17", "Statement": [{
+                  "Sid": "LoadBalancerLogDelivery", "Effect": "Allow",
+                  "Principal": {"Service": "logdelivery.elasticloadbalancing.amazonaws.com"},
+                  "Action": "s3:PutObject",
+                  "Resource": f"arn:aws:s3:::{bucket}/AWSLogs/{cloud.settings.account}/*"}, {
+                  "Sid": "DenyInsecureTransport", "Effect": "Deny", "Principal": "*",
+                  "Action": "s3:*",
+                  "Resource": [f"arn:aws:s3:::{bucket}", f"arn:aws:s3:::{bucket}/*"],
+                  "Condition": {"Bool": {"aws:SecureTransport": "false"}}}]}))
+
+
 # --- Through the bastion ---------------------------------------------------------------------
 
 def until(what: str, attempt, seconds: int, pause: float = 5):
@@ -1552,11 +1586,12 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
                       layers.tenant_data(s, net, bastion, saved.get("tenant", "")))
     audit = database("63-audit-data",
                      layers.audit_data(s, net, bastion, saved.get("audit", "")))
-    step(4, "secrets, bucket of the web and database roles")
+    step(4, "secrets, buckets of the web and of the logs, and database roles")
     secrets, api_key_id = ensure_secrets(cloud, env, identity["valkey_secret_arn"])
     if s.replicates:
         replicate_secrets(cloud, secrets)
     ensure_web_bucket(cloud)
+    ensure_logs_bucket(cloud)
     wait_for_bastion(cloud, instance)
     create_database_roles(cloud, instance, identity, keycloak,
                           {"tenant": tenant, "audit": audit}, secrets)

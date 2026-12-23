@@ -19,6 +19,11 @@ resource "aws_lb" "this" {
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb.id]
   subnets            = var.subnet_ids
+
+  access_logs {
+    bucket  = var.access_logs_bucket == null ? "" : var.access_logs_bucket
+    enabled = var.access_logs_bucket != null
+  }
 }
 
 resource "aws_lb_target_group" "service" {
