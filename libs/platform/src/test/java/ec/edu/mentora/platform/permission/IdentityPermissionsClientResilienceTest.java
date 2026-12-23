@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ class IdentityPermissionsClientResilienceTest {
   private final Queue<Integer> statuses = new ArrayDeque<>();
 
   private final AtomicInteger requests = new AtomicInteger();
+  private final AtomicReference<String> path = new AtomicReference<>();
   private HttpServer server;
   private IdentityPermissionsClient identity;
 
@@ -34,6 +36,7 @@ class IdentityPermissionsClientResilienceTest {
         "/",
         exchange -> {
           requests.incrementAndGet();
+          path.set(exchange.getRequestURI().getRawPath());
           Integer status = statuses.poll();
           byte[] body = NOTHING.getBytes(StandardCharsets.UTF_8);
           exchange.sendResponseHeaders(status == null ? 200 : status, body.length);
@@ -47,6 +50,15 @@ class IdentityPermissionsClientResilienceTest {
   @AfterEach
   void stop() {
     server.stop(0);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "/", "///", "/ "})
+  void asksTheSameAddressWhateverSlashesEndIt(String ending) {
+    String address = "http://localhost:" + server.getAddress().getPort() + ending;
+
+    assertThat(new IdentityPermissionsClient(address).permissionsOf("token")).isPresent();
+    assertThat(path).hasValue("/v1/me/permissions");
   }
 
   @Test

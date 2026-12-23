@@ -33,6 +33,8 @@ class KeycloakAddressPolicyTest {
         "https://169.254.169.254",
         "https://169.254.170.2",
         "https://[fd00:ec2::254]",
+        "https://[fd12:3456:789a::1]",
+        "https://[fc00::1]",
         "https://user@203.0.113.10",
         "https://203.0.113.10?target=x",
         "ftp://203.0.113.10",
@@ -40,6 +42,25 @@ class KeycloakAddressPolicyTest {
       })
   void refusesAddressesThatLeadSomewhereElse(String address) {
     assertThat(permits(address, "https://login.school.example")).isFalse();
+  }
+
+  @Test
+  void acceptsAPrivateIpv6AddressOnlyWhenItIsListed() {
+    var listing = new KeycloakAddressPolicy("https://[fd12:3456:789a::1]");
+
+    assertThat(
+            listing.permits(
+                new KeycloakConnection(
+                    URI.create("https://[fd12:3456:789a::1]"),
+                    URI.create("https://login.school.example"),
+                    "school",
+                    "identity-service")))
+        .isTrue();
+  }
+
+  @Test
+  void acceptsAPublicIpv6Address() {
+    assertThat(permits("https://[2001:db8::10]", "https://login.school.example")).isTrue();
   }
 
   private boolean permits(String internal, String external) {

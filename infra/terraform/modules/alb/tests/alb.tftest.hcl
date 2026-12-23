@@ -24,6 +24,25 @@ run "private_alb" {
   }
 }
 
+run "no_access_logs_without_a_bucket" {
+  command = plan
+  assert {
+    condition     = aws_lb.this.access_logs[0].enabled == false
+    error_message = "Without a bucket the access logs stay off."
+  }
+}
+
+run "access_logs" {
+  command = plan
+  variables {
+    access_logs_bucket = "mp-stg-alb-logs"
+  }
+  assert {
+    condition     = aws_lb.this.access_logs[0].enabled && aws_lb.this.access_logs[0].bucket == "mp-stg-alb-logs"
+    error_message = "The ALB must write its access logs to the given bucket."
+  }
+}
+
 run "reject_duplicate_priorities" {
   command = plan
   variables {

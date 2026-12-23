@@ -2,6 +2,10 @@ package ec.edu.mentora.aud.interfaces.security;
 
 import ec.edu.mentora.platform.permission.PermissionEvaluator;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -11,7 +15,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -24,8 +31,14 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
 
 /**
  * Stateless API protected with bearer access tokens. Every route needs the role ADM of an
@@ -60,42 +73,72 @@ class SecurityConfiguration {
     authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles());
     applyDenials(http, permissions.getIfAvailable());
     return http
-        // No server sessions and no cookies: routes read the token from a header.
-        .csrf(csrf -> csrf.disable())
+        // A request with a bearer token is exempt: a browser never sends it by itself. Any other
+        // one that changes something needs the value of a cookie repeated in a header.
+        .csrf(csrf -> csrf.csrfTokenRepository(new CookieCsrfTokenRepository()))
         .sessionManagement(
             management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(
-            routes ->
-                routes
-                    .dispatcherTypeMatchers(DispatcherType.ERROR)
-                    .permitAll()
-                    .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info")
-                    .permitAll()
-                    // Only served with the dev profile; elsewhere these answer 404.
-                    .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html")
-                    .permitAll()
-                    .requestMatchers("/swagger-ui/**")
-                    .permitAll()
-                    .requestMatchers(
-                        HttpMethod.GET,
-                        "/v1/audit-records",
-                        "/v1/audit-records/{recordId}",
-                        "/v1/integrity-checkpoints",
-                        "/v1/anomaly-alerts",
-                        "/v1/access-reports")
-                    .hasRole(READER_ROLE)
-                    .requestMatchers(HttpMethod.GET, "/v1/breaches", "/v1/breaches/{breachId}")
-                    .hasAnyRole(READER_ROLE, AUTHORITY_ROLE)
-                    .requestMatchers(HttpMethod.POST, "/v1/breaches")
-                    .hasAnyRole(READER_ROLE, AUTHORITY_ROLE)
-                    .requestMatchers(HttpMethod.POST, "/v1/integrity-verifications")
-                    .hasRole(READER_ROLE)
-                    .anyRequest()
-                    .denyAll())
+        .authorizeHttpRequests(SecurityConfiguration::routeRules)
         .oauth2ResourceServer(
-            server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
+            server ->
+                server
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication))
+                    .accessDeniedHandler(new Denial()))
         .addFilterAfter(new TenantFilter(), AuthorizationFilter.class)
         .build();
+  }
+
+  private static void routeRules(
+      AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
+          routes) {
+    routes
+        .dispatcherTypeMatchers(DispatcherType.ERROR)
+        .permitAll()
+        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info")
+        .permitAll()
+        // Only served with the dev profile; elsewhere these answer 404.
+        .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html")
+        .permitAll()
+        .requestMatchers("/swagger-ui/**")
+        .permitAll()
+        .requestMatchers(
+            HttpMethod.GET,
+            "/v1/audit-records",
+            "/v1/audit-records/{recordId}",
+            "/v1/integrity-checkpoints",
+            "/v1/anomaly-alerts",
+            "/v1/access-reports")
+        .hasRole(READER_ROLE)
+        .requestMatchers(HttpMethod.GET, "/v1/breaches", "/v1/breaches/{breachId}")
+        .hasAnyRole(READER_ROLE, AUTHORITY_ROLE)
+        .requestMatchers(HttpMethod.POST, "/v1/breaches")
+        .hasAnyRole(READER_ROLE, AUTHORITY_ROLE)
+        .requestMatchers(HttpMethod.POST, "/v1/integrity-verifications")
+        .hasRole(READER_ROLE)
+        .anyRequest()
+        .denyAll();
+  }
+
+  /**
+   * A request with a bearer token is exempt from the protection against CSRF, which the resource
+   * server arranges. So a request that protection refuses has no token: it is answered 401.
+   */
+  private static final class Denial implements AccessDeniedHandler {
+    private final AccessDeniedHandler forbidden = new BearerTokenAccessDeniedHandler();
+    private final AuthenticationEntryPoint unauthenticated =
+        new BearerTokenAuthenticationEntryPoint();
+
+    @Override
+    public void handle(
+        HttpServletRequest request, HttpServletResponse response, AccessDeniedException denied)
+        throws IOException, ServletException {
+      if (denied instanceof CsrfException) {
+        unauthenticated.commence(
+            request, response, new InsufficientAuthenticationException("No token", denied));
+      } else {
+        forbidden.handle(request, response, denied);
+      }
+    }
   }
 
   private static void applyDenials(HttpSecurity http, @Nullable PermissionEvaluator evaluator) {

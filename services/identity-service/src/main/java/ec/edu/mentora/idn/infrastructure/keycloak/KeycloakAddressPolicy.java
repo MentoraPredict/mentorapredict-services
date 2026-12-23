@@ -1,6 +1,7 @@
 package ec.edu.mentora.idn.infrastructure.keycloak;
 
 import ec.edu.mentora.idn.domain.access.KeycloakConnection;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
@@ -17,9 +18,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 final class KeycloakAddressPolicy {
-  // The fixed address of the metadata service of AWS, which must be refused.
-  private static final String AWS_METADATA_IPV6 = "fd00:ec2:0:0:0:0:0:254";
-
   private final Set<String> listed;
 
   KeycloakAddressPolicy(@Value("${mentora.keycloak.allowed-base-urls:}") String listed) {
@@ -67,9 +65,14 @@ final class KeycloakAddressPolicy {
                       || ip.isLinkLocalAddress()
                       || ip.isAnyLocalAddress()
                       || ip.isMulticastAddress()
-                      || AWS_METADATA_IPV6.equals(ip.getHostAddress()));
+                      || uniqueLocal(ip));
     } catch (UnknownHostException unresolved) {
       return false;
     }
+  }
+
+  /** The private addresses of IPv6, fc00::/7: the metadata service of the cloud is one of them. */
+  private static boolean uniqueLocal(InetAddress ip) {
+    return ip instanceof Inet6Address && (ip.getAddress()[0] & 0xfe) == 0xfc;
   }
 }

@@ -12,7 +12,16 @@ export function env(name, fallback) {
   return fallback;
 }
 
-export const BASE_URL = env('BASE_URL', 'http://localhost:8081').replace(/\/+$/, '');
+// A loop and not a regular expression, which would backtrack over a long run of slashes.
+function withoutTrailingSlashes(url) {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') {
+    end--;
+  }
+  return url.slice(0, end);
+}
+
+export const BASE_URL = withoutTrailingSlashes(env('BASE_URL', 'http://localhost:8081'));
 
 // A load test fills the database with sessions and can lock accounts. The valid targets are the local
 // stack, QA and production. A remote target has to be named, because its address does not tell QA and

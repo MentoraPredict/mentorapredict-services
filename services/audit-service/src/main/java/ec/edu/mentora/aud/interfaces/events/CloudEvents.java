@@ -30,7 +30,9 @@ final class CloudEvents {
   private static final Pattern AUDIT_TYPE =
       Pattern.compile(
           "EVT-[A-Z]{3}-(AccesoDatosPersonalesRegistrado|CambioDatosPersonalesRegistrado)");
-  private static final Pattern SOURCE = Pattern.compile("urn:mentora:[a-z0-9]+(-[a-z0-9]+)*");
+  // Possessive: a long source must not overflow the stack by backtracking. The hyphen separates the
+  // words, so giving nothing back changes no result.
+  private static final Pattern SOURCE = Pattern.compile("urn:mentora:[a-z0-9]++(?:-[a-z0-9]++)*+");
   private static final String CHANGE_SUFFIX = "CambioDatosPersonalesRegistrado";
 
   private CloudEvents() {}
