@@ -26,6 +26,15 @@ variable "allowed_source_security_groups" {
   type        = map(string)
   default     = {}
 }
+variable "access_logs_bucket" {
+  description = <<-EOT
+    Existing bucket for the access logs; null leaves them off. It is created outside Terraform, as
+    the laboratory denies reading the Object Lock setting that aws_s3_bucket needs. It needs SSE-S3
+    encryption and a policy that lets logdelivery.elasticloadbalancing.amazonaws.com put objects.
+  EOT
+  type        = string
+  default     = null
+}
 variable "services" {
   description = "Routing and health checks keyed by ECS service name."
   type = map(object({

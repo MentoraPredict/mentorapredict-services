@@ -39,6 +39,7 @@ import org.springframework.security.oauth2.server.resource.web.access.BearerToke
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Stateless API protected with bearer access tokens. */
@@ -51,7 +52,6 @@ class SecurityConfiguration {
     this.denials = denials;
   }
 
-  // Why CSRF is off is said where it is turned off.
   @Bean
   SecurityFilterChain apiSecurity(
       HttpSecurity http,
@@ -61,10 +61,8 @@ class SecurityConfiguration {
     JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
     authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles(installation));
     return http
-        // No server sessions, and routes with a token read it from a header a browser never sends
-        // by itself. The only cookie renews a session of the web, and those routes ask for a header
-        // of their own besides it.
-        .csrf(csrf -> csrf.disable())
+        // A browser sends the cookie that renews a session of the web by itself: see the class.
+        .csrf(new RefreshCookieCsrf())
         .cors(cors -> cors.configurationSource(web.source()))
         .sessionManagement(
             management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -166,7 +164,8 @@ class SecurityConfiguration {
   /**
    * Writes down the requests of a valid token that may not call a route, and answers them as a
    * resource server does. A request without a valid token is not written: tokens expire all the
-   * time.
+   * time. A request refused by the protection against CSRF is answered 400, as the contract says of
+   * a web request without its header.
    */
   private static final class LoggedDenial implements AccessDeniedHandler {
     private static final Logger LOG = LoggerFactory.getLogger(LoggedDenial.class);
@@ -178,6 +177,14 @@ class SecurityConfiguration {
     public void handle(
         HttpServletRequest request, HttpServletResponse response, AccessDeniedException denied)
         throws IOException, ServletException {
+      if (denied instanceof CsrfException) {
+        LOG.warn(
+            "Access denied: reason=CSRF method={} path={}",
+            request.getMethod(),
+            printable(request.getRequestURI()));
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return;
+      }
       LOG.warn(
           "Access denied: reason=MISSING_AUTHORITY method={} path={} actorId={}",
           request.getMethod(),

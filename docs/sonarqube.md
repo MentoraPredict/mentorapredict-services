@@ -86,8 +86,8 @@ repositorio es público: cualquiera puede leer ese resumen.**
 | Nuevo | Hay algún issue; quedan hotspots sin revisar; cobertura menor de 80 %; duplicación mayor de 3 % |
 | Todo | Hay issues Blocker o High; cobertura menor de 60 %; duplicación mayor de 5 %; algún rating (Maintainability, Reliability o Security) peor que B |
 
-El código nuevo se mide desde la versión anterior: sube `sonar.projectVersion` en cada entrega
-(1.0, 1.1, 2.0). Los hotspots se revisan en la web, en la pestaña *Security Hotspots*.
+El código nuevo se mide desde la versión anterior: usa una `sonar.projectVersion` nueva en cada
+análisis (ver *Desde tu computadora*). Los hotspots se revisan en la web, en la pestaña *Security Hotspots*.
 
 **Alcance de la cobertura.** No se mide la cobertura de `infrastructure`, `interfaces`, las clases `*Application` ni las carpetas fuera de `services` y `libs`; sí se analizan. El instructivo pide la cobertura de todo el código: conviene
 confirmar estas exclusiones con la docente antes de entregar.
@@ -97,13 +97,29 @@ confirmar estas exclusiones con la docente antes de entregar.
 En la raíz del repositorio y en la rama `main`, con tus datos:
 
 El plugin de Gradle no lee `sonar-project.properties`, así que los datos van en el comando. En
-PowerShell, en una sola línea:
+PowerShell.
+
+**Primero consulta la última versión analizada.** Necesita un *User Token* (**My Account > Security**);
+el de análisis puede no tener permiso para consultar:
 
 ```powershell
-.\gradlew.bat test jacocoTestReport sonar "-Dsonar.host.url=<URL>" "-Dsonar.token=<TU_TOKEN>" "-Dsonar.projectKey=<TU_CLAVE>" "-Dsonar.projectName=<TU_NOMBRE>" --no-configuration-cache
+(Invoke-RestMethod "<URL>/api/project_analyses/search?project=<TU_CLAVE>&ps=1" -Headers @{ Authorization = "Bearer <TU_USER_TOKEN>" }).analyses | Select-Object projectVersion, date
 ```
 
-La versión del análisis está en `gradle/sonar.gradle` y en `sonar-project.properties`: sube las dos.
+También se ve en la web, en la cabecera del *Overview* del proyecto (*Version 1.0*).
+
+**Después analiza con la versión siguiente.** Si la consulta no devuelve nada, usa `1.0`; si no, suma
+uno al último número (`1.0`, `1.1`, `1.2`). En una sola línea:
+
+```powershell
+.\gradlew.bat test jacocoTestReport sonar "-Dsonar.host.url=<URL>" "-Dsonar.token=<TU_TOKEN>" "-Dsonar.projectKey=<TU_CLAVE>" "-Dsonar.projectName=<TU_NOMBRE>" "-Dsonar.projectVersion=<VERSION>" --no-configuration-cache
+```
+
+Con una versión nueva en cada ejecución, *código nuevo* son los cambios desde el análisis anterior.
+`-Dsonar.projectVersion` tiene prioridad sobre `gradle/sonar.gradle`, así que desde tu computadora no
+hace falta editar archivos. El CI usa la versión de `sonar-project.properties`: súbela ahí y en
+`gradle/sonar.gradle` con un PR.
+
 El plugin solo se descarga cuando el comando incluye la tarea `sonar`, así que escribe su nombre
 completo y no una abreviatura.
 

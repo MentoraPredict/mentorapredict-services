@@ -134,6 +134,11 @@ class Settings:
     def web_origin(self) -> str:
         return f"http://{self.web_bucket}.s3-website-{self.region}.amazonaws.com"
 
+    @property
+    def logs_bucket(self) -> str:
+        """Access logs of the internal load balancer."""
+        return f"mentora-{self.name}-alb-logs-{self.account}-{self.region}"
+
     def image(self, service: str, digest: str) -> str:
         return f"{self.account}.dkr.ecr.{self.region}.amazonaws.com/{service}@{digest}"
 
@@ -443,7 +448,7 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
         "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
         "execution_role_arn": settings.lab_role,
         "services": services,
-        "alb": {"listener_port": 80, "routes": routes},
+        "alb": {"listener_port": 80, "routes": routes, "access_logs_bucket": settings.logs_bucket},
         "alb_callers": ["identity-service"]
         + (["tenant-service", "audit-service"] if public else []),
         "bastion_security_group_id": bastion["security_group_id"],

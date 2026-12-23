@@ -37,6 +37,8 @@ dependencies {
         compileOnly(it)
         testImplementation(it)
     }
+    // Mock JDBC objects for the JDBC adapters.
+    testImplementation("org.mockito:mockito-core")
     // Mock requests, and a logging implementation that keeps the MDC.
     testImplementation("org.springframework:spring-test")
     testImplementation("ch.qos.logback:logback-classic")

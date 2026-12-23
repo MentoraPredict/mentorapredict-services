@@ -31,6 +31,9 @@ missing and imports and publishes the flows. On a new n8n it also creates the ow
 password once; set `N8N_OWNER_PASSWORD` to choose it, and to sign in later. The first start of n8n
 on a new volume can take many minutes on a slow disk.
 
+The user and password of the local RabbitMQ come from its container, where compose sets them; if the
+shell has `RABBITMQ_USER` and `RABBITMQ_PASSWORD`, those are used.
+
 The script never handles secrets. It creates `mentora-telegram` and `mentora-correo` empty: fill
 them in the editor at `http://localhost:5678`.
 

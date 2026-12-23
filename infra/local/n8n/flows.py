@@ -17,6 +17,7 @@ of RabbitMQ stay on the instance.
 """
 
 import base64
+import functools
 import getpass
 import http.cookiejar
 import json
@@ -103,11 +104,31 @@ def sign_in() -> None:
     call("POST", "/rest/login", {"emailOrLdapLoginId": email, "password": password})
 
 
+@functools.cache
+def broker_login() -> tuple[str, str]:
+    """User and password of the local RabbitMQ. Compose sets them in its container, from
+    RABBITMQ_USER and RABBITMQ_PASSWORD; those variables win if this shell has them."""
+    user, password = os.environ.get("RABBITMQ_USER"), os.environ.get("RABBITMQ_PASSWORD")
+    if user and password:
+        return user, password
+    command = ["docker", "exec", "mentora-rabbitmq", "printenv",
+               "RABBITMQ_DEFAULT_USER", "RABBITMQ_DEFAULT_PASS"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        result = None
+    values = result.stdout.splitlines() if result and result.returncode == 0 else []
+    if len(values) != 2:
+        sys.exit("Start the local rabbitmq with compose, or set RABBITMQ_USER and RABBITMQ_PASSWORD.")
+    return user or values[0], password or values[1]
+
+
 def credentials() -> list[dict]:
     rabbitmq = {"hostname": setting("RABBITMQ_HOST", "rabbitmq"), "port": 5672, "vhost": "/",
                 "ssl": False}
-    if LOCAL:  # The fixtures of compose.yml. Elsewhere they are secrets and are typed by hand.
-        rabbitmq |= {"username": "mentora", "password": "mentora"}
+    if LOCAL:  # Elsewhere they are secrets and are typed by hand.
+        user, password = broker_login()
+        rabbitmq |= {"username": user, "password": password}
     return [
         {"name": "mentora-rabbitmq", "type": "rabbitmq", "data": rabbitmq},
         {"name": "mentora-telegram", "type": "telegramApi", "data": {}},
@@ -160,11 +181,12 @@ def blank(flow: dict) -> dict:
 def declare_queue(name: str, arguments: dict) -> None:
     """A quorum queue keeps every message on disk: n8n cannot mark what it publishes as persistent."""
     port = os.environ.get("RABBITMQ_MANAGEMENT_PORT") or "15672"
+    login = ":".join(broker_login()).encode("utf-8")
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/queues/%2F/{name}", method="PUT",
         data=json.dumps({"durable": True, "arguments": {"x-queue-type": "quorum"} | arguments}).encode("utf-8"),
         headers={"content-type": "application/json",
-                 "authorization": "Basic " + base64.b64encode(b"mentora:mentora").decode("ascii")})
+                 "authorization": "Basic " + base64.b64encode(login).decode("ascii")})
     with urllib.request.urlopen(request, timeout=60):
         pass
 

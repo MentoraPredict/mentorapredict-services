@@ -9,6 +9,7 @@
 //   sign-in     a whole session: POST /v1/sessions, /v1/sessions/renewal and /v1/sessions/closure
 //   authorized  GET /v1/roles and GET /v1/permissions with a token (the authorizer validates it)
 import { check } from 'k6';
+import exec from 'k6/execution';
 import {
   LIMITS_MS,
   SIGN_IN_MAX_FAILURE,
@@ -113,7 +114,7 @@ export function authorizedReads(data) {
   if (!token) {
     return;
   }
-  const route = Math.random() < 0.5 ? 'roles' : 'permissions';
+  const route = exec.scenario.iterationInTest % 2 === 0 ? 'roles' : 'permissions';
   const response = get(`/v1/${route}`, route, token);
   check(response, { [`${route} 200`]: (r) => r.status === 200 });
 }

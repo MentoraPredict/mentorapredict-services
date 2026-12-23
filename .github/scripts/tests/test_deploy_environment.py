@@ -764,6 +764,32 @@ class IdentityCapacityTest(unittest.TestCase):
                 self.assertEqual((2048, 4096), (service["cpu"], service["memory"]))
 
 
+class LogsBucketTest(unittest.TestCase):
+    def test_the_load_balancer_can_write_to_a_private_bucket(self):
+        documents = {}
+        cloud = mock.Mock()
+        cloud.settings = settings()
+        cloud.find.return_value = "found"
+        cloud.document.side_effect = lambda name, value: documents.setdefault(name, value) and name
+
+        deploy.ensure_logs_bucket(cloud)
+
+        bucket = cloud.settings.logs_bucket
+        self.assertEqual(bucket, platform()["alb"]["access_logs_bucket"])
+        delivery, tls = documents["logs-policy.json"]["Statement"]
+        self.assertEqual({"Service": "logdelivery.elasticloadbalancing.amazonaws.com"},
+                         delivery["Principal"])
+        self.assertEqual(f"arn:aws:s3:::{bucket}/AWSLogs/{ACCOUNT}/*", delivery["Resource"])
+        self.assertEqual("Deny", tls["Effect"])
+        rule = documents["logs-encryption.json"]["Rules"][0]
+        self.assertEqual("AES256", rule["ApplyServerSideEncryptionByDefault"]["SSEAlgorithm"])
+        lifecycle = documents["logs-lifecycle.json"]["Rules"][0]
+        self.assertEqual(("Enabled", {"Days": 30}), (lifecycle["Status"], lifecycle["Expiration"]))
+        actions = [call.args[1] for call in cloud.aws.call_args_list]
+        self.assertEqual(["put-public-access-block", "put-bucket-encryption",
+                          "put-bucket-lifecycle-configuration", "put-bucket-policy"], actions)
+
+
 class LoadTestAccountTest(unittest.TestCase):
     def identity(self, name, secrets):
         return layers.identity_service(settings(name), "image", IDENTITY, secrets)
@@ -1292,7 +1318,7 @@ class OrderTest(unittest.TestCase):
                 return case.OUTPUTS[layer] if layer in self.existing else {}
 
         silenced = ["resolve_images", "running_images", "ensure_secrets", "ensure_web_bucket",
-                    "replicate_secrets", "latest_backups",
+                    "ensure_logs_bucket", "replicate_secrets", "latest_backups",
                     "wait_for_bastion", "create_database_roles", "wait_for_services",
                     "check_institution_state", "configure_console", "check_public_api",
                     "check_module_c", "bastion_image", "verify_module_b_platform", "deploy_module_b"]

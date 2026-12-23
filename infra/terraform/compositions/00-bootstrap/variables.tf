@@ -6,6 +6,11 @@ variable "region" {
 variable "nombre_bucket" {
   description = "Globally unique S3 bucket name for the target account and region."
   type        = string
+
+  validation {
+    condition     = length(var.nombre_bucket) <= 58
+    error_message = "Use at most 58 characters: the bucket of the access logs adds -logs."
+  }
 }
 
 variable "alias_clave" {

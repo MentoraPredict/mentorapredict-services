@@ -70,7 +70,7 @@ function view(raw) {
     if (/Transfer-Encoding: base64/i.test(head)) content = Buffer.from(body, 'base64');
     if (/quoted-printable/i.test(head)) {
       const text = body.replace(/=\r\n/g, '')
-        .replace(/=([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+        .replace(/=([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
       content = Buffer.from(text, 'latin1');
     }
     if (/Content-Type: text\/html/i.test(head)) html = content.toString('utf8');
