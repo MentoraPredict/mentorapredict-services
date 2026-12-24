@@ -50,18 +50,20 @@ variables {
     EUREKA_ENABLED  = "true"
     EUREKA_URL      = "http://brokers.internal:8761/eureka/"
   }
-  database_max_connections = 10
-  kafka_bootstrap_brokers  = "kafka.internal:9092"
-  kafka_cluster_arn        = ""
-  kafka_security_group_id  = "sg-0123456789abcdef2"
-  kafka_port               = 9092
-  alb_listener_arn         = null
-  target_group_arns        = {}
-  eureka_security_group_id = "sg-0123456789abcdef5"
-  eureka_port              = 8761
-  service_dependencies     = { "classroom-service" = ["attendance-service"] }
-  log_retention_days       = 30
-  ssm_prefix               = "/mentora/staging/modulo-c"
+  database_max_connections               = 10
+  kafka_bootstrap_brokers                = "kafka.internal:9092"
+  kafka_cluster_arn                      = ""
+  kafka_security_group_id                = "sg-0123456789abcdef2"
+  kafka_port                             = 9092
+  alb_listener_arn                       = null
+  target_group_arns                      = {}
+  eureka_security_group_id               = "sg-0123456789abcdef5"
+  eureka_port                            = 8761
+  service_dependencies                   = { "classroom-service" = ["attendance-service"] }
+  log_retention_days                     = 30
+  ssm_prefix                             = "/mentora/staging/modulo-c"
+  authorization_valkey_secret_arn        = "arn:aws:secretsmanager:us-east-1:123456789012:secret:valkey-abc123"
+  authorization_valkey_security_group_id = "sg-0123456789abcdef6"
 }
 
 override_data {
