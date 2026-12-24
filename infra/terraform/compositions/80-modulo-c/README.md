@@ -4,11 +4,11 @@ This composition adds only Module C-owned data and configuration on top of the e
 
 ## What it creates
 
-- One shared RDS PostgreSQL 16 instance for QA with separate databases for AUL and ATT. Production uses one instance per service; QA keeps one instance to control cost.
-- One ElastiCache Valkey replication group for AUL only. Its security group accepts traffic only from the AUL Fargate task security group; ATT has no network ingress to Valkey.
-- One KMS key for the shared data resources and one KMS key for each of the two enabled services.
-- One Secrets Manager secret for the runtime database role and one for the migration role of each enabled service, plus one secret for the Valkey auth token.
-- The single ECS task role and least-privilege IAM policy for AUL and ATT only. The role trust is restricted to ECS tasks in the account and region. With `create_service_roles = false`, each service reuses `existing_service_role_arn`; this is only a Learner Lab fallback and does not provide per-service IAM isolation. `83-modulo-c-ecs` consumes the ARNs from this layer instead of creating a second role.
+- One shared RDS PostgreSQL 16 instance for QA with a separate database per Module C service. Production uses one instance per service; QA keeps one instance to control cost.
+- One ElastiCache Valkey replication group for AUL and CNT. Its security group accepts traffic only from those two Fargate task security groups; other C services have no network ingress to Valkey.
+- One KMS key for the shared data resources and one KMS key per service.
+- One Secrets Manager secret for the runtime database role and one for the migration role of each service, plus one secret for the Valkey auth token.
+- The single ECS task role and least-privilege IAM policy for each service. The role trust is restricted to ECS tasks in the account and region. With `create_service_roles = false`, each service reuses `existing_service_role_arn`; this is only a Learner Lab fallback and does not provide per-service IAM isolation. `83-modulo-c-ecs` consumes the ARNs from this layer instead of creating a second role.
 - SSM Parameter Store entries for the PostgreSQL, Valkey and Kafka endpoints, and for each service role, secret, database, topic list, level and `replicas_min`.
 - The Module C Kafka topic catalogue. Topics are created by the `82-modulo-c-topics` composition.
 
@@ -22,14 +22,16 @@ The composition consumes outputs from Module A. Fill `qa.tfvars` with:
 | --- | --- |
 | `vpc_id` | Network composition output `vpc_id` |
 | `data_subnet_ids` | Network composition output `subnet_ids_by_tier["datos"]` |
-| `postgres_client_security_group_ids` | AUL and ATT task security groups from `60-platform` output `task_security_group_ids` |
-| `valkey_client_security_group_ids` | Only the AUL task security group from the same `60-platform` output |
+| `postgres_client_security_group_ids` | All ten existing Fargate task security groups from `60-platform` output `task_security_group_ids` |
+| `valkey_client_security_group_ids` | Only the AUL and CNT task security groups from the same `60-platform` output |
 | `kafka_bootstrap_brokers` | `62-brokers` output `kafka_bootstrap_servers` (plaintext NLB on port 9092) |
 | `kafka_cluster_arn` | Empty in QA, where the shared QA broker is plaintext; in production, the approved broker cluster ARN used to scope IAM grants |
 | `create_service_roles` | `false` in the Learner Lab, which only provides `LabRole`; `true` in production |
 | `existing_service_role_arn` | `LabRole` ARN when `create_service_roles` is `false` |
+| `content_bucket_arns` | S3 buckets used by CNT, ASG, ANL and RPT |
+| `content_kms_key_arns` | KMS keys used by those buckets |
 | `additional_kafka_read_topics` | Upstream Module A/B topics consumed by a service, keyed by service code |
-| `service_overrides` | Consumer-group prefixes for AUL and ATT |
+| `service_overrides` | Consumer-group prefix per service |
 
 `account_id` is required so IAM policies can be built without calling STS during plan.
 
@@ -106,15 +108,15 @@ List prices for `us-east-1`, on demand, rounded. Module A costs (ECS, brokers, N
 | RDS gp3 storage | 100 GiB at 0.115 USD/GiB-month | 11.50 |
 | RDS backups | 7 days, within the free backup allowance | 0.00 |
 | ElastiCache Valkey `cache.t4g.micro` | 1 node, 730 h at 0.016 USD/h | 11.68 |
-| KMS | 3 customer-managed keys at 1 USD/key-month | 11.00 |
+| KMS | 11 customer-managed keys at 1 USD/key-month | 11.00 |
 | KMS requests | Small QA volume | 1.00 |
-| Secrets Manager | 6 secrets at 0.40 USD/secret-month | 8.40 |
+| Secrets Manager | 21 secrets at 0.40 USD/secret-month | 8.40 |
 | Secrets Manager requests | Small QA volume | 1.00 |
 | CloudWatch Logs | PostgreSQL logs, about 2 GiB | 1.00 |
 | SSM Parameter Store | Standard parameters | 0.00 |
 | Kafka topics | No additional broker capacity | 0.00 |
-| **Estimated total** | | **81.22** |
-| **Budget with 10 % buffer** | | **90.00** |
+| **Estimated total** | | **95.22** |
+| **Budget with 10 % buffer** | | **105.00** |
 
 Multi-AZ RDS roughly doubles the RDS line to about 123 USD/month. Two Valkey nodes add about 12 USD/month. A production layout with one RDS instance per service starts at about 650 USD/month before the shared ECS platform and broker costs.
 
@@ -128,4 +130,4 @@ Multi-AZ RDS roughly doubles the RDS line to about 123 USD/month. Two Valkey nod
 
 ## Kafka topic access
 
-The per-service SSM parameters expose `produced_topics` and direct `consumed_topics` separately. The canonical contract retains restricted-reader and lake-ingestion metadata for future services, but ANL and RSK are not enabled in this promotion. Only AUL and ATT are provisioned. The current QA Kafka broker has no authentication or ACL enforcement, so the explicit access lists describe the intended contract but do not enforce broker ACLs.
+The per-service SSM parameters expose `produced_topics` and direct `consumed_topics` separately. The analytics-only exception for `mp.aul.actividad.v1` is exposed as `lake_ingestion_topics` for ANL; RSK remains the only direct consumer. The current QA Kafka broker has no authentication or ACL enforcement, so these values describe the intended access contract but do not enforce it.

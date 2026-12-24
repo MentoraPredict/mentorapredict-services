@@ -62,10 +62,19 @@ variables {
   data_subnet_ids        = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
   postgres_client_security_group_ids = [
     "sg-0123456789abcdef0",
-    "sg-0123456789abcdef1"
+    "sg-0123456789abcdef1",
+    "sg-0123456789abcdef2",
+    "sg-0123456789abcdef3",
+    "sg-0123456789abcdef4",
+    "sg-0123456789abcdef5",
+    "sg-0123456789abcdef6",
+    "sg-0123456789abcdef7",
+    "sg-0123456789abcdef8",
+    "sg-0123456789abcdef9"
   ]
   valkey_client_security_group_ids = [
-    "sg-0123456789abcdef0"
+    "sg-0123456789abcdef0",
+    "sg-0123456789abcdef1"
   ]
   kafka_bootstrap_brokers = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
   kafka_cluster_arn       = ""
@@ -91,24 +100,23 @@ run "plans_module_c_data" {
     condition     = output.valkey_endpoint == "valkey.modulo-c.internal"
     error_message = "Valkey must expose its primary endpoint."
   }
-
-  assert {
-    condition     = output.valkey_port == 6379
-    error_message = "Valkey must publish its default TLS port even when the provider returns null."
-  }
 }
 
 run "derives_replicas_from_level" {
   command = plan
 
   assert {
+    condition     = output.valkey_port == 6379
+    error_message = "Valkey must publish its default TLS port even when the provider returns null."
+  }
+  assert {
     condition     = output.replicas_min["AUL"] == 3
     error_message = "Level 1 services need three replicas."
   }
 
   assert {
-    condition     = output.replicas_min["ATT"] == 3
-    error_message = "ATT is level 1 and requires three minimum replicas."
+    condition     = output.replicas_min["ANL"] == 2
+    error_message = "Level 2 services need two replicas."
   }
 }
 
@@ -116,12 +124,12 @@ run "creates_one_role_per_service" {
   command = plan
 
   assert {
-    condition     = length(output.service_role_arns) == 2
-    error_message = "The QA scope creates one role per functional service."
+    condition     = length(output.service_role_arns) == 10
+    error_message = "Module C must create ten ECS task roles."
   }
 
   assert {
-    condition     = output.service_role_names["ATT"] == "mentora-qa-att"
+    condition     = output.service_role_names["CNT"] == "mentora-qa-cnt"
     error_message = "Each service must receive its own ECS task role."
   }
 }
@@ -130,8 +138,8 @@ run "publishes_topics" {
   command = plan
 
   assert {
-    condition     = length(output.topic_names) == 6
-    error_message = "The QA scope provisions the six AUL/ATT-owned topics."
+    condition     = length(output.topic_names) == 17
+    error_message = "Module C owns the 17 topics in the canonical event contract."
   }
 }
 
