@@ -71,3 +71,9 @@ dependencies {
     implementation(libs.resilience4j.circuitbreaker)
     implementation(libs.resilience4j.retry)
 }
+
+dependencies {
+    implementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
+    implementation("org.springframework:spring-jdbc")
+    testImplementation("org.mockito:mockito-core")
+}

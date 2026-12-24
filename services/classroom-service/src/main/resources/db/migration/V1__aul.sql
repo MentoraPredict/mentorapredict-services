@@ -4,12 +4,12 @@
 -- owner too, keeps one institution from reading or writing another institution's rows. The
 -- service sets app.tenant_id inside each transaction; the policies compare tenant_id with it.
 --
--- The migration runs as svc_migrator, which owns the schema. The running service uses svc_app,
+-- The migration runs as ${migrationRole}, which owns the schema. The running service uses ${runtimeRole},
 -- which can only use the tables and can never bypass row-level security.
 
-CREATE SCHEMA IF NOT EXISTS aul AUTHORIZATION svc_migrator;
+CREATE SCHEMA IF NOT EXISTS aul AUTHORIZATION ${migrationRole};
 
-GRANT USAGE ON SCHEMA aul TO svc_app;
+GRANT USAGE ON SCHEMA aul TO ${runtimeRole};
 
 -- Classroom: one subject taught to one section in one school year.
 CREATE TABLE aul.aula (
@@ -269,6 +269,6 @@ CREATE POLICY aislamiento_institucion ON aul.inbox
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 
 -- The service can use the tables but cannot create or change them.
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA aul TO svc_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA aul TO ${runtimeRole};
 ALTER DEFAULT PRIVILEGES IN SCHEMA aul
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO svc_app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${runtimeRole};

@@ -8,6 +8,7 @@ import ec.edu.mentora.peo.infrastructure.crypto.ClavesPostgres;
 import ec.edu.mentora.peo.infrastructure.crypto.ClavesSecretsManager;
 import ec.edu.mentora.peo.infrastructure.crypto.SobreAesGcm.ClaveId;
 import ec.edu.mentora.peo.infrastructure.crypto.SobreAesGcm.Contexto;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -26,6 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @PruebaDeIntegracion
 @TestPropertySource(properties = "spring.datasource.hikari.maximum-pool-size=12")
 class ClavesPostgresIT {
+  private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
   private record Caso(ClaveId id, String material, Contexto contexto, String sobre) {}
 
   @Autowired private DataSource fuente;
@@ -41,7 +44,7 @@ class ClavesPostgresIT {
     UUID epoca = UUID.randomUUID();
     insertar(id, epoca, 2);
     byte[] material = new byte[32];
-    new java.security.SecureRandom().nextBytes(material);
+    RANDOM.nextBytes(material);
     var cliente =
         org.mockito.Mockito.mock(
             software.amazon.awssdk.services.secretsmanager.SecretsManagerClient.class);
@@ -74,12 +77,10 @@ class ClavesPostgresIT {
     UUID nuevaEpoca = UUID.randomUUID();
     insertar(nueva, nuevaEpoca, 2);
     byte[] nuevaClave = new byte[32];
-    new java.security.SecureRandom().nextBytes(nuevaClave);
+    RANDOM.nextBytes(nuevaClave);
     String rotada =
-        """
-        {"write_enabled":true,"active_id":"%s","active_version":2,"epoch":"%s",
-        "max_encryptions":2,"keys":{"%s:1":"%s","%s:2":"%s"}}
-        """
+        ("{\"write_enabled\":true,\"active_id\":\"%s\",\"active_version\":2,\"epoch\":\"%s\","
+                + "\"max_encryptions\":2,\"keys\":{\"%s:1\":\"%s\",\"%s:2\":\"%s\"}}")
             .formatted(
                 id.id(),
                 nuevaEpoca,
@@ -110,10 +111,8 @@ class ClavesPostgresIT {
   }
 
   private static String estado(ClaveId id, UUID epoca, byte[] material, boolean abierto) {
-    return """
-        {"write_enabled":%s,"active_id":"%s","active_version":%d,"epoch":"%s",
-        "max_encryptions":2,"keys":{"%s:%d":"%s"}}
-        """
+    return ("{\"write_enabled\":%s,\"active_id\":\"%s\",\"active_version\":%d,\"epoch\":\"%s\","
+            + "\"max_encryptions\":2,\"keys\":{\"%s:%d\":\"%s\"}}")
         .formatted(
             abierto,
             id.id(),
@@ -204,13 +203,16 @@ class ClavesPostgresIT {
 
   private void crearClave(ClaveId id) throws Exception {
     byte[] bytes = new byte[32];
-    new java.security.SecureRandom().nextBytes(bytes);
+    RANDOM.nextBytes(bytes);
     Path archivo = claves.resolve(id.id() + "." + id.version() + ".key");
     Files.writeString(archivo, Base64.getEncoder().encodeToString(bytes));
     java.util.Arrays.fill(bytes, (byte) 0);
     Files.setPosixFilePermissions(archivo, PosixFilePermissions.fromString("rw-------"));
   }
 
+  @SuppressFBWarnings(
+      value = "DMI_CONSTANT_DB_PASSWORD",
+      justification = "Credential belongs only to the ephemeral test database.")
   private void insertar(ClaveId id, UUID epoca, int limite) throws Exception {
     String url;
     try (var conexion = fuente.getConnection()) {

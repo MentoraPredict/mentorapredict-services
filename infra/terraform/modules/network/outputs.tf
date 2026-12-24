@@ -1,6 +1,10 @@
 output "vpc_id" {
   value = aws_vpc.principal.id
 }
+output "vpc_cidr_block" {
+  description = "Primary CIDR block of the VPC."
+  value       = aws_vpc.principal.cidr_block
+}
 output "subredes" {
   value = { for nombre, subred in aws_subnet.red : nombre => subred.id }
 }

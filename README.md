@@ -487,7 +487,6 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
 | 7. Terraform | Format, `init`, `validate` and `test` of the modules and compositions; only when `infra/terraform` changes | Yes | Yes |
 | 8. Contratos OpenAPI | Redocly lint of `libs/contracts/openapi`; only when the contracts change | Yes | Yes |
-| 9. Pruebas de carga | k6 against the QA of every laboratory that is on (`tests/load`, `load` profile). Red when no laboratory can be tested or one does not answer ([setup](.github/ENVIRONMENT-SETUP.md)) | No | Yes. Also in a manual run with `pruebas_de_carga` |
 | 10. Análisis SAST | SonarQube of the course with its quality gate, once per member with an enabled environment ([guide](docs/sonarqube.md)). Informs without blocking unless `SONAR_BLOCKING` is `true` | No | Yes |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 

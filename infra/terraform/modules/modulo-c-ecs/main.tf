@@ -126,6 +126,15 @@ resource "aws_vpc_security_group_egress_rule" "dns_tcp" {
   to_port           = 53
   description       = "VPC DNS resolver TCP access for Module C tasks."
 }
+resource "aws_vpc_security_group_egress_rule" "https" {
+  for_each          = var.services
+  security_group_id = aws_security_group.task[each.key].id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  description       = "HTTPS to ECR, Secrets Manager, CloudWatch Logs and the public APIs."
+}
 resource "aws_vpc_security_group_egress_rule" "database" {
   for_each                     = var.services
   security_group_id            = aws_security_group.task[each.key].id
@@ -195,6 +204,15 @@ resource "aws_vpc_security_group_egress_rule" "kafka" {
   to_port                      = var.kafka_port
   description                  = format("Kafka access for %s.", each.key)
 }
+resource "aws_vpc_security_group_ingress_rule" "kafka" {
+  for_each                     = { for name, service in var.services : name => service if service.kafka_enabled }
+  security_group_id            = var.kafka_security_group_id
+  referenced_security_group_id = aws_security_group.task[each.key].id
+  ip_protocol                  = "tcp"
+  from_port                    = var.kafka_port
+  to_port                      = var.kafka_port
+  description                  = format("Allow Kafka access from %s.", each.key)
+}
 resource "aws_vpc_security_group_egress_rule" "s3" {
   for_each          = { for name, service in var.services : name => service if service.s3_enabled }
   security_group_id = aws_security_group.task[each.key].id
@@ -230,6 +248,42 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_tasks" {
   from_port                    = var.services[each.key].port
   to_port                      = var.services[each.key].port
   description                  = format("Allow the shared ALB to reach %s.", each.key)
+}
+resource "aws_vpc_security_group_egress_rule" "alb" {
+  for_each                     = var.alb_security_group_id == null ? {} : var.services
+  security_group_id            = aws_security_group.task[each.key].id
+  referenced_security_group_id = var.alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = var.alb_port
+  to_port                      = var.alb_port
+  description                  = format("%s reaches the shared ALB for the public keys.", each.key)
+}
+resource "aws_vpc_security_group_ingress_rule" "alb_from_tasks" {
+  for_each                     = var.alb_security_group_id == null ? {} : var.services
+  security_group_id            = var.alb_security_group_id
+  referenced_security_group_id = aws_security_group.task[each.key].id
+  ip_protocol                  = "tcp"
+  from_port                    = var.alb_port
+  to_port                      = var.alb_port
+  description                  = format("Allow %s to reach the shared ALB.", each.key)
+}
+resource "aws_vpc_security_group_egress_rule" "eureka" {
+  for_each                     = var.eureka_security_group_id == null ? {} : var.services
+  security_group_id            = aws_security_group.task[each.key].id
+  referenced_security_group_id = var.eureka_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = var.eureka_port
+  to_port                      = var.eureka_port
+  description                  = format("Eureka registry access for %s.", each.key)
+}
+resource "aws_vpc_security_group_ingress_rule" "eureka" {
+  for_each                     = var.eureka_security_group_id == null ? {} : var.services
+  security_group_id            = var.eureka_security_group_id
+  referenced_security_group_id = aws_security_group.task[each.key].id
+  ip_protocol                  = "tcp"
+  from_port                    = var.eureka_port
+  to_port                      = var.eureka_port
+  description                  = format("Allow Eureka registry access from %s.", each.key)
 }
 resource "aws_vpc_security_group_egress_rule" "service_dependency" {
   for_each                     = local.service_dependency_ports
@@ -344,7 +398,12 @@ resource "aws_ecs_service" "service" {
   }
   health_check_grace_period_seconds = lookup(var.target_group_arns, each.key, null) == null ? null : each.value.health_check_grace_period_seconds
   tags                              = merge(var.tags, { servicio = each.value.service_code })
-  depends_on                        = [aws_vpc_security_group_ingress_rule.database]
+  depends_on = [
+    aws_vpc_security_group_ingress_rule.database,
+    aws_vpc_security_group_ingress_rule.service_dependency,
+    aws_vpc_security_group_ingress_rule.kafka,
+    aws_vpc_security_group_ingress_rule.eureka,
+  ]
   lifecycle { ignore_changes = [desired_count] }
 }
 

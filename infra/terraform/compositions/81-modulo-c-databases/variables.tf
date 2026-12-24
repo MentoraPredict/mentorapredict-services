@@ -26,3 +26,17 @@ variable "master_dbname" {
   type        = string
   default     = "postgres"
 }
+
+variable "database_host" {
+  description = "Host the PostgreSQL provider connects to. Null uses the RDS endpoint of layer 80."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "database_port" {
+  description = "Port of database_host, for example the local port of a bastion tunnel. Null uses the RDS port."
+  type        = number
+  default     = null
+  nullable    = true
+}

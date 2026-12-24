@@ -17,8 +17,8 @@ Requests per second at the base of each profile. `RATE_FACTOR` multiplies all of
 | `PROFILE` | `public` | `sign-in` | `authorized` | Duration | Passes when |
 | --- | --- | --- | --- | --- | --- |
 | `smoke` (default) | 5 | 1 | 3 | 1 min | The thresholds below |
-| `load` | 65 | 7 | 32 | 5 min | The thresholds below. 104 requests per second in all |
-| `stress` | 65 to 260 | 7 to 28 | 32 to 128 | 16 min | The thresholds below. It doubles and quadruples the rate to find where the service stops answering in time |
+| `load` | 40 | 4 | 20 | 5 min | The thresholds below |
+| `stress` | 40 to 160 | 4 to 16 | 20 to 80 | 16 min | The thresholds below. It doubles and quadruples the rate to find where the service stops answering in time |
 
 Thresholds, all of them at the same time (a failed one ends k6 with a non-zero exit code). They come from the
 non-functional requirements of **DOC-REQ-07** (Confluence), section 6:
@@ -44,12 +44,11 @@ non-functional requirements of **DOC-REQ-07** (Confluence), section 6:
 
 The requirements are for the whole product: 2,000 requests per second in the peak hour, and 167 sign-ins per
 second for 30 minutes with peaks of 830 per second at the start of the school year (`RNF-EFI-021`,
-`RNF-EFI-023`, scenario `PF-05` of DOC-CAL-04). Neither the local stack nor the Learner Lab can reach that yet.
-`load` is the part that belongs to `identity-service`: **104 requests per second**, the 5.2 % of the 2,000
-that PF-A-01 of DOC-A-CAL-04 gives it. The p95 latencies keep their full value, while QA widens only the p99
-guard for the shared lab; the rates are the part that is scaled down. The sign-ins (7 per second, because
-each one hashes a password) are far below the 167 of
-`RNF-EFI-023`. Do not present a pass here as proof of `RNF-EFI-021` or `RNF-EFI-023`, which need the
+`RNF-EFI-023`, scenario `PF-05` of DOC-CAL-04). Neither the local stack nor the Learner Lab can reach that, and
+DOC-GES-02 and DOC-CAL-04 (section 6.5) run the first delivery at a reduced scale: about 50 simultaneous users
+for 5 minutes. `load` is that reduced load. The p95 latencies keep their full value, while QA widens only the
+p99 guard for the shared lab; the rates are the part that is scaled down. Do not present a pass here as proof
+of `RNF-EFI-021` or `RNF-EFI-023`, which need the
 design-scale run of `RNF-EFI-034`.
 
 To go up towards the design scale, run with a factor (`RATE_FACTOR`, or `factor_de_tasa` in the workflow):
@@ -77,7 +76,7 @@ revoked at once with `POST /v1/users/{userId}/session-revocations`. The `sign-in
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `BASE_URL` | `http://localhost:8081` | `identity-service` or the API Gateway, with no trailing slash |
-| `TARGET_ENV` | | `qa` or `prod` when `BASE_URL` is not local; it names the environment, because the address does not. `prod` does not take `PROFILE=stress` |
+| `TARGET_ENV` | | `qa` or `prod` when `BASE_URL` is not local; it names the environment, because the address does not. `prod` takes only `PROFILE=smoke` |
 | `LOAD_USERNAME`, `LOAD_PASSWORD` | | The account. Required unless `SCENARIOS=public` |
 | `PROFILE` | `smoke` | `smoke`, `load` or `stress` |
 | `SCENARIOS` | `public,sign-in,authorized` | A comma-separated subset |
@@ -112,17 +111,15 @@ k6 run -e BASE_URL=$url -e TARGET_ENV=qa -e PROFILE=load --summary-export tests/
 ## In GitHub Actions
 
 The workflow `Load tests` (`.github/workflows/load-tests.yml`) runs `module-a.js` against the QA or the
-production of a laboratory. The CI and the CD run it, and it can also be run alone (Actions > Load tests > Run
+production of a laboratory. It runs in two places and can also be run alone (Actions > Load tests > Run
 workflow, choosing `entorno`):
 
 | Where | When | Environment |
 | --- | --- | --- |
 | Job `9. Pruebas de carga` of the CI (`ci.yml`) | Pull request to `qa` or `main`, and a manual run of the CI with `pruebas_de_carga` | `MOD-<lab>-QA` |
-| Job `6. Pruebas de carga` of the CD (`cd.yml`) | After the deployment of QA, on every push to `qa` | `MOD-<lab>-QA` |
-| The same job | After the deployment of production, on every push to `main` | `MOD-<lab>-PROD` |
+| Job `6. Pruebas de carga en producción` of the CD (`cd.yml`) | After the deployment of production, on every push to `main` | `MOD-<lab>-PROD` |
 
-All of them run the `load` profile (5 minutes). None is part of the pull requests to `dev`, and no other
-job of the CI waits for job 9. The version is not tagged when the test after a deployment fails.
+Neither is part of the pull requests to `dev`, and no other job of the CI waits for the first one.
 
 **What an environment needs: the secret `LOAD_PASSWORD`.** The rest is found by itself:
 
@@ -139,7 +136,7 @@ QA and production work the same way, each with its own password. The full checkl
 without the password, without a deployed QA or whose session ended is skipped, saying why. A run
 chosen for one laboratory, and production, test only that one.
 
-**The run is red when it cannot test.** Manual and reusable runs fail when no laboratory could be tested. A PR to qa/main may continue when no QA is configured, with an explicit not-run notice; a deployed environment that does not answer still fails. It also fails when an
+**The run is red when it cannot test.** It fails when no laboratory could be tested, when an
 environment is deployed and does not answer `GET /v1/login-methods`, when k6 crosses a threshold,
 when the inputs are wrong (an unknown profile or scenario, a factor that is not a positive number)
 and when `LOAD_BASE_URL` is not an `https` address. A pass that tested nothing would hide a
@@ -149,10 +146,12 @@ With `escenarios` set to `public` the account is not needed.
 
 **Switch for production.** The repository variable `LOAD_TESTS_PROD` (**Settings > Secrets and variables >
 Actions > Variables**) is on unless it is set to `false`. With `false`, the load tests of production do not run
-after the deployment, and a direct run with `entorno=prod` is skipped. For PRs, unconfigured QA is reported as not run; manual runs still require a tested laboratory.
+after the deployment, and a direct run with `entorno=prod` is skipped. QA has no switch: job 9 is part of the
+CI, and it is red while no laboratory is on.
 
-**Production** runs the same `load` test as QA. `lib/config.js` and the script of the workflow refuse
-`stress` there, because it looks for the limit of the service. The job waits for the reviewers of `MOD-<lab>-PROD` and does not start without them.
+**Production** takes only the `smoke` profile: about a minute of light traffic that proves the deployment
+answers. `lib/config.js` and the script of the workflow refuse `load` and `stress` there, because they look for
+the limit of the service. The job waits for the reviewers of `MOD-<lab>-PROD` and does not start without them.
 It runs the same scenarios as QA, with `pruebascarga`, and leaves the sessions of `authorized` open. This
 is **provisional**, only while production holds fictitious data and until the team confirms whether it keeps
 load tests at all.
@@ -174,12 +173,3 @@ at 30.
 - The API Gateway throttles by itself: a `429` is an error in these tests on purpose.
 - Not covered yet: redirect sign-in, emergency sessions, the write routes (accounts, roles) and the
   Keycloak configuration, which are rare or change data.
-
-
-## Module B in the shared workflow (MPC-734)
-
-Choose `modulo=B` in Load tests or `modulo_carga=B` in manual/reusable CI. The default remains module A. Module B uses `query,list,isolation` unless selected explicitly, with 50 total VUs for five minutes in load; production accepts only smoke reads and the existing production environment review. The actual authorization, synthetic fixtures, tenant separation and Gateway routes must be approved and verified for each deployment. The selection does not provision or invent them. `RATE_FACTOR` affects only module A.
-
-In each GitHub environment configure secrets `LOAD_B_USERNAME_A`, `LOAD_B_PASSWORD_A`, `LOAD_B_USERNAME_B`, `LOAD_B_PASSWORD_B`, `LOAD_B_TENANT_A`, `LOAD_B_TENANT_B` and `LOAD_B_FIXTURE_JSON`. The JSON is the private export from the MPC-730 inventory, with A and B arrays of 100 distinct UUIDs. Never use rector. The precheck requires distinct authoritative tenant UUIDs and all 200 distinct fixture IDs. Optional variables `LOAD_B_PEO_URL`, `LOAD_B_IDENTITY_URL_A`, `LOAD_B_IDENTITY_URL_B` override the discovered `LOAD_BASE_URL` Gateway; they must be HTTPS and may include a Gateway stage path. If all routes use the same Gateway, omit the overrides. Optional secret `LOAD_B_CA_PEM` adds a verified public CA to the runner process trust bundle without disabling TLS. Fixture, CA bundle and raw k6 output stay in runner temporary files and are removed; only whitelisted numeric aggregate metrics are uploaded. The CI summary includes per-operation sample counts and p50/p95/p99.
-
-The current integrated academic authorization is synthetic-local only, so ACA QA/PROD remains blocked. If a future deployment has a separately approved remote policy and fixture contract, the environment owner may set variable `LOAD_B_ACA_POLICY_APPROVED=yes` and `LOAD_B_ACA_TENANT_ALIAS=A` or `B`, plus secrets `LOAD_B_ACA_PERIOD_ID`, `LOAD_B_ACA_LEVEL_ID`, `LOAD_B_ACA_COURSE_ID` and `LOAD_B_ACA_GROUP_ID`. This selects `aca_periods`, `aca_structure` or `aca_pagination` but grants no permission: PEO/ACA still authorize each request. Remote `aca_denial` remains blocked because its expected multi-tenant denial contract is not approved. PEO writes are also blocked until durable reconciliation and integrity oracles are approved. The workflow does not claim those checks ran. A PR may report unconfigured QA as not run; manual and deployment-triggered runs still fail if no laboratory is tested. No QA/PROD k6 execution was performed while preparing this integration.

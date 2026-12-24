@@ -1,5 +1,6 @@
 import fnmatch
 import importlib.util
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -36,7 +37,7 @@ def settings(name="qa"):
                            web_bucket="web")
 
 
-NET = {"vpc_id": "vpc-1", "subnet_ids_by_tier": {
+NET = {"vpc_id": "vpc-1", "vpc_cidr_block": "10.0.0.0/16", "subnet_ids_by_tier": {
     tier: [f"subnet-{tier}-a", f"subnet-{tier}-b"] for tier in ("aplicacion", "datos", "gestion")}}
 IDENTITY = {"database_address": "idn.db", "database_security_group_id": "sg-idn",
             "valkey_security_group_id": "sg-valkey", "valkey_secret_arn": "arn:valkey",
@@ -763,6 +764,14 @@ def regional(name, region):
                            web_bucket="web")
 
 
+class IdentityCapacityTest(unittest.TestCase):
+    def test_identity_gets_two_vcpu_for_the_password_hashing(self):
+        for name in ("qa", "prod"):
+            with self.subTest(name=name):
+                service = layers.identity_service(settings(name), "image", IDENTITY, Secrets())
+                self.assertEqual((2048, 4096), (service["cpu"], service["memory"]))
+
+
 class LogsBucketTest(unittest.TestCase):
     def test_the_load_balancer_can_write_to_a_private_bucket(self):
         documents = {}
@@ -812,6 +821,32 @@ class LoadTestAccountTest(unittest.TestCase):
                 self.assertNotIn("IDN_LOAD_TEST_USERNAME", environment)
 
 
+class EurekaConfigurationTest(unittest.TestCase):
+    """libs/discovery registers every service in Eureka at localhost unless told otherwise."""
+
+    def test_identity_does_not_look_for_a_registry_that_this_layer_does_not_have(self):
+        for name in ("qa", "prod"):
+            with self.subTest(name=name):
+                service = layers.identity_service(settings(name), "image", IDENTITY, Secrets())
+                self.assertEqual("false", service["environment"]["EUREKA_ENABLED"])
+
+    def test_module_c_uses_the_brokers_eureka_registry(self):
+        net = {"vpc_id": "vpc", "vpc_cidr_block": "10.0.0.0/16",
+               "subnet_ids_by_tier": {"aplicacion": ["subnet-a", "subnet-b"]}}
+        cluster = {"cluster_name": "cluster", "cluster_arn": "arn:cluster",
+                   "alb": {"dns_name": "alb.internal", "listener_arn": "arn:listener",
+                           "security_group_id": "sg-alb"}}
+        kafka = {"kafka_bootstrap_servers": "kafka:9092", "kafka_security_group_id": "sg-kafka",
+                 "nlb_security_group_id": "sg-brokers",
+                 "eureka_url": "http://brokers.internal:8761/eureka/"}
+        images = {service["service"]: "image" for service in layers.MODULE_C.values()}
+        config = layers.module_c_ecs(settings("qa"), net, cluster, kafka, images)
+        self.assertEqual("true", config["common_environment"]["EUREKA_ENABLED"])
+        self.assertEqual(kafka["eureka_url"], config["common_environment"]["EUREKA_URL"])
+        self.assertEqual("sg-brokers", config["eureka_security_group_id"])
+        self.assertEqual(8761, config["eureka_port"])
+
+
 class ServiceNamesTest(unittest.TestCase):
     """The ECS services carry the prefix of the environment; the images are named by container."""
 
@@ -846,21 +881,19 @@ class ServiceNamesTest(unittest.TestCase):
     def test_the_running_image_is_read_from_the_service_with_the_prefix(self):
         names = {name: {"name": f"mp-stg-use1-{name}"} for name in (
             "identity-service", "tenant-service", "audit-service", "keycloak")}
-        images = {name: "image" for name in names}
+        expected = {service["name"]: "image" for service in names.values()}
         cloud = self.Cloud()
-        deploy.wait_for_services(cloud, "cluster", images, names)
+        deploy.wait_for_services(cloud, "cluster", expected)
         self.assertEqual([f"mp-stg-use1-{name}" for name in names], cloud.asked)
 
     def test_waits_until_every_deployment_is_completed(self):
-        names = {name: {"name": f"mp-stg-use1-{name}"} for name in (
-            "identity-service", "tenant-service", "audit-service", "keycloak")}
-        images = {name: "image" for name in names}
+        expected = {"mp-stg-use1-identity-service": "image"}
         cloud = self.Cloud(rollouts=("IN_PROGRESS", "COMPLETED"))
         with mock.patch.object(deploy.time, "sleep") as sleep:
-            deploy.wait_for_services(cloud, "cluster", images, names)
+            deploy.wait_for_services(cloud, "cluster", expected)
         self.assertEqual(2, cloud.polls)
         self.assertEqual(1, sleep.call_count)
-        self.assertEqual([f"mp-stg-use1-{name}" for name in names], cloud.asked)
+        self.assertEqual(["mp-stg-use1-identity-service"], cloud.asked)
 
 
 class FakeCloud:
@@ -1248,26 +1281,36 @@ class OrderTest(unittest.TestCase):
                         "services": {name: {"name": f"mp-stg-use1-{name}"} for name in (
                             "identity-service", "tenant-service", "audit-service", "keycloak")},
                         "alb": {"arn": "arn:alb", "dns_name": "alb.internal",
+                                "listener_arn": "arn:listener",
                                 "security_group_id": "sg-alb"}},
         "70-edge": PUBLIC,
         "62-brokers": {"kafka_bootstrap_servers": KAFKA, "rabbitmq_address": "brokers.internal:5672",
-                      "nlb_security_group_id": "sg-brokers"},
+                       "nlb_security_group_id": "sg-brokers", "kafka_security_group_id": "sg-brokers",
+                       "eureka_url": "http://brokers.internal:8761/eureka/"},
         "65-n8n": {},
         "68-backups": {},
+        "80-modulo-c": {"rds_address": "rds.internal", "rds_port": 5432},
+        "81-modulo-c-databases": {},
+        "82-modulo-c-topics": {},
+        "83-modulo-c-ecs": {"ecs_service_names": {
+            "classroom-service": "mp-stg-use1-classroom-service",
+            "attendance-service": "mp-stg-use1-attendance-service"}},
     }
 
     def applied(self, already=(), environment=None, restore=False, module_b_config=None):
         case = self
         self.variables = {}
+        self.options = {}
 
         class Fake(deploy.Cloud):
             applied = []
             existing = set(already)
 
-            def apply(self, layer, variables):
+            def apply(self, layer, variables, **options):
                 self.applied.append(layer + (" +keycloak" if "keycloak" in variables.get("services", {}) else ""))
                 self.existing.add(layer)
                 case.variables[layer] = variables
+                case.options[layer] = options
                 outputs = case.OUTPUTS[layer]
                 if layer in ("63-audit-data", "64-tenant-data", "66-identity-data",
                              "67-keycloak-data", "65-n8n"):
@@ -1281,9 +1324,13 @@ class OrderTest(unittest.TestCase):
                     "ensure_logs_bucket", "replicate_secrets", "latest_backups",
                     "wait_for_bastion", "create_database_roles", "wait_for_services",
                     "check_institution_state", "configure_console", "check_public_api",
-                    "bastion_image", "verify_module_b_platform", "deploy_module_b"]
+                    "check_module_c", "bastion_image", "verify_module_b_platform", "deploy_module_b"]
         with tempfile.TemporaryDirectory() as temp:
-            with mock.patch.multiple(deploy, **{name: mock.DEFAULT for name in silenced}) as fakes:
+            with mock.patch.multiple(deploy, **{name: mock.DEFAULT for name in silenced}) as fakes, \
+                    mock.patch.object(deploy, "tunnel",
+                                      side_effect=lambda *args, **kwargs: contextlib.nullcontext()), \
+                    mock.patch.object(deploy, "to_tunnel",
+                                      return_value=(["--network", "host"], "127.0.0.1")):
                 fakes["resolve_images"].return_value = IMAGES
                 fakes["ensure_secrets"].return_value = Secrets()
                 fakes["bastion_image"].return_value = "ami-1"
@@ -1319,15 +1366,45 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
              "64-tenant-data", "63-audit-data", "60-platform", "70-edge",
-             "60-platform +keycloak", "70-edge", "62-brokers", "60-platform +keycloak", "65-n8n"],
+             "60-platform +keycloak", "70-edge", "62-brokers", "60-platform +keycloak", "65-n8n",
+             "80-modulo-c", "81-modulo-c-databases", "82-modulo-c-topics", "83-modulo-c-ecs"],
             self.applied())
         services = self.variables["60-platform"]["services"]
         self.assertEqual(KAFKA, services["audit-service"]["environment"]["AUD_KAFKA_BOOTSTRAP_SERVERS"])
         self.assertEqual("brokers.internal",
                          services["identity-service"]["environment"]["IDN_RABBITMQ_HOST"])
 
-    def test_production_ends_with_backups_copied_to_the_recovery_region(self):
-        self.assertEqual("68-backups", self.applied(environment=settings("prod"))[-1])
+    def test_module_c_follows_the_brokers_and_reaches_them_through_the_tunnel(self):
+        self.applied()
+        self.assertTrue(self.options["81-modulo-c-databases"]["network_host"])
+        self.assertTrue(self.options["82-modulo-c-topics"]["network_host"])
+        self.assertEqual({"kafka.internal": "127.0.0.1"},
+                         self.options["82-modulo-c-topics"]["hosts"])
+        self.assertEqual(KAFKA, self.variables["82-modulo-c-topics"]
+                         ["kafka_bootstrap_brokers"])
+        self.assertEqual(15432, self.variables["81-modulo-c-databases"]["database_port"])
+        module_c = self.variables["83-modulo-c-ecs"]
+        self.assertEqual(["AUL", "ATT"], module_c["enabled_services"])
+        aul = module_c["service_profiles"]["AUL"]["environment"]
+        self.assertNotIn("ATT_GRPC_HOST", aul)
+        self.assertEqual("9095", aul["ATT_GRPC_PORT"])
+        self.assertEqual("true", module_c["common_environment"]["EUREKA_ENABLED"])
+        self.assertEqual("http://brokers.internal:8761/eureka/",
+                         module_c["common_environment"]["EUREKA_URL"])
+        self.assertEqual("sg-brokers", module_c["eureka_security_group_id"])
+        self.assertEqual(8761, module_c["eureka_port"])
+
+    def test_module_c_opens_the_bastion_to_the_private_endpoints_it_tunnels(self):
+        self.applied()
+        self.assertEqual(["sg-bastion"],
+                         self.variables["80-modulo-c"]["postgres_client_security_group_ids"])
+        self.assertEqual("sg-bastion",
+                         self.variables["62-brokers"]["client_security_group_ids"]["bastion"])
+
+    def test_production_keeps_module_c_out_until_its_network_has_three_zones(self):
+        applied = self.applied(environment=settings("prod"))
+        self.assertNotIn("80-modulo-c", applied)
+        self.assertEqual("68-backups", applied[-1])
         self.assertEqual(["arn:66-identity-data", "arn:67-keycloak-data", "arn:65-n8n",
                           "arn:64-tenant-data", "arn:63-audit-data"],
                          self.variables["68-backups"]["database_arns"])
@@ -1360,7 +1437,8 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(
             ["40-network", "57-connectivity", "66-identity-data", "67-keycloak-data",
              "64-tenant-data", "63-audit-data", "60-platform +keycloak", "70-edge", "62-brokers",
-             "65-n8n"],
+             "65-n8n", "80-modulo-c", "81-modulo-c-databases", "82-modulo-c-topics",
+             "83-modulo-c-ecs"],
             self.applied(already=("60-platform", "70-edge", "62-brokers")))
 
 
@@ -1404,3 +1482,21 @@ class JobSummaryTest(unittest.TestCase):
                 env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)})
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertFalse(summary.exists() and summary.read_text(encoding="utf-8"))
+
+
+class TerraformContainerTest(unittest.TestCase):
+    def test_mounts_the_repository_so_compositions_read_contracts(self):
+        calls = []
+
+        def runner(args, **options):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "{}", "")
+
+        with tempfile.TemporaryDirectory() as temp:
+            cloud = deploy.Cloud(settings(), Path(temp), runner=runner)
+            cloud.terraform("80-modulo-c", "plan")
+        command = calls[0]
+        self.assertIn(f"{deploy.ROOT}:/repo", command)
+        self.assertIn("/repo/infra/terraform/compositions/80-modulo-c", command)
+        self.assertNotIn("/src", command)
+

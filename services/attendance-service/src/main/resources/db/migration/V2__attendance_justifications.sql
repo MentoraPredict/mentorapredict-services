@@ -46,6 +46,6 @@ BEGIN
       'CREATE POLICY tenant_isolation ON %I USING (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
       table_name
     );
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO svc_app', table_name);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO ${runtimeRole}', table_name);
   END LOOP;
 END $$;

@@ -68,6 +68,12 @@ variable "valkey_client_security_group_ids" {
   type        = list(string)
   default     = []
 }
+variable "bastion_security_group_id" {
+  description = "Bastion security group allowed to tunnel the administrative connections of layers 81 and 82."
+  type        = string
+  default     = null
+  nullable    = true
+}
 variable "kafka_bootstrap_brokers" {
   type    = string
   default = ""

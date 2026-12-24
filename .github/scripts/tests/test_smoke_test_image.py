@@ -54,6 +54,24 @@ class SmokeTestImageTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "not ready"):
             self.wait([], timeout=9)
 
+    def test_builds_only_the_dependencies_that_have_a_build_and_no_image(self):
+        config = {"services": {
+            "identity-service": {"image": "identity:local", "build": {"context": "."},
+                                 "depends_on": {"eureka-server": {}, "kafka": {}}},
+            "eureka-server": {"image": "eureka:local", "build": {"context": "."}, "depends_on": {"relay": {}}},
+            "relay": {"image": "relay:local", "build": {"context": "."}},
+            "kafka": {"image": "kafka:4"}}}
+        self.assertEqual(["eureka-server", "relay"], sorted(SMOKE.dependencies_to_build(
+            config, "identity-service", lambda image: False)))
+        self.assertEqual(["relay"], SMOKE.dependencies_to_build(
+            config, "identity-service", lambda image: image == "eureka:local"))
+        self.assertEqual([], SMOKE.dependencies_to_build(
+            config, "identity-service", lambda image: True))
+
+    def test_a_service_without_dependencies_builds_nothing(self):
+        config = {"services": {"audit-service": {"image": "audit:local", "build": {"context": "."}}}}
+        self.assertEqual([], SMOKE.dependencies_to_build(config, "audit-service", lambda i: False))
+
     def test_an_unreachable_address_is_not_ready(self):
         self.assertFalse(SMOKE.is_ready("http://127.0.0.1:1/actuator/health/readiness"))
 
@@ -83,6 +101,31 @@ class SmokeTestImageTest(unittest.TestCase):
             self.assertNotEqual(*projects)
             self.assertTrue(all(project.startswith("mpc574ci") for project in projects))
             self.assertTrue(all("--remove-orphans" not in command for command in commands))
+
+    def test_module_b_accepts_an_explicit_local_image_without_retagging(self):
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true",
+                                      "MODULE_B_SMOKE_IMAGE": "mpc560-qa2-aca:local"}), \
+                patch.object(SMOKE.subprocess, "check_call") as check_call, \
+                patch.object(SMOKE.subprocess, "run"), \
+                patch.object(SMOKE.subprocess, "check_output", return_value="127.0.0.1:12345"), \
+                patch.object(SMOKE.subprocess, "call"), \
+                patch.object(SMOKE, "is_ready", return_value=True):
+            SMOKE.smoke_module_b("academic-service", None, 10)
+            self.assertIn(["docker", "image", "inspect", "mpc560-qa2-aca:local"],
+                          [call.args[0] for call in check_call.call_args_list])
+
+    def test_module_b_archive_cannot_be_replaced_by_local_image_override(self):
+        archive = Path("scanned.oci.tar")
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true",
+                                      "MODULE_B_SMOKE_IMAGE": "untrusted:local"}), \
+                patch.object(SMOKE, "load_archive") as load, \
+                patch.object(SMOKE.subprocess, "check_call"), \
+                patch.object(SMOKE.subprocess, "run"), \
+                patch.object(SMOKE.subprocess, "check_output", return_value="127.0.0.1:12345"), \
+                patch.object(SMOKE.subprocess, "call"), \
+                patch.object(SMOKE, "is_ready", return_value=True):
+            SMOKE.smoke_module_b("people-service", archive, 10)
+            load.assert_called_once_with(archive, "mentorapredict/people-service:local")
 
 
 if __name__ == "__main__":

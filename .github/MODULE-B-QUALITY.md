@@ -46,8 +46,8 @@ si existe una ambigüedad real. No se han clasificado ni suprimido hallazgos.
 ## Carga remota
 
 [`load-tests.yml`](workflows/load-tests.yml) admite B mediante selección explícita y comprueba la
-configuración y disponibilidad del entorno antes de ejecutar k6. Los PR hacia `qa` o `main` llaman
-la carga con A por defecto; si no hay QA configurado, el PR puede informar que no se ejecutó.
+configuración y disponibilidad del entorno antes de ejecutar k6. Esta promoción no añade llamadas
+automáticas de carga B al CI ni al CD; su ejecución requiere selección explícita.
 Para B, los escenarios predeterminados son lecturas PEO `query`, `list` e `isolation`. Las lecturas
 ACA requieren una política remota aprobada y fixtures válidos; el escenario de denegación entre
 tenants y las escrituras PEO permanecen bloqueados por sus contratos pendientes. La ausencia de QA

@@ -51,11 +51,17 @@ In the GitHub environment `MOD-A-QA`, `MOD-B-QA` or `MOD-C-QA`, besides what
 | `TF_STATE_BUCKET` | Variable, optional | Default `mentora-qa-state-<account>-<region>` |
 | `WEB_BUCKET` | Variable, optional | Default `mentora-qa-web-<account>-<region>` |
 | `COST_CENTER` | Variable, optional | Budget code of the tags. Default `academico` |
-| `LOAD_PASSWORD` | Secret | Password of `pruebascarga`, the account of the load tests, which `identity-service` creates. 12 to 128 characters. The job `6. Pruebas de carga` runs after each deployment and is red when no laboratory could be tested, so set it before the merge. See [tests/load](../tests/load/README.md#in-github-actions) |
+| `LOAD_PASSWORD` | Secret, optional | Password of `pruebascarga`, the account of the load tests, which `identity-service` creates. 12 to 128 characters. See [tests/load](../tests/load/README.md#in-github-actions) |
 
 `PERMITIR_DESPLIEGUE_AWS` must be `true`. Then, **before each merge**: start the laboratory and
 update the three credentials of its session in the environment. A laboratory that is off, or whose
 session ended, is skipped with a warning.
+
+For the first shared platform deployment in laboratory B, a manual `qa` run can select
+`servicio=PLATFORM` and `laboratorio=B`. Set `MODULE_B_DEPLOY=false` explicitly in `MOD-B-QA`.
+This builds, scans and publishes Identity, Eureka and Keycloak, then requires all three publication
+records for the current commit before deploying. The existing platform deployment also provisions
+its shared brokers and n8n. Pushes, individual selections and `ALL-SERVICES` retain their behavior.
 
 A first start can take more than an hour, and the session of a laboratory lasts four: start it right
 before the merge. If the session ends halfway, update the credentials and **Re-run failed jobs**.

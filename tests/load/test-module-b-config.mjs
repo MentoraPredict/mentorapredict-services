@@ -9,7 +9,7 @@ assert.equal(Object.values(moduleBConfig(base).scenarios).reduce((sum, scenario)
 const qa = { ...base, ...write, TARGET_ENV: 'qa', PEO_URL: 'https://qa.example.test', WRITE_PEO_URL: 'https://qa.example.test', IDENTITY_URL_A: 'https://id-a.example.test', IDENTITY_URL_B: 'https://id-b.example.test', PROFILE: 'load' };
 assert.equal(Object.values(moduleBConfig(qa).scenarios).reduce((sum, s) => sum + s.vus, 0), 50);
 const prod = { ...qa, TARGET_ENV: 'prod', PROFILE: 'smoke', SCENARIOS: 'query,list,isolation' };
-assert.ok(moduleBConfig(prod).scenarios.query);
+assert.throws(() => moduleBConfig(prod));
 for (const env of [
   { ...prod, PROFILE: 'load' },
   { ...prod, SCENARIOS: 'register' },

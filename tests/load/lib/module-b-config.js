@@ -23,7 +23,7 @@ export function moduleBConfig(env) {
   if (academic && (!['A', 'B'].includes(env.ACA_TENANT_ALIAS) || (target !== 'local' && env.ACA_REMOTE_POLICY_APPROVED !== 'yes'))) throw new Error('ACA requires an explicitly approved remote policy and ACA_TENANT_ALIAS=A or B');
   if (target !== 'local' && selected.includes('aca_denial')) throw new Error('Cross-tenant ACA denial contract is not approved remotely');
   const writes = selected.some((s) => ['register', 'update'].includes(s));
-  if (target === 'prod' && (profile !== 'smoke' || writes)) throw new Error('Production permits smoke read-only only');
+  if (target === 'prod') throw new Error('Module B production is blocked');
   if (writes && (!['local', 'qa'].includes(env.TARGET_ENV) || env.ALLOW_SYNTHETIC_WRITES !== 'yes')) throw new Error('Writes require explicit local or QA target and ALLOW_SYNTHETIC_WRITES=yes');
   if (writes && (env.WRITE_PEO_URL || '').replace(/\/$/, '') !== base.replace(/\/$/, '')) throw new Error('WRITE_PEO_URL must match the approved PEO_URL');
   if (writes && env.WRITE_JOURNAL_ACK !== 'yes') throw new Error('Writes require a private log sink and WRITE_JOURNAL_ACK=yes');

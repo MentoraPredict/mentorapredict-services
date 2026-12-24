@@ -18,23 +18,25 @@ C creates task definitions/services, task security groups, log groups, CPU/memor
 
 A/platform owns the ECS cluster, task execution role, VPC/subnets, ALB/listeners/target groups, ECR repositories, Kafka broker, private endpoints and shared observability. Existing target groups are attached only when explicitly supplied. No second VPC, cluster, ALB, broker or ECR is created.
 
-Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, and the declared `service_dependencies` calls on the destination main and extra ports. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so the layer 80 task policy temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
+Tasks run in private subnets with no public IP. Task security groups allow only VPC DNS, declared database/cache/broker/endpoint/S3 destinations, the shared ALB where attached, the Eureka registry port, and the declared `service_dependencies` calls on the destination main and extra ports. The shared execution role must retrieve C runtime and migration secrets and decrypt their KMS keys. Current service application.yml files require DB_MIGRATION_USER/DB_MIGRATION_PASSWORD for Flyway at startup, so the layer 80 task policy temporarily grants each task access only to its own migration secret. Move Flyway to a separate one-off migration task before removing that exception.
 
-## Task role
+## Service discovery and the task role
+
+`classroom-service` resolves `attendance-service` through Eureka and reads the gRPC port from the instance metadata registered by `attendance-service`; the `ATT_GRPC_HOST` and `ATT_GRPC_PORT` variables remain only as a fallback when Eureka is disabled or has no eligible instance. The registry is the internal NLB created by `62-brokers`, and `eureka_security_group_id` opens the registry port from each Module C task security group and back to the registry security group. The direct `service_dependencies` rules open both the destination main port and its declared `extra_ports` between the task security groups.
 
 The layer attaches the task role read from `service_role_arns`: layer 80 owns the role and its policy, and this composition never creates a second one. In QA the Learner Lab cannot create IAM roles, so `service_role_arns` resolves to the shared `LabRole`. `LabRole` is broader than a per-service policy and gives no isolation between Module C services; use it only with synthetic QA data. In production every task uses its dedicated role from layer 80.
 
 ## Images
 
-Every Module C service owns a multi-stage `services/<name>/Dockerfile` and a `Dockerfile.dockerignore`. They use the pinned `eclipse-temurin:21-jdk`/`21-jre` images, the Module A Gradle packaging (`:services:<name>:bootJar`), run as UID/GID `10001` and expose port `8080` with a `/actuator/health/readiness` health check. The shared `build-images.yml` workflow builds them for `linux/amd64`/`X86_64`, scans them, starts them with the Compose dependencies and publishes only SHA-tagged images to the existing ECR repositories. No `latest` tag is used and no second pipeline, ECR, cluster or ALB is created.
+AUL and ATT each own a multi-stage Dockerfile and a `Dockerfile.dockerignore`. They use the pinned `eclipse-temurin:21-jdk`/`21-jre` images, the Module A Gradle packaging (`:services:<name>:bootJar`), run as UID/GID `10001` and expose port `8080` with a `/actuator/health/readiness` health check. The shared `build-images.yml` workflow builds them for `linux/amd64`/`X86_64`, scans them, starts them with the Compose dependencies and publishes only SHA-tagged images to the existing ECR repositories. No `latest` tag is used and no second pipeline, ECR, cluster or ALB is created.
 
 ## QA
 
-The QA example enables all ten catalogue services because each one now has a versioned Dockerfile and its task-definition inputs. QA reuses the per-service databases, secrets and KMS keys already created by `80-modulo-c` and `81-modulo-c-databases`, the shared Module A ECS cluster and the single QA Kafka broker. It uses two private AZ subnets, one task per service, 512/1024 for level-1 services, 256/512 for level-2 services, a Hikari pool of five per service (ten services fit the 50-connection budget) and the single-broker plaintext Kafka listener. The attendance evidence bucket and the shared content bucket must already exist or be provisioned by the approved owner; this composition creates neither.
+The QA example enables only the functional AUL (`classroom-service`) and ATT (`attendance-service`) services. The other eight Module C services remain in `dev` as placeholders and are deliberately excluded from this promotion. QA reuses the per-service databases, secrets and KMS keys already created by `80-modulo-c` and `81-modulo-c-databases`, the shared Module A ECS cluster and the single QA Kafka broker. It uses two private AZ subnets, one task per service, 512/1024 Fargate sizing, a Hikari pool of five per service (the two services fit the 10-connection budget) and the single-broker plaintext Kafka listener. Neither AUL nor ATT requires an S3 bucket in this promotion.
 
 ## Production
 
-The production example configures all ten catalogue services, three private AZ subnets, three minimum tasks per service, larger CPU/memory profiles, bounded DB pools, CPU/memory autoscaling and TLS/IAM Kafka. It requires the approved AUL target group, ECR images and endpoint outputs. Exact consumer-group prefixes, S3 buckets and KMS keys are production inputs of `80-modulo-c`, which owns the task role. The Fargate and RDS values are initial load-test hypotheses, not approved capacity guarantees. DOC-INF-03 and DOC-INF-04 do not define per-service capacity for an individual institution. Replace CPU/memory, task counts, pool limits and database sizing using institution-specific measurements. The global load design figures are not per-institution sizing.
+The production example remains limited to AUL and ATT, with three private AZ subnets, three minimum tasks per service, larger CPU/memory profiles, bounded DB pools, CPU/memory autoscaling and TLS/IAM Kafka. It requires the approved AUL target group, ECR images and endpoint outputs. Exact consumer-group prefixes, S3 buckets and KMS keys are production inputs of `80-modulo-c`, which owns the task role. The Fargate and RDS values are initial load-test hypotheses, not approved capacity guarantees. DOC-INF-03 and DOC-INF-04 do not define per-service capacity for an individual institution. Replace CPU/memory, task counts, pool limits and database sizing using institution-specific measurements. The global load design figures are not per-institution sizing.
 
 The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey replicas and a monthly RDS backup copy retained for 12 months. This composition does not create a second region or claim region-loss RTO/RPO compliance. The previous multi-region design is not automatically in MVP scope.
 
@@ -43,11 +45,12 @@ The production data composition must use Multi-AZ RDS, 35-day PITR, Valkey repli
 - Shared ECS cluster name and task execution role ARN.
 - VPC ID and two QA / three production private application subnets.
 - Broker security group and, in production, TLS/IAM bootstrap servers and cluster ARN. The QA broker is the shared `62-brokers` node, which is plaintext and uses no IAM authentication. The platform owner must allow inbound broker traffic from the C task security groups.
-- S3 gateway endpoint prefix list and interface endpoint security groups. The platform owner must allow inbound HTTPS from C task security groups to the shared interface endpoints.
+- Eureka NLB security group from `62-brokers` and the Eureka registry port, so Module C task security groups can register in and resolve the registry.
+- Interface endpoint security groups for the required AWS APIs. The platform owner must allow inbound HTTPS from AUL/ATT task security groups. No S3 gateway endpoint is required for these two services.
 - Existing ALB security group and approved target-group ARN for AUL, with target type `ip` and health check path `/actuator/health/readiness`.
-- Data state bucket/key and actual ECR image URIs for every enabled service.
+- Data state bucket/key and actual ECR image URIs for AUL and ATT only.
 - Execution-role permission to retrieve each C runtime and migration secret and decrypt its KMS key.
-- Actual JWT issuer/JWKS endpoints and the attendance evidence bucket name used by the container environment. Bucket ARNs, KMS keys, Kafka consumer-group prefixes and upstream topic grants are inputs of `80-modulo-c`.
+- Actual JWT issuer/JWKS endpoints and the AUL/ATT Kafka consumer-group prefixes and upstream topic grants supplied to `80-modulo-c`.
 
 ## Validation
 

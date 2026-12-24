@@ -16,14 +16,14 @@ estricto con roles de estado y recuperación aprobados o una cuenta con IAM admi
 En `MOD-B-QA` ya se indicaron `AWS_REGION=us-east-1`, `PERMITIR_DESPLIEGUE_AWS=false`, y los
 secrets `AWS_ACCOUNT_ID`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
 `FIRST_ADMINISTRATOR_PASSWORD`, `LOAD_PASSWORD`. Confirmar privadamente que la cuenta coincide con
-`178299613257` y renovar las credenciales de sesión. Con `MODULE_B_DEPLOY` ausente o `false`, el CD
+`178299613257` y renovar las credenciales de sesión. Con `MODULE_B_DEPLOY=false` explícito, el CD
 existente prepara backend compartido, ECR y la plataforma A en el laboratorio B. No despliega las
 capas C. Tras revisión y autorización, establecer `PERMITIR_DESPLIEGUE_AWS=true` y ejecutar desde
 `qa` (no desde esta rama):
 
 ```bash
 gh workflow run cd.yml -R MentoraPredict/mentorapredict-services --ref qa \
-  -f servicio=ALL-SERVICES -f laboratorio=B
+  -f servicio=PLATFORM -f laboratorio=B
 ```
 
 El CD solo despliega QA desde `refs/heads/qa`. La versión de `qa` debe incorporar previamente el

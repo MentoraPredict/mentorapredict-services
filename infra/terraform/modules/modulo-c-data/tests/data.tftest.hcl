@@ -14,7 +14,8 @@ mock_provider "aws" {
   mock_resource "aws_elasticache_replication_group" {
     defaults = {
       primary_endpoint_address = "valkey.modulo-c.internal"
-      port                     = 6379
+      # The real provider leaves port null when it is not configured explicitly.
+      port = null
     }
   }
 
@@ -70,6 +71,11 @@ run "creates_shared_data" {
   assert {
     condition     = output.valkey_endpoint == "valkey.modulo-c.internal"
     error_message = "The Valkey cache must expose its primary endpoint."
+  }
+
+  assert {
+    condition     = output.valkey_port == 6379
+    error_message = "The Valkey cache port must default to 6379 when the provider returns null."
   }
 
   assert {

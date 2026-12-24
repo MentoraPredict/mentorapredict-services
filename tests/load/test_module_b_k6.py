@@ -129,10 +129,10 @@ class StaticK6Tests(unittest.TestCase):
         rejected = subprocess.run(cmd + ['-e', 'TARGET_ENV=prod', 'tests/load/module-b-local-write.js'], cwd=ROOT, capture_output=True, text=True)
         self.assertNotEqual(rejected.returncode, 0)
 
-    def test_production_is_smoke_read_only(self):
+    def test_production_is_blocked(self):
         remote = ('TARGET_ENV=prod', 'IDENTITY_URL_A=https://identity-a.test',
                   'IDENTITY_URL_B=https://identity-b.test')
-        self.assertEqual(self.inspect(*remote, 'PROFILE=smoke').returncode, 0)
+        self.assertNotEqual(self.inspect(*remote, 'PROFILE=smoke').returncode, 0)
         self.assertNotEqual(self.inspect(*remote, 'PROFILE=load').returncode, 0)
         self.assertNotEqual(self.inspect(*remote, 'PROFILE=smoke', 'SCENARIOS=register',
                                           'ALLOW_SYNTHETIC_WRITES=yes',

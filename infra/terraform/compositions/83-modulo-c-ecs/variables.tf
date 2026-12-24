@@ -102,6 +102,17 @@ variable "alb_security_group_id" {
   default  = null
   nullable = true
 }
+variable "alb_listener_arn" {
+  description = "Listener of the shared internal ALB. Null leaves the services without a public route."
+  type        = string
+  default     = null
+  nullable    = true
+}
+variable "alb_port" {
+  description = "Listener port of the shared internal ALB that the tasks use for the public keys."
+  type        = number
+  default     = 80
+}
 variable "target_group_arns" {
   type    = map(string)
   default = {}
@@ -109,6 +120,17 @@ variable "target_group_arns" {
 variable "service_dependencies" {
   type    = map(list(string))
   default = {}
+}
+variable "eureka_security_group_id" {
+  description = "Security group of the internal NLB that fronts Eureka; null leaves the registry rules out."
+  type        = string
+  default     = null
+  nullable    = true
+}
+variable "eureka_port" {
+  description = "TCP port of Eureka on the brokers NLB."
+  type        = number
+  default     = 8761
 }
 variable "log_retention_days" {
   type    = number
