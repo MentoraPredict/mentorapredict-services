@@ -1326,7 +1326,9 @@ class OrderTest(unittest.TestCase):
                     "check_institution_state", "configure_console", "check_public_api",
                     "check_module_c", "bastion_image", "verify_module_b_platform", "deploy_module_b"]
         with tempfile.TemporaryDirectory() as temp:
-            with mock.patch.multiple(deploy, **{name: mock.DEFAULT for name in silenced}) as fakes, \
+            # autospec: a call that the real function would refuse fails here too.
+            with mock.patch.multiple(deploy, autospec=True,
+                                     **{name: mock.DEFAULT for name in silenced}) as fakes, \
                     mock.patch.object(deploy, "tunnel",
                                       side_effect=lambda *args, **kwargs: contextlib.nullcontext()), \
                     mock.patch.object(deploy, "to_tunnel",
@@ -1354,6 +1356,9 @@ class OrderTest(unittest.TestCase):
     def test_the_gateway_of_a_published_environment_changes_after_the_new_services_are_stable(self):
         self.applied(already=("60-platform", "70-edge", "62-brokers"))
         self.assertEqual(2, self.fakes["wait_for_services"].call_count)
+        before_the_gateway = self.fakes["wait_for_services"].call_args_list[0].args[2]
+        self.assertEqual(IMAGES["identity-service"], before_the_gateway["mp-stg-use1-identity-service"])
+        self.assertEqual(4, len(before_the_gateway))
         self.applied()
         self.assertEqual(1, self.fakes["wait_for_services"].call_count)
 
