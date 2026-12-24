@@ -1,6 +1,6 @@
 package ec.edu.mentora.tenant.application.port.in;
 
-/** Installs the institution when it does not exist and publishes its state to the authorizer. */
+/** Installs the institution when it does not exist and publishes its state to the services. */
 public interface SyncInstitutionUseCase {
 
   /**

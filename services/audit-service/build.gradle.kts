@@ -14,6 +14,8 @@ dependencies {
     testCompileOnly(libs.spotbugs.annotations)
     "integrationTestCompileOnly"(libs.spotbugs.annotations)
     implementation(project(":libs:platform"))
+    // Reads the authorization state that every request with a token is checked against.
+    implementation("io.lettuce:lettuce-core")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -33,6 +35,7 @@ dependencies {
     }
 
     testImplementation(project(":libs:arch-rules"))
+    testImplementation(testFixtures(project(":libs:platform")))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
 }

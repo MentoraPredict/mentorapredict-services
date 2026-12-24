@@ -20,3 +20,8 @@ DB_MIGRATION_USER: aud_migrator
 DB_MIGRATION_PASSWORD: aud_migrator
 AUD_TOKEN_ISSUER: http://localhost:${KEYCLOAK_PORT:8180}/realms/mentora
 AUD_IDENTITY_ISSUER: http://localhost:${IDENTITY_PORT:8081}
+
+mentora:
+  # A development machine has no tenant-service writing the state of the institution by default.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:false}

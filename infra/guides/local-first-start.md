@@ -27,9 +27,9 @@ otherwise:
 
 ```powershell
 docker compose build identity-service
-$env:IDN_AUTHORIZER_ENABLED = "true"
-docker compose --profile eureka --profile rabbitmq --profile keycloak --profile authorizer up -d --wait identity-postgres kafka rabbitmq eureka-server keycloak identity-valkey identity-service
-docker compose --profile eureka --profile rabbitmq --profile keycloak --profile authorizer ps
+$env:IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED = "true"
+docker compose --profile eureka --profile rabbitmq --profile keycloak --profile authorization-state up -d --wait identity-postgres kafka rabbitmq eureka-server keycloak identity-valkey identity-service
+docker compose --profile eureka --profile rabbitmq --profile keycloak --profile authorization-state ps
 ```
 
 `identity-service` can take a minute or two more to answer. To stop it all, see [Stop](#stop).
@@ -42,7 +42,7 @@ docker compose --profile eureka --profile rabbitmq --profile keycloak --profile 
 | Eureka dashboard | <http://localhost:8761> |
 | Kafka | `localhost:9092` |
 | PostgreSQL of `identity-service` | `localhost:5433` |
-| Valkey of the authorizer | `localhost:6380` |
+| Valkey of the authorization state | `localhost:6380` |
 
 n8n is optional and not part of the command above:
 
@@ -202,15 +202,15 @@ check creates fictitious users and deletes them at the end.
 State: Keycloak started and was `healthy` on 2026-12-04. The sign-in check has not been run for this
 guide.
 
-### 4. `identity-service` and the authorizer state
+### 4. `identity-service` and the authorization state
 
 Build the image again whenever the code of the service or of a library changed. Compose does not do
 it by itself:
 
 ```powershell
 docker compose build identity-service
-$env:IDN_AUTHORIZER_ENABLED = "true"
-docker compose --profile authorizer --profile keycloak up -d --wait identity-valkey identity-service
+$env:IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED = "true"
+docker compose --profile authorization-state --profile keycloak up -d --wait identity-valkey identity-service
 ```
 
 The service has no health check in Compose: give it a minute or two before step 5.
@@ -232,7 +232,7 @@ The service must publish in Valkey the identifier of its installation:
 
 ```powershell
 docker compose exec identity-postgres psql -U identity_local_admin -d identity -tAc "select institution_id from idn.installation"
-docker compose --profile authorizer exec identity-valkey valkey-cli get mp:authz:v1:installation
+docker compose --profile authorization-state exec identity-valkey valkey-cli get mp:authz:v1:installation
 ```
 
 Expected: the same identifier in both answers.
@@ -254,7 +254,7 @@ Give the service a bootstrap secret, which only exists in this terminal:
 $bytes = New-Object byte[] 36
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:IDN_EMERGENCY_BOOTSTRAP_SECRET = [Convert]::ToBase64String($bytes)
-docker compose --profile authorizer --profile keycloak up -d identity-service
+docker compose --profile authorization-state --profile keycloak up -d identity-service
 ```
 
 Wait until `Invoke-RestMethod http://localhost:8081/actuator/health/readiness` answers `UP`. Then
@@ -290,7 +290,7 @@ Finally take the bootstrap secret away and forget the password of the terminal:
 ```powershell
 Remove-Item Env:IDN_EMERGENCY_BOOTSTRAP_SECRET
 Remove-Variable password, activation, confirmation, signIn, session
-docker compose --profile authorizer --profile keycloak up -d identity-service
+docker compose --profile authorization-state --profile keycloak up -d identity-service
 ```
 
 State: verified on 2026-12-04 on a throwaway database, with an invented password instead of typing it
@@ -301,9 +301,8 @@ and codes computed instead of read from a phone.
 They start their own throwaway containers, so free the memory first:
 
 ```powershell
-docker compose --profile eureka --profile rabbitmq --profile keycloak --profile authorizer stop
+docker compose --profile eureka --profile rabbitmq --profile keycloak --profile authorization-state stop
 .\gradlew.bat :services:identity-service:build :services:identity-service:integrationTest
-.\gradlew.bat :services:api-authorizer:build :services:api-authorizer:integrationTest
 .\gradlew.bat :services:eureka-server:build
 ```
 
@@ -314,7 +313,7 @@ connection with a certificate that Java does not trust. Run `.\gradlew.bat --sto
 command adding `"-Djavax.net.ssl.trustStoreType=Windows-ROOT"`. TLS verification stays on.
 
 State: the `identity-service` command was run on 2026-12-04, adding `--offline`, and passed. The
-other two have not been run for this guide.
+other one has not been run for this guide.
 
 ## Stop
 
@@ -322,8 +321,8 @@ Close the client applications with `Ctrl+C` in their terminals. If you started n
 `--profile n8n` to the first command below.
 
 ```powershell
-docker compose --profile eureka --profile rabbitmq --profile keycloak --profile authorizer stop
-Remove-Item Env:IDN_AUTHORIZER_ENABLED -ErrorAction SilentlyContinue
+docker compose --profile eureka --profile rabbitmq --profile keycloak --profile authorization-state stop
+Remove-Item Env:IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED -ErrorAction SilentlyContinue
 ```
 
 The data stays in the volumes. `down -v` instead of `stop` deletes it.
@@ -334,5 +333,5 @@ The data stays in the volumes. `down -v` instead of `stop` deletes it.
 | --- | --- |
 | Account creation by hand | `compose.yml` does not pass the Keycloak and event settings it needs; see the [`identity-service` README](../../services/identity-service/README.md). |
 | Other services accepting the tokens of `identity-service` | None of them is configured with its issuer yet. |
-| API Gateway, Lambda, ECS, network and Terraform on a real account | They need AWS: follow [QA: first start](qa-first-start.md). |
+| API Gateway, ECS, network and Terraform on a real account | They need AWS: follow [QA: first start](qa-first-start.md). |
 | Module C services | They have [their own local environment](../local/modulo-c/README.md), which needs much more memory. |

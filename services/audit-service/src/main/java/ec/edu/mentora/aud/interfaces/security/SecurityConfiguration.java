@@ -1,5 +1,6 @@
 package ec.edu.mentora.aud.interfaces.security;
 
+import ec.edu.mentora.platform.authorization.TokenStateProtection;
 import ec.edu.mentora.platform.permission.PermissionEvaluator;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
@@ -68,9 +69,13 @@ class SecurityConfiguration {
 
   @Bean
   SecurityFilterChain apiSecurity(
-      HttpSecurity http, ObjectProvider<PermissionEvaluator> permissions) throws Exception {
+      HttpSecurity http,
+      ObjectProvider<PermissionEvaluator> permissions,
+      TokenStateProtection tokenState)
+      throws Exception {
     JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
     authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles());
+    tokenState.protect(http);
     applyDenials(http, permissions.getIfAvailable());
     return http
         // A request with a bearer token is exempt: a browser never sends it by itself. Any other

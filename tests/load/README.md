@@ -1,7 +1,6 @@
 # Load tests of module A
 
-[k6](https://k6.io) tests for `identity-service` and, when the target is the API Gateway of QA, for the
-`api-authorizer` that validates the tokens in front of it. One script, `module-a.js`, runs three scenarios
+[k6](https://k6.io) tests for `identity-service`, directly or through the API Gateway of QA. One script, `module-a.js`, runs three scenarios
 at the same time. Each one starts requests at a fixed rate, whatever the latency (`constant-arrival-rate`):
 the question is "does the service hold N requests per second", not "how many users".
 
@@ -9,7 +8,7 @@ the question is "does the service hold N requests per second", not "how many use
 | --- | --- | --- |
 | `public` | `GET /v1/login-methods` (60 %) and `GET /oauth2/jwks` (40 %), without a token | They are what every screen asks before anybody signs in |
 | `sign-in` | A whole session per iteration: `POST /v1/sessions`, `/v1/sessions/renewal` and `/v1/sessions/closure` | The sign-in hashes the password (Argon2), so it measures CPU and gets a much lower rate. The session is closed at the end |
-| `authorized` | `GET /v1/roles` and `GET /v1/permissions` with a bearer token | Goes through the authorizer in QA. Each VU signs in once and renews before the token expires, so the hash is not part of this load |
+| `authorized` | `GET /v1/roles` and `GET /v1/permissions` with a bearer token | Each request is checked against the authorization state. Each VU signs in once and renews before the token expires, so the hash is not part of this load |
 
 ## Profiles
 
@@ -51,6 +50,12 @@ for 5 minutes. `load` is that reduced load. The p95 latencies keep their full va
 p99 guard for the shared lab; the rates are the part that is scaled down. Do not present a pass here as proof
 of `RNF-EFI-021` or `RNF-EFI-023`, which need the
 design-scale run of `RNF-EFI-034`.
+
+To go up towards the design scale, run with a factor (`RATE_FACTOR`, or `factor_de_tasa` in the workflow):
+2 gives 208 requests per second and 4 gives 416. **The API Gateway caps each method of the stage**
+(`throttle` in `.github/scripts/environment_layers.py`: 500 per second, burst of 1,000). A request over
+that gets a `429`, which counts as an error here. Raise the limit together with the factor, and only
+after the QA has shown it holds the step before.
 
 ## The account
 

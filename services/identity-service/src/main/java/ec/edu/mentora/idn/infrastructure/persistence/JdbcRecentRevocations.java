@@ -1,6 +1,6 @@
 package ec.edu.mentora.idn.infrastructure.persistence;
 
-import ec.edu.mentora.idn.application.port.out.authorizer.RecentRevocationsPort;
+import ec.edu.mentora.idn.application.port.out.authorizationstate.RecentRevocationsPort;
 import ec.edu.mentora.idn.domain.session.UserSession.EndedSession;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionRevocation.UserRevocation;

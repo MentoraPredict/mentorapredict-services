@@ -1,5 +1,6 @@
 package ec.edu.mentora.peo.interfaces;
 
+import ec.edu.mentora.platform.authorization.TokenStateProtection;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,8 +36,10 @@ public class SeguridadPeoConfig {
   SecurityFilterChain peopleSecurity(
       HttpSecurity http,
       Converter<Jwt, AbstractAuthenticationToken> jwtAuthenticationConverter,
-      TenantContextFilter tenantContextFilter)
+      TenantContextFilter tenantContextFilter,
+      TokenStateProtection tokenState)
       throws Exception {
+    tokenState.protect(http);
     http.csrf(csrf -> csrf.disable())
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

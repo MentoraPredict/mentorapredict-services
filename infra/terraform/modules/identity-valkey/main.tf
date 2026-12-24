@@ -10,7 +10,7 @@ resource "aws_elasticache_subnet_group" "this" {
 
 resource "aws_security_group" "this" {
   name        = local.name
-  description = "Access to the authorizer state that identity-service keeps in Valkey"
+  description = "Access to the authorization state that identity-service keeps in Valkey"
   vpc_id      = var.vpc_id
 }
 
@@ -24,7 +24,7 @@ resource "aws_vpc_security_group_ingress_rule" "clients" {
   to_port                      = 6379
 }
 
-# The authorizer contract forbids eviction: an evicted revocation would let a revoked token in.
+# The authorization state contract forbids eviction: an evicted revocation would let a revoked token in.
 resource "aws_elasticache_parameter_group" "this" {
   name   = local.name
   family = "valkey${split(".", var.engine_version)[0]}"
@@ -40,10 +40,10 @@ resource "random_password" "this" {
   special = false
 }
 
-# No snapshots: identity-service writes the whole state again, and until then the authorizer rejects.
+# No snapshots: identity-service writes the whole state again, and until then the services reject.
 resource "aws_elasticache_replication_group" "this" {
   replication_group_id = local.name
-  description          = "Authorizer state of identity-service"
+  description          = "Authorization state of identity-service"
 
   engine               = "valkey"
   engine_version       = var.engine_version

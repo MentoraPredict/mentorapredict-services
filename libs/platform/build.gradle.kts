@@ -6,7 +6,7 @@ plugins {
     `java-test-fixtures`
 }
 
-// Only the permission and logging packages use these and the ones below. They are compileOnly so
+// Only the permission, authorization and logging packages use these and the ones below. They are compileOnly so
 // that no service gets Spring, Spring Security, servlet classes or Jackson by depending on this
 // library: the services that turn those features on already have them.
 val permissionLibraries =
@@ -15,6 +15,14 @@ val permissionLibraries =
         "org.springframework.security:spring-security-oauth2-jose",
         "org.springframework.security:spring-security-oauth2-resource-server",
         "tools.jackson.core:jackson-databind",
+    )
+
+// The checks of the authorization state: the security filter chain they are added to and Valkey.
+val authorizationLibraries =
+    listOf(
+        "org.springframework.security:spring-security-config",
+        "org.springframework.security:spring-security-web",
+        "io.lettuce:lettuce-core",
     )
 
 // The correlation filter of a servlet service. tomcat-embed-core brings jakarta.servlet.
@@ -33,7 +41,7 @@ configurations.configureEach {
 dependencies {
     // Only the BOM of Spring Boot, for the versions.
     compileOnly(platform(SpringBootPlugin.BOM_COORDINATES))
-    (permissionLibraries + loggingLibraries).forEach {
+    (permissionLibraries + authorizationLibraries + loggingLibraries).forEach {
         compileOnly(it)
         testImplementation(it)
     }
@@ -44,6 +52,11 @@ dependencies {
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("org.springframework.boot:spring-boot-test")
     testFixturesCompileOnly(libs.jspecify)
+    // The helper that calls every route of a service, for the tests of its protection.
+    testFixturesCompileOnly(platform(SpringBootPlugin.BOM_COORDINATES))
+    testFixturesCompileOnly("org.springframework:spring-test")
+    testFixturesCompileOnly("org.springframework:spring-webmvc")
+    testFixturesCompileOnly("org.apache.tomcat.embed:tomcat-embed-core")
     compileOnly(libs.spotbugs.annotations)
     testCompileOnly(libs.spotbugs.annotations)
 }

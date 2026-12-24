@@ -27,7 +27,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 class InstitutionSyncConfiguration {
 
   @Bean(destroyMethod = "close")
-  ValkeyConnection tenantValkey(@Value("${mentora.authorizer.valkey-url}") String url) {
+  ValkeyConnection tenantValkey(@Value("${mentora.authorization-state.valkey-url}") String url) {
     return ValkeyConnection.to(url);
   }
 

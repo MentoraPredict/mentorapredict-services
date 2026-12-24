@@ -44,6 +44,7 @@ dependencies {
 
     testCompileOnly(libs.spotbugs.annotations)
     testImplementation(project(":libs:arch-rules"))
+    testImplementation(testFixtures(project(":libs:platform")))
     testImplementation(project(":libs:testing"))
     testImplementation("org.awaitility:awaitility")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")

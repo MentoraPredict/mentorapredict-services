@@ -1,5 +1,4 @@
-// k6 load test of module A: identity-service, and the api-authorizer in front of it when BASE_URL is
-// the API Gateway. See tests/load/README.md.
+// k6 load test of module A: identity-service, through the API Gateway when BASE_URL is its address. See tests/load/README.md.
 //
 //   k6 run tests/load/module-a.js                       smoke against the local stack
 //   k6 run -e PROFILE=load -e SCENARIOS=public tests/load/module-a.js
@@ -7,7 +6,7 @@
 // Three scenarios run at the same time, each at its own rate (requests per second, whatever the latency):
 //   public      GET /v1/login-methods and GET /oauth2/jwks, with no token
 //   sign-in     a whole session: POST /v1/sessions, /v1/sessions/renewal and /v1/sessions/closure
-//   authorized  GET /v1/roles and GET /v1/permissions with a token (the authorizer validates it)
+//   authorized  GET /v1/roles and GET /v1/permissions with a token (the service checks it)
 import { check } from 'k6';
 import exec from 'k6/execution';
 import {

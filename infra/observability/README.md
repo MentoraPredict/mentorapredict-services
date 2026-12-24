@@ -15,12 +15,12 @@ service + OpenTelemetry agent --OTLP--> collector --> Tempo       (traces)
 docker compose -f compose.yml -f compose.observability.yml up -d --build
 ```
 
-Profiles are added as with `compose.yml` alone. `tenant-service` also needs the `authorizer` profile
+Profiles are added as with `compose.yml` alone. `tenant-service` also needs the `authorization-state` profile
 and `identity-service` writing to Valkey:
 
 ```bash
-IDN_AUTHORIZER_ENABLED=true docker compose -f compose.yml -f compose.observability.yml \
-  --profile tenant --profile authorizer up -d --build
+IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED=true docker compose -f compose.yml -f compose.observability.yml \
+  --profile tenant --profile authorization-state up -d --build
 ```
 
 Then open Grafana at

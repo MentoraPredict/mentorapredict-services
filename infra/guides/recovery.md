@@ -23,7 +23,7 @@ Created by the [delivery of production](../../.github/DEPLOY.md#configure-produc
 | --- | --- | --- |
 | Databases of `identity-service`, Keycloak, `tenant-service`, `audit-service` and `n8n` | AWS Backup, twice a day, copied to the vault `mp-prod-usw2-recovery` ([`68-backups`](../terraform/compositions/68-backups/README.md)) | What was written after the last copy is lost |
 | Images | Replication of the registry | Only images published after the replication was created |
-| Secrets, except the one of the authorizer | Replicas in Secrets Manager | Read only |
+| Secrets | Replicas in Secrets Manager | Read only |
 
 Kafka and RabbitMQ are not copied: their messages are lost. The cache is not copied:
 `identity-service` writes its state again.

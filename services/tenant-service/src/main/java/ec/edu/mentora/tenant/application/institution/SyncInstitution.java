@@ -16,8 +16,8 @@ import java.util.UUID;
 
 /**
  * Takes the identifier of the installation from identity-service, creates the institution with its
- * modules the first time, and publishes its state for the authorizer. An installation without AMIE
- * or any other data is allowed: the administrator completes it later.
+ * modules the first time, and publishes its state for the services. An installation without AMIE or
+ * any other data is allowed: the administrator completes it later.
  */
 @UseCase
 @SuppressFBWarnings(
@@ -54,7 +54,7 @@ public final class SyncInstitution implements SyncInstitutionUseCase {
     if (installed.isPresent()
         && announced.isPresent()
         && !installed.get().equals(announced.get())) {
-      // The database belongs to another installation: publishing would give the authorizer an
+      // The database belongs to another installation: publishing would give the services an
       // institution that identity-service does not know.
       throw new IllegalStateException(
           "The database holds institution %s but identity-service announces %s"

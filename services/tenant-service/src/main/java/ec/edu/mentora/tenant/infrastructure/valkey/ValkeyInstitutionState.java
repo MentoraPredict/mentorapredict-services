@@ -7,8 +7,8 @@ import io.lettuce.core.RedisException;
 import java.util.UUID;
 
 /**
- * Writes {@code institution:<tid>} with {@code ACTIVE} or {@code SUSPENDED}, as the authorizer
- * contract says. The key has no expiry; the service writes it again from time to time.
+ * Writes {@code institution:<tid>} with {@code ACTIVE} or {@code SUSPENDED}, as the authorization
+ * state contract says. The key has no expiry; the service writes it again from time to time.
  */
 public final class ValkeyInstitutionState implements InstitutionStatePort {
   static final String PREFIX = "mp:authz:v1:";

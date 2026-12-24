@@ -1,5 +1,6 @@
 package ec.edu.mentora.classroom.infrastructure.security;
 
+import ec.edu.mentora.platform.authorization.TokenStateProtection;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -27,7 +28,9 @@ class SecurityConfiguration {
 
   @Bean
   SecurityFilterChain classroomSecurityFilterChain(
-      HttpSecurity http, CorrelationIdFilter correlationIdFilter) throws Exception {
+      HttpSecurity http, CorrelationIdFilter correlationIdFilter, TokenStateProtection tokenState)
+      throws Exception {
+    tokenState.protect(http);
     return http.csrf(csrf -> csrf.disable())
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

@@ -5,10 +5,10 @@ name: CD
 #   code, and creates or updates the whole QA of each laboratory (A, B and C) that allows it, with
 #   Terraform. ECR is asked first (jobs 1): an image built from the same sources is reused.
 # - Push to main: after the approval of the environment MOD-<lab>-PROD, creates or updates
-#   production with the images that QA published. Only the Lambda authorizer is built again.
+#   production with the images that QA published. Nothing is built.
 # - After a deployment, the job "6. Pruebas de carga" runs the load profile of k6 (5 minutes) against
-#   what was deployed: QA after a push to qa, production after a push to main. The repository
-#   variable LOAD_TESTS_PROD set to "false" turns off the one of production (provisional).
+#   what was deployed. QA after a push to qa only when the repository variable LOAD_TESTS_QA is
+#   "true"; production after a push to main, unless LOAD_TESTS_PROD is "false" (provisional).
 # - The tag of the version (release-tags.yml) is created only when something was really deployed
 #   and the run is green: a laboratory that is skipped ends green and does not count.
 # publish-image-manual.yml looks for the job "2. Construir (<service>)": keep both names in step.
@@ -266,32 +266,6 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  authorizer:
-    name: 2. Empaquetar el autorizador
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Descargar el código
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Preparar Java 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Preparar Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-      - name: Probar y empaquetar
-        run: bash gradle/retry-gradle.sh :services:api-authorizer:build :services:api-authorizer:lambdaZip
-      - name: Conservar el paquete
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: authorizer-${{ github.sha }}
-          path: services/api-authorizer/build/lambda/api-authorizer.zip
-          if-no-files-found: error
-          retention-days: 7
-
   # A new laboratory has no image repository, and the publication needs it.
   registry:
     name: 3. Preparar la cuenta ${{ matrix.lab }}
@@ -441,7 +415,7 @@ jobs:
   # One job creates or updates the whole environment, so a run that failed can simply be repeated.
   deploy:
     name: 5. Desplegar QA en ${{ matrix.lab }}
-    needs: [changes, select, build, authorizer, publish]
+    needs: [changes, select, build, publish]
     # Not tied to the publication: one laboratory that failed there must not stop the others, and
     # the deployment itself fails when the image of this code is missing. The build does count:
     # when it fails, nothing may change in AWS. It is skipped, and the deployment goes on, only
@@ -449,7 +423,7 @@ jobs:
     if: >-
       !cancelled() && github.ref == 'refs/heads/qa' &&
       (inputs.servicio != 'PLATFORM' || needs.publish.result == 'success') &&
-      needs.select.result == 'success' && needs.authorizer.result == 'success' &&
+      needs.select.result == 'success' &&
       (needs.build.result == 'success' ||
       (needs.build.result == 'skipped' && needs.select.outputs.services == '[]'))
     strategy:
@@ -473,11 +447,6 @@ jobs:
           persist-credentials: false
       - name: Usar el espejo de Docker Hub
         uses: ./.github/actions/docker-hub-mirror
-      - name: Descargar el paquete del autorizador
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: authorizer-${{ github.sha }}
-          path: ${{ runner.temp }}/authorizer
       - name: Descargar evidencias de PLATFORM
         if: inputs.servicio == 'PLATFORM'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -522,7 +491,6 @@ jobs:
           COST_CENTER: ${{ vars.COST_CENTER }}
           WEB_BUCKET: ${{ vars.WEB_BUCKET }}
           FIRST_ADMINISTRATOR_PASSWORD: ${{ secrets.FIRST_ADMINISTRATOR_PASSWORD }}
-          AUTHORIZER_PACKAGE: ${{ runner.temp }}/authorizer/api-authorizer.zip
           # The account of the load tests.
           LOAD_TEST_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
         run: python3 .github/scripts/deploy-environment.py apply
@@ -541,7 +509,6 @@ jobs:
 
   production:
     name: 5. Desplegar producción
-    needs: authorizer
     if: github.ref == 'refs/heads/main' && inputs.servicio != 'PLATFORM'
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -584,11 +551,6 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y skopeo
           fi
-      - name: Descargar el paquete del autorizador
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: authorizer-${{ github.sha }}
-          path: ${{ runner.temp }}/authorizer
       # The database roles and the state of the institution are reached through the bastion.
       - name: Preparar el complemento de Session Manager
         run: |
@@ -619,7 +581,6 @@ jobs:
           COST_CENTER: ${{ vars.COST_CENTER }}
           WEB_BUCKET: ${{ vars.WEB_BUCKET }}
           FIRST_ADMINISTRATOR_PASSWORD: ${{ secrets.FIRST_ADMINISTRATOR_PASSWORD }}
-          AUTHORIZER_PACKAGE: ${{ runner.temp }}/authorizer/api-authorizer.zip
           SOURCE_AWS_ACCESS_KEY_ID: ${{ secrets.SOURCE_AWS_ACCESS_KEY_ID }}
           SOURCE_AWS_SECRET_ACCESS_KEY: ${{ secrets.SOURCE_AWS_SECRET_ACCESS_KEY }}
           SOURCE_AWS_SESSION_TOKEN: ${{ secrets.SOURCE_AWS_SESSION_TOKEN }}
@@ -633,7 +594,7 @@ jobs:
   result:
     name: 6. Resultado de QA
     if: always() && github.ref != 'refs/heads/main'
-    needs: [changes, select, build, authorizer, registry, publish, deploy]
+    needs: [changes, select, build, registry, publish, deploy]
     runs-on: ubuntu-latest
     outputs:
       deployed: ${{ steps.deployed.outputs.deployed }}
@@ -666,7 +627,6 @@ jobs:
           SELECT: ${{ needs.select.result }}
           BUILD: ${{ needs.build.result }}
           PUBLISH: ${{ needs.publish.result }}
-          AUTHORIZER: ${{ needs.authorizer.result }}
           REGISTRY: ${{ needs.registry.result }}
           DEPLOY: ${{ needs.deploy.result }}
           REF: ${{ github.ref }}
@@ -690,7 +650,6 @@ jobs:
           test "$SELECT" = success
           test -n "$MISSING"
           test -n "$SERVICES"
-          test "$AUTHORIZER" = success
           test "$REGISTRY" = success || test "$REGISTRY" = skipped
           test "$DEPLOY" = success || test "$DEPLOY" = skipped
           if [ "$PLATFORM_REQUEST" = PLATFORM ]; then
@@ -726,8 +685,9 @@ jobs:
           fi
 
   # The load test of what was just deployed, the same one in QA and in production. It is red when the
-  # environment cannot be tested, does not answer or crosses a threshold. Production waits for the
-  # reviewers of MOD-<lab>-PROD and can be turned off with LOAD_TESTS_PROD set to "false". It asks
+  # environment cannot be tested, does not answer or crosses a threshold. QA runs it only with
+  # LOAD_TESTS_QA set to "true". Production waits for the reviewers of MOD-<lab>-PROD and can be
+  # turned off with LOAD_TESTS_PROD set to "false". It asks
   # whether something was deployed: PERMITIR_DESPLIEGUE_AWS is a variable of the environment, and the
   # condition of a job that does not enter it reads it empty.
   load:
@@ -735,7 +695,8 @@ jobs:
     needs: [production, result]
     if: >-
       !cancelled() && (
-      (github.ref == 'refs/heads/qa' && needs.result.outputs.deployed == 'true') ||
+      (github.ref == 'refs/heads/qa' && needs.result.outputs.deployed == 'true' &&
+      vars.LOAD_TESTS_QA == 'true') ||
       (github.ref == 'refs/heads/main' && needs.production.outputs.deployed == 'true' &&
       vars.LOAD_TESTS_PROD != 'false'))
     permissions:

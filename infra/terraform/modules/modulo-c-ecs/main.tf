@@ -171,6 +171,30 @@ resource "aws_vpc_security_group_ingress_rule" "valkey" {
   to_port                      = var.cache_port
   description                  = format("Allow Valkey access from %s.", each.key)
 }
+locals {
+  # The services of this module that check each request with a token against the Valkey of identity.
+  authorization_state_tasks = var.authorization_state == null ? toset([]) : toset([
+    for name in var.authorization_state.services : name if contains(keys(var.services), name)
+  ])
+}
+resource "aws_vpc_security_group_egress_rule" "authorization_state" {
+  for_each                     = local.authorization_state_tasks
+  security_group_id            = aws_security_group.task[each.key].id
+  referenced_security_group_id = var.authorization_state.security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 6379
+  to_port                      = 6379
+  description                  = format("Authorization state access for %s.", each.key)
+}
+resource "aws_vpc_security_group_ingress_rule" "authorization_state" {
+  for_each                     = local.authorization_state_tasks
+  security_group_id            = var.authorization_state.security_group_id
+  referenced_security_group_id = aws_security_group.task[each.key].id
+  ip_protocol                  = "tcp"
+  from_port                    = 6379
+  to_port                      = 6379
+  description                  = format("Allow authorization state access from %s.", each.key)
+}
 resource "aws_vpc_security_group_egress_rule" "kafka" {
   for_each                     = { for name, service in var.services : name => service if service.kafka_enabled }
   security_group_id            = aws_security_group.task[each.key].id

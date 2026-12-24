@@ -6,7 +6,10 @@ import io.lettuce.core.RedisException;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reads the identifier of the installation that identity-service writes (authorizer contract). */
+/**
+ * Reads the identifier of the installation that identity-service writes (authorization state
+ * contract).
+ */
 public final class ValkeyInstallationSource implements InstallationSourcePort {
   static final String KEY = ValkeyInstitutionState.PREFIX + "installation";
 

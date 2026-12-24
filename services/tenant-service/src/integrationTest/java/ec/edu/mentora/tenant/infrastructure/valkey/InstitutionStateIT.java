@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
 
-/** The keys of the authorizer contract in a real Valkey. */
+/** The keys of the authorization state contract in a real Valkey. */
 class InstitutionStateIT {
   private static final GenericContainer<?> VALKEY =
       new GenericContainer<>("valkey/valkey:8-alpine").withExposedPorts(6379);

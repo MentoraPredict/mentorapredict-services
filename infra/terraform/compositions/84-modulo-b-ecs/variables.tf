@@ -97,3 +97,15 @@ variable "https_egress_cidr" {
   description = "Approved HTTPS egress CIDR for AWS APIs and PEO JWKS; restrict to approved destinations or endpoints."
   type        = string
 }
+variable "authorization_valkey_secret_arn" {
+  description = "Secret of 66-identity-data with the url of the Valkey of the authorization state. The execution role of PEO must be able to read it."
+  type        = string
+  validation {
+    condition     = can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$", var.authorization_valkey_secret_arn))
+    error_message = "Supply the ARN of the Valkey secret of identity-service."
+  }
+}
+variable "authorization_valkey_security_group_id" {
+  description = "Security group of that Valkey (66-identity-data)."
+  type        = string
+}
