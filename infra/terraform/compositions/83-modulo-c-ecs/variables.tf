@@ -33,7 +33,7 @@ variable "enabled_services" {
   type = set(string)
   validation {
     condition = length(setsubtract(var.enabled_services, toset([
-      "AUL", "ATT"
+      "AUL", "CNT", "ASG", "CUE", "GRD", "ATT", "ATC", "ANL", "RPT", "RSK"
     ]))) == 0
     error_message = "enabled_services contains an unknown Module C service code."
   }

@@ -8,6 +8,8 @@ This directory holds the assets of the `modulo-c` Compose profile. The profile i
 
 - The functional AUL and ATT services, built from one parameterized Dockerfile.
 - Valkey for `classroom-service` (AUL).
+- LocalStack S3 and a bucket for the services that store files.
+- An antivirus stub that always answers `clean`.
 - `db-init`, which creates the `modulo_c` database in the Module A PostgreSQL instance.
 - `seed`, which applies the Flyway seeds.
 
@@ -67,8 +69,10 @@ its own migrations and tables when it is implemented.
 
 - PostgreSQL and Kafka are the Module A containers. The overlay adds an internal Kafka listener
   (`kafka:29092`) for containers and keeps `localhost:9092` for the host.
+- LocalStack accepts any credentials; the profile uses `test` / `test`. No AWS account is needed.
 - The database passwords are the development values `svc_migrator` and `svc_app` created by
   Module A. They are not secrets.
+- The antivirus stub never scans bytes. Never use it outside local development.
 
 ## Reset
 

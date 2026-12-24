@@ -10,10 +10,19 @@ vpc_id          = "vpc-00000000000000000"
 data_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002", "subnet-00000000000000003"]
 postgres_client_security_group_ids = [
   "sg-replace-with-classroom-service-task",
-  "sg-replace-with-attendance-service-task"
+  "sg-replace-with-content-service-task",
+  "sg-replace-with-assignment-service-task",
+  "sg-replace-with-quiz-service-task",
+  "sg-replace-with-grading-service-task",
+  "sg-replace-with-attendance-service-task",
+  "sg-replace-with-attendance-compliance-service-task",
+  "sg-replace-with-analytics-service-task",
+  "sg-replace-with-reporting-service-task",
+  "sg-replace-with-risk-service-task"
 ]
 valkey_client_security_group_ids = [
-  "sg-replace-with-classroom-service-task"
+  "sg-replace-with-classroom-service-task",
+  "sg-replace-with-content-service-task"
 ]
 
 # Production creates one least-privilege ECS task role per service. Composition 83 only
@@ -60,7 +69,15 @@ additional_kafka_read_topics = {
 # Every Kafka-enabled service declares its exact consumer-group prefix.
 service_overrides = {
   AUL = { kafka_consumer_group_prefix = "modulo-c.classroom-service.consumidor." }
-  ATT = { kafka_consumer_group_prefix = "modulo-c.attendance-service.consumidor." }
+  CNT = { kafka_consumer_group_prefix = "replace-with-content-consumer-group-prefix" }
+  ASG = { kafka_consumer_group_prefix = "replace-with-assignment-consumer-group-prefix" }
+  CUE = { kafka_consumer_group_prefix = "replace-with-quiz-consumer-group-prefix" }
+  GRD = { kafka_consumer_group_prefix = "replace-with-grading-consumer-group-prefix" }
+  ATT = { kafka_consumer_group_prefix = "replace-with-attendance-consumer-group-prefix" }
+  ATC = { kafka_consumer_group_prefix = "replace-with-attendance-compliance-consumer-group-prefix" }
+  ANL = { kafka_consumer_group_prefix = "replace-with-analytics-consumer-group-prefix" }
+  RPT = { kafka_consumer_group_prefix = "replace-with-reporting-consumer-group-prefix" }
+  RSK = { kafka_consumer_group_prefix = "replace-with-risk-consumer-group-prefix" }
 }
 
 

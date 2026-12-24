@@ -59,12 +59,12 @@ variable "data_subnet_ids" {
   }
 }
 variable "postgres_client_security_group_ids" {
-  description = "Existing shared-network task security groups for AUL and ATT, allowed to reach PostgreSQL."
+  description = "Existing Module A Fargate task security groups for the ten Module C services, allowed to reach PostgreSQL."
   type        = list(string)
   default     = []
 }
 variable "valkey_client_security_group_ids" {
-  description = "Only the AUL task security group, allowed to reach the Valkey cache."
+  description = "Only AUL and CNT task security groups, allowed to reach the Valkey cache."
   type        = list(string)
   default     = []
 }
@@ -99,7 +99,7 @@ variable "service_overrides" {
   default = {}
   validation {
     condition = length(setsubtract(toset(keys(var.service_overrides)), toset([
-      "AUL", "ATT"
+      "AUL", "CNT", "ASG", "CUE", "GRD", "ATT", "ATC", "ANL", "RPT", "RSK"
     ]))) == 0
     error_message = "service_overrides contains an unknown Module C service code."
   }

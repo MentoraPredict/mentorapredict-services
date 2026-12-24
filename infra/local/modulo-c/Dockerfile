@@ -1,4 +1,4 @@
-# Shared image for the Module C services. The service is selected with the SERVICE build arg:
+# Shared image for the ten Module C services. The service is selected with the SERVICE build arg:
 #
 #   docker build -f infra/local/modulo-c/Dockerfile --build-arg SERVICE=classroom-service .
 #

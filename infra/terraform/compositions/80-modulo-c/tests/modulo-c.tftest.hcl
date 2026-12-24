@@ -69,6 +69,14 @@ variables {
   ]
   kafka_bootstrap_brokers = "internal-mp-stg-kafka-1234567890.us-east-1.elb.amazonaws.com:9092"
   kafka_cluster_arn       = ""
+  content_bucket_arns     = ["arn:aws:s3:::test-module-c-content"]
+  content_kms_key_arns    = []
+  service_overrides = {
+    ATT = {
+      s3_bucket_arns  = ["arn:aws:s3:::test-attendance-evidence"]
+      s3_kms_key_arns = ["arn:aws:kms:us-east-1:123456789012:key/test-attendance"]
+    }
+  }
 }
 
 run "plans_module_c_data" {
