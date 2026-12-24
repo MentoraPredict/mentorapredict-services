@@ -262,12 +262,12 @@ module "ecs" {
     security_group_id = var.authorization_valkey_security_group_id
     services          = ["classroom-service"]
   }
-  target_group_arns               = local.target_group_arns
-  service_dependencies            = var.service_dependencies
-  log_retention_days              = var.log_retention_days
-  log_kms_key_arn                 = var.log_kms_key_arn
-  alarm_topic_arn                 = var.alarm_topic_arn
-  ssm_prefix                      = var.ssm_prefix
+  target_group_arns    = local.target_group_arns
+  service_dependencies = var.service_dependencies
+  log_retention_days   = var.log_retention_days
+  log_kms_key_arn      = var.log_kms_key_arn
+  alarm_topic_arn      = var.alarm_topic_arn
+  ssm_prefix           = var.ssm_prefix
   task_role_arns = {
     for code, service in local.enabled_catalog :
     service.name => data.terraform_remote_state.modulo_c_data.outputs.service_role_arns[code]
