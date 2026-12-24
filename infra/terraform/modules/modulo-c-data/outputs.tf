@@ -24,7 +24,9 @@ output "valkey_endpoint" {
 }
 output "valkey_port" {
   description = "TLS port of the Module C Valkey replication group."
-  value       = aws_elasticache_replication_group.valkey.port
+  # The provider's port attribute is optional and not computed: when omitted from the
+  # configuration it reads as null even though ElastiCache uses its documented 6379 default.
+  value = coalesce(aws_elasticache_replication_group.valkey.port, 6379)
 }
 output "valkey_secret_arn" {
   description = "ARN of the secret that stores the Valkey auth token."

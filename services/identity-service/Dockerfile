@@ -25,6 +25,8 @@ RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends --only-upgrade \
         libc6 libc-bin libc-gconv-modules-extra locales \
     && rm -rf /var/lib/apt/lists/*
+# Rockcraft includes Pebble, but this image starts Java directly and does not use it.
+RUN rm -f /usr/bin/pebble
 # OpenTelemetry Java agent (DOC-A-INF-08). It does nothing until JAVA_TOOL_OPTIONS names it.
 ADD --chmod=444 --checksum=sha256:da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d \
     https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/2.34.0/opentelemetry-javaagent-2.34.0.jar \

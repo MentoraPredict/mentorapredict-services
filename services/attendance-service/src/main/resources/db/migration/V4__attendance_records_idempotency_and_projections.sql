@@ -56,6 +56,6 @@ BEGIN
     EXECUTE 'ALTER TABLE attendance_idempotency FORCE ROW LEVEL SECURITY';
     EXECUTE format(
         'CREATE POLICY aislamiento_tenant ON attendance_idempotency USING (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)');
-    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON attendance_idempotency TO svc_app';
-    EXECUTE 'GRANT SELECT, INSERT ON outbox_tenant TO svc_app';
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON attendance_idempotency TO ${runtimeRole}';
+    EXECUTE 'GRANT SELECT, INSERT ON outbox_tenant TO ${runtimeRole}';
 END $$;

@@ -59,14 +59,20 @@ variable "data_subnet_ids" {
   }
 }
 variable "postgres_client_security_group_ids" {
-  description = "Existing Module A Fargate task security groups for the ten Module C services, allowed to reach PostgreSQL."
+  description = "Existing shared-network task security groups for AUL and ATT, allowed to reach PostgreSQL."
   type        = list(string)
   default     = []
 }
 variable "valkey_client_security_group_ids" {
-  description = "Only AUL and CNT task security groups, allowed to reach the Valkey cache."
+  description = "Only the AUL task security group, allowed to reach the Valkey cache."
   type        = list(string)
   default     = []
+}
+variable "bastion_security_group_id" {
+  description = "Bastion security group allowed to tunnel the administrative connections of layers 81 and 82."
+  type        = string
+  default     = null
+  nullable    = true
 }
 variable "kafka_bootstrap_brokers" {
   type    = string
@@ -93,7 +99,7 @@ variable "service_overrides" {
   default = {}
   validation {
     condition = length(setsubtract(toset(keys(var.service_overrides)), toset([
-      "AUL", "CNT", "ASG", "CUE", "GRD", "ATT", "ATC", "ANL", "RPT", "RSK"
+      "AUL", "ATT"
     ]))) == 0
     error_message = "service_overrides contains an unknown Module C service code."
   }

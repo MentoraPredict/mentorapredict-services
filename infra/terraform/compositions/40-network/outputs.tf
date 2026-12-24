@@ -1,6 +1,10 @@
 output "vpc_id" {
   value = module.red.vpc_id
 }
+output "vpc_cidr_block" {
+  description = "Primary CIDR block of the shared VPC."
+  value       = module.red.vpc_cidr_block
+}
 output "subredes" {
   value = module.red.subredes
 }

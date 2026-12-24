@@ -337,10 +337,10 @@ Unit and component tests run with `./gradlew build` and do not need Docker. Test
 
 ### Module C local environment
 
-Module C extends this environment with the ten Module C services and the dependencies Module A does not provide. It uses the `modulo-c` profile in [`compose.modulo-c.yml`](compose.modulo-c.yml), so `compose.yml` is not modified. The details are in [`infra/local/modulo-c/README.md`](infra/local/modulo-c/README.md).
+Module C extends this environment with its two functional services, AUL and ATT, and the dependencies Module A does not provide. It uses the `modulo-c` profile in [`compose.modulo-c.yml`](compose.modulo-c.yml), so `compose.yml` is not modified. The details are in [`infra/local/modulo-c/README.md`](infra/local/modulo-c/README.md).
 
 ```bash
-make up-c      # build and start the ten services and their dependencies
+make up-c      # build and start AUL and ATT with their dependencies
 make ps        # show the containers and their health
 make seed      # apply the seeds (safe to run more than once)
 make logs      # follow the logs
@@ -351,24 +351,16 @@ Without `make`, use `docker compose -f compose.yml -f compose.modulo-c.yml --pro
 
 | Service | Host port | Local dependencies |
 | --- | ---: | --- |
-| `classroom-service` | 8090 | PostgreSQL, Kafka, Valkey |
-| `content-service` | 8091 | PostgreSQL, Kafka, Valkey, S3, antivirus stub |
-| `assignment-service` | 8092 | PostgreSQL, Kafka, S3, antivirus stub |
-| `quiz-service` | 8093 | PostgreSQL, Kafka |
-| `grading-service` | 8094 | PostgreSQL, Kafka |
-| `attendance-service` | 8095 | PostgreSQL, Kafka, antivirus stub |
-| `attendance-compliance-service` | 8096 | PostgreSQL, Kafka |
-| `analytics-service` | 8097 | PostgreSQL, Kafka, S3 |
-| `reporting-service` | 8098 | PostgreSQL, Kafka, S3 |
-| `risk-service` | 8099 | PostgreSQL, Kafka |
+| `classroom-service` | 8090 | PostgreSQL, Kafka, Valkey, `attendance-service` over gRPC |
+| `attendance-service` | 8095 | PostgreSQL, Kafka; internal gRPC on port 9095 |
 
-The profile adds Valkey, LocalStack S3, an antivirus stub, a `db-init` job and a `seed` job. PostgreSQL and Kafka stay the Module A containers; the overlay only adds an internal Kafka listener (`kafka:29092`) for the containers and keeps `localhost:9092` for the host. Every long-running container has a healthcheck, and the startup order is explicit: PostgreSQL and Kafka must be healthy; `db-init` and `s3-init` run in parallel; `seed` waits for `db-init`; and each service waits for the jobs and dependencies it needs.
+The profile adds Valkey, a `db-init` job and a `seed` job. PostgreSQL and Kafka stay the Module A containers; the overlay only adds an internal Kafka listener (`kafka:29092`) for the containers and keeps `localhost:9092` for the host. Every long-running container has a healthcheck, and the startup order is explicit: PostgreSQL and Kafka must be healthy, `db-init` and the seed complete before the services start, and AUL waits for ATT.
 
 `make seed` creates the `modulo_c` database inside the Module A PostgreSQL instance and applies two Flyway migrations. The data is fictitious and deterministic: one institution, three classrooms, forty students and one teacher, with the students split 14 / 13 / 13. The Flyway history table and `ON CONFLICT DO NOTHING` make a second run a no-op.
 
-The S3 credentials are the dummy values `test` / `test` that LocalStack accepts, and the database passwords are the local `svc_migrator` / `svc_app` values from Module A. There is no AWS account, no real password and no real student data. The antivirus stub always answers `clean`: never use it outside local development.
+The database passwords are the local `svc_migrator` / `svc_app` values from Module A. There is no AWS account, no real password and no real student data.
 
-The ten services are still skeletons. The profile gives them a place to run and the dependencies they will use; their own migrations and endpoints come with their implementation stories.
+The other eight Module C services are not part of this profile yet; they join when their implementation stories are ready.
 
 ## Configuration and health checks
 
@@ -487,7 +479,6 @@ The jobs run in this order. Unit and functional tests run in parallel after the 
 | 6. Escaneo de secretos | Secrets in the tracked files; runs in parallel from the start | Yes | Yes |
 | 7. Terraform | Format, `init`, `validate` and `test` of the modules and compositions; only when `infra/terraform` changes | Yes | Yes |
 | 8. Contratos OpenAPI | Redocly lint of `libs/contracts/openapi`; only when the contracts change | Yes | Yes |
-| 9. Pruebas de carga | k6 against the QA of every laboratory that is on (`tests/load`, `load` profile). Red when no laboratory can be tested or one does not answer ([setup](.github/ENVIRONMENT-SETUP.md)) | No | Yes. Also in a manual run with `pruebas_de_carga` |
 | 10. Análisis SAST | SonarQube of the course with its quality gate, once per member with an enabled environment ([guide](docs/sonarqube.md)). Informs without blocking unless `SONAR_BLOCKING` is `true` | No | Yes |
 | Resultado de CI | Required check: fails if any expected job did not succeed | Yes | Yes |
 

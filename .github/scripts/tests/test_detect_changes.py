@@ -515,6 +515,31 @@ class ImageSelectionTest(unittest.TestCase):
                          ["identity-service"])
         self.assertEqual(DETECT.select_published(["README.md"], self.root), [])
 
+    def test_platform_requires_all_images_and_manual_qa_b(self):
+        eureka = self.root / "services" / "eureka-server"
+        eureka.mkdir(parents=True)
+        (eureka / "build.gradle.kts").touch()
+        (eureka / "Dockerfile").touch()
+        keycloak = self.root / "infra" / "keycloak"
+        keycloak.mkdir(parents=True)
+        (keycloak / "Dockerfile").touch()
+        env = {"SERVICIO": "PLATFORM", "EVENTO": "workflow_dispatch",
+               "GITHUB_REF": "refs/heads/qa", "LAB": "B"}
+        output = io.StringIO()
+        with patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(output):
+            DETECT.images(self.root)
+        fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
+        self.assertEqual(json.loads(fields["servicios"]), list(DETECT.PLATFORM_IMAGES))
+        self.assertEqual(json.loads(fields["sin_dockerfile"]), [])
+        for key, value in (("LAB", "A"), ("LAB", "TODOS"), ("GITHUB_REF", "refs/heads/main"),
+                           ("EVENTO", "push"), ("EVENTO", "workflow_call")):
+            with self.subTest(key=key, value=value), patch.dict(os.environ, env | {key: value}, clear=True):
+                with self.assertRaises(ValueError):
+                    DETECT.images(self.root)
+        (eureka / "Dockerfile").unlink()
+        with patch.dict(os.environ, env, clear=True), self.assertRaises(ValueError):
+            DETECT.images(self.root)
+
     def test_shared_change_selects_all_services(self):
         for path in ("libs/platform/a", "gradle/libs.versions.toml", ".dockerignore"):
             with self.subTest(path=path):

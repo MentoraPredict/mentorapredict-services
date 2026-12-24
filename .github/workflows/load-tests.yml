@@ -3,17 +3,17 @@ name: Load tests
 # k6 load tests (tests/load; module A by default) against the QA or the production of a laboratory,
 # through its API Gateway.
 # - ci.yml calls it as job 9 (environment qa) in a pull request to qa or main and when a manual run of
-#   the CI asks for it. cd.yml calls it after each deployment, of QA (qa) and of production (prod).
+#   the CI asks for it. cd.yml calls it after production deployment.
 #   It can also be run alone: Actions > Load tests > Run workflow.
 # - The GitHub environment is MOD-<lab>-QA or MOD-<lab>-PROD. It needs only the secret
 #   LOAD_PASSWORD: the user name is the account the deployment creates, and the address is asked to
-#   the account of the laboratory (LOAD_BASE_URL overrides it). Production does not take the stress
+#   the account of the laboratory (LOAD_BASE_URL overrides it). Production accepts only the smoke
 #   profile; tests/load/lib/config.js enforces it too, and its environment waits for its reviewers.
 # - QA is tested in every laboratory that is on (TODOS); one that is off or not configured is skipped.
 # - It fails when a configured environment does not answer, a threshold fails, or no laboratory could
 #   be tested. A QA pull request may explicitly report no configured QA as not run.
 # - The repository variable LOAD_TESTS_PROD set to "false" turns off production runs.
-#   Module B defaults to reads; production permits only reviewed smoke reads.
+#   Module B defaults to reads and production is blocked.
 # The settings are listed in tests/load/README.md, section "In GitHub Actions".
 
 on:
@@ -26,7 +26,7 @@ on:
         default: A
         required: true
       entorno:
-        description: Entorno que se prueba (producción no admite el perfil stress)
+        description: Entorno que se prueba (producción solo admite el perfil smoke)
         required: true
         type: choice
         options: [qa, prod]
@@ -221,7 +221,7 @@ jobs:
         env:
           SCRIPT: ${{ steps.check.outputs.script }}
           BASE_URL: ${{ steps.check.outputs.base_url }}
-          # config.js accepts only qa and prod, and no stress profile in prod.
+          # config.js accepts only qa and prod, and only smoke in prod.
           TARGET_ENV: ${{ steps.check.outputs.target }}
           PROFILE: ${{ steps.check.outputs.profile }}
           SCENARIOS: ${{ steps.check.outputs.scenarios }}

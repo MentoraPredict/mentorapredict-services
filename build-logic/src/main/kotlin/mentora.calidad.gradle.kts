@@ -51,6 +51,10 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     finalizedBy(tasks.named("jacocoTestReport"))
+    if (System.getenv("GITHUB_ACTIONS") == "true") {
+        // GitHub runners share the anonymous Docker Hub quota; the GCR mirror serves the same images.
+        environment("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX", "mirror.gcr.io/")
+    }
 }
 
 jacoco {

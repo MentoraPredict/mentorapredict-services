@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ec.edu.mentora.attendance.infrastructure.outbox.OutboxAsistenciaRelay;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -205,33 +206,13 @@ class OutboxKafkaIT {
     tenant = UUID.randomUUID();
     UUID aggregateId = UUID.randomUUID();
     Instant start = Instant.now().minusSeconds(120);
-    insertEvent(
-        tenant,
-        UUID.randomUUID(),
-        "AttendanceSession",
-        aggregateId,
-        "SesionCerrada",
-        "{\"sesionId\":\"" + aggregateId + "\"}",
-        start.plusSeconds(2));
-    insertEvent(
-        tenant,
-        UUID.randomUUID(),
-        "AttendanceSession",
-        aggregateId,
-        "SesionAbierta",
-        "{\"sesionId\":\"" + aggregateId + "\"}",
-        start);
-    insertEvent(
-        tenant,
-        UUID.randomUUID(),
-        "AttendanceSession",
-        aggregateId,
-        "AsistenciaRegistrada",
-        "{\"sesionId\":\"" + aggregateId + "\"}",
-        start.plusSeconds(1));
+    insertSessionEvent(aggregateId, "SesionCerrada", start.plusSeconds(2));
+    insertSessionEvent(aggregateId, "SesionAbierta", start);
+    insertSessionEvent(aggregateId, "AsistenciaRegistrada", start.plusSeconds(1));
 
     try (Probe probe = new Probe()) {
-      assertThat(relay.publicarAhora()).isEqualTo(3);
+      assertThat(relay.publicarAhora()).isGreaterThanOrEqualTo(3);
+      assertThat(publishedCount(tenant)).isEqualTo(3);
       List<ConsumerRecord<String, String>> records = probe.read(tenant, 3);
       assertThat(records).hasSize(3);
       assertThat(records).extracting(ConsumerRecord::key).containsOnly(aggregateId.toString());
@@ -241,6 +222,17 @@ class OutboxKafkaIT {
       assertThat(records.stream().map(ConsumerRecord::partition).distinct()).hasSize(1);
       assertThat(records).extracting(ConsumerRecord::offset).isSorted();
     }
+  }
+
+  private void insertSessionEvent(UUID aggregateId, String eventType, Instant occurredAt) {
+    insertEvent(
+        tenant,
+        UUID.randomUUID(),
+        "AttendanceSession",
+        aggregateId,
+        eventType,
+        "{\"sesionId\":\"" + aggregateId + "\"}",
+        occurredAt);
   }
 
   private void insertEvent(
@@ -271,7 +263,7 @@ class OutboxKafkaIT {
                   aggregateId,
                   eventType,
                   payload,
-                  occurredAt);
+                  Timestamp.from(occurredAt));
             });
   }
 
@@ -279,6 +271,13 @@ class OutboxKafkaIT {
     return scalar(
         tenantId,
         "select count(*) from outbox where tenant_id = ? and published_at is null",
+        tenantId);
+  }
+
+  private long publishedCount(UUID tenantId) {
+    return scalar(
+        tenantId,
+        "select count(*) from outbox where tenant_id = ? and published_at is not null",
         tenantId);
   }
 

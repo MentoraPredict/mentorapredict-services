@@ -109,6 +109,16 @@ module "data" {
   tags                               = module.tags.tags
 }
 
+# The bastion tunnels the migrations of 81 and the topics of 82 to the private endpoints.
+resource "aws_vpc_security_group_egress_rule" "bastion" {
+  count                        = var.bastion_security_group_id == null ? 0 : 1
+  security_group_id            = var.bastion_security_group_id
+  referenced_security_group_id = module.data.rds_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+}
+
 module "service" {
   for_each                     = module.catalog.services
   source                       = "../../modules/modulo-c-service"

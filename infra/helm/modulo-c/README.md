@@ -2,7 +2,7 @@
 
 This directory parameterizes the Module A service chart. It does not contain a chart and does not replace MPC-160.
 
-Each service has one values file. `_common.yaml` holds the probes, security context, HPA behavior and rollout settings shared by every Module C service. Pass both files to the Module A chart:
+Each promoted service has one values file. `_common.yaml` holds the probes, security context, HPA behavior and rollout settings shared by every Module C service. Pass both files to the Module A chart:
 
 ```bash
 helm template classroom-service <path-to-module-a-chart> \
@@ -18,21 +18,13 @@ Argo CD can use the same two files in `spec.source.helm.valueFiles`.
 | Service | Code | Level | `replicas_min` | `replicas_max` | CPU request / limit | Memory request / limit |
 | --- | :-: | :-: | ---: | ---: | --- | --- |
 | `classroom-service` | AUL | 1 | 3 | 12 | 250m / 1000m | 512Mi / 1Gi |
-| `content-service` | CNT | 1 | 3 | 12 | 250m / 1000m | 512Mi / 1Gi |
-| `assignment-service` | ASG | 1 | 3 | 12 | 250m / 1000m | 512Mi / 1Gi |
-| `quiz-service` | CUE | 1 | 3 | 12 | 250m / 1000m | 512Mi / 1Gi |
-| `grading-service` | GRD | 1 | 3 | 12 | 250m / 1000m | 512Mi / 1Gi |
 | `attendance-service` | ATT | 1 | 3 | 12 | 250m / 1000m | 512Mi / 1Gi |
-| `attendance-compliance-service` | ATC | 2 | 2 | 8 | 200m / 500m | 384Mi / 768Mi |
-| `analytics-service` | ANL | 2 | 2 | 8 | 500m / 2000m | 1Gi / 2Gi |
-| `reporting-service` | RPT | 2 | 2 | 8 | 250m / 1000m | 512Mi / 1Gi |
-| `risk-service` | RSK | 2 | 2 | 8 | 500m / 2000m | 1Gi / 4Gi |
 
 ## What the values set
 
 - `replicas_min` and `replicas_max` as the explicit contract from `CONTEXTO.md` section 4.3.
 - `autoscaling.minReplicas` and `autoscaling.maxReplicas` with the same numbers, so the chart HPA and the explicit fields cannot drift.
-- CPU and memory requests and limits per service. RSK gets more memory for inference.
+- CPU and memory requests and limits per service. Only AUL and ATT values are included in this promotion.
 - Liveness, readiness and startup probes on `/health` and `/ready`.
 - A PodDisruptionBudget of 2 available pods for level 1 and 1 for level 2.
 - Non-root execution, a read-only root filesystem, dropped capabilities and `RuntimeDefault` seccomp.

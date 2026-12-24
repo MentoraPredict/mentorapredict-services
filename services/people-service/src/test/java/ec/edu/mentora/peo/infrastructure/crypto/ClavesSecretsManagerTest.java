@@ -95,10 +95,8 @@ class ClavesSecretsManagerTest {
   }
 
   private static String estado(boolean habilitado, int version, UUID epoca, byte[] clave) {
-    return """
-        {"write_enabled":%s,"active_id":"sintetica","active_version":%d,
-        "epoch":"%s","max_encryptions":10,"keys":{"sintetica:%d":"%s"}}
-        """
+    return ("{\"write_enabled\":%s,\"active_id\":\"sintetica\",\"active_version\":%d,"
+            + "\"epoch\":\"%s\",\"max_encryptions\":10,\"keys\":{\"sintetica:%d\":\"%s\"}}")
         .formatted(habilitado, version, epoca, version, Base64.getEncoder().encodeToString(clave));
   }
 }

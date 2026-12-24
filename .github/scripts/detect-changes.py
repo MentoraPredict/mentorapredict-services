@@ -32,6 +32,8 @@ import tomllib
 
 
 ALL = "ALL-SERVICES"
+PLATFORM = "PLATFORM"
+PLATFORM_IMAGES = ("identity-service", "eureka-server", "keycloak")
 # The only image that is not a service of services/: its folder is infra/keycloak.
 KEYCLOAK = "keycloak"
 SERVICE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -573,7 +575,15 @@ def images(root: Path) -> None:
     services = candidates(root)
     keycloak = [KEYCLOAK] if (root / "infra" / KEYCLOAK / "Dockerfile").is_file() else []
     every_image = with_dockerfile(services, root) + keycloak
-    if requested == KEYCLOAK and keycloak:
+    if requested == PLATFORM:
+        if (os.environ.get("EVENTO") != "workflow_dispatch" or
+                os.environ.get("GITHUB_REF") != "refs/heads/qa" or os.environ.get("LAB") != "B"):
+            raise ValueError("PLATFORM requires a manual QA run for laboratory B")
+        missing = [name for name in PLATFORM_IMAGES if name not in every_image]
+        if missing:
+            raise ValueError("PLATFORM requires Dockerfiles for: " + ", ".join(missing))
+        selected, buildable = [], list(PLATFORM_IMAGES)
+    elif requested == KEYCLOAK and keycloak:
         selected, buildable = [], keycloak
     elif requested:
         if requested == ALL:

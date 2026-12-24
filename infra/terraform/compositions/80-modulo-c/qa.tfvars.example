@@ -8,19 +8,10 @@ vpc_id                          = "replace-with-the-module-a-vpc-id"
 data_subnet_ids                 = ["replace-with-data-subnet-a", "replace-with-data-subnet-b"]
 postgres_client_security_group_ids = [
   "replace-with-classroom-service-task-security-group-id",
-  "replace-with-content-service-task-security-group-id",
-  "replace-with-assignment-service-task-security-group-id",
-  "replace-with-quiz-service-task-security-group-id",
-  "replace-with-grading-service-task-security-group-id",
-  "replace-with-attendance-service-task-security-group-id",
-  "replace-with-attendance-compliance-service-task-security-group-id",
-  "replace-with-analytics-service-task-security-group-id",
-  "replace-with-reporting-service-task-security-group-id",
-  "replace-with-risk-service-task-security-group-id"
+  "replace-with-attendance-service-task-security-group-id"
 ]
 valkey_client_security_group_ids = [
-  "replace-with-classroom-service-task-security-group-id",
-  "replace-with-content-service-task-security-group-id"
+  "replace-with-classroom-service-task-security-group-id"
 ]
 kafka_bootstrap_brokers           = "replace-with-the-62-brokers-kafka_bootstrap_servers"
 # QA Kafka is a single plaintext node without IAM authentication.
@@ -28,6 +19,4 @@ kafka_cluster_arn                 = ""
 # The Learner Lab only provides LabRole. Remove these two lines on a full account.
 create_service_roles              = false
 existing_service_role_arn         = "arn:aws:iam::replace-with-the-account-id:role/LabRole"
-content_bucket_arns               = []
-content_kms_key_arns              = []
 additional_kafka_read_topics      = {}
