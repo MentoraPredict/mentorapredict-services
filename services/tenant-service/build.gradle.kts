@@ -23,7 +23,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation(libs.springdoc.webmvc.ui)
     // Reads the installation that identity-service publishes and writes the state of the
-    // institution, both in the Valkey the API Gateway authorizer reads.
+    // institution, both in the Valkey of the authorization state.
     implementation("io.lettuce:lettuce-core")
     implementation(libs.resilience4j.circuitbreaker)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
@@ -37,6 +37,7 @@ dependencies {
     }
 
     testImplementation(project(":libs:arch-rules"))
+    testImplementation(testFixtures(project(":libs:platform")))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
 }

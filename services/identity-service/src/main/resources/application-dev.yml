@@ -17,3 +17,8 @@ DB_USER: idn_app
 DB_PASSWORD: idn_app
 DB_MIGRATION_USER: idn_migrator
 DB_MIGRATION_PASSWORD: idn_migrator
+
+mentora:
+  # A development machine has no tenant-service writing the state of the institution by default.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:false}

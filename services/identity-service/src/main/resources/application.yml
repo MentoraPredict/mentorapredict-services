@@ -78,6 +78,15 @@ management:
 # business routes cannot be used. The JWKS address is optional: set it when the service reaches
 # Keycloak through another address than the one in the tokens.
 mentora:
+  # Every request with a token is checked against the revocations and the state of the institution
+  # that are kept in Valkey (authorization state contract). Off only for development and tests.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:true}
+    # The address may carry a password, as in rediss://:password@host:6379: pass it as a secret.
+    valkey-url: ${IDN_VALKEY_URL:redis://localhost:6380}
+    # Whether this service writes that state for every service to read.
+    publication:
+      enabled: ${IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED:false}
   # X-Correlation-Id of each request, and the ids of its token, in every log line.
   logging:
     correlation:
@@ -136,11 +145,6 @@ mentora:
   # Internal notice of each account invitation, queued in RabbitMQ (q.itg.avisar-invitacion).
   notices:
     enabled: ${IDN_NOTICES_ENABLED:false}
-  # State the API Gateway authorizer reads from Valkey. The address may carry a password, as in
-  # rediss://:password@host:6379, so pass it as a secret.
-  authorizer:
-    enabled: ${IDN_AUTHORIZER_ENABLED:false}
-    valkey-url: ${IDN_VALKEY_URL:redis://localhost:6380}
   security:
     access-token:
       issuer: ${IDN_TOKEN_ISSUER:}

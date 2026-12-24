@@ -1,5 +1,3 @@
-data "aws_partition" "current" {}
-
 locals {
   origin         = "https://${aws_api_gateway_rest_api.this.id}.execute-api.${var.region}.amazonaws.com"
   allowed_origin = var.allowed_origin == null ? local.origin : var.allowed_origin
@@ -13,12 +11,18 @@ locals {
     "gatewayresponse.header.Access-Control-Allow-Credentials" = "'true'"
   }
 
+  # Routes of a service that answer without a token and must not be reached from outside: the first
+  # account is created from inside the network.
+  closed_routes   = toset(["v1/emergency-activations"])
   public_segments = { for path, method in var.public_routes : path => split("/", trimprefix(path, "/")) }
-  first_level     = toset([for segments in values(local.public_segments) : segments[0]])
-  second_level    = toset([for segments in values(local.public_segments) : join("/", slice(segments, 0, 2))])
-  third_level     = toset([for segments in values(local.public_segments) : join("/", segments) if length(segments) == 3])
-  # Folders between the root and a public route. Each one gets its own protected proxy, so the
-  # other routes below it stay behind the authorizer.
+  first_level = toset(concat(
+    [for segments in values(local.public_segments) : segments[0]],
+    [for route in local.closed_routes : split("/", route)[0]]
+  ))
+  second_level = toset([for segments in values(local.public_segments) : join("/", slice(segments, 0, 2))])
+  third_level  = toset([for segments in values(local.public_segments) : join("/", segments) if length(segments) == 3])
+  # Folders between the root and a public route. Each one gets its own proxy, so the other routes
+  # below it are still published.
   folders = setunion(
     local.first_level,
     toset([for segments in values(local.public_segments) : join("/", slice(segments, 0, 2)) if length(segments) == 3])
@@ -66,7 +70,6 @@ resource "aws_apigatewayv2_vpc_link" "this" {
 
 resource "aws_api_gateway_rest_api" "this" {
   name                         = var.name
-  api_key_source               = "AUTHORIZER"
   disable_execute_api_endpoint = !var.enable_default_endpoint
   endpoint_configuration {
     types = ["REGIONAL"]
@@ -76,36 +79,19 @@ resource "aws_api_gateway_rest_api" "this" {
   binary_media_types = var.web_path == null && var.keycloak_realm == null ? [] : ["*/*"]
 }
 
-resource "aws_api_gateway_authorizer" "this" {
-  name                             = "access-token"
-  rest_api_id                      = aws_api_gateway_rest_api.this.id
-  type                             = "TOKEN"
-  identity_source                  = "method.request.header.Authorization"
-  authorizer_uri                   = "arn:${data.aws_partition.current.partition}:apigateway:${var.region}:lambda:path/2015-03-31/functions/${var.authorizer_lambda_arn}/invocations"
-  authorizer_result_ttl_in_seconds = 0
-}
-
-resource "aws_lambda_permission" "authorizer" {
-  statement_id  = "AllowAPIGateway-${aws_api_gateway_rest_api.this.id}"
-  action        = "lambda:InvokeFunction"
-  function_name = var.authorizer_lambda_arn
-  principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.this.execution_arn}/authorizers/${aws_api_gateway_authorizer.this.id}"
-}
-
 resource "aws_api_gateway_resource" "proxy" {
   rest_api_id = aws_api_gateway_rest_api.this.id
   parent_id   = aws_api_gateway_rest_api.this.root_resource_id
   path_part   = "{proxy+}"
 }
 
+# The gateway does not authorize: every service checks the token of each request itself. The header
+# that carries the institution is always replaced, so a client cannot send its own.
 resource "aws_api_gateway_method" "proxy" {
-  rest_api_id      = aws_api_gateway_rest_api.this.id
-  resource_id      = aws_api_gateway_resource.proxy.id
-  http_method      = "ANY"
-  authorization    = "CUSTOM"
-  authorizer_id    = aws_api_gateway_authorizer.this.id
-  api_key_required = true
+  rest_api_id   = aws_api_gateway_rest_api.this.id
+  resource_id   = aws_api_gateway_resource.proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
   request_parameters = {
     "method.request.path.proxy" = true
   }
@@ -123,7 +109,7 @@ resource "aws_api_gateway_integration" "proxy" {
   uri                     = "${var.backend_uri}/{proxy}"
   request_parameters = {
     "integration.request.path.proxy"         = "method.request.path.proxy"
-    "integration.request.header.X-Tenant-Id" = "context.authorizer.tenantId"
+    "integration.request.header.X-Tenant-Id" = "'none'"
   }
 }
 
@@ -174,8 +160,7 @@ resource "aws_api_gateway_integration_response" "options" {
   depends_on = [aws_api_gateway_integration.options]
 }
 
-# Routes that are called without a token: published without authorizer or API key. The header that
-# carries the institution is always replaced, so a client cannot send its own.
+# Routes that are called without a token have their own resource, as the folders below them do.
 resource "aws_api_gateway_resource" "first_level" {
   for_each    = local.first_level
   rest_api_id = aws_api_gateway_rest_api.this.id
@@ -229,13 +214,11 @@ resource "aws_api_gateway_resource" "folder_proxy" {
 }
 
 resource "aws_api_gateway_method" "folder_proxy" {
-  for_each         = local.folders
-  rest_api_id      = aws_api_gateway_rest_api.this.id
-  resource_id      = aws_api_gateway_resource.folder_proxy[each.value].id
-  http_method      = "ANY"
-  authorization    = "CUSTOM"
-  authorizer_id    = aws_api_gateway_authorizer.this.id
-  api_key_required = true
+  for_each      = local.folders
+  rest_api_id   = aws_api_gateway_rest_api.this.id
+  resource_id   = aws_api_gateway_resource.folder_proxy[each.value].id
+  http_method   = "ANY"
+  authorization = "NONE"
   request_parameters = {
     "method.request.path.proxy" = true
   }
@@ -254,7 +237,7 @@ resource "aws_api_gateway_integration" "folder_proxy" {
   uri                     = "${var.backend_uri}/${each.value}/{proxy}"
   request_parameters = {
     "integration.request.path.proxy"         = "method.request.path.proxy"
-    "integration.request.header.X-Tenant-Id" = "context.authorizer.tenantId"
+    "integration.request.header.X-Tenant-Id" = "'none'"
   }
 }
 
@@ -369,7 +352,7 @@ resource "aws_api_gateway_integration" "web" {
 # and Keycloak decides who gets in. Everything else under /auth, such as the administration console
 # and the master realm, answers 404 here and is reached only through the bastion.
 resource "aws_api_gateway_resource" "auth" {
-  for_each    = var.keycloak_realm == null ? toset([]) : toset(["root"])
+  for_each    = toset(["root"])
   rest_api_id = aws_api_gateway_rest_api.this.id
   parent_id   = aws_api_gateway_rest_api.this.root_resource_id
   path_part   = "auth"
@@ -394,10 +377,16 @@ locals {
     "realms/${var.keycloak_realm}" = aws_api_gateway_resource.auth_realm[var.keycloak_realm].id
     "resources"                    = aws_api_gateway_resource.auth_folder["resources"].id
   }
-  auth_closed_parents = var.keycloak_realm == null ? {} : {
-    "auth"        = aws_api_gateway_resource.auth["root"].id
-    "auth/realms" = aws_api_gateway_resource.auth_folder["realms"].id
-  }
+  closed_parents = merge(
+    { "auth" = aws_api_gateway_resource.auth["root"].id },
+    var.keycloak_realm == null ? {} : { "auth/realms" = aws_api_gateway_resource.auth_folder["realms"].id },
+    { for route, resource in aws_api_gateway_resource.closed_route : route => resource.id }
+  )
+  # The closed routes are refused themselves; under /auth only what is below is.
+  closed_resources = merge(
+    { for name, resource in aws_api_gateway_resource.closed_below : name => resource.id },
+    { for route, resource in aws_api_gateway_resource.closed_route : "${route} itself" => resource.id }
+  )
 }
 
 resource "aws_api_gateway_resource" "auth_pages" {
@@ -439,24 +428,31 @@ resource "aws_api_gateway_integration" "auth_pages" {
   }
 }
 
-resource "aws_api_gateway_resource" "auth_closed" {
-  for_each    = local.auth_closed_parents
+resource "aws_api_gateway_resource" "closed_route" {
+  for_each    = local.closed_routes
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  parent_id   = aws_api_gateway_resource.first_level[split("/", each.value)[0]].id
+  path_part   = split("/", each.value)[1]
+}
+
+resource "aws_api_gateway_resource" "closed_below" {
+  for_each    = local.closed_parents
   rest_api_id = aws_api_gateway_rest_api.this.id
   parent_id   = each.value
   path_part   = "{proxy+}"
 }
 
 # Without authorization: it only answers a mock that refuses the request.
-resource "aws_api_gateway_method" "auth_closed" {
-  for_each      = aws_api_gateway_resource.auth_closed
+resource "aws_api_gateway_method" "closed" {
+  for_each      = local.closed_resources
   rest_api_id   = aws_api_gateway_rest_api.this.id
-  resource_id   = each.value.id
+  resource_id   = each.value
   http_method   = "ANY"
   authorization = "NONE"
 }
 
-resource "aws_api_gateway_integration" "auth_closed" {
-  for_each         = aws_api_gateway_method.auth_closed
+resource "aws_api_gateway_integration" "closed" {
+  for_each         = aws_api_gateway_method.closed
   rest_api_id      = aws_api_gateway_rest_api.this.id
   resource_id      = each.value.resource_id
   http_method      = each.value.http_method
@@ -467,31 +463,21 @@ resource "aws_api_gateway_integration" "auth_closed" {
   }
 }
 
-resource "aws_api_gateway_method_response" "auth_closed" {
-  for_each    = aws_api_gateway_method.auth_closed
+resource "aws_api_gateway_method_response" "closed" {
+  for_each    = aws_api_gateway_method.closed
   rest_api_id = aws_api_gateway_rest_api.this.id
   resource_id = each.value.resource_id
   http_method = each.value.http_method
   status_code = "404"
 }
 
-resource "aws_api_gateway_integration_response" "auth_closed" {
-  for_each    = aws_api_gateway_method_response.auth_closed
+resource "aws_api_gateway_integration_response" "closed" {
+  for_each    = aws_api_gateway_method_response.closed
   rest_api_id = aws_api_gateway_rest_api.this.id
   resource_id = each.value.resource_id
   http_method = each.value.http_method
   status_code = each.value.status_code
-  depends_on  = [aws_api_gateway_integration.auth_closed]
-}
-
-# The authorizer fails on purpose when it cannot decide: the contract answers that with 503.
-resource "aws_api_gateway_gateway_response" "authorizer" {
-  for_each            = toset(["AUTHORIZER_FAILURE", "AUTHORIZER_CONFIGURATION_ERROR"])
-  rest_api_id         = aws_api_gateway_rest_api.this.id
-  response_type       = each.value
-  status_code         = "503"
-  response_parameters = local.cors_headers
-  response_templates  = local.gateway_error_body
+  depends_on  = [aws_api_gateway_integration.closed]
 }
 
 resource "aws_api_gateway_deployment" "this" {
@@ -501,16 +487,14 @@ resource "aws_api_gateway_deployment" "this" {
       resource    = aws_api_gateway_resource.proxy.id
       method      = aws_api_gateway_method.proxy
       integration = aws_api_gateway_integration.proxy
-      authorizer  = aws_api_gateway_authorizer.this
       options     = aws_api_gateway_integration_response.options
       errors      = aws_api_gateway_gateway_response.cors
-      failures    = aws_api_gateway_gateway_response.authorizer
       public      = aws_api_gateway_integration.public
       folders     = aws_api_gateway_integration.folder_proxy
       preflights  = aws_api_gateway_integration_response.preflight
       web         = aws_api_gateway_integration.web
       auth        = aws_api_gateway_integration.auth_pages
-      closed      = aws_api_gateway_integration_response.auth_closed
+      closed      = aws_api_gateway_integration_response.closed
       binary      = aws_api_gateway_rest_api.this.binary_media_types
     }))
   }
@@ -527,32 +511,13 @@ resource "aws_api_gateway_stage" "this" {
   xray_tracing_enabled = true
 }
 
-resource "aws_api_gateway_usage_plan" "tier" {
-  for_each = var.usage_plans
-  name     = "${var.name}-${each.key}"
-  api_stages {
-    api_id = aws_api_gateway_rest_api.this.id
-    stage  = aws_api_gateway_stage.this.stage_name
+# The limit of each method of the stage, for everybody together: nothing identifies a caller here.
+resource "aws_api_gateway_method_settings" "all" {
+  rest_api_id = aws_api_gateway_rest_api.this.id
+  stage_name  = aws_api_gateway_stage.this.stage_name
+  method_path = "*/*"
+  settings {
+    throttling_rate_limit  = var.throttle.rate_limit
+    throttling_burst_limit = var.throttle.burst_limit
   }
-  throttle_settings {
-    rate_limit  = each.value.rate_limit
-    burst_limit = each.value.burst_limit
-  }
-  dynamic "quota_settings" {
-    for_each = each.value.quota_limit == null ? [] : [each.value.quota_limit]
-    content {
-      limit  = quota_settings.value
-      period = each.value.quota_period
-    }
-  }
-}
-
-resource "aws_api_gateway_usage_plan_key" "tenant" {
-  for_each = {
-    for name, binding in var.api_key_plan_bindings : name => binding
-    if contains(keys(var.usage_plans), binding.plan)
-  }
-  key_id        = each.value.api_key_id
-  key_type      = "API_KEY"
-  usage_plan_id = aws_api_gateway_usage_plan.tier[each.value.plan].id
 }

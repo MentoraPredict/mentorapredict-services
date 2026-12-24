@@ -15,37 +15,6 @@ variable "alb_arn" { type = string }
 variable "alb_security_group_id" { type = string }
 variable "backend_uri" { type = string }
 variable "backend_port" { type = number }
-variable "authorizer_package_path" {
-  description = "ZIP of the authorizer, built with gradlew :services:api-authorizer:lambdaZip."
-  type        = string
-}
-variable "authorizer_role_arn" {
-  description = "Existing IAM role of the function."
-  type        = string
-}
-variable "authorizer_secret_arn" {
-  description = "Existing secret with valkeyUrl and usageKey."
-  type        = string
-}
-variable "valkey_security_group_id" { type = string }
-variable "identity_issuer" {
-  description = "The iss of the tokens of identity-service, its IDN_ISSUER. Its key set is read through this gateway."
-  type        = string
-}
-variable "additional_trusted_issuers" {
-  description = "Other token issuers, keyed by the exact iss value. Keycloak only while its tokens are in use."
-  type = map(object({
-    jwks_uri             = string
-    audience             = string
-    max_lifetime_seconds = number
-  }))
-  default = {}
-}
-variable "public_base_url" {
-  description = "HTTPS address of the API with its path, once it has a domain. Null is the address of API Gateway."
-  type        = string
-  default     = null
-}
 variable "public_routes" {
   type = map(string)
   default = {
@@ -86,21 +55,13 @@ variable "web_origin" {
   type        = string
   default     = null
 }
-variable "usage_plans" {
-  type = map(object({
-    rate_limit   = number
-    burst_limit  = number
-    quota_limit  = optional(number)
-    quota_period = optional(string, "MONTH")
-  }))
-  default = {}
-}
-variable "api_key_plan_bindings" {
-  type = map(object({
-    api_key_id = string
-    plan       = string
-  }))
-  default = {}
+variable "throttle" {
+  description = "Requests per second and burst that each method of the stage accepts."
+  type = object({
+    rate_limit  = number
+    burst_limit = number
+  })
+  default = { rate_limit = 500, burst_limit = 1000 }
 }
 variable "stage_name" {
   type    = string

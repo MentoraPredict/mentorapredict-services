@@ -12,6 +12,8 @@ dependencies {
         implementation(libs.snappy.java)
     }
     implementation(project(":libs:platform"))
+    // Reads the authorization state that every request with a token is checked against.
+    implementation("io.lettuce:lettuce-core")
     implementation(project(":libs:contracts"))
     implementation(libs.grpc.netty.shaded)
     compileOnly(libs.spotbugs.annotations)
@@ -29,6 +31,7 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation(project(":libs:arch-rules"))
+    testImplementation(testFixtures(project(":libs:platform")))
     testImplementation("io.grpc:grpc-inprocess:${libs.versions.grpc.get()}")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.security:spring-security-test")

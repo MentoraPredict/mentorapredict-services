@@ -1,5 +1,6 @@
 package ec.edu.mentora.tenant.interfaces.security;
 
+import ec.edu.mentora.platform.authorization.TokenStateProtection;
 import ec.edu.mentora.platform.permission.PermissionEvaluator;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import ec.edu.mentora.tenant.application.ServiceUnavailableException;
@@ -55,9 +56,11 @@ class SecurityConfiguration {
   SecurityFilterChain apiSecurity(
       HttpSecurity http,
       ReadInstitutionIdUseCase institution,
-      ObjectProvider<PermissionEvaluator> permissions) {
+      ObjectProvider<PermissionEvaluator> permissions,
+      TokenStateProtection tokenState) {
     JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
     authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles(institution));
+    tokenState.protect(http);
     PermissionEvaluator evaluator = permissions.getIfAvailable();
     if (evaluator == null) {
       LOG.warn("Denials are not applied: mentora.permissions.identity-url is not set");

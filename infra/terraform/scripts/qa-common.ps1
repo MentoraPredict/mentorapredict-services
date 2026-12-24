@@ -12,7 +12,6 @@ $SecretNames = @{
     AppPassword       = "$SecretPrefix/identity-service/db-app-password"
     MigrationPassword = "$SecretPrefix/identity-service/db-migration-password"
     AdminPassword     = "$SecretPrefix/identity-service/first-administrator-password"
-    Authorizer        = "$SecretPrefix/api-authorizer"
 }
 
 # Names of the secrets of tenant-service.

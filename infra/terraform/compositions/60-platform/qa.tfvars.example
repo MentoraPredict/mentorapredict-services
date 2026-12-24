@@ -22,9 +22,9 @@ services = {
       DB_USER                = "idn_app"
       DB_MIGRATION_USER      = "idn_migrator"
 
-      # A name, not an address: 70-edge must use the same value in identity_issuer.
+      # A name, not an address: the other services must trust the same value.
       IDN_ISSUER             = "https://identity.qa.mentorapredict.internal"
-      IDN_AUTHORIZER_ENABLED = "true"
+      IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED = "true"
 
       IDN_FIRST_ADMINISTRATOR_USERNAME = "adminmentorapredict"
       # The administrator signs in with a password alone until MPC-84 adds a second factor.
@@ -129,6 +129,7 @@ services = {
       DB_MIGRATION_PASSWORD  = "<ARN>"
       AUD_SIGNING_KEY        = "<ARN>"
       AUD_SIGNING_PUBLIC_KEY = "<ARN>"
+      AUD_VALKEY_URL         = "<66-identity-data: valkey_secret_arn>:url::"
     }
   }
   */
@@ -268,6 +269,11 @@ data_connections = {
     service           = "audit-service"
     security_group_id = "<63-audit-data: database_security_group_id>"
     port              = 5432
+  }
+  audit-valkey = {
+    service           = "audit-service"
+    security_group_id = "<66-identity-data: valkey_security_group_id>"
+    port              = 6379
   }
   */
   /*

@@ -9,7 +9,7 @@ import ec.edu.mentora.idn.application.account.PasswordCheck;
 import ec.edu.mentora.idn.application.port.out.account.LocalCredentialStorePort;
 import ec.edu.mentora.idn.application.port.out.account.PasswordBlocklistPort;
 import ec.edu.mentora.idn.application.port.out.account.SignInRecordPort;
-import ec.edu.mentora.idn.application.port.out.authorizer.InstitutionStatePort;
+import ec.edu.mentora.idn.application.port.out.authorizationstate.InstitutionStatePort;
 import ec.edu.mentora.idn.application.port.out.emergency.PasswordHashPort;
 import ec.edu.mentora.idn.application.port.out.role.UserRoleStorePort;
 import ec.edu.mentora.idn.application.port.out.session.UserSessionStorePort;

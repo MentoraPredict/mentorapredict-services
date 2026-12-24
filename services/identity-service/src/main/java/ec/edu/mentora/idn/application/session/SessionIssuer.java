@@ -1,7 +1,7 @@
 package ec.edu.mentora.idn.application.session;
 
 import ec.edu.mentora.idn.application.port.in.session.SessionUseCase.IssuedSession;
-import ec.edu.mentora.idn.application.port.out.authorizer.InstitutionStatePort;
+import ec.edu.mentora.idn.application.port.out.authorizationstate.InstitutionStatePort;
 import ec.edu.mentora.idn.domain.session.UserSession;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionClient;
 import ec.edu.mentora.idn.domain.session.UserSession.SessionSource;

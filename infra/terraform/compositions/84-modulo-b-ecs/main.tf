@@ -12,7 +12,10 @@ locals {
       port      = service.port
       image     = var.image_uris[code]
       task_role = var.service_configuration[code].task_role_arn
-      secrets   = var.service_configuration[code].secrets
+      # PEO checks each request with a token against the state that identity-service keeps in Valkey.
+      secrets = merge(var.service_configuration[code].secrets, code == "PEO" ? {
+        PEO_AUTHORIZATION_VALKEY_URL = "${var.authorization_valkey_secret_arn}:url::"
+      } : {})
       environment = merge(var.service_configuration[code].environment, service.environment, {
         DB_URL = format("jdbc:postgresql://%s:%d/%s?sslmode=verify-full&sslrootcert=%s", var.database_host, var.database_port, service.database_name, var.database_ca_path)
         }, code == "PEO" ? {
@@ -83,6 +86,20 @@ resource "aws_vpc_security_group_egress_rule" "alb_peo" {
   ip_protocol                  = "tcp"
   from_port                    = 8080
   to_port                      = 8080
+}
+resource "aws_vpc_security_group_egress_rule" "authorization_valkey" {
+  security_group_id            = aws_security_group.tasks["PEO"].id
+  referenced_security_group_id = var.authorization_valkey_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 6379
+  to_port                      = 6379
+}
+resource "aws_vpc_security_group_ingress_rule" "authorization_valkey" {
+  security_group_id            = var.authorization_valkey_security_group_id
+  referenced_security_group_id = aws_security_group.tasks["PEO"].id
+  ip_protocol                  = "tcp"
+  from_port                    = 6379
+  to_port                      = 6379
 }
 resource "aws_lb_target_group" "peo" {
   name_prefix = "mp-peo"
