@@ -840,7 +840,7 @@ class EurekaConfigurationTest(unittest.TestCase):
                  "nlb_security_group_id": "sg-brokers",
                  "eureka_url": "http://brokers.internal:8761/eureka/"}
         images = {service["service"]: "image" for service in layers.MODULE_C.values()}
-        config = layers.module_c_ecs(settings("qa"), net, cluster, kafka, images)
+        config = layers.module_c_ecs(settings("qa"), net, cluster, kafka, images, {"valkey_secret_arn": "arn:valkey", "valkey_security_group_id": "sg-valkey"})
         self.assertEqual("true", config["common_environment"]["EUREKA_ENABLED"])
         self.assertEqual(kafka["eureka_url"], config["common_environment"]["EUREKA_URL"])
         self.assertEqual("sg-brokers", config["eureka_security_group_id"])
@@ -1393,6 +1393,15 @@ class OrderTest(unittest.TestCase):
                          module_c["common_environment"]["EUREKA_URL"])
         self.assertEqual("sg-brokers", module_c["eureka_security_group_id"])
         self.assertEqual(8761, module_c["eureka_port"])
+
+    def test_module_c_receives_every_variable_its_composition_requires(self):
+        self.applied()
+        composition = Path(__file__).parents[3] / "infra/terraform/compositions/83-modulo-c-ecs"
+        blocks = re.findall(r'(?ms)^variable "(\w+)" \{(.*?)(?=^variable |\Z)',
+                            (composition / "variables.tf").read_text(encoding="utf-8"))
+        required = {name for name, body in blocks if not re.search(r"\bdefault\s*=", body)}
+        self.assertIn("authorization_valkey_secret_arn", required)
+        self.assertEqual(set(), required - set(self.variables["83-modulo-c-ecs"]))
 
     def test_module_c_opens_the_bastion_to_the_private_endpoints_it_tunnels(self):
         self.applied()

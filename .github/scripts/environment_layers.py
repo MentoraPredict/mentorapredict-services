@@ -578,7 +578,7 @@ def module_c_topics(settings: Settings, bootstrap: str) -> dict:
 
 
 def module_c_ecs(settings: Settings, net: dict, cluster: dict, kafka: dict,
-                 images: dict) -> dict:
+                 images: dict, identity: dict) -> dict:
     """83-modulo-c-ecs: the AUL and ATT Fargate services on the shared cluster."""
     profiles = {
         "AUL": {
@@ -649,4 +649,7 @@ def module_c_ecs(settings: Settings, net: dict, cluster: dict, kafka: dict,
         "log_kms_key_arn": None,
         "alarm_topic_arn": None,
         "ssm_prefix": f"/mentora/{settings.terraform_environment}/modulo-c",
+        # classroom-service checks every token against the state identity-service publishes.
+        "authorization_valkey_secret_arn": identity["valkey_secret_arn"],
+        "authorization_valkey_security_group_id": identity["valkey_security_group_id"],
     }

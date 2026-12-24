@@ -1124,7 +1124,8 @@ def bastion_image(cloud: Cloud) -> str:
 
 
 def deploy_module_c(cloud: Cloud, s, net: dict, instance: str, cluster: dict,
-                    kafka: dict, images: dict, bastion_security_group_id: str) -> dict:
+                    kafka: dict, images: dict, bastion_security_group_id: str,
+                    identity: dict) -> dict:
     """Layers 80 to 83 of Module C, in order, with the bastion where they cannot be reached."""
     data = cloud.apply("80-modulo-c",
                        layers.module_c_data(s, net, kafka, bastion_security_group_id))
@@ -1142,7 +1143,7 @@ def deploy_module_c(cloud: Cloud, s, net: dict, instance: str, cluster: dict,
     with tunnel(cloud, instance, broker, int(port), int(port)):
         cloud.apply("82-modulo-c-topics", layers.module_c_topics(s, kafka["kafka_bootstrap_servers"]),
                     network_host=True, hosts={broker: host})
-    return cloud.apply("83-modulo-c-ecs", layers.module_c_ecs(s, net, cluster, kafka, images))
+    return cloud.apply("83-modulo-c-ecs", layers.module_c_ecs(s, net, cluster, kafka, images, identity))
 
 
 def verify_module_b_secret_permissions(cloud: Cloud, config: dict) -> None:
@@ -1681,7 +1682,7 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     if not s.production:
         step(7, "Module C: data, databases, topics and services")
         module_c = deploy_module_c(cloud, s, net, instance, cluster, brokers, images,
-                                   bastion["security_group_id"])
+                                   bastion["security_group_id"], identity)
 
     step(8, "waiting for the services to be stable, up to 15 minutes")
     # The ECS services carry the prefix of the environment; the images are named by container.
