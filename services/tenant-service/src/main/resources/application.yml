@@ -49,6 +49,13 @@ management:
           include: readinessState,db
 
 mentora:
+  # Every request with a token is checked against the revocations and the state of the institution
+  # that are kept in Valkey (authorization state contract). Off only for development and tests.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:true}
+    # The same Valkey identity-service writes to. The address may carry a password, as in
+    # rediss://:password@host:6379: pass it as a secret.
+    valkey-url: ${TEN_VALKEY_URL:redis://localhost:6380}
   # X-Correlation-Id of each request, and the ids of its token, in every log line.
   logging:
     correlation:
@@ -64,10 +71,6 @@ mentora:
   # event in the outbox and the events wait there until they are turned on.
   events:
     enabled: ${TEN_EVENTS_ENABLED:false}
-  # The Valkey the API Gateway authorizer reads, the same identity-service writes to. The address
-  # may carry a password, as in rediss://:password@host:6379, so pass it as a secret.
-  authorizer:
-    valkey-url: ${TEN_VALKEY_URL:redis://localhost:6380}
   # Access tokens. Without an issuer the service starts and rejects every token. Keycloak is read
   # at its JWKS address, which may differ from the issuer inside a private network. The tokens
   # that identity-service signs are accepted when its issuer and the address of its keys are set.

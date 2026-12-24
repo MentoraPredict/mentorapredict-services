@@ -34,6 +34,11 @@ peo:
   events:
     relay-delay-ms: ${PEO_EVENT_RELAY_DELAY_MS:1000}
 mentora:
+  # Every request with a token is checked against the revocations and the state of the institution
+  # that are kept in Valkey (authorization state contract). Off only for development and tests.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:true}
+    valkey-url: ${PEO_AUTHORIZATION_VALKEY_URL:redis://localhost:6380}
   security:
     issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/mentora}
     jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:8180/realms/mentora/protocol/openid-connect/certs}

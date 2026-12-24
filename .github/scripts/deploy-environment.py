@@ -16,7 +16,6 @@ Environment variables:
                                  its secrets do not exist
   LOAD_TEST_PASSWORD             optional: password of the account of the load tests, which
                                  identity-service creates; kept as first written
-  AUTHORIZER_PACKAGE             ZIP of the Lambda authorizer (apply)
   RESTAURAR_RESPALDOS            "true" creates production in us-west-2 from the last backups of
                                  us-east-1 (infra/guides/recovery.md)
   TF_STATE_BUCKET, WEB_BUCKET, COST_CENTER   optional
@@ -63,8 +62,7 @@ PROTECTED = {"aws_api_gateway_rest_api", "aws_backup_vault", "aws_db_instance", 
              "aws_ecr_repository",
              "aws_elasticache_replication_group", "aws_kms_key", "aws_lb", "aws_rds_cluster",
              "aws_s3_bucket", "aws_secretsmanager_secret", "aws_vpc"}
-# Every secret of an environment, below its prefix; the one of the authorizer is written apart,
-# because it holds the address of a cache of one region.
+# Every secret of an environment, below its prefix.
 SECRET_NAMES = (
     "identity-service/signing-key", "identity-service/emergency-key",
     "identity-service/provider-secrets-key", "identity-service/db-app-password",
@@ -695,8 +693,8 @@ def random_key() -> str:
     return base64.b64encode(random_source.token_bytes(32)).decode()
 
 
-def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str]:
-    """The secrets of the environment, with the names the scripts of QA use, and the API key."""
+def ensure_secrets(cloud: Cloud, env) -> dict:
+    """The secrets of the environment, with the names the scripts of QA use."""
     prefix = cloud.settings.secret_prefix
     first = administrator_password(env)
     secrets = {
@@ -738,29 +736,13 @@ def ensure_secrets(cloud: Cloud, env, valkey_secret_arn: str) -> tuple[dict, str
         f"{prefix}/audit-service/signing-public-key",
         public_key_of(cloud, secrets["AUD_SIGNING_KEY"]))
     add_load_test_password(cloud, env, secrets)
-
-    name = f"{prefix}-installation"
-    key_id = cloud.aws("apigateway", "get-api-keys", "--name-query", name,
-                       "--query", f"items[?name=='{name}'].id", "--output", "text")
-    if key_id in ("", "None"):
-        key_id = cloud.aws("apigateway", "create-api-key", "--name", name, "--enabled",
-                           "--query", "id", "--output", "text")
-    usage = cloud.hide(cloud.aws("apigateway", "get-api-key", "--api-key", key_id,
-                                 "--include-value", "--query", "value", "--output", "text"))
-    # Written again when it changes: a Valkey created again has another address and password.
-    content = json.dumps({"valkeyUrl": json.loads(cloud.read_secret(valkey_secret_arn))["url"],
-                          "usageKey": usage})
-    arn = cloud.secret_arn(f"{prefix}/api-authorizer")
-    if not arn or cloud.read_secret(arn) != content:
-        arn = cloud.write_secret(f"{prefix}/api-authorizer", content, arn)
-    secrets["authorizer"] = arn
-    return secrets, key_id
+    return secrets
 
 
 def replicate_secrets(cloud: Cloud, secrets: dict) -> None:
     """Copies to the recovery region what a restored database cannot work without."""
     region = layers.RECOVERY_REGION
-    for arn in sorted({arn for name, arn in secrets.items() if name != "authorizer"}):
+    for arn in sorted(set(secrets.values())):
         found = cloud.aws("secretsmanager", "describe-secret", "--secret-id", arn, "--query",
                           f"ReplicationStatus[?Region=='{region}'].Region", "--output", "text")
         if found in ("", "None"):
@@ -956,7 +938,7 @@ def create_database_roles(cloud: Cloud, bastion: str, identity: dict, keycloak: 
 
 
 def check_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets: dict) -> None:
-    """Waits until tenant-service has written the state the authorizer needs. Writes nothing."""
+    """Waits until tenant-service has written the state the services need. Writes nothing."""
     app = cloud.read_secret(secrets["DB_PASSWORD"])
     with tunnel(cloud, bastion, identity["database_address"], 5432, 15432):
         institution = until("identity-service to create the installation", lambda: psql(
@@ -979,7 +961,7 @@ def check_institution_state(cloud: Cloud, bastion: str, identity: dict, secrets:
             "reading the state of the institution",
             env=os.environ | {"REDISCLI_AUTH": secret}), 300, 10)
     if state not in ("ACTIVE", "SUSPENDED"):
-        raise DeployError("The state of the institution is not one the authorizer knows.")
+        raise DeployError("The state of the institution is not one the services know.")
     say(f"tenant-service keeps the institution as {state}.")
 
 
@@ -1523,7 +1505,7 @@ def rollback_module_b_tasks(cloud: Cloud, config: dict, snapshot: dict, authorit
                           "--service", service["serviceName"], "--desired-count", "0", "--output", "json")
 
 
-def deploy_module_b(cloud: Cloud, config: dict, bastion: str) -> None:
+def deploy_module_b(cloud: Cloud, config: dict, bastion: str, identity: dict) -> None:
     """Apply B states in dependency order; 78 is deliberately not used."""
     if WINDOWS:
         raise DeployError("Module B RDS forwarding requires Linux host networking.")
@@ -1577,6 +1559,8 @@ def deploy_module_b(cloud: Cloud, config: dict, bastion: str) -> None:
         "database_host", "database_security_group_id", "alb_listener_arn", "alb_security_group_id",
         "oidc_issuer_uri", "oidc_jwk_set_uri", "oidc_audience", "https_egress_cidr")}
     variables.update({"region": s.region, "database_ca_path": "/app/rds-ca.pem",
+                      "authorization_valkey_secret_arn": identity["valkey_secret_arn"],
+                      "authorization_valkey_security_group_id": identity["valkey_security_group_id"],
                       "execution_role_arns": roles, "service_configuration": security["service_configuration"],
                       "image_uris": {code: s.image(service, config["image_digests"][code])
                                      for code, service in (("PEO", "people-service"), ("ACA", "academic-service"))}})
@@ -1607,10 +1591,6 @@ def verify_module_b_platform(config: dict, net: dict, cluster: dict) -> None:
 
 def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     s = cloud.settings
-    package = Path(env.get("AUTHORIZER_PACKAGE", ""))
-    if not package.is_file():
-        raise DeployError("AUTHORIZER_PACKAGE does not name the ZIP of the authorizer.")
-    shutil.copy(package, cloud.work / "api-authorizer.zip")
     restore = restoring(env, s)
     step(1, "images of this code")
     # Before anything is created: without images there is nothing to deploy.
@@ -1640,7 +1620,7 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     audit = database("63-audit-data",
                      layers.audit_data(s, net, bastion, saved.get("audit", "")))
     step(4, "secrets, buckets of the web and of the logs, and database roles")
-    secrets, api_key_id = ensure_secrets(cloud, env, identity["valkey_secret_arn"])
+    secrets = ensure_secrets(cloud, env)
     if s.replicates:
         replicate_secrets(cloud, secrets)
     ensure_web_bucket(cloud)
@@ -1659,18 +1639,22 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
             kafka, rabbitmq, eureka))
 
     def edge(alb):
-        return cloud.apply("70-edge", layers.edge(
-            s, net, alb, identity, secrets, api_key_id, "/work/api-authorizer.zip"))
+        return cloud.apply("70-edge", layers.edge(s, net, alb))
 
     step(5, "services, load balancer and API Gateway")
     cluster = cloud.outputs("60-platform")
     public = cloud.outputs("70-edge")
-    if not public.get("public_url"):
+    published = bool(public.get("public_url"))
+    if not published:
         # First start: the gateway needs the load balancer, and Keycloak needs the gateway.
         if not cluster.get("alb"):
             cluster = platform()
         public = edge(cluster["alb"])
     cluster = platform(public, cluster["alb"]["dns_name"])
+    if published:
+        # The gateway does not authorize: a change to it waits until no task of an earlier image
+        # is serving.
+        wait_for_services(cloud, cluster["cluster_name"], images, cluster["services"])
     public = edge(cluster["alb"])
 
     step(6, "Kafka, RabbitMQ, Eureka and n8n")
@@ -1715,7 +1699,7 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
         check_module_c(public["public_url"])
     if module_b_config is not None:
         verify_module_b_platform(module_b_config, net, cluster)
-        deploy_module_b(cloud, module_b_config, instance)
+        deploy_module_b(cloud, module_b_config, instance, identity)
     # Last: the environment already works if the account does not allow the backups.
     if s.production:
         cloud.apply("68-backups", layers.backups(s, [

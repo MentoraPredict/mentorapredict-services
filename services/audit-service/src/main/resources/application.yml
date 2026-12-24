@@ -55,6 +55,11 @@ management:
           include: readinessState,db
 
 mentora:
+  # Every request with a token is checked against the revocations and the state of the institution
+  # that are kept in Valkey (authorization state contract). Off only for development and tests.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:true}
+    valkey-url: ${AUD_VALKEY_URL:redis://localhost:6380}
   # X-Correlation-Id of each request, and the ids of its token, in every log line.
   logging:
     correlation:

@@ -5,7 +5,7 @@ contracted and the lifecycle that decides whether its people can use the platfor
 It installs the institution from the installation that
 [identity-service](../identity-service/README.md) announces (MPC-672), lets the administrator read
 and correct its data with a history of every change, writes the state of the institution that the
-API Gateway authorizer reads, and lets the administrator turn its modules on and off, publishing an
+services check tokens against, and lets the administrator turn its modules on and off, publishing an
 event for each change (MPC-153, MPC-157, MPC-655). Parameters and suspension come in later tasks;
 see [Not built yet](#not-built-yet).
 
@@ -13,7 +13,7 @@ see [Not built yet](#not-built-yet).
 
 Each installation serves a single institution, and its identifier is the one identity-service
 generates (`idn.installation`). This service does not generate it: on every turn it reads
-`mp:authz:v1:installation` from Valkey (authorizer contract, section Valkey) and, the first time,
+`mp:authz:v1:installation` from Valkey ([authorization state contract](../../libs/contracts/identity/authorization-state-contract.md)) and, the first time,
 creates its own copy in `ten.installation` so that a restart does not depend on Valkey. If the
 database already holds another identifier than the one Valkey announces, it refuses to publish.
 
@@ -158,7 +158,7 @@ NullAway checks everything under `ec.edu.mentora.tenant` (see `build.gradle.kts`
 | `domain.institution` | The institution, its data and corrections, the module catalogue, the rules of the modules and the funding rule |
 | `domain.parameter` | The parameters, their versions and history, and the rule that says when a version may be added |
 | `application.port.in` | What the service offers: read and correct the institution, turn modules on and off, install and publish it |
-| `application.port.out` | What it needs: the database, the installation announced by identity-service, the state for the authorizer and the module events |
+| `application.port.out` | What it needs: the database, the installation announced by identity-service, the authorization state and the module events |
 | `application.institution` | The use cases |
 | `infrastructure.persistence` | PostgreSQL adapter, under row level security, and the outbox of events |
 | `infrastructure.messaging` | Publishes the module events to Kafka and repeats the delivery |
@@ -170,19 +170,19 @@ NullAway checks everything under `ec.edu.mentora.tenant` (see `build.gradle.kts`
 ## Run locally
 
 Requirements: JDK 21 and Docker Desktop. The service needs the installation that identity-service
-writes to Valkey, so start identity-service with `IDN_AUTHORIZER_ENABLED=true` (set it in `.env`)
-and the `authorizer` profile. From the repository root:
+writes to Valkey, so start identity-service with `IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED=true` (set it in `.env`)
+and the `authorization-state` profile. From the repository root:
 
 ```powershell
-docker compose --profile authorizer up -d --wait identity-service identity-valkey
-docker compose --profile tenant --profile authorizer up -d --wait tenant-service
+docker compose --profile authorization-state up -d --wait identity-service identity-valkey
+docker compose --profile tenant --profile authorization-state up -d --wait tenant-service
 ```
 
 `http://localhost:8100/actuator/health` answers when it is ready (`TENANT_PORT` changes the port).
 To run it outside Compose, start only the databases and give it the Valkey of identity:
 
 ```powershell
-docker compose --profile tenant --profile authorizer up -d tenant-postgres identity-valkey
+docker compose --profile tenant --profile authorization-state up -d tenant-postgres identity-valkey
 .\gradlew.bat :services:tenant-service:bootRun --args="--spring.profiles.active=dev"
 ```
 
@@ -195,7 +195,8 @@ and the database exist before Flyway runs.
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
-| `TEN_VALKEY_URL` | `redis://localhost:6380` | The Valkey the authorizer reads; it may carry a password |
+| `TEN_VALKEY_URL` | `redis://localhost:6380` | The Valkey of the authorization state, written and read here; it may carry a password |
+| `MENTORA_AUTHORIZATION_STATE_ENABLED` | `true`, `false` in `dev` | Whether this service checks tokens against the authorization state |
 | `TEN_TOKEN_ISSUER` / `TEN_TOKEN_JWKS_URI` | empty | Keycloak. Without an issuer every token is rejected |
 | `TEN_IDENTITY_ISSUER` / `TEN_IDENTITY_JWKS_URI` | empty | Tokens that identity-service signs, with its `/oauth2/jwks` |
 | `TEN_INITIAL_INSTITUTION_NAME` | `Institución sin nombre` | Name until the administrator corrects it |
@@ -217,7 +218,7 @@ In Compose the events are on and go to the broker at `kafka:29092`. With `bootRu
 `build` runs the unit, component and architecture tests without Docker. `integrationTest` needs
 Docker: PostgreSQL with the restricted roles (including that one institution cannot see another and
 that history cannot be changed), the change of a module with its history and its event, the
-outbox that only the relay can mark, and a real Valkey for the keys of the authorizer contract.
+outbox that only the relay can mark, and a real Valkey for the keys of the authorization state contract.
 The events are tested against a real Kafka broker (Testcontainers, `EventsKafkaIT`): their
 envelope, key and order, and what happens when the broker does not answer.
 

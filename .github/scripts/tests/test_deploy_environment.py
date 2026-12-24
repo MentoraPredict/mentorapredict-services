@@ -238,6 +238,12 @@ class ModuleBGuardTest(unittest.TestCase):
         deploy.ensure_repositories(cloud)
         self.assertIn("people-service", cloud.apply.call_args.args[1]["repositories"])
 
+    def test_the_load_test_of_qa_runs_only_when_it_is_asked_for(self):
+        workflow = (deploy.ROOT / ".github/workflows/cd.yml").read_text(encoding="utf-8")
+        load = workflow.split("\n  load:\n", 1)[1].split("\n  version:\n", 1)[0]
+        self.assertIn("vars.LOAD_TESTS_QA == 'true'", load)
+        self.assertIn("vars.LOAD_TESTS_PROD != 'false'", load)
+
     def test_workflow_records_b_selection_in_each_publication_job(self):
         workflow = (deploy.ROOT / ".github/workflows/cd.yml").read_text(encoding="utf-8")
         publish = workflow.split("\n  publish:\n", 1)[1].split("\n  deploy:\n", 1)[0]
@@ -449,9 +455,9 @@ class ModuleBGuardTest(unittest.TestCase):
                         mock.patch.object(deploy, "verify_module_b_ready") as ready:
                     if failure:
                         with self.assertRaises(deploy.DeployError):
-                            deploy.deploy_module_b(cloud, config, "bastion")
+                            deploy.deploy_module_b(cloud, config, "bastion", IDENTITY)
                     else:
-                        deploy.deploy_module_b(cloud, config, "bastion")
+                        deploy.deploy_module_b(cloud, config, "bastion", IDENTITY)
                     calls = [call.args[0] for call in cloud.apply.call_args_list]
                     order = ["77-modulo-b-security", "79-modulo-b-databases", "84-modulo-b-ecs"]
                     self.assertEqual(calls, order if failure is None else order[:order.index(failure) + 1])
@@ -474,7 +480,7 @@ class ModuleBGuardTest(unittest.TestCase):
                     mock.patch.object(deploy, "migrate_module_b"), \
                     mock.patch.object(deploy, "verify_module_b_counter", side_effect=deploy.DeployError("disabled")), \
                     self.assertRaises(deploy.DeployError):
-                deploy.deploy_module_b(cloud, config, "bastion")
+                deploy.deploy_module_b(cloud, config, "bastion", IDENTITY)
             self.assertEqual(["77-modulo-b-security", "79-modulo-b-databases"],
                              [call.args[0] for call in cloud.apply.call_args_list])
 
@@ -526,7 +532,7 @@ class ModuleBGuardTest(unittest.TestCase):
                     mock.patch.object(deploy, "migrate_module_b", side_effect=deploy.DeployError("migration failed")), \
                     mock.patch.object(deploy, "verify_module_b_counter") as counter, \
                     self.assertRaises(deploy.DeployError):
-                deploy.deploy_module_b(cloud, config, "bastion")
+                deploy.deploy_module_b(cloud, config, "bastion", IDENTITY)
             counter.assert_not_called()
             self.assertEqual(["77-modulo-b-security", "79-modulo-b-databases"],
                              [call.args[0] for call in cloud.apply.call_args_list])
@@ -582,12 +588,14 @@ class LayersTest(unittest.TestCase):
                     fnmatch.fnmatchcase(path, pattern)
                     for pattern in routes["tenant-service"]["path_patterns"]))
 
-    def test_tenant_writes_to_the_valkey_the_authorizer_reads(self):
+    def test_every_service_reaches_the_valkey_of_the_authorization_state(self):
         variables = platform(PUBLIC)
         self.assertEqual(variables["services"]["identity-service"]["secrets"]["IDN_VALKEY_URL"],
                          variables["services"]["tenant-service"]["secrets"]["TEN_VALKEY_URL"])
-        self.assertEqual("sg-valkey",
-                         variables["data_connections"]["tenant-valkey"]["security_group_id"])
+        self.assertEqual(variables["services"]["identity-service"]["secrets"]["IDN_VALKEY_URL"],
+                         variables["services"]["audit-service"]["secrets"]["AUD_VALKEY_URL"])
+        for name in ("identity-valkey", "tenant-valkey", "audit-valkey"):
+            self.assertEqual("sg-valkey", variables["data_connections"][name]["security_group_id"])
 
     def test_a_sign_in_returns_to_the_web_or_to_the_mobile_application(self):
         environment = platform(PUBLIC)["services"]["identity-service"]["environment"]
@@ -627,7 +635,7 @@ class LayersTest(unittest.TestCase):
         self.assertEqual("http://alb.internal",
                          service["environment"]["MENTORA_PERMISSIONS_IDENTITY_URL"])
         self.assertEqual({"DB_PASSWORD", "DB_MIGRATION_PASSWORD", "AUD_SIGNING_KEY",
-                          "AUD_SIGNING_PUBLIC_KEY"}, set(service["secrets"]))
+                          "AUD_SIGNING_PUBLIC_KEY", "AUD_VALKEY_URL"}, set(service["secrets"]))
         self.assertEqual("sg-aud",
                          variables["data_connections"]["audit-database"]["security_group_id"])
 
@@ -956,10 +964,9 @@ class RecoveryTest(unittest.TestCase):
         cloud = FakeCloud()
         cloud.settings = regional("prod", "us-east-1")
         cloud.hide = lambda value: value
-        cloud.read_secret = lambda arn: json.dumps({"url": "rediss://x"})
-        cloud.aws = lambda *args: "key"
+        cloud.read_secret = lambda arn: "value"
         cloud.write_secret = lambda name, value, arn="": f"arn:{name}"
-        deploy.ensure_secrets(cloud, {}, "arn:valkey")
+        deploy.ensure_secrets(cloud, {})
         self.assertEqual(set(self.secrets), set(cloud.asked))
 
     def test_a_restored_realm_returns_to_the_new_address(self):
@@ -1217,15 +1224,12 @@ class SecretsTest(unittest.TestCase):
             name = arn.removeprefix("arn:")
             return self.store.get(name, json.dumps({"url": "rediss://:x@valkey:6379"}))
 
-        def aws(self, *args):
-            return "key-id" if args[1] == "get-api-keys" else "key-value"
-
         def command(self, args, what, stdin=None, env=None):
             return "PEM"
 
     def run_it(self, env, existing=()):
         cloud = self.Fake(Path("."), existing)
-        return cloud, deploy.ensure_secrets(cloud, env, "arn:valkey")
+        return cloud, deploy.ensure_secrets(cloud, env)
 
     def test_the_first_run_needs_the_temporary_password(self):
         for env in ({}, {"FIRST_ADMINISTRATOR_PASSWORD": "short"}):
@@ -1234,16 +1238,15 @@ class SecretsTest(unittest.TestCase):
 
     def test_later_runs_keep_the_secrets_and_do_not_need_it(self):
         first, _ = self.run_it({"FIRST_ADMINISTRATOR_PASSWORD": "A-temporary-password"})
-        again, (secrets, key_id) = self.run_it({}, first.store)
+        again, secrets = self.run_it({}, first.store)
         self.assertEqual(first.store, again.store)
-        self.assertEqual("key-id", key_id)
         self.assertEqual(secrets["MENTORA_IDENTITY_CLIENT_SECRET"], secrets["IDN_KEYCLOAK_CLIENT_SECRET"])
 
     def test_the_password_of_the_load_tests_is_kept_only_when_it_is_given(self):
         first = {"FIRST_ADMINISTRATOR_PASSWORD": "A-temporary-password"}
-        _, (without, _) = self.run_it(first)
+        _, without = self.run_it(first)
         self.assertNotIn("IDN_LOAD_TEST_PASSWORD", without)
-        cloud, (secrets, _) = self.run_it({**first, "LOAD_TEST_PASSWORD": "A-lasting-password"})
+        cloud, secrets = self.run_it({**first, "LOAD_TEST_PASSWORD": "A-lasting-password"})
         self.assertEqual("A-lasting-password",
                          cloud.store["mp-qa/identity-service/load-test-password"])
         self.assertIn("IDN_LOAD_TEST_PASSWORD", secrets)
@@ -1323,15 +1326,13 @@ class OrderTest(unittest.TestCase):
                     "check_institution_state", "configure_console", "check_public_api",
                     "check_module_c", "bastion_image", "verify_module_b_platform", "deploy_module_b"]
         with tempfile.TemporaryDirectory() as temp:
-            package = Path(temp) / "package.zip"
-            package.write_bytes(b"zip")
             with mock.patch.multiple(deploy, **{name: mock.DEFAULT for name in silenced}) as fakes, \
                     mock.patch.object(deploy, "tunnel",
                                       side_effect=lambda *args, **kwargs: contextlib.nullcontext()), \
                     mock.patch.object(deploy, "to_tunnel",
                                       return_value=(["--network", "host"], "127.0.0.1")):
                 fakes["resolve_images"].return_value = IMAGES
-                fakes["ensure_secrets"].return_value = (Secrets(), "key-id")
+                fakes["ensure_secrets"].return_value = Secrets()
                 fakes["bastion_image"].return_value = "ami-1"
                 fakes["latest_backups"].return_value = {name: f"arn:copy:{name}"
                                                         for name in layers.DATABASES}
@@ -1340,8 +1341,7 @@ class OrderTest(unittest.TestCase):
                     download.return_value.__enter__.return_value.read.return_value = b"PEM"
                     deploy.apply_environment(
                         Fake(environment or settings(), Path(temp)),
-                        {"AUTHORIZER_PACKAGE": str(package),
-                         "RESTAURAR_RESPALDOS": "true" if restore else ""}, module_b_config)
+                        {"RESTAURAR_RESPALDOS": "true" if restore else ""}, module_b_config)
         return Fake.applied
 
     def test_enabled_b_is_dispatched_after_platform_verification(self):
@@ -1350,6 +1350,12 @@ class OrderTest(unittest.TestCase):
         self.fakes["verify_module_b_platform"].assert_called_once()
         self.fakes["deploy_module_b"].assert_called_once()
         self.assertIs(self.fakes["deploy_module_b"].call_args.args[1], config)
+
+    def test_the_gateway_of_a_published_environment_changes_after_the_new_services_are_stable(self):
+        self.applied(already=("60-platform", "70-edge", "62-brokers"))
+        self.assertEqual(2, self.fakes["wait_for_services"].call_count)
+        self.applied()
+        self.assertEqual(1, self.fakes["wait_for_services"].call_count)
 
     def test_disabled_b_is_not_dispatched(self):
         self.applied()

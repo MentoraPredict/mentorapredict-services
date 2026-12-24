@@ -31,7 +31,6 @@ google-java-format = "1.28.0"
 jspecify = "1.0.0"
 bouncycastle = "1.87"
 spotbugs-annotations = "4.10.5"
-nimbus-jose-jwt = "10.9.1"
 aws-sdk = "2.31.54"
 # Core modules only, without the Spring Boot starter: timeouts, retries and circuit breakers are
 # applied by hand where a dependency is called.
@@ -83,10 +82,6 @@ avro = { module = "org.apache.avro:avro", version.ref = "avro" }
 
 # Argon2id for the passwords of the emergency accounts of identity-service
 bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
-
-# JWT signature checks of the API Gateway authorizer; the version identity-service already gets
-# through Spring Security
-nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 
 # Retry and circuit breaker of the calls to other systems
 resilience4j-circuitbreaker = { module = "io.github.resilience4j:resilience4j-circuitbreaker", version.ref = "resilience4j" }

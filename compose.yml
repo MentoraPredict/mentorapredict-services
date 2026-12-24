@@ -14,10 +14,11 @@
 #   docker compose --profile rabbitmq up -d --wait rabbitmq   start it and wait until it is healthy
 #   docker compose --profile rabbitmq down                    stop everything, RabbitMQ included
 #
-# Valkey for the API Gateway authorizer is optional too, with the "authorizer" profile; set
-# IDN_AUTHORIZER_ENABLED=true so identity-service writes to it:
+# Valkey with the authorization state is optional too, with the "authorization-state" profile. Set
+# IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED=true so identity-service writes to it, and
+# MENTORA_AUTHORIZATION_STATE_ENABLED=true so the services check every token against it:
 #
-#   docker compose --profile authorizer up -d --wait identity-valkey   start it
+#   docker compose --profile authorization-state up -d --wait identity-valkey   start it
 #
 # The tenant service is optional too, with the "tenant" profile (see its block below).
 #
@@ -53,8 +54,9 @@ services:
       # name. Keycloak is only needed when a request carries a token.
       IDN_TOKEN_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/mentora
       IDN_TOKEN_JWKS_URI: http://keycloak:8080/realms/mentora/protocol/openid-connect/certs
-      IDN_AUTHORIZER_ENABLED: ${IDN_AUTHORIZER_ENABLED:-false}
+      IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED: ${IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED:-false}
       IDN_VALKEY_URL: redis://identity-valkey:6379
+      MENTORA_AUTHORIZATION_STATE_ENABLED: ${MENTORA_AUTHORIZATION_STATE_ENABLED:-false}
       # identity-service also signs tokens, today those of the emergency administrators. identity-keys
       # creates the keys it needs. The bootstrap secret is only needed to create the first
       # administrator: leave it empty otherwise.
@@ -153,9 +155,9 @@ services:
       # Creating a new database can take more than a minute on a slow machine or runner.
       start_period: 120s
 
-  # State the API Gateway authorizer reads. It must not evict keys (authorizer contract).
+  # State each service checks tokens against. It must not evict keys (authorization state contract).
   identity-valkey:
-    profiles: [authorizer]
+    profiles: [authorization-state]
     image: valkey/valkey:8-alpine
     command: ["valkey-server", "--maxmemory-policy", "noeviction", "--save", "", "--appendonly", "no"]
     ports:
@@ -168,9 +170,9 @@ services:
 
   # Institution of the installation (tenant-service). Optional, with the "tenant" profile. It reads the
   # installation that identity-service publishes, so identity-service must write to Valkey (see
-  # IDN_AUTHORIZER_ENABLED) and the "authorizer" profile must be on too:
+  # IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED) and the "authorization-state" profile must be on too:
   #
-  #   docker compose --profile tenant --profile authorizer up -d --wait tenant-service
+  #   docker compose --profile tenant --profile authorization-state up -d --wait tenant-service
   tenant-service:
     profiles: [tenant]
     build:
@@ -191,6 +193,7 @@ services:
       # Where the denials of each user are asked for, with their own token.
       MENTORA_PERMISSIONS_IDENTITY_URL: http://identity-service:8080
       TEN_VALKEY_URL: redis://identity-valkey:6379
+      MENTORA_AUTHORIZATION_STATE_ENABLED: ${MENTORA_AUTHORIZATION_STATE_ENABLED:-false}
       # The changes of modules, registration and parameters, which audit-service records.
       TEN_EVENTS_ENABLED: ${TEN_EVENTS_ENABLED:-true}
       TEN_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -239,6 +242,8 @@ services:
       # Tokens that identity-service signs, whatever the sign-in method; its keys are read by service name.
       AUD_IDENTITY_ISSUER: http://localhost:${IDENTITY_PORT:-8081}
       AUD_IDENTITY_JWKS_URI: http://identity-service:8080/oauth2/jwks
+      AUD_VALKEY_URL: redis://identity-valkey:6379
+      MENTORA_AUTHORIZATION_STATE_ENABLED: ${MENTORA_AUTHORIZATION_STATE_ENABLED:-false}
       # Reads the audit topic and the business events of identity-service and tenant-service.
       AUD_EVENTS_ENABLED: ${AUD_EVENTS_ENABLED:-true}
       AUD_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -481,6 +486,8 @@ services:
       DB_MIGRATION_PASSWORD: svc_migrator
       AUL_KAFKA_LISTENERS_ENABLED: "false"
       AUL_EVENTS_ENABLED: "false"
+      AUL_AUTHORIZATION_VALKEY_URL: redis://identity-valkey:6379
+      MENTORA_AUTHORIZATION_STATE_ENABLED: ${MENTORA_AUTHORIZATION_STATE_ENABLED:-false}
     ports:
       - "${CLASSROOM_PORT:-8090}:8080"
     depends_on:

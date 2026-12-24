@@ -2,9 +2,9 @@
 # and Grafana. It is an addition to compose.yml, so both files are given:
 #
 #   docker compose -f compose.yml -f compose.observability.yml up -d --build
-#   docker compose -f compose.yml -f compose.observability.yml --profile tenant --profile authorizer up -d --build
+#   docker compose -f compose.yml -f compose.observability.yml --profile tenant --profile authorization-state up -d --build
 #
-# The second one needs IDN_AUTHORIZER_ENABLED=true, as compose.yml explains for tenant-service.
+# The second one needs IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED=true, as compose.yml explains for tenant-service.
 #
 # Grafana: http://localhost:3000 (admin / grafana_local). See infra/observability/README.md.
 #

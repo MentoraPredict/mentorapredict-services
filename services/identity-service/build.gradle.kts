@@ -24,7 +24,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation(libs.springdoc.webmvc.ui)
-    // Writes the state the API Gateway authorizer reads from Valkey.
+    // Writes the authorization state in Valkey and checks each request against it.
     implementation("io.lettuce:lettuce-core")
     implementation(libs.resilience4j.circuitbreaker)
     implementation(libs.resilience4j.retry)
@@ -41,6 +41,7 @@ dependencies {
     }
 
     testImplementation(project(":libs:arch-rules"))
+    testImplementation(testFixtures(project(":libs:platform")))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
 }

@@ -68,7 +68,7 @@ Reasons: it keeps roles and sessions in one transaction; it does not add a servi
 
 ## What does not change
 
-- The gateway authorizer. It does not read permissions, only identity, revocation and the state of the institution ([authorizer-contract.md](authorizer-contract.md)).
+- The authorization state filter of each service. It does not read permissions, only identity, revocation and the state of the institution ([authorization-state-contract.md](authorization-state-contract.md)).
 - The token contract ([access-token-v1.schema.json](access-token-v1.schema.json)).
 - The base roles and how they are assigned (out of scope of MPC-718).
 - Services keep `hasRole` until the library exists. A service moves to the permission only after its resource is in the catalogue and the negative tests exist.
@@ -94,6 +94,6 @@ After tasks 1, 2 and 5 (MPC-721, MPC-722 and MPC-724) are merged in `dev`. Estim
 
 ## Open points
 
-- Whether `identity-service` should also publish the effective permissions in Valkey for the authorizer (not needed now; the authorizer does not check permissions).
+- Whether `identity-service` should also publish the effective permissions in Valkey for the services (not needed now; the authorization state does not hold permissions).
 - Whether the 60 seconds are right. Lower costs more calls; higher delays a granted permission.
 - The points of section 7 of [base-role-permissions-v1.md](base-role-permissions-v1.md).

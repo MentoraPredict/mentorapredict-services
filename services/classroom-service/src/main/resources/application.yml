@@ -59,6 +59,11 @@ spring:
       timeout: 2s
 
 mentora:
+  # Every request with a token is checked against the revocations and the state of the institution
+  # that are kept in Valkey (authorization state contract). Off only for development and tests.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:true}
+    valkey-url: ${AUL_AUTHORIZATION_VALKEY_URL:redis://localhost:6380}
   security:
     jwt:
       # identity-service signs the API audience; the facade forwards the same token to ATT.
