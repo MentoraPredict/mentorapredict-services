@@ -1071,6 +1071,12 @@ def wait_for_services(cloud: Cloud, cluster: str, expected: dict) -> None:
             raise DeployError(f"{service} was rolled back: read its stopped tasks and its log.")
 
 
+def platform_images(cluster: dict, images: dict) -> dict:
+    """The image each service of 60-platform must be running, by the name of its ECS service."""
+    return {cluster["services"][name]["name"]: images[name]
+            for name in ("identity-service", "tenant-service", "audit-service", "keycloak")}
+
+
 def check_public_api(public_url: str) -> None:
     # The gateway publishes what is below the realm, never the address of the realm itself.
     for path in ("/v1/login-methods",
@@ -1655,7 +1661,7 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
     if published:
         # The gateway does not authorize: a change to it waits until no task of an earlier image
         # is serving.
-        wait_for_services(cloud, cluster["cluster_name"], images, cluster["services"])
+        wait_for_services(cloud, cluster["cluster_name"], platform_images(cluster, images))
     public = edge(cluster["alb"])
 
     step(6, "Kafka, RabbitMQ, Eureka and n8n")
@@ -1686,8 +1692,7 @@ def apply_environment(cloud: Cloud, env, module_b_config=None) -> None:
 
     step(8, "waiting for the services to be stable, up to 15 minutes")
     # The ECS services carry the prefix of the environment; the images are named by container.
-    expected = {cluster["services"][name]["name"]: images[name]
-                for name in ("identity-service", "tenant-service", "audit-service", "keycloak")}
+    expected = platform_images(cluster, images)
     expected.update({module_c["ecs_service_names"][service["service"]]: images[service["service"]]
                      for service in layers.MODULE_C.values()} if module_c else {})
     wait_for_services(cloud, cluster["cluster_name"], expected)
