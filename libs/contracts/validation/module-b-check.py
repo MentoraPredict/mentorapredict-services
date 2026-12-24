@@ -80,11 +80,14 @@ def main():
     check_active_names(args.avro_tools)
     spec = yaml.safe_load(Path("libs/contracts/openapi/people-service.yaml").read_text(encoding="utf-8"))
     validate_spec(spec)
-    operations = [operation["operationId"] for path in spec["paths"].values()
-                  for method, operation in path.items()
+    operations = [(path, operation["operationId"]) for path, methods in spec["paths"].items()
+                  for method, operation in methods.items()
                   if method in {"get", "post", "put", "patch", "delete"}]
-    assert len(operations) == len(set(operations)) == 9
-    print("PASS OpenAPI validation and nine unique operation IDs")
+    identifiers = [identifier for _, identifier in operations]
+    assert len(identifiers) == len(set(identifiers)) == 30
+    assert sum(path.startswith("/v1/personas") for path, _ in operations) == 9
+    assert sum(path.startswith("/v1/academico/") for path, _ in operations) == 21
+    print("PASS OpenAPI validation and 30 unique PEO/ACA operation IDs")
 
     peo, aca, idn = records(args.peo), records(args.aca), records(args.idn)
     sample = {"personaId": "00000000-0000-4000-8000-000000000001", "estado": "ACTIVA"}

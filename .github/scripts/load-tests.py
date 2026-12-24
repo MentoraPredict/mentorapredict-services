@@ -28,8 +28,7 @@ import urllib.request
 import uuid
 
 PROFILES = ("smoke", "load", "stress")
-# The environments that can be tested. Production takes the same load test as QA and the smoke one;
-# the stress profile looks for the limit of the service and belongs in QA.
+# The environments that can be tested. Production accepts only the smoke profile.
 TARGETS = {"qa": "QA", "prod": "production"}
 SCENARIOS = ("public", "sign-in", "authorized")
 B_SCENARIOS = ("query", "list", "isolation", "aca_periods", "aca_structure", "aca_pagination", "aca_denial", "register", "update")
@@ -57,8 +56,8 @@ def read_inputs(env: dict) -> dict:
     profile = env.get("PROFILE", "").strip() or "smoke"
     if profile not in PROFILES:
         raise InputError(f"PROFILE '{profile}' is unknown: use one of {', '.join(PROFILES)}.")
-    if target == "prod" and profile == "stress":
-        raise InputError("The stress profile is not allowed in production; run it in QA.")
+    if target == "prod" and profile != "smoke":
+        raise InputError("In production only the smoke profile is allowed; run the heavier ones in QA.")
     module = env.get("MODULO", "A").strip().upper() or "A"
     if module not in ("A", "B"):
         raise InputError("MODULO must be A or B.")
@@ -70,8 +69,8 @@ def read_inputs(env: dict) -> dict:
     if unknown or not scenarios:
         raise InputError(f"SCENARIOS must list some of {', '.join(allowed)}; got '{','.join(unknown)}'.")
     if module == "B":
-        if profile not in ("smoke", "load") or (target == "prod" and profile != "smoke"):
-            raise InputError("Module B production permits only smoke; stress is unavailable.")
+        if target == "prod" or profile not in ("smoke", "load"):
+            raise InputError("Module B production and stress are unavailable.")
         if len(set(scenarios)) != len(scenarios) or (profile == "smoke" and len(scenarios) > 5):
             raise InputError("Module B has duplicate or too many smoke scenarios.")
         academic = any(name.startswith("aca_") for name in scenarios)

@@ -17,6 +17,11 @@ spring:
     password: ${DB_MIGRATION_PASSWORD}
     clean-disabled: true
     validate-migration-naming: true
+    # The role names change between installations: the local stack uses svc_app/svc_migrator and
+    # AWS uses the names 81-modulo-c-databases creates.
+    placeholders:
+      runtimeRole: ${DB_RUNTIME_ROLE:svc_app}
+      migrationRole: ${DB_MIGRATION_ROLE:svc_migrator}
   security:
     oauth2:
       resourceserver:
@@ -47,8 +52,8 @@ eureka:
 mentora:
   security:
     jwt:
-      # ATT accepts its own audience and the classroom-service audience forwarded by the facade.
-      audience: ${JWT_AUDIENCE:attendance-service,classroom-service}
+      # ATT accepts the API audience and the service audiences forwarded by the facade.
+      audience: ${JWT_AUDIENCE:mentora-api,attendance-service,classroom-service}
   events:
     # The relay bean is always present; the scheduler only runs when this flag is on.
     enabled: ${ATT_EVENTS_ENABLED:false}

@@ -32,7 +32,15 @@ image_uris = {
 # QA keeps one task per service, smaller CPU/memory for level-2 services and a bounded
 # Hikari pool so the ten services fit the shared QA database connection budget.
 service_profiles = {
-  AUL = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
+  AUL = {
+    port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
+    target_cpu = 60, target_memory = 70, db_pool_max = 5
+    # classroom-service discovers attendance-service through Eureka; host and port are only the
+    # fallback when the registry is disabled or has no eligible instance.
+    environment = {
+      ATT_GRPC_PORT = "9095"
+    }
+  }
   CNT = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
   ASG = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
   CUE = { port = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
@@ -40,8 +48,7 @@ service_profiles = {
   ATT = {
     port        = 8080, cpu = 512, memory = 1024, desired_count = 1, min_count = 1, max_count = 2,
     target_cpu  = 60, target_memory = 70, db_pool_max = 5,
-    extra_ports = [{ name = "grpc", port = 9095, app_protocol = "grpc" }],
-    environment = { ATTENDANCE_EVIDENCE_BUCKET = "replace-with-qa-attendance-evidence" }
+    extra_ports = [{ name = "grpc", port = 9095, app_protocol = "grpc" }]
   }
   ATC = { port = 8080, cpu = 256, memory = 512, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
   ANL = { port = 8080, cpu = 256, memory = 512, desired_count = 1, min_count = 1, max_count = 2, target_cpu = 60, target_memory = 70, db_pool_max = 5 }
@@ -51,6 +58,8 @@ service_profiles = {
 common_environment = {
   JWT_ISSUER_URI  = "replace-with-qa-jwt-issuer-uri"
   JWT_JWK_SET_URI = "replace-with-qa-jwks-uri"
+  EUREKA_ENABLED  = "true"
+  EUREKA_URL      = "http://replace-with-brokers-nlb-dns:8761/eureka/"
 }
 additional_kafka_read_topics = {}
 # Ten services x 5 connections fits the QA database budget exactly.
@@ -62,13 +71,17 @@ kafka_security_group_id = "sg-00000000000000001"
 kafka_port              = 9092
 
 # Bucket ARNs, consumer-group prefixes and other IAM details belong to 80-modulo-c.
-# This layer only needs the S3 gateway prefix list for the task security groups.
-s3_prefix_list_id = "pl-00000000000000000"
+# This layer only creates Module C task security groups and ECS runtime resources.
 
 vpc_endpoint_security_group_ids = []
 alb_security_group_id           = null
+alb_listener_arn                = null
 target_group_arns               = {}
-service_dependencies            = { "classroom-service" = ["attendance-service"] }
+eureka_security_group_id        = "sg-00000000000000005"
+eureka_port                     = 8761
+service_dependencies = {
+  "classroom-service" = ["attendance-service"]
+}
 
 log_retention_days = 30
 log_kms_key_arn    = null

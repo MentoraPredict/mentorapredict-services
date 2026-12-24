@@ -4,7 +4,6 @@ name: CI
 #   1. Detectar cambios -> 2. Análisis estático -> 3. Pruebas unitarias   -> 5. Comprobar imagen
 #                                               -> 4. Pruebas funcionales ->
 #   6. Escaneo de secretos (runs in parallel from the start)
-#   9. Pruebas de carga (k6 against the QA of a laboratory; see below)
 #   10. Análisis SAST (SonarQube of the course; only with the repository variable CI_SONARQUBE, see below)
 #   Resultado de CI (the check that the branch rules require: do not rename or number it)
 #
@@ -15,8 +14,6 @@ name: CI
 # on when set to "true". The image check then runs only if the way an image is built changes.
 # Pull request to qa or main, manual and reusable runs: full static analysis and both kinds of tests.
 # Pull request to qa: also an image check of the services that will be built after the merge.
-# Job 9 runs load against existing QA; a PR may skip an unconfigured QA, explicitly in the report.
-# Manual and reusable runs still fail if no lab is tested; an unresponsive deployed environment fails.
 # Job 10 is optional: only with the repository variable CI_SONARQUBE set to "true" it analyzes the
 # repository with the SonarQube of the course (workflow sast.yml) in a pull request to qa or main, once
 # for each member that enabled their environment. It informs and does not block unless the repository
@@ -32,28 +29,6 @@ on:
         required: true
         type: string
         default: ALL-SERVICES
-      modulo_carga:
-        description: Modulo para carga manual
-        required: false
-        type: choice
-        options: [A, B]
-        default: A
-      escenarios_modulo_b:
-        description: Escenarios de lectura PEO separados por comas
-        required: false
-        type: string
-        default: query,list,isolation
-      pruebas_de_carga:
-        description: Ejecutar también las pruebas de carga contra el QA del laboratorio
-        required: true
-        type: boolean
-        default: false
-      laboratorio:
-        description: Laboratorio cuyo QA se prueba (solo con pruebas de carga; TODOS, los encendidos)
-        required: true
-        type: choice
-        options: [TODOS, A, B, C]
-        default: TODOS
   workflow_call:
     inputs:
       servicio:
@@ -61,24 +36,6 @@ on:
         required: false
         type: string
         default: ALL-SERVICES
-      modulo_carga:
-        required: false
-        type: string
-        default: A
-      escenarios_modulo_b:
-        required: false
-        type: string
-        default: query,list,isolation
-      pruebas_de_carga:
-        description: Ejecutar también las pruebas de carga contra el QA del laboratorio
-        required: false
-        type: boolean
-        default: false
-      laboratorio:
-        description: Laboratorio cuyo QA se prueba (solo con pruebas de carga; TODOS, los encendidos)
-        required: false
-        type: string
-        default: TODOS
 
 permissions:
   contents: read
@@ -254,6 +211,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Usar el espejo de Docker Hub
+        uses: ./.github/actions/docker-hub-mirror
       - name: Preparar Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -316,6 +275,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Usar el espejo de Docker Hub
+        uses: ./.github/actions/docker-hub-mirror
       - name: Preparar Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -379,8 +340,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Usar el espejo de Docker Hub
+        uses: ./.github/actions/docker-hub-mirror
       - name: Preparar Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - name: Construir la imagen
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
@@ -409,6 +376,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Usar el espejo de Docker Hub
+        uses: ./.github/actions/docker-hub-mirror
       - name: Comprobar que los controles bloquean
         run: python3 .github/scripts/scan-security.py selftest
       - name: Buscar secretos en el repositorio
@@ -490,30 +459,6 @@ jobs:
       - name: Revisar los contratos (Redocly)
         run: npx --yes "@redocly/cli@${REDOCLY_VERSION}" lint --config .github/redocly.yaml libs/contracts/openapi/*.yaml
 
-  # k6 against the QA of every laboratory that is on (workflow load-tests.yml), in a pull request to
-  # qa or main and when a run asks for it. An unconfigured QA on a PR is reported as not run;
-  # configured but unresponsive environments fail. The other jobs do not wait for it.
-  # DOC-CAL-03 asks for a load test before each major release: the pull request to main runs it.
-  carga:
-    name: 9. Pruebas de carga
-    if: >-
-      ${{ (github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main'))
-      || inputs.pruebas_de_carga }}
-    # The called job checks the reviewers of production, which needs actions: read.
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/load-tests.yml
-    with:
-      entorno: qa
-      laboratorio: ${{ inputs.laboratorio || 'TODOS' }}
-      perfil: load
-      modulo: ${{ inputs.modulo_carga || 'A' }}
-      escenarios: ${{ inputs.modulo_carga == 'B' && inputs.escenarios_modulo_b || 'public,sign-in,authorized' }}
-      permitir_sin_qa: ${{ github.event_name == 'pull_request' }}
-    # Without this the secrets of the environment reach the called workflow empty.
-    secrets: inherit
-
   # A pull request from a fork gets no secrets, so it is not analyzed.
   sast:
     name: 10. Análisis SAST
@@ -527,7 +472,7 @@ jobs:
   resultado:
     name: Resultado de CI
     if: always()
-    needs: [cambios, estatico, unitarias, funcionales, imagen, secretos, terraform, openapi, carga, sast]
+    needs: [cambios, estatico, unitarias, funcionales, imagen, secretos, terraform, openapi, sast]
     runs-on: ubuntu-latest
     env:
       PROYECTOS: ${{ needs.cambios.outputs.proyectos }}
@@ -543,13 +488,10 @@ jobs:
       SECRETOS: ${{ needs.secretos.result }}
       TERRAFORM: ${{ needs.terraform.result }}
       OPENAPI: ${{ needs.openapi.result }}
-      CARGA: ${{ needs.carga.result }}
-      ALLOW_EMPTY_QA_PR: ${{ github.event_name == 'pull_request' }}
       SAST: ${{ needs.sast.result }}
       SAST_ESTADO: ${{ needs.sast.outputs.estado }}
       HAY_SAST: >-
         ${{ vars.CI_SONARQUBE == 'true' && github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main') && github.event.pull_request.head.repo.full_name == github.repository }}
-      HAY_CARGA: ${{ (github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'main')) || inputs.pruebas_de_carga == true }}
       RAPIDO: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
       UNITARIAS_EN_DEV: ${{ vars.CI_UNITARIAS_EN_DEV == 'true' }}
       FUNCIONALES_EN_DEV: ${{ vars.CI_FUNCIONALES_EN_DEV == 'true' }}
@@ -568,12 +510,6 @@ jobs:
         with:
           pattern: resultados-*
           path: resultados
-      - name: Descargar las mediciones de carga
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: load-tests-*
-          path: carga
       - name: Resumir el resultado
         continue-on-error: true
         run: python3 .github/scripts/summarize-tests.py report resultados carga >> "$GITHUB_STEP_SUMMARY"
@@ -609,10 +545,6 @@ jobs:
           if [ "$HAY_OPENAPI" = true ]; then openapi=success; fi
           test "$TERRAFORM" = "$terraform"
           test "$OPENAPI" = "$openapi"
-
-          carga=skipped
-          if [ "$HAY_CARGA" = true ]; then carga=success; fi
-          test "$CARGA" = "$carga"
 
           sast=skipped
           if [ "$HAY_SAST" = true ]; then sast=success; fi

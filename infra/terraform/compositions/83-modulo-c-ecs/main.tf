@@ -95,16 +95,22 @@ locals {
         },
         service.valkey_enabled ? {
           SPRING_DATA_REDIS_HOST        = data.terraform_remote_state.modulo_c_data.outputs.valkey_endpoint
-          SPRING_DATA_REDIS_PORT        = tostring(data.terraform_remote_state.modulo_c_data.outputs.valkey_port)
+          SPRING_DATA_REDIS_PORT        = tostring(coalesce(try(data.terraform_remote_state.modulo_c_data.outputs.valkey_port, null), 6379))
           SPRING_DATA_REDIS_SSL_ENABLED = "true"
         } : {},
-        length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0 ? {
-          KAFKA_BOOTSTRAP_SERVERS                                    = var.kafka_bootstrap_brokers
-          SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL                  = var.environment == "production" ? "SASL_SSL" : "PLAINTEXT"
-          SPRING_KAFKA_PROPERTIES_SASL_MECHANISM                     = var.environment == "production" ? "AWS_MSK_IAM" : ""
-          SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG                   = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class required;" : ""
-          SPRING_KAFKA_PROPERTIES_SASL_CLIENT_CALLBACK_HANDLER_CLASS = var.environment == "production" ? "software.amazon.msk.auth.iam.client.callback.handler.class" : ""
-        } : {},
+        length(service.topics) > 0 || length(lookup(var.additional_kafka_read_topics, code, [])) > 0 ? merge(
+          {
+            KAFKA_BOOTSTRAP_SERVERS                   = var.kafka_bootstrap_brokers
+            SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL = var.environment == "production" ? "SASL_SSL" : "PLAINTEXT"
+          },
+          # Outside production the properties are not defined at all: an empty value reaches Kafka as
+          # an empty class name and the producer or the listener fails to start.
+          var.environment == "production" ? {
+            SPRING_KAFKA_PROPERTIES_SASL_MECHANISM                     = "AWS_MSK_IAM"
+            SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG                   = "software.amazon.msk.auth.iam.client.callback.handler.class required;"
+            SPRING_KAFKA_PROPERTIES_SASL_CLIENT_CALLBACK_HANDLER_CLASS = "software.amazon.msk.auth.iam.client.callback.handler.class"
+          } : {}
+        ) : {},
         var.common_environment,
         try(var.service_profiles[code].environment, {})
       )
@@ -167,6 +173,65 @@ check "production_public_route_contract" {
     error_message = "Production classroom-service must attach the approved existing shared-ALB target group."
   }
 }
+
+locals {
+  # classroom-service publishes the REST facade of AUL and forwards attendance calls over gRPC.
+  aul_target_groups = var.alb_listener_arn == null ? {} : {
+    "classroom-service" = aws_lb_target_group.aul[0].arn
+  }
+  target_group_arns = merge(var.target_group_arns, local.aul_target_groups)
+}
+
+resource "aws_lb_target_group" "aul" {
+  count       = var.alb_listener_arn == null ? 0 : 1
+  name_prefix = "mp-aul"
+  port        = try(var.service_profiles["AUL"].port, 8080)
+  protocol    = "HTTP"
+  target_type = "ip"
+  vpc_id      = var.vpc_id
+  health_check {
+    enabled = true
+    path    = "/actuator/health/readiness"
+    matcher = "200-399"
+  }
+  lifecycle {
+    create_before_destroy = true
+  }
+  tags = module.tags.tags
+}
+
+resource "aws_lb_listener_rule" "aul_classrooms" {
+  count        = var.alb_listener_arn == null ? 0 : 1
+  listener_arn = var.alb_listener_arn
+  priority     = 1
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.aul[0].arn
+  }
+  condition {
+    path_pattern {
+      values = ["/v1/aulas*", "/v1/calendario-del-aula*", "/v1/paralelos*",
+      "/v1/pases-de-lista*"]
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "aul_attendance" {
+  count        = var.alb_listener_arn == null ? 0 : 1
+  listener_arn = var.alb_listener_arn
+  priority     = 2
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.aul[0].arn
+  }
+  condition {
+    path_pattern {
+      values = ["/v1/asistencias*", "/v1/justificaciones*", "/v1/reglas-de-inasistencia*",
+      "/v1/resumenes-de-asistencia*"]
+    }
+  }
+}
+
 module "ecs" {
   source                          = "../../modules/modulo-c-ecs"
   name_prefix                     = module.tags.name_prefix
@@ -185,7 +250,10 @@ module "ecs" {
   s3_prefix_list_id               = var.s3_prefix_list_id
   vpc_endpoint_security_group_ids = var.vpc_endpoint_security_group_ids
   alb_security_group_id           = var.alb_security_group_id
-  target_group_arns               = var.target_group_arns
+  alb_port                        = var.alb_port
+  eureka_security_group_id        = var.eureka_security_group_id
+  eureka_port                     = var.eureka_port
+  target_group_arns               = local.target_group_arns
   service_dependencies            = var.service_dependencies
   log_retention_days              = var.log_retention_days
   log_kms_key_arn                 = var.log_kms_key_arn

@@ -196,4 +196,4 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     aul.paralelo_local,
     aul.representante_estudiante,
     aul.horario_local
-    TO svc_app;
+    TO ${runtimeRole};

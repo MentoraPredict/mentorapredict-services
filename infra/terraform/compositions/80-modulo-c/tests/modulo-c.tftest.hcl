@@ -14,7 +14,8 @@ mock_provider "aws" {
   mock_resource "aws_elasticache_replication_group" {
     defaults = {
       primary_endpoint_address = "valkey.modulo-c.internal"
-      port                     = 6379
+      # The real provider leaves port null when it is not configured explicitly.
+      port = null
     }
   }
 
@@ -104,6 +105,10 @@ run "plans_module_c_data" {
 run "derives_replicas_from_level" {
   command = plan
 
+  assert {
+    condition     = output.valkey_port == 6379
+    error_message = "Valkey must publish its default TLS port even when the provider returns null."
+  }
   assert {
     condition     = output.replicas_min["AUL"] == 3
     error_message = "Level 1 services need three replicas."

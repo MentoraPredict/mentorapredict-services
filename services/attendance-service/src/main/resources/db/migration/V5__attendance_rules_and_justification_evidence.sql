@@ -35,5 +35,5 @@ BEGIN
     EXECUTE 'ALTER TABLE regla_inasistencia FORCE ROW LEVEL SECURITY';
     EXECUTE format(
         'CREATE POLICY aislamiento_tenant ON regla_inasistencia USING (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)');
-    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON regla_inasistencia TO svc_app';
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON regla_inasistencia TO ${runtimeRole}';
 END $$;

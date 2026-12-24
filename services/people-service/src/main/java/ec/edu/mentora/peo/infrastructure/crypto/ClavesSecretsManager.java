@@ -1,6 +1,7 @@
 package ec.edu.mentora.peo.infrastructure.crypto;
 
 import ec.edu.mentora.peo.infrastructure.crypto.SobreAesGcm.ClaveId;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
@@ -23,6 +24,9 @@ public final class ClavesSecretsManager implements GestorClaves {
   private final byte[] huella;
   private final ObjectMapper json = new ObjectMapper();
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      justification = "AWS client and DataSource are managed shared services.")
   public ClavesSecretsManager(SecretsManagerClient cliente, DataSource fuente, String arn) {
     this.cliente = java.util.Objects.requireNonNull(cliente);
     this.fuente = java.util.Objects.requireNonNull(fuente);

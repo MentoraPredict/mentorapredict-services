@@ -90,6 +90,7 @@ run "allows_the_shared_alb_to_reach_the_target_group_task" {
     s3_prefix_list_id               = null
     vpc_endpoint_security_group_ids = []
     alb_security_group_id           = "sg-alb"
+    alb_port                        = 80
     target_group_arns = {
       "classroom-service" = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/mp-aul/1234567890"
     }
@@ -156,6 +157,8 @@ run "opens_only_the_declared_dependency_ports" {
     vpc_endpoint_security_group_ids = []
     alb_security_group_id           = null
     target_group_arns               = {}
+    eureka_security_group_id        = "sg-eureka"
+    eureka_port                     = 8761
     service_dependencies            = { "classroom-service" = ["attendance-service"] }
     log_retention_days              = 30
     log_kms_key_arn                 = null
@@ -237,6 +240,22 @@ run "opens_only_the_declared_dependency_ports" {
       mapping.name == "grpc" && mapping.containerPort == 9095
     ])
     error_message = "An extra port must be published by the task definition so the task security group can reference it."
+  }
+  assert {
+    condition = (
+      length(aws_vpc_security_group_egress_rule.eureka) == 2 &&
+      length(aws_vpc_security_group_ingress_rule.eureka) == 2 &&
+      aws_vpc_security_group_egress_rule.eureka["classroom-service"].from_port == 8761 &&
+      aws_vpc_security_group_egress_rule.eureka["classroom-service"].referenced_security_group_id == "sg-eureka" &&
+      aws_vpc_security_group_ingress_rule.eureka["attendance-service"].security_group_id == "sg-eureka"
+    )
+    error_message = "Every Module C task must reach the Eureka registry security group and be accepted back on the registry port."
+  }
+  assert {
+    condition = (
+      aws_vpc_security_group_egress_rule.service_dependency["classroom-service->attendance-service:http"].from_port == 8080
+    )
+    error_message = "The dependency must also open the destination main port."
   }
 }
 

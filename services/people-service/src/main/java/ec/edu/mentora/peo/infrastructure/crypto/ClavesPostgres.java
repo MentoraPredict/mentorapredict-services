@@ -1,6 +1,7 @@
 package ec.edu.mentora.peo.infrastructure.crypto;
 
 import ec.edu.mentora.peo.infrastructure.crypto.SobreAesGcm.ClaveId;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -12,7 +13,11 @@ import javax.sql.DataSource;
 /** Reserves an encryption use in an independent committed database transaction. */
 public final class ClavesPostgres implements GestorClaves {
   public record Configuracion(
-      Path directorio, ClaveId activa, Set<ClaveId> permitidas, UUID epoca, long limite) {}
+      Path directorio, ClaveId activa, Set<ClaveId> permitidas, UUID epoca, long limite) {
+    public Configuracion {
+      permitidas = Set.copyOf(permitidas);
+    }
+  }
 
   private final DataSource fuente;
   private final Path directorio;
@@ -21,6 +26,9 @@ public final class ClavesPostgres implements GestorClaves {
   private final UUID epoca;
   private final long limite;
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      justification = "The managed DataSource is shared intentionally.")
   public ClavesPostgres(DataSource fuente, Configuracion configuracion) {
     Path directorio = configuracion.directorio();
     ClaveId activa = configuracion.activa();
