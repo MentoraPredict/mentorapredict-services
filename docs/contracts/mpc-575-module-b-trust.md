@@ -2,7 +2,7 @@
 
 > Integration review against `origin/dev` `2330a3a79ca403d80a9bd9a48f0cf7f71464c1a1`:
 > the historical baseline and tests below predate the merge. Identity now writes
-> session revocations for sessions it manages, per `authorizer-contract.md` and
+> session revocations for sessions it manages, per `authorizer-contract.md` (now `authorization-state-contract.md`; the Lambda was removed on 2026-12-23) and
 > `AuthorizerStateConfiguration`; that is not a deployed-path verification. The
 > institution-state writer remains pending. Identity's sign-in, issuer and
 > Keycloak client configuration changed; PEO still configures one JWT issuer,

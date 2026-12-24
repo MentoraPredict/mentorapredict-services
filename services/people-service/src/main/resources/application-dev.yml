@@ -1,4 +1,7 @@
 mentora:
+  # A development machine has no tenant-service writing the state of the institution by default.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:false}
   environment: dev
 DB_URL: jdbc:postgresql://localhost:${PEO_DB_PORT:5434}/${PEO_DB_NAME:people}
 DB_USER: ${PEO_DB_USER:peo_app}

@@ -74,3 +74,7 @@ log_retention_days = 30
 log_kms_key_arn    = null
 alarm_topic_arn    = null
 ssm_prefix         = "/mentora/staging/modulo-c"
+
+# The Valkey where identity-service keeps the authorization state, which classroom-service reads.
+authorization_valkey_secret_arn        = "<66-identity-data: valkey_secret_arn>"
+authorization_valkey_security_group_id = "<66-identity-data: valkey_security_group_id>"

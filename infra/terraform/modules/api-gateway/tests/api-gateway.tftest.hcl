@@ -9,21 +9,19 @@ variables {
   alb_security_group_id = "sg-0123456789abcdef0"
   backend_uri           = "https://internal.example.test:443"
   backend_port          = 443
-  authorizer_lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:authorizer"
   allowed_origin        = "https://app.example.test"
-  usage_plans           = { standard = { rate_limit = 10, burst_limit = 20, quota_limit = 1000 } }
-  api_key_plan_bindings = { example = { api_key_id = "example-key-id", plan = "standard" } }
+  throttle              = { rate_limit = 10, burst_limit = 20 }
 }
 
-run "secured_proxy" {
+run "proxy_checks_no_token" {
   command = plan
   assert {
-    condition     = aws_api_gateway_method.proxy.authorization == "CUSTOM" && aws_api_gateway_method.proxy.api_key_required && aws_api_gateway_rest_api.this.api_key_source == "AUTHORIZER" && aws_api_gateway_rest_api.this.disable_execute_api_endpoint && aws_api_gateway_authorizer.this.authorizer_result_ttl_in_seconds == 0
-    error_message = "The proxy must use the authorizer and usage-plan key without caching authorization."
+    condition     = aws_api_gateway_method.proxy.authorization == "NONE" && aws_api_gateway_method.proxy.api_key_required != true && aws_api_gateway_rest_api.this.disable_execute_api_endpoint
+    error_message = "The services authorize each request; the gateway asks for nothing."
   }
   assert {
-    condition     = aws_api_gateway_integration.proxy.connection_type == "VPC_LINK" && aws_api_gateway_integration.proxy.integration_target == var.alb_arn && aws_api_gateway_integration.proxy.request_parameters["integration.request.header.X-Tenant-Id"] == "context.authorizer.tenantId"
-    error_message = "The integration must target the ALB through VPC Link and forward the authorized tenant."
+    condition     = aws_api_gateway_integration.proxy.connection_type == "VPC_LINK" && aws_api_gateway_integration.proxy.integration_target == var.alb_arn && aws_api_gateway_integration.proxy.request_parameters["integration.request.header.X-Tenant-Id"] == "'none'"
+    error_message = "The integration must target the ALB through VPC Link and drop the institution header of the client."
   }
   assert {
     condition     = aws_api_gateway_method.options.authorization == "NONE" && aws_api_gateway_integration_response.options.response_parameters["method.response.header.Access-Control-Allow-Origin"] == "'https://app.example.test'"
@@ -34,8 +32,8 @@ run "secured_proxy" {
     error_message = "The browser needs credentials and the CSRF header to renew a session of the web."
   }
   assert {
-    condition     = one(aws_api_gateway_usage_plan.tier["standard"].throttle_settings).burst_limit == 20 && aws_api_gateway_usage_plan_key.tenant["example"].key_id == "example-key-id"
-    error_message = "Usage plans must attach only existing API key identifiers."
+    condition     = one(aws_api_gateway_method_settings.all.settings).throttling_rate_limit == 10 && one(aws_api_gateway_method_settings.all.settings).throttling_burst_limit == 20 && aws_api_gateway_method_settings.all.method_path == "*/*"
+    error_message = "Every method of the stage must be throttled."
   }
 }
 
@@ -47,26 +45,26 @@ run "traced_stage" {
   }
 }
 
-run "public_routes_skip_the_authorizer" {
+run "public_routes_and_the_rest" {
   command = plan
   assert {
     condition     = toset(keys(aws_api_gateway_method.public)) == toset(["/v1/login-methods", "/oauth2/jwks", "/v1/emergency-sessions", "/v1/sessions", "/v1/sessions/renewal", "/v1/sessions/closure", "/v1/redirect-sign-ins", "/v1/redirect-sign-ins/callback", "/v1/redirect-sign-ins/sessions"]) && alltrue([for method in aws_api_gateway_method.public : method.authorization == "NONE"])
-    error_message = "Only the routes without a token are published without authorizer; activation is not one of them."
+    error_message = "Activation is not one of the published routes without a token."
   }
   assert {
-    condition     = alltrue([for integration in aws_api_gateway_integration.public : integration.request_parameters["integration.request.header.X-Tenant-Id"] == "'none'"])
+    condition     = alltrue([for integration in concat(values(aws_api_gateway_integration.public), values(aws_api_gateway_integration.folder_proxy)) : integration.request_parameters["integration.request.header.X-Tenant-Id"] == "'none'"])
     error_message = "A client must not choose the institution header."
   }
   assert {
-    condition     = toset(keys(aws_api_gateway_method.folder_proxy)) == toset(["v1", "oauth2", "v1/sessions", "v1/redirect-sign-ins"]) && alltrue([for method in aws_api_gateway_method.folder_proxy : method.authorization == "CUSTOM" && method.api_key_required])
-    error_message = "Every other route next to a public one must stay behind the authorizer."
+    condition     = toset(keys(aws_api_gateway_method.folder_proxy)) == toset(["v1", "oauth2", "v1/sessions", "v1/redirect-sign-ins"])
+    error_message = "Every other route next to a public one must still be published."
   }
   assert {
-    condition     = alltrue([for response in aws_api_gateway_gateway_response.authorizer : response.status_code == "503"])
-    error_message = "An authorizer that cannot decide must answer 503."
+    condition     = toset(keys(aws_api_gateway_method.closed)) == toset(["auth", "v1/emergency-activations", "v1/emergency-activations itself"]) && alltrue([for integration in aws_api_gateway_integration.closed : integration.type == "MOCK"])
+    error_message = "The activation of the first account must not be reached from outside."
   }
   assert {
-    condition     = alltrue([for response in concat(values(aws_api_gateway_gateway_response.cors), values(aws_api_gateway_gateway_response.authorizer)) : response.response_templates["application/json"] == "{\"message\":$context.error.messageString}"])
+    condition     = alltrue([for response in aws_api_gateway_gateway_response.cors : response.response_templates["application/json"] == "{\"message\":$context.error.messageString}"])
     error_message = "The body API Gateway adds by itself must be declared, or the next apply fails."
   }
 }
@@ -103,11 +101,11 @@ run "no_web_unless_asked" {
   command = plan
   assert {
     condition     = length(aws_api_gateway_method.web) == 0
-    error_message = "Nothing is published without authorizer by default besides the listed routes."
+    error_message = "No web is published by default."
   }
 }
 
-run "web_without_authorizer_from_its_bucket" {
+run "web_from_its_bucket" {
   command = plan
   variables {
     web_path   = "web"
@@ -154,8 +152,8 @@ run "only_the_sign_in_pages_of_keycloak_are_published" {
     error_message = "Keycloak must know that the browser came over HTTPS."
   }
   assert {
-    condition     = toset(keys(aws_api_gateway_method.auth_closed)) == toset(["auth", "auth/realms"]) && alltrue([for integration in aws_api_gateway_integration.auth_closed : integration.type == "MOCK"])
-    error_message = "The console and the master realm must not fall through to the protected proxy."
+    condition     = toset(keys(aws_api_gateway_method.closed)) == toset(["auth", "auth/realms", "v1/emergency-activations", "v1/emergency-activations itself"]) && alltrue([for integration in aws_api_gateway_integration.closed : integration.type == "MOCK"])
+    error_message = "The console and the master realm must not fall through to the open proxy."
   }
   assert {
     condition     = contains(aws_api_gateway_rest_api.this.binary_media_types, "*/*") && alltrue([for integration in aws_api_gateway_integration.preflight : integration.content_handling == "CONVERT_TO_TEXT"])

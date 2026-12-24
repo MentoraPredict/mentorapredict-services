@@ -199,7 +199,7 @@ class AffectedSelectionTest(unittest.TestCase):
         self.write("services/identity-service/build.gradle.kts", f"    {platform}\n    {arch}")
         self.write("services/risk-service/build.gradle.kts",
                    f"    {platform}\n    {arch}\n    {testing}")
-        self.write("services/api-authorizer/build.gradle.kts",
+        self.write("services/gateway-tools/build.gradle.kts",
                    f"    implementation(libs.nimbus.jose.jwt)\n"
                    f"    implementation(platform(libs.aws.sdk.bom))\n    {arch}")
         self.write("build-logic/src/main/kotlin/mentora.calidad.gradle.kts",
@@ -241,7 +241,7 @@ class AffectedSelectionTest(unittest.TestCase):
         self.assertEqual(self.select("libs/testing/src/main/java/A.java"),
                          ["libs:testing", "risk-service"])
         self.assertEqual(self.select("libs/arch-rules/src/main/java/A.java"),
-                         ["api-authorizer", "identity-service", "libs:arch-rules",
+                         ["gateway-tools", "identity-service", "libs:arch-rules",
                           "risk-service"])
 
     def test_file_outside_a_library_selects_all(self):
@@ -254,8 +254,8 @@ class AffectedSelectionTest(unittest.TestCase):
         self.assertEqual(self.select("libs/platform/src/main/java/A.java"), ["ALL-SERVICES"])
 
     def test_commented_dependency_is_ignored(self):
-        self.write("services/api-authorizer/build.gradle.kts", '// not on ":libs:platform"')
-        self.assertNotIn("api-authorizer", self.select("libs/platform/src/main/java/A.java"))
+        self.write("services/gateway-tools/build.gradle.kts", '// not on ":libs:platform"')
+        self.assertNotIn("gateway-tools", self.select("libs/platform/src/main/java/A.java"))
 
     def test_dependency_added_by_a_convention_selects_all(self):
         self.write("build-logic/src/main/kotlin/mentora.servicio.gradle.kts",
@@ -263,8 +263,8 @@ class AffectedSelectionTest(unittest.TestCase):
         self.assertEqual(self.select("libs/platform/src/main/java/A.java"), ["ALL-SERVICES"])
 
     def test_catalog_library_selects_its_users(self):
-        self.assertEqual(self.catalog('"a:nimbus-old"', '"a:nimbus"'), ["api-authorizer"])
-        self.assertEqual(self.catalog('nimbus = "0"', 'nimbus = "1"'), ["api-authorizer"])
+        self.assertEqual(self.catalog('"a:nimbus-old"', '"a:nimbus"'), ["gateway-tools"])
+        self.assertEqual(self.catalog('nimbus = "0"', 'nimbus = "1"'), ["gateway-tools"])
 
     def test_catalog_library_of_a_library_reaches_its_dependents(self):
         self.assertIn("risk-service", self.catalog('"a:json-old"', '"a:json"'))
@@ -339,10 +339,10 @@ class AffectedSelectionTest(unittest.TestCase):
                 with contextlib.redirect_stdout(output):
                     DETECT.ci(self.root)
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
-        self.assertEqual(json.loads(fields["proyectos"]), ["api-authorizer"])
-        self.assertEqual(json.loads(fields["seleccion"]), ["api-authorizer"])
-        self.assertIn("api-authorizer", json.loads(fields["pruebas"]))
-        self.assertEqual(fields["formato"], ":services:api-authorizer:spotlessCheck")
+        self.assertEqual(json.loads(fields["proyectos"]), ["gateway-tools"])
+        self.assertEqual(json.loads(fields["seleccion"]), ["gateway-tools"])
+        self.assertIn("gateway-tools", json.loads(fields["pruebas"]))
+        self.assertEqual(fields["formato"], ":services:gateway-tools:spotlessCheck")
 
     def test_explains_the_file_that_makes_ci_check_everything(self):
         rows = DETECT.explain(

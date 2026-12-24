@@ -118,6 +118,11 @@ locals {
         service.valkey_enabled ? {
           SPRING_DATA_REDIS_PASSWORD = format("%s:auth_token::", data.terraform_remote_state.modulo_c_data.outputs.valkey_secret_arn)
         } : {},
+        # classroom-service checks each request with a token against the state in the Valkey of
+        # identity-service.
+        service.name == "classroom-service" ? {
+          AUL_AUTHORIZATION_VALKEY_URL = format("%s:url::", var.authorization_valkey_secret_arn)
+        } : {},
         try(var.service_profiles[code].secrets, {})
       )
       health_check_grace_period_seconds = try(var.service_profiles[code].health_check_grace_period_seconds, 60)
@@ -185,12 +190,16 @@ module "ecs" {
   s3_prefix_list_id               = var.s3_prefix_list_id
   vpc_endpoint_security_group_ids = var.vpc_endpoint_security_group_ids
   alb_security_group_id           = var.alb_security_group_id
-  target_group_arns               = var.target_group_arns
-  service_dependencies            = var.service_dependencies
-  log_retention_days              = var.log_retention_days
-  log_kms_key_arn                 = var.log_kms_key_arn
-  alarm_topic_arn                 = var.alarm_topic_arn
-  ssm_prefix                      = var.ssm_prefix
+  authorization_state = {
+    security_group_id = var.authorization_valkey_security_group_id
+    services          = ["classroom-service"]
+  }
+  target_group_arns    = var.target_group_arns
+  service_dependencies = var.service_dependencies
+  log_retention_days   = var.log_retention_days
+  log_kms_key_arn      = var.log_kms_key_arn
+  alarm_topic_arn      = var.alarm_topic_arn
+  ssm_prefix           = var.ssm_prefix
   task_role_arns = {
     for code, service in local.enabled_catalog :
     service.name => data.terraform_remote_state.modulo_c_data.outputs.service_role_arns[code]

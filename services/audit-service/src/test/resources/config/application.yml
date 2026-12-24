@@ -8,3 +8,8 @@ management:
   endpoint:
     health:
       validate-group-membership: false
+
+mentora:
+  # The tokens these tests make up are not real ones. The tests of the protection turn it on.
+  authorization-state:
+    enabled: false

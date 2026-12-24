@@ -153,3 +153,11 @@ variable "services" {
   }
 }
 variable "tags" { type = map(string) }
+variable "authorization_state" {
+  description = "Valkey of identity-service and the services that check requests with a token against it. Null opens nothing."
+  type = object({
+    security_group_id = string
+    services          = set(string)
+  })
+  default = null
+}

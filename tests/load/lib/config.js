@@ -1,5 +1,5 @@
-// Settings shared by the load tests of module A: identity-service and, when the target is the API
-// Gateway, the api-authorizer that protects it.
+// Settings shared by the load tests of module A: identity-service, directly or through the API
+// Gateway.
 
 export function env(name, fallback) {
   const value = __ENV[name];

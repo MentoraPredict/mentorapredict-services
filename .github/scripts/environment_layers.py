@@ -199,7 +199,7 @@ def identity_service(settings: Settings, image: str, identity: dict, secrets: di
             "DB_USER": "idn_app",
             "DB_MIGRATION_USER": "idn_migrator",
             "IDN_ISSUER": settings.issuer,
-            "IDN_AUTHORIZER_ENABLED": "true",
+            "IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED": "true",
             "IDN_FIRST_ADMINISTRATOR_USERNAME": ADMINISTRATOR,
             # The administrator signs in with a password alone until MPC-84 adds a second factor.
             "IDN_ADMIN_PASSWORD_SIGN_IN": "true",
@@ -232,7 +232,7 @@ def tenant_service(settings: Settings, image: str, tenant: dict, identity: dict,
                    alb_dns: str) -> dict:
     """It reaches identity-service through the internal ALB, for its keys and the denials.
 
-    Only the tokens of identity-service are accepted, as in the authorizer: Keycloak is not set.
+    Only the tokens of identity-service are accepted: Keycloak is not set.
     """
     return {
         "image": image,
@@ -253,7 +253,7 @@ def tenant_service(settings: Settings, image: str, tenant: dict, identity: dict,
         "secrets": {
             "DB_PASSWORD": secrets["TEN_DB_PASSWORD"],
             "DB_MIGRATION_PASSWORD": secrets["TEN_DB_MIGRATION_PASSWORD"],
-            # The same Valkey identity-service writes to, which the authorizer reads.
+            # The same Valkey identity-service writes the authorization state to.
             "TEN_VALKEY_URL": f"{identity['valkey_secret_arn']}:url::",
         },
     }
@@ -263,7 +263,7 @@ def audit_data(settings: Settings, net: dict, bastion: dict, backup: str = "") -
     return keycloak_data(settings, net, bastion, backup)
 
 
-def audit_service(settings: Settings, image: str, audit: dict, secrets: dict,
+def audit_service(settings: Settings, image: str, audit: dict, identity: dict, secrets: dict,
                   alb_dns: str) -> dict:
     """It only reads: the events of the other services and the keys of identity-service."""
     return {
@@ -290,6 +290,8 @@ def audit_service(settings: Settings, image: str, audit: dict, secrets: dict,
             "DB_MIGRATION_PASSWORD": secrets["AUD_DB_MIGRATION_PASSWORD"],
             "AUD_SIGNING_KEY": secrets["AUD_SIGNING_KEY"],
             "AUD_SIGNING_PUBLIC_KEY": secrets["AUD_SIGNING_PUBLIC_KEY"],
+            # The authorization state each request is checked against.
+            "AUD_VALKEY_URL": f"{identity['valkey_secret_arn']}:url::",
         },
     }
 
@@ -410,7 +412,7 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
             "service": "tenant-service", "port": 6379,
             "security_group_id": identity["valkey_security_group_id"]}
         services["audit-service"] = audit_service(
-            settings, images["audit-service"], audit, secrets, alb_dns)
+            settings, images["audit-service"], audit, identity, secrets, alb_dns)
         routes["audit-service"] = {
             "path_patterns": ["/v1/audit-records*", "/v1/integrity-*", "/v1/anomaly-alerts",
                               "/v1/access-reports", "/v1/breaches*"],
@@ -418,6 +420,9 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
         connections["audit-database"] = {
             "service": "audit-service", "port": 5432,
             "security_group_id": audit["database_security_group_id"]}
+        connections["audit-valkey"] = {
+            "service": "audit-service", "port": 6379,
+            "security_group_id": identity["valkey_security_group_id"]}
     if kafka:
         connect_events(services, kafka)
     if rabbitmq:
@@ -436,8 +441,7 @@ def platform(settings: Settings, net: dict, bastion: dict, identity: dict, keycl
     }
 
 
-def edge(settings: Settings, net: dict, alb: dict, identity: dict, secrets: dict,
-         api_key_id: str, package: str) -> dict:
+def edge(settings: Settings, net: dict, alb: dict) -> dict:
     return platform_tags(settings) | {
         "vpc_id": net["vpc_id"],
         "subnet_ids": net["subnet_ids_by_tier"]["aplicacion"],
@@ -451,16 +455,9 @@ def edge(settings: Settings, net: dict, alb: dict, identity: dict, secrets: dict
         "web_path": "web",
         "web_origin": settings.web_origin,
         "keycloak_realm": REALM,
-        "authorizer_package_path": package,
-        "authorizer_role_arn": settings.lab_role,
-        "authorizer_secret_arn": secrets["authorizer"],
-        "valkey_security_group_id": identity["valkey_security_group_id"],
-        "identity_issuer": settings.issuer,
         # 500 per second leaves room for the load test (104 now, up to 4x with RATE_FACTOR). It is the
-        # limit of the whole installation: raise it together with the profile of tests/load.
-        "usage_plans": {"installation": {"rate_limit": 500, "burst_limit": 1000}},
-        "api_key_plan_bindings": {
-            "installation": {"api_key_id": api_key_id, "plan": "installation"}},
+        # limit of each method of the API: raise it together with the profile of tests/load.
+        "throttle": {"rate_limit": 500, "burst_limit": 1000},
     }
 
 

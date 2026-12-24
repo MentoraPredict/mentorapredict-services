@@ -65,9 +65,9 @@ The last command must answer with your laboratory account.
 | [5](#5-ecs-cluster) | ECS cluster | Can be done |
 | [6](#6-kafka-rabbitmq-and-eureka) | Kafka, RabbitMQ and Eureka | Written, never applied as a whole. Not needed to sign in |
 | [7](#7-data-of-the-services) | RDS PostgreSQL of `identity-service`, Keycloak, `tenant-service` and `audit-service`, and Valkey | Written, never applied |
-| [8](#8-secrets-and-database-roles) | Secrets, API key and database roles | Written, never run |
+| [8](#8-secrets-and-database-roles) | Secrets and database roles | Written, never run |
 | [9](#9-identity-service-and-the-load-balancer) | `identity-service` and the internal ALB | Written, never applied |
-| [10](#10-bucket-of-the-web-and-api-gateway) | S3 bucket of the web, API Gateway and authorizer | Written, never applied |
+| [10](#10-bucket-of-the-web-and-api-gateway) | S3 bucket of the web and API Gateway | Written, never applied |
 | [11](#11-keycloak-tenant-service-the-web-and-their-addresses) | Keycloak, `tenant-service`, `audit-service`, the web and their addresses | Written, never applied. Keycloak was run locally behind a stand-in of the gateway |
 | [12](#12-first-sign-in-of-the-administrator) | First sign-in of the administrator | Written, never run |
 | [13](#13-n8n) | `n8n` | Written, never applied. Not needed to sign in |
@@ -412,12 +412,7 @@ Create the bucket where the web is published, from the repository root:
 
 Everything in it is public. Whether the laboratory allows a public bucket has not been verified.
 
-Then the gateway. Detail: [`70-edge`](../terraform/compositions/70-edge/README.md). Build the package
-of the authorizer:
-
-```powershell
-.\gradlew.bat :services:api-authorizer:lambdaZip
-```
+Then the gateway. Detail: [`70-edge`](../terraform/compositions/70-edge/README.md).
 
 In `infra\terraform\compositions\70-edge`, copy `backend.hcl.example` to `backend.hcl` and
 `qa.tfvars.example` to `qa.tfvars`, with the outputs of steps 3, 7, 8 and 9 and the `web_origin` of

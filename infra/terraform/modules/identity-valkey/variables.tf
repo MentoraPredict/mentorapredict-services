@@ -22,7 +22,7 @@ variable "data_subnet_ids" {
 }
 
 variable "client_security_group_ids" {
-  description = "Security groups of identity-service allowed to reach the cache. The authorizer adds its own rule."
+  description = "Security groups of identity-service allowed to reach the cache. Each service that reads it adds its own rule."
   type        = list(string)
   default     = []
 }

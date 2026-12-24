@@ -142,11 +142,15 @@ class InitialDeployTest(unittest.TestCase):
                             mock.patch.object(deploy, "verify_module_b_ready", side_effect=lambda *a: phase("ready")):
                         if failure:
                             with self.assertRaises(deploy.DeployError):
-                                deploy.deploy_module_b(self.cloud, value, "i-123")
+                                deploy.deploy_module_b(self.cloud, value, "i-123",
+                                                   {"valkey_secret_arn": "arn:valkey",
+                                                    "valkey_security_group_id": "sg-valkey"})
                             self.assertEqual(failure, events[-1])
                             self.assertNotIn("ready", events)
                         else:
-                            deploy.deploy_module_b(self.cloud, value, "i-123")
+                            deploy.deploy_module_b(self.cloud, value, "i-123",
+                                                   {"valkey_secret_arn": "arn:valkey",
+                                                    "valkey_security_group_id": "sg-valkey"})
                             self.assertEqual((["secrets"] if initial else []) + ["77-modulo-b-security", "79-modulo-b-databases", "migration"] +
                                              (["bootstrap", "77-modulo-b-security"] if initial else []) + ["counter", "84-modulo-b-ecs", "ready"], events)
 
@@ -165,7 +169,9 @@ class InitialDeployTest(unittest.TestCase):
                 mock.patch.object(deploy, "verify_module_b_counter", return_value=self.cloud.read_secret.return_value), \
                 mock.patch.object(deploy, "snapshot_module_b_tasks", return_value={}), \
                 mock.patch.object(deploy, "verify_module_b_ready"):
-            deploy.deploy_module_b(self.cloud, value, "i-123")
+            deploy.deploy_module_b(self.cloud, value, "i-123",
+                                                   {"valkey_secret_arn": "arn:valkey",
+                                                    "valkey_security_group_id": "sg-valkey"})
         initialize.assert_not_called()
 
     def test_rollback_changes_only_tasks_and_rejects_changed_authority(self):
@@ -223,7 +229,9 @@ class InitialDeployTest(unittest.TestCase):
                 mock.patch.object(deploy, "verify_module_b_counter", return_value="before"), \
                 mock.patch.object(deploy, "snapshot_module_b_tasks", return_value={}), \
                 self.assertRaises(deploy.DeployError):
-            deploy.deploy_module_b(self.cloud, value, "i-123")
+            deploy.deploy_module_b(self.cloud, value, "i-123",
+                                                   {"valkey_secret_arn": "arn:valkey",
+                                                    "valkey_security_group_id": "sg-valkey"})
         self.assertEqual(["77-modulo-b-security", "79-modulo-b-databases"],
                          [call.args[0] for call in self.cloud.apply.call_args_list])
 

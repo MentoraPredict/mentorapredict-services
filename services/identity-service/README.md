@@ -11,7 +11,7 @@ denies routes without a rule (see [Access control](#access-control)).
 
 The service has no `package-info.java`: NullAway checks everything under `ec.edu.mentora.idn`
 (see `build.gradle.kts`). Each layer is split by what it manages: `access`, `account`,
-`authorizer`, `emergency`, `history`, `installation`, `role`, `session` and `token`.
+`authorizationstate`, `emergency`, `history`, `installation`, `role`, `session` and `token`.
 
 | Package (under `ec.edu.mentora.idn`) | What it holds |
 | --- | --- |
@@ -23,7 +23,7 @@ The service has no `package-info.java`: NullAway checks everything under `ec.edu
 | `infrastructure.keycloak` | Adapters that talk to Keycloak |
 | `infrastructure.crypto` | Signing keys, tokens, password hashing and second factors |
 | `infrastructure.messaging` | Kafka and RabbitMQ adapters |
-| `infrastructure.authorizer` | The state the API Gateway authorizer reads from Valkey |
+| `infrastructure.authorizationstate` | Publication of the authorization state the services read from Valkey |
 | `infrastructure.config` | Wiring of the use cases |
 | `interfaces.rest.<capability>` | The HTTP API; the generated interfaces and models are in `interfaces.rest.api` and `interfaces.rest.model` |
 | `interfaces.security` | Authentication and authorization of the requests |
@@ -399,7 +399,7 @@ The access token carries the claims of the
   are revoked, and at its next renewal if the institution stopped offering local
   accounts or the user received a role that needs a second factor.
 - The access token of an ended session is refused here and, through the
-  [authorizer state](#authorizer-state), at the gateway.
+  [authorization state](#authorization-state), in every service.
 
 ### Passwords
 
@@ -573,26 +573,27 @@ authenticator application; confirm with a code at
 `/v1/emergency-activations/confirmation`. Then remove the bootstrap variable.
 Sign in at `/v1/emergency-sessions`.
 
-## Authorizer state
+## Authorization state
 
-With `IDN_AUTHORIZER_ENABLED=true`, the service writes every second to Valkey
-what the API Gateway authorizer reads, as the
-[authorizer contract](../../libs/contracts/identity/authorizer-contract.md)
+With `IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED=true`, the service writes every second to Valkey
+what every service checks tokens against, as the
+[authorization state contract](../../libs/contracts/identity/authorization-state-contract.md)
 says: the identifier of the installation, the revoked users and ended sessions
 of the last ten minutes and the mark that says they are complete. Writing everything each time
 retries a failed write and fills a Valkey that lost its data.
 
 | Variable | Value |
 | --- | --- |
-| `IDN_AUTHORIZER_ENABLED` | `true` to publish. Off by default. |
+| `IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED` | `true` to publish. Off by default. |
 | `IDN_VALKEY_URL` | Address of Valkey. It may carry a password: pass it as a secret. |
+| `MENTORA_AUTHORIZATION_STATE_ENABLED` | Whether this service checks tokens against the state. `true` by default, `false` in the `dev` profile. |
 
 To try it locally, from the repository root:
 
 ```powershell
-$env:IDN_AUTHORIZER_ENABLED = "true"
-docker compose --profile authorizer up -d --build identity-valkey identity-service
-docker compose --profile authorizer exec identity-valkey valkey-cli get mp:authz:v1:installation
+$env:IDN_AUTHORIZATION_STATE_PUBLISH_ENABLED = "true"
+docker compose --profile authorization-state up -d --build identity-valkey identity-service
+docker compose --profile authorization-state exec identity-valkey valkey-cli get mp:authz:v1:installation
 ```
 
 ## Timeouts, retries and circuit breakers
@@ -631,7 +632,7 @@ package documentation says how another service turns it on).
 | --- | --- |
 | `INFO` | Accepted sign-in; password change; session closed or ended; sessions revoked; account created or temporary password issued; role given or taken; custom role created; access method added or arranged; Keycloak configuration saved or restored; Keycloak account linked or unlinked; refused token of an ended session; unknown or expired return of a provider |
 | `WARN` | Refused sign-in, sign-in code or password change; a renewal token used twice; every use of an emergency account; refused Keycloak configuration; account not created because of a conflict; access denied; a request that could not be served because a dependency is down |
-| `ERROR` | Account events or authorizer state that cannot be published (once until it works again); a consumed event skipped after its retries; a startup account that could not be created |
+| `ERROR` | Account events or authorization state that cannot be published (once until it works again); a consumed event skipped after its retries; a startup account that could not be created |
 
 Logs carry identifiers, role codes and reasons only. Never add passwords, tokens,
 codes, secrets, cookies, user names, names, emails, national ids or addresses.

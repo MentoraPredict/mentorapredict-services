@@ -19,9 +19,8 @@ In this order, one Terraform state per layer, the same layers as the
 1. The state bucket and its KMS key, and the image repositories.
 2. Network, bastion, the databases of `identity-service`, Keycloak, `tenant-service` and
    `audit-service`, and Valkey.
-3. Secrets, API key, bucket of the web and database roles.
-4. `identity-service`, Keycloak, `tenant-service`, `audit-service`, the internal ALB, API Gateway
-   and the authorizer.
+3. Secrets, bucket of the web and database roles.
+4. `identity-service`, Keycloak, `tenant-service`, `audit-service`, the internal ALB and API Gateway.
 5. Kafka, RabbitMQ, Eureka and `n8n`. Production runs three nodes of each broker. The first time,
    the services are applied again with the address of Kafka, which turns their events on.
 6. A check that `tenant-service` wrote the state of the institution, the address of the Keycloak

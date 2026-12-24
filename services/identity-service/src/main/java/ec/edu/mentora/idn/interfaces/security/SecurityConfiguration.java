@@ -4,6 +4,7 @@ import ec.edu.mentora.idn.application.ServiceUnavailableException;
 import ec.edu.mentora.idn.application.port.in.installation.ReadInstallationUseCase;
 import ec.edu.mentora.idn.application.port.in.role.PermissionDenialUseCase;
 import ec.edu.mentora.idn.application.port.in.session.SessionRevocationUseCase;
+import ec.edu.mentora.platform.authorization.TokenStateProtection;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
@@ -11,6 +12,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -40,6 +42,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Stateless API protected with bearer access tokens. */
@@ -48,8 +52,11 @@ class SecurityConfiguration {
 
   private final PermissionDenialUseCase denials;
 
-  SecurityConfiguration(PermissionDenialUseCase denials) {
+  private final TokenStateProtection tokenState;
+
+  SecurityConfiguration(PermissionDenialUseCase denials, TokenStateProtection tokenState) {
     this.denials = denials;
+    this.tokenState = tokenState;
   }
 
   @Bean
@@ -60,6 +67,7 @@ class SecurityConfiguration {
       WebOrigins web) {
     JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
     authentication.setJwtGrantedAuthoritiesConverter(new InstitutionRoles(installation));
+    tokenState.protect(http, RouteRules.withoutTokenState());
     return http
         // A browser sends the cookie that renews a session of the web by itself: see the class.
         .csrf(new RefreshCookieCsrf())
@@ -234,6 +242,15 @@ class SecurityConfiguration {
     private static final String[] OPEN_READS = {
       "/v1/login-methods", "/oauth2/jwks", "/v1/redirect-sign-ins", "/v1/redirect-sign-ins/callback"
     };
+
+    /** The routes that give or give up a token: a stale one sent along does not close them. */
+    static RequestMatcher[] withoutTokenState() {
+      PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
+      return Stream.concat(
+              Arrays.stream(OPEN_READS).map(path -> paths.matcher(HttpMethod.GET, path)),
+              Arrays.stream(ENTRY).map(path -> paths.matcher(HttpMethod.POST, path)))
+          .toArray(RequestMatcher[]::new);
+    }
 
     @Override
     public void customize(

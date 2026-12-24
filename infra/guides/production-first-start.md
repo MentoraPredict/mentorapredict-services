@@ -66,7 +66,7 @@ $env:MENTORA_SECRET_PREFIX = "mp-prod"
 | Authentication and TLS of the brokers | MPC-161, MPC-162, MPC-225, MPC-228 |
 | Least privilege, MFA and session logs of the bastion | MPC-536 |
 | Database backups and a restore rehearsal | MPC-352 |
-| Separate Valkey users for `identity-service` and the authorizer | Not created |
+| Separate Valkey users for the writers and the readers of the authorization state | Not created |
 | Image signing | MPC-180 |
 | Architecture documents that still name another region and database | Documentation pending |
 
@@ -84,7 +84,7 @@ $env:MENTORA_SECRET_PREFIX = "mp-prod"
 | 8 | Create brokers and caches | Healthy in two zones; the cache of `identity-service` never evicts keys | Pending (MPC-350) |
 | 9 | Deploy the services | Migrations applied; `/actuator/health/readiness` answers `UP` | Pending (MPC-350) |
 | 10 | Create the [emergency administrator](#emergency-administrator) | Signing in with password and code works | API calls below; not tried |
-| 11 | Publish the edge: domain, certificate, API Gateway, authorizer, origin protection | An authorized request passes, a rejected one does not, and the activation routes are not reachable | Pending (MPC-553, MPC-550) |
+| 11 | Publish the edge: domain, certificate, API Gateway, origin protection | An authorized request passes, a rejected one does not, and the activation routes are not reachable | Pending (MPC-553, MPC-550) |
 | 12 | Rehearse the recovery | A database restored and checked, a service recovered, times recorded | [Recovery](recovery.md); not tried (MPC-352) |
 
 ## Secrets and keys
@@ -99,8 +99,7 @@ such as the cache password: restrict who reads it.
 | RSA signing key, PKCS#8 PEM, at least 2048 bits | `IDN_SIGNING_KEY_FILE` |
 | Key of 32 bytes in base64 that encrypts the second factors | `IDN_EMERGENCY_KEY_FILE` |
 | Random secret of at least 32 characters, only for the first start | `IDN_EMERGENCY_BOOTSTRAP_SECRET` |
-| Address and password of the cache of `identity-service` | `IDN_VALKEY_URL`, and `valkeyUrl` of the authorizer secret |
-| API key of the usage plan | `usageKey` of the authorizer secret |
+| Address and password of the cache of `identity-service` | `IDN_VALKEY_URL`, and the Valkey variable of each service that checks the authorization state |
 | RabbitMQ user, password and Erlang cookie | Secrets of the brokers |
 
 The scripts of QA generate them and the task definitions read them from Secrets Manager, as the
