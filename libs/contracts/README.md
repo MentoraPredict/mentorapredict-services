@@ -115,8 +115,11 @@ Module C publishes a single public OpenAPI 3.1 facade, owned by AUL:
 [`openapi/classroom-service.yaml`](openapi/classroom-service.yaml). The other
 routes (ATT, GRD, RSK, ANL, ...) are published inside that facade and translated
 to gRPC internally. [`openapi/attendance-service.yaml`](openapi/attendance-service.yaml)
-is an internal composition fragment for ATT ownership; it is **not** a second
-public REST deployment and must not expose a controller or Swagger UI.
+and [`openapi/content-service.yaml`](openapi/content-service.yaml) are internal
+composition fragments for ATT and CNT ownership; they are **not** a second
+public REST deployment and must not expose a controller or Swagger UI. The CNT
+fragment covers T-S2-01 (contents, immutable versions and quarantine) and omits
+the signed upload link that belongs to the file flow.
 
 ### Checks
 

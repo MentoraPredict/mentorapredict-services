@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Code generated from the OpenAPI contract is not ours to fix, and the shared DSLContext,
+  ObjectMapper and KafkaTemplate are injected, thread-safe Spring beans that the adapters never
+  hand back to callers.
+-->
+<FindBugsFilter>
+    <Match>
+        <Package name="~ec\.edu\.mentora\.content\.interfaces\.rest\..*"/>
+    </Match>
+    <Match>
+        <Package name="~ec\.edu\.mentora\.content\.infrastructure\.(persistence|outbox|kafka)"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

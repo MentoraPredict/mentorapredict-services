@@ -34,15 +34,16 @@ payload is `pending-owner-schema` in
 | `mp.aul.unidad.v1` | AUL | `UnidadPublicada` | `aulaId` | 7 days |
 | `mp.aul.anuncio.v1` | AUL | `AnuncioPublicado` | `aulaId` | 7 days |
 | `mp.aul.actividad.v1` | AUL | `ActividadRegistrada` | `aulaId` | 30 days |
+| `mp.cnt.contenido.v1` | CNT | `ContenidoPublicado`, `ContenidoVersionado`, `ContenidoEnCuarentena` | `contenidoId` | 7 days |
 | `mp.att.asistencia.v1` | ATT | `SesionAbierta`, `AsistenciaRegistrada`, `SesionCerrada` | `sesionId` | 30 days |
 | `mp.att.justificacion.v1` | ATT | `JustificacionSolicitada`, `JustificacionAprobada`, `JustificacionRechazada` | `justificacionId` | 30 days |
 
 ### Pending owner schema
 
-The other eleven Module C topics (`cnt`, `asg`, `cue`, `grd`, `atc`, `anl`,
-`rpt`, `rsk`) are registered in the catalogue without a schema. Their owning
-service must add the payload and flip its catalogue entry when it implements
-the producer; creating empty schemas now would invent contracts nobody approved.
+The other ten Module C topics (`asg`, `cue`, `grd`, `atc`, `anl`, `rpt`, `rsk`)
+are registered in the catalogue without a schema. Their owning service must add
+the payload and flip its catalogue entry when it implements the producer;
+creating empty schemas now would invent contracts nobody approved.
 
 ## Envelope and payload
 
@@ -102,9 +103,9 @@ registration.
 
 ## Follow-up (not part of this change)
 
-The AUL outbox relay still emits JSON with `datacontenttype: application/json`,
-`source: urn:mentora:classroom-service` and without `dataschema`,
-`causationid`, `traceparent` or `aggregateversion`. Migrating the runtime relay
-to Avro and the full envelope belongs to the Module A envelope implementation
-(MPC-133) and the producer work; it is recorded here so the gap is not mistaken
-for a completed contract.
+The AUL and CNT outbox relays still emit JSON with
+`datacontenttype: application/json`, `source: urn:mentora:<service>` and without
+`dataschema`, `causationid`, `traceparent` or `aggregateversion`. Migrating the
+runtime relay to Avro and the full envelope belongs to the Module A envelope
+implementation (MPC-133) and the producer work; it is recorded here so the gap
+is not mistaken for a completed contract.

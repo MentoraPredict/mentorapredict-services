@@ -1,0 +1,45 @@
+package ec.edu.mentora.content.application;
+
+import ec.edu.mentora.content.application.port.out.ProyeccionRepository;
+import ec.edu.mentora.content.domain.AulaProyectada;
+import ec.edu.mentora.content.domain.UnidadProyectada;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/** In-memory AUL projections repository. */
+final class ProyeccionesEnMemoria implements ProyeccionRepository {
+
+  private final Map<UUID, UnidadProyectada> unidades = new LinkedHashMap<>();
+  private final Map<UUID, AulaProyectada> aulas = new LinkedHashMap<>();
+
+  @Override
+  public Optional<UnidadProyectada> buscarUnidad(UUID unidadId) {
+    return Optional.ofNullable(unidades.get(unidadId));
+  }
+
+  @Override
+  public void guardarUnidad(UnidadProyectada unidad) {
+    unidades.put(unidad.unidadId(), unidad);
+  }
+
+  @Override
+  public Optional<AulaProyectada> buscarAula(UUID aulaId) {
+    return Optional.ofNullable(aulas.get(aulaId));
+  }
+
+  @Override
+  public void guardarAula(AulaProyectada aula) {
+    aulas.put(aula.aulaId(), aula);
+  }
+
+  void aulaConTitular(UUID aulaId, UUID docenteId) {
+    guardarAula(new AulaProyectada(aulaId, docenteId, "Aula", "ACTIVA"));
+  }
+
+  void unidadEnAula(UUID unidadId, UUID aulaId, Instant publicadaEn) {
+    guardarUnidad(new UnidadProyectada(unidadId, aulaId, "Unidad", 1, publicadaEn));
+  }
+}

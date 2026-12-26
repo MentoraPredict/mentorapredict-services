@@ -25,6 +25,7 @@
         "mp.cnt.contenido.v1"
       ],
       "consumes": [
+        "mp.aul.aula.v1",
         "mp.aul.unidad.v1",
         "mp.fil.archivo.v1"
       ]
