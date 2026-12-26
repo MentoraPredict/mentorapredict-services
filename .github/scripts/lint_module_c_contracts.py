@@ -87,7 +87,7 @@ CONDITIONAL_ENVELOPE_ATTRIBUTES = {"aggregateversion", "actor"}
 DATA_CLASSIFICATIONS = {"identifiers", "references", "academic", "aggregated"}
 SCHEMA_STATUSES = {"registered", "pending-owner-schema"}
 PUBLIC_FACADES = {"classroom-service"}
-INTERNAL_FRAGMENTS = {"attendance-service"}
+INTERNAL_FRAGMENTS = {"attendance-service", "content-service"}
 
 
 class ContractError(ValueError):
@@ -783,7 +783,6 @@ def validate_openapi() -> None:
         )
 
     for service_name in (
-        "content-service",
         "assignment-service",
         "quiz-service",
         "grading-service",

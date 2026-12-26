@@ -31,9 +31,10 @@ which decision is authoritative for the code and contracts here.
    deployment.
 3. **REST facade.** AUL (`classroom-service`) is the only public REST/OpenAPI
    facade of Module C. The other nine services do not publish external REST.
-   The ATT fragment in `libs/contracts/openapi/attendance-service.yaml` is an
-   internal composition artifact for ATT ownership; it is not a public REST
-   deployment, controller or Swagger UI.
+   The ATT and CNT fragments in `libs/contracts/openapi/attendance-service.yaml`
+   and `libs/contracts/openapi/content-service.yaml` are internal composition
+   artifacts for ATT/CNT ownership; they are not public REST deployments,
+   controllers or Swagger UI.
 4. **Internal calls.** Synchronous calls inside the module use gRPC/Protobuf.
    Between modules there are only asynchronous events (Kafka), commands
    (RabbitMQ) and signals (MQTT); no synchronous A↔B↔C chain.

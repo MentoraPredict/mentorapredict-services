@@ -112,8 +112,8 @@
         "ContenidoVersionado",
         "ContenidoEnCuarentena"
       ],
-      "schema": null,
-      "schemaStatus": "pending-owner-schema",
+      "schema": "libs/contracts/avro/module-c/cnt/mp.cnt.contenido.v1.avsc",
+      "schemaStatus": "registered",
       "compatibility": "BACKWARD_TRANSITIVE",
       "dataClassification": "references",
       "sensitiveFields": []

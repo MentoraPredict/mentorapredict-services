@@ -1,0 +1,480 @@
+openapi: 3.1.0
+info:
+  title: Content Service (CNT composition fragment)
+  version: 1.0.0
+  description: >-
+    Internal composition fragment for the CNT contents, immutable versions and quarantine
+    inventory (DOC-C-REC-01 section 3.2, T-S2-01). classroom-service remains the single public
+    REST facade of Module C; this file drives the content-service controller and models and must
+    not be deployed as a second public API or with Swagger UI. The signed upload link
+    (/v1/archivos/enlace) and the student PWA are separate tasks and are not part of this
+    contract. The service stores references only: never file bytes, object keys or physical paths.
+servers:
+  - url: /
+tags:
+  - name: contenidos
+    description: Content records and their metadata
+  - name: versiones
+    description: Immutable published versions of a content
+security:
+  - bearerAuth: []
+paths:
+  /v1/contenidos:
+    get:
+      tags: [contenidos]
+      operationId: listarContenidos
+      summary: List contents visible to the authenticated actor
+      description: >-
+        Requires the cnt:contenido:leer permission. Students, representatives and non-owning
+        actors only see PUBLICADO contents whose file reference is released; BORRADOR and
+        EN_CUARENTENA contents never appear in the student view. The owning classroom teacher
+        sees every state of their classroom.
+      parameters:
+        - name: aulaId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: unidadId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: estado
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/EstadoContenido'
+        - name: tipo
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TipoContenido'
+      responses:
+        '200':
+          description: Contents the actor is allowed to see
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaContenidosResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [contenidos]
+      operationId: crearContenido
+      summary: Register a content in BORRADOR
+      description: >-
+        Requires cnt:contenido:escribir and an authenticated teacher of the classroom that owns
+        the unit. A file reference that is quarantined or rejected is rejected with 409
+        ARCHIVO_EN_CUARENTENA. The Idempotency-Key makes retries return the original content.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearContenidoRequest'
+      responses:
+        '201':
+          description: Content registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenidoResponse'
+        '200':
+          description: Replayed response for an already used Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenidoResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/contenidos/{contenidoId}:
+    get:
+      tags: [contenidos]
+      operationId: obtenerContenido
+      summary: Get one content
+      description: >-
+        Requires cnt:contenido:leer. A non-owner never receives a BORRADOR or EN_CUARENTENA
+        content; the service answers 404 so the content does not leak its existence.
+      parameters:
+        - $ref: '#/components/parameters/ContenidoId'
+      responses:
+        '200':
+          description: Content visible to the actor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenidoResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    patch:
+      tags: [contenidos]
+      operationId: actualizarContenido
+      summary: Edit the working copy metadata of a content
+      description: >-
+        Requires cnt:contenido:escribir, the owning teacher, and an If-Match header with the
+        current content version. A stale version answers 412 VERSION_DESACTUALIZADA. Editing a
+        PUBLICADO content changes only the working copy; published versions stay immutable until
+        a new version is published. The reference to a quarantined file answers 409
+        ARCHIVO_EN_CUARENTENA.
+      parameters:
+        - $ref: '#/components/parameters/ContenidoId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActualizarContenidoRequest'
+      responses:
+        '200':
+          description: Updated content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenidoResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+  /v1/contenidos/{contenidoId}/versiones:
+    get:
+      tags: [versiones]
+      operationId: listarVersiones
+      summary: List the immutable version history of a content
+      description: >-
+        Requires cnt:contenido:leer. Non-owners only see the history of a PUBLICADO content;
+        a quarantined or draft content answers 404 to them.
+      parameters:
+        - $ref: '#/components/parameters/ContenidoId'
+      responses:
+        '200':
+          description: Versions ordered from oldest to newest
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaVersionesResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [versiones]
+      operationId: publicarVersion
+      summary: Publish a new immutable version of the content
+      description: >-
+        Requires cnt:contenido:escribir, the owning classroom teacher, and
+        both Idempotency-Key and If-Match. The previous versions are never overwritten: each call
+        appends a version with the next sequential number and transitions the content to
+        PUBLICADO after review. If the file reference is not released by the antivirus it
+        answers 409 ARCHIVO_EN_CUARENTENA and keeps the content hidden from students. A stale
+        If-Match answers 412 VERSION_DESACTUALIZADA. The optional body overrides the working copy
+        snapshot that is published.
+      parameters:
+        - $ref: '#/components/parameters/ContenidoId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicarVersionRequest'
+      responses:
+        '201':
+          description: Immutable version published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionContenidoResponse'
+        '200':
+          description: Replayed response for an already used Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionContenidoResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ContenidoId:
+      name: contenidoId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: >-
+        Current content version as returned in ContenidoResponse.version, either as a quoted ETag
+        or as a plain number.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 32
+  responses:
+    Problem:
+      description: RFC 9457 problem details with a stable code
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    EstadoContenido:
+      type: string
+      enum: [BORRADOR, EN_CUARENTENA, PUBLICADO]
+    TipoContenido:
+      type: string
+      enum: [TEXTO, ENLACE, ARCHIVO]
+    Problem:
+      type: object
+      required: [type, title, status, detail, instance, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        errors:
+          type: array
+          items:
+            type: string
+    CrearContenidoRequest:
+      type: object
+      required: [aulaId, unidadId, titulo, tipo]
+      properties:
+        aulaId:
+          type: string
+          format: uuid
+        unidadId:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        descripcion:
+          type: [string, 'null']
+          maxLength: 2000
+        tipo:
+          $ref: '#/components/schemas/TipoContenido'
+        contenidoTexto:
+          type: [string, 'null']
+          maxLength: 20000
+        url:
+          type: [string, 'null']
+          format: uri
+          description: Absolute http(s) URL of at most 2000 characters; validated by the domain.
+        archivoId:
+          type: [string, 'null']
+          format: uuid
+    ActualizarContenidoRequest:
+      type: object
+      properties:
+        titulo:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 200
+        descripcion:
+          type: [string, 'null']
+          maxLength: 2000
+        contenidoTexto:
+          type: [string, 'null']
+          maxLength: 20000
+        url:
+          type: [string, 'null']
+          format: uri
+          description: Absolute http(s) URL of at most 2000 characters; validated by the domain.
+        archivoId:
+          type: [string, 'null']
+          format: uuid
+    PublicarVersionRequest:
+      type: object
+      properties:
+        contenidoTexto:
+          type: [string, 'null']
+          maxLength: 20000
+        url:
+          type: [string, 'null']
+          format: uri
+          description: Absolute http(s) URL of at most 2000 characters; validated by the domain.
+        archivoId:
+          type: [string, 'null']
+          format: uuid
+    ContenidoResponse:
+      type: object
+      required:
+        - id
+        - aulaId
+        - unidadId
+        - titulo
+        - tipo
+        - estado
+        - version
+        - ultimaVersion
+        - creadoEn
+        - actualizadoEn
+      properties:
+        id:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        unidadId:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+        descripcion:
+          type: [string, 'null']
+        tipo:
+          $ref: '#/components/schemas/TipoContenido'
+        estado:
+          $ref: '#/components/schemas/EstadoContenido'
+        contenidoTexto:
+          type: [string, 'null']
+        url:
+          type: [string, 'null']
+        archivoId:
+          type: [string, 'null']
+          format: uuid
+        version:
+          type: integer
+          format: int64
+          description: Optimistic concurrency version used with If-Match.
+        ultimaVersion:
+          type: integer
+          description: Number of the latest immutable published version, 0 when never published.
+        creadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
+    ListaContenidosResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContenidoResponse'
+    VersionContenidoResponse:
+      type: object
+      required:
+        - id
+        - contenidoId
+        - numero
+        - titulo
+        - tipo
+        - publicadoPor
+        - publicadoEn
+        - hashContenido
+      properties:
+        id:
+          type: string
+          format: uuid
+        contenidoId:
+          type: string
+          format: uuid
+        numero:
+          type: integer
+        titulo:
+          type: string
+        descripcion:
+          type: [string, 'null']
+        tipo:
+          $ref: '#/components/schemas/TipoContenido'
+        contenidoTexto:
+          type: [string, 'null']
+        url:
+          type: [string, 'null']
+        archivoId:
+          type: [string, 'null']
+          format: uuid
+        publicadoPor:
+          type: string
+          format: uuid
+        publicadoEn:
+          type: string
+          format: date-time
+        hashContenido:
+          type: string
+    ListaVersionesResponse:
+      type: object
+      required: [contenidoId, items]
+      properties:
+        contenidoId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VersionContenidoResponse'

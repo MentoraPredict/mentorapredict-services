@@ -1,0 +1,14 @@
+# Local development values only. Override them with environment variables when needed.
+# The Module C compose file sets DB_URL and the credentials explicitly; these defaults are for
+# running the service from an IDE against `make up` of the local stack.
+
+DB_URL: jdbc:postgresql://localhost:${CONTENT_DB_PORT:5432}/modulo_c
+DB_USER: svc_app
+DB_PASSWORD: svc_app
+DB_MIGRATION_USER: svc_migrator
+DB_MIGRATION_PASSWORD: svc_migrator
+
+mentora:
+  # A development machine has no tenant-service writing the state of the institution by default.
+  authorization-state:
+    enabled: ${MENTORA_AUTHORIZATION_STATE_ENABLED:false}

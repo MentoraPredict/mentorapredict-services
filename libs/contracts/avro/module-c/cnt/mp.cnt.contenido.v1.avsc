@@ -1,0 +1,166 @@
+[
+  {
+    "type": "record",
+    "name": "ContenidoPublicado",
+    "namespace": "ec.mentora.modulec.cnt.v1",
+    "doc": "A content version was published for a classroom unit. The payload carries references only, never bytes, object keys or personal data.",
+    "fields": [
+      {
+        "name": "contenidoId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Content identifier and partition key."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier that owns the content."
+      },
+      {
+        "name": "unidadId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Unit identifier of the classroom."
+      },
+      {
+        "name": "tipoContenido",
+        "type": {
+          "type": "enum",
+          "name": "TipoContenido",
+          "symbols": [
+            "TEXTO",
+            "ENLACE",
+            "ARCHIVO"
+          ]
+        },
+        "doc": "Kind of content material."
+      },
+      {
+        "name": "numeroVersion",
+        "type": "int",
+        "doc": "Sequential immutable version number."
+      },
+      {
+        "name": "archivoId",
+        "type": [
+          "null",
+          {
+            "type": "string",
+            "logicalType": "uuid"
+          }
+        ],
+        "default": null,
+        "doc": "File reference owned by file-service; null for text and link contents."
+      },
+      {
+        "name": "publicadoEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Publication timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "ContenidoVersionado",
+    "namespace": "ec.mentora.modulec.cnt.v1",
+    "doc": "A new immutable content version was created without overwriting previous versions.",
+    "fields": [
+      {
+        "name": "contenidoId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Content identifier and partition key."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier that owns the content."
+      },
+      {
+        "name": "numeroVersion",
+        "type": "int",
+        "doc": "New sequential version number."
+      },
+      {
+        "name": "archivoId",
+        "type": [
+          "null",
+          {
+            "type": "string",
+            "logicalType": "uuid"
+          }
+        ],
+        "default": null,
+        "doc": "File reference of the new version; null for text and link contents."
+      },
+      {
+        "name": "publicadoEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Version creation timestamp in UTC."
+      }
+    ]
+  },
+  {
+    "type": "record",
+    "name": "ContenidoEnCuarentena",
+    "namespace": "ec.mentora.modulec.cnt.v1",
+    "doc": "A content was quarantined because its file is under review, rejected or removed; it must stay hidden from students.",
+    "fields": [
+      {
+        "name": "contenidoId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Content identifier and partition key."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier that owns the content."
+      },
+      {
+        "name": "archivoId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Quarantined file reference owned by file-service."
+      },
+      {
+        "name": "motivo",
+        "type": "string",
+        "doc": "Short reason code of the quarantine decision."
+      },
+      {
+        "name": "puestoEnCuarentenaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Quarantine timestamp in UTC."
+      }
+    ]
+  }
+]
