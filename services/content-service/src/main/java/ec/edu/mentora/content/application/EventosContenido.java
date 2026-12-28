@@ -3,6 +3,7 @@ package ec.edu.mentora.content.application;
 import ec.edu.mentora.content.application.port.out.OutboxEvent;
 import ec.edu.mentora.content.domain.Contenido;
 import ec.edu.mentora.content.domain.Cuarentena;
+import ec.edu.mentora.content.domain.SagaArchivo;
 import ec.edu.mentora.content.domain.VersionContenido;
 import ec.edu.mentora.platform.correlation.CorrelationContext;
 import ec.edu.mentora.platform.id.IdGenerator;
@@ -13,7 +14,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * Builds the CNT outbox events of {@code mp.cnt.contenido.v1}.
+ * Builds the CNT outbox events of {@code mp.cnt.contenido.v1} and the file-service commands of
+ * {@code mp.fil.cmd.v1}.
  *
  * <p>Payloads carry references and timestamps only: never file bytes, object keys, paths or
  * personal data of students.
@@ -22,9 +24,11 @@ import org.springframework.stereotype.Component;
 public class EventosContenido {
 
   static final String AGREGADO_CONTENIDO = "Contenido";
+  static final String AGREGADO_ARCHIVO = "Archivo";
   static final String TIPO_PUBLICADO = "ContenidoPublicado";
   static final String TIPO_VERSIONADO = "ContenidoVersionado";
   static final String TIPO_CUARENTENA = "ContenidoEnCuarentena";
+  static final String TIPO_ANALIZAR_ARCHIVO = "CMD-FIL-AnalizarArchivo";
 
   private final IdGenerator ids;
 
@@ -36,6 +40,27 @@ public class EventosContenido {
       UUID tenantId, Contenido contenido, VersionContenido version) {
     Map<String, Object> datos = datosPublicacion(contenido, version);
     return evento(tenantId, contenido.id(), TIPO_PUBLICADO, version.publicadoEn(), datos);
+  }
+
+  /** Asks file-service to analyze the uploaded file of the saga. */
+  public OutboxEvent comandoAnalizarArchivo(
+      UUID tenantId, SagaArchivo saga, int intento, Instant momento) {
+    Map<String, Object> datos = new LinkedHashMap<>();
+    datos.put("archivoId", saga.archivoId());
+    datos.put("contenidoId", saga.contenidoId());
+    datos.put("tipoMime", saga.tipoMime());
+    datos.put("tamanoBytes", saga.tamanoBytes());
+    datos.put("hashSha256", saga.hashSha256());
+    datos.put("intento", intento);
+    datos.put("solicitadoEn", momento.toEpochMilli());
+    return evento(
+        tenantId,
+        TopicosCnt.CMD_FIL,
+        AGREGADO_ARCHIVO,
+        saga.archivoId(),
+        TIPO_ANALIZAR_ARCHIVO,
+        momento,
+        datos);
   }
 
   public OutboxEvent contenidoVersionado(
@@ -76,13 +101,26 @@ public class EventosContenido {
   @SuppressWarnings("checkstyle:ParameterNumber")
   private OutboxEvent evento(
       UUID tenantId, UUID contenidoId, String tipo, Instant momento, Map<String, Object> datos) {
+    return evento(
+        tenantId, TopicosCnt.CONTENIDO, AGREGADO_CONTENIDO, contenidoId, tipo, momento, datos);
+  }
+
+  @SuppressWarnings("checkstyle:ParameterNumber")
+  private OutboxEvent evento(
+      UUID tenantId,
+      String topico,
+      String agregadoTipo,
+      UUID agregadoId,
+      String tipo,
+      Instant momento,
+      Map<String, Object> datos) {
     return new OutboxEvent(
         tenantId,
         ids.newId(),
-        AGREGADO_CONTENIDO,
-        contenidoId,
+        agregadoTipo,
+        agregadoId,
         tipo,
-        TopicosCnt.CONTENIDO,
+        topico,
         correlacion(),
         momento,
         datos);

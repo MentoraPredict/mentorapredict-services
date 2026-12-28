@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.edu.mentora.content.application.port.out.OutboxEvent;
 import ec.edu.mentora.content.domain.Contenido;
 import ec.edu.mentora.content.domain.Cuarentena;
+import ec.edu.mentora.content.domain.SagaArchivo;
 import ec.edu.mentora.content.domain.TipoContenido;
 import ec.edu.mentora.content.domain.VersionContenido;
 import ec.edu.mentora.platform.correlation.CorrelationContext;
@@ -26,6 +27,7 @@ class EventosContenidoTest {
   private static final UUID VERSION = UUID.fromString("0190f2b4-0000-7000-8000-0000000000d1");
   private static final UUID AUTOR = UUID.fromString("0190f2b4-0000-7000-8000-0000000000e1");
   private static final UUID ARCHIVO = UUID.fromString("0190f2b4-0000-7000-8000-0000000000f1");
+  private static final UUID SAGA = UUID.fromString("0190f2b4-0000-7000-8000-0000000000f2");
   private static final Instant ANTES = Instant.parse("2026-09-01T12:00:00Z");
   private static final Instant AHORA = Instant.parse("2026-09-01T12:05:00Z");
 
@@ -124,6 +126,49 @@ class EventosContenidoTest {
         .containsEntry("archivoId", ARCHIVO)
         .containsEntry("motivo", "Antivirus rejected the file")
         .containsEntry("puestoEnCuarentenaEn", AHORA.toEpochMilli());
+  }
+
+  @Test
+  void comandoAnalizarArchivoGoesToFileServiceWithTheSagaReferenceOnly() {
+    SagaArchivo saga =
+        SagaArchivo.emitida(
+            SAGA,
+            TENANT,
+            CONTENIDO,
+            ARCHIVO,
+            "b".repeat(64),
+            "application/pdf",
+            2048L,
+            ANTES,
+            AHORA,
+            AHORA.plusSeconds(300));
+
+    OutboxEvent evento = eventos.comandoAnalizarArchivo(TENANT, saga, 2, AHORA);
+
+    assertThat(evento.id()).isEqualTo(EVENTO);
+    assertThat(evento.tenantId()).isEqualTo(TENANT);
+    assertThat(evento.agregadoTipo()).isEqualTo("Archivo");
+    assertThat(evento.agregadoId()).isEqualTo(ARCHIVO);
+    assertThat(evento.tipo()).isEqualTo("CMD-FIL-AnalizarArchivo");
+    assertThat(evento.topico()).isEqualTo("mp.fil.cmd.v1");
+    assertThat(evento.correlationId()).isNotBlank();
+    assertThat(evento.ocurridoEn()).isEqualTo(AHORA);
+    assertThat(evento.datos())
+        .containsOnlyKeys(
+            "archivoId",
+            "contenidoId",
+            "tipoMime",
+            "tamanoBytes",
+            "hashSha256",
+            "intento",
+            "solicitadoEn")
+        .containsEntry("archivoId", ARCHIVO)
+        .containsEntry("contenidoId", CONTENIDO)
+        .containsEntry("tipoMime", "application/pdf")
+        .containsEntry("tamanoBytes", 2048L)
+        .containsEntry("hashSha256", "b".repeat(64))
+        .containsEntry("intento", 2)
+        .containsEntry("solicitadoEn", AHORA.toEpochMilli());
   }
 
   @Test

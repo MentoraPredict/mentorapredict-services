@@ -3,12 +3,13 @@ info:
   title: Content Service (CNT composition fragment)
   version: 1.0.0
   description: >-
-    Internal composition fragment for the CNT contents, immutable versions and quarantine
-    inventory (DOC-C-REC-01 section 3.2, T-S2-01). classroom-service remains the single public
-    REST facade of Module C; this file drives the content-service controller and models and must
-    not be deployed as a second public API or with Swagger UI. The signed upload link
-    (/v1/archivos/enlace) and the student PWA are separate tasks and are not part of this
-    contract. The service stores references only: never file bytes, object keys or physical paths.
+    Internal composition fragment for the CNT contents, immutable versions, signed upload links
+    and upload/antivirus review sagas (DOC-C-REC-01 section 3.2, T-S2-01 and T-S2-02).
+    classroom-service remains the single public REST facade of Module C; this file drives the
+    content-service controllers and models and must not be deployed as a second public API or with
+    Swagger UI. The student PWA is out of scope. The service stores references only: never file
+    bytes, object keys or physical paths; clients upload directly to S3/LocalStack with the
+    signed link.
 servers:
   - url: /
 tags:
@@ -16,6 +17,8 @@ tags:
     description: Content records and their metadata
   - name: versiones
     description: Immutable published versions of a content
+  - name: archivos
+    description: Signed upload links, antivirus saga report and reprocess
 security:
   - bearerAuth: []
 paths:
@@ -235,6 +238,96 @@ paths:
           $ref: '#/components/responses/Problem'
         '412':
           $ref: '#/components/responses/Problem'
+  /v1/contenidos/{contenidoId}/enlace-de-subida:
+    post:
+      tags: [archivos]
+      operationId: emitirEnlaceSubida
+      summary: Issue a signed single-use PUT link for the file of a content
+      description: >-
+        Requires cnt:contenido:escribir and the owning classroom teacher of the content. Only
+        file contents (tipo ARCHIVO) are accepted. The MIME type must be in the allow list and
+        the declared size within the maximum; a disallowed type or size is rejected with 400
+        before any link is signed or anything is stored. The declared SHA-256 hash is registered
+        in the upload saga. The response carries an S3/LocalStack presigned PUT URL that expires
+        at expiraEn, is bound to the expected object, method, content type and length, and cannot
+        overwrite an existing object. CNT never returns, stores or handles the object key or the
+        file bytes. The link is single-use; issuing another link before the upload is confirmed
+        replaces the previous one. The analysis command is sent only when file-service confirms
+        the upload.
+      parameters:
+        - $ref: '#/components/parameters/ContenidoId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnlaceSubidaRequest'
+      responses:
+        '201':
+          description: Signed upload link and its upload saga
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnlaceSubidaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/contenidos/sagas/pendientes:
+    get:
+      tags: [archivos]
+      operationId: listarSagasPendientes
+      summary: Reconciliation report of unjudged upload sagas of the teacher
+      description: >-
+        Requires the DOCENTE role. Lists the upload sagas that still wait for the upload
+        confirmation or for the antivirus verdict, limited to contents owned by the acting
+        teacher. Unjudged files appear here until a verdict resolves them or the reconciliation
+        job quarantines them after the deadline and the retry.
+      responses:
+        '200':
+          description: Pending upload sagas of the acting teacher
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaSagasPendientesResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /v1/contenidos/sagas/{sagaId}/reprocesar:
+    post:
+      tags: [archivos]
+      operationId: reprocesarSagaArchivo
+      summary: Request another antivirus analysis for an unjudged file
+      description: >-
+        Requires the owning classroom teacher of the content of the saga. The saga must be
+        waiting for the verdict with a confirmed upload (EN_ANALISIS); a saga whose upload was
+        never confirmed answers 409 CNT-SAGA-SIN-SUBIDA and a resolved saga answers 409
+        CNT-SAGA-RESUELTA. A new analysis command is written to the outbox and the verdict
+        deadline is extended.
+      parameters:
+        - $ref: '#/components/parameters/SagaId'
+      responses:
+        '200':
+          description: Saga scheduled for another analysis request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SagaArchivoResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     bearerAuth:
@@ -268,6 +361,13 @@ components:
         type: string
         minLength: 1
         maxLength: 32
+    SagaId:
+      name: sagaId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   responses:
     Problem:
       description: RFC 9457 problem details with a stable code
@@ -282,6 +382,122 @@ components:
     TipoContenido:
       type: string
       enum: [TEXTO, ENLACE, ARCHIVO]
+    EstadoSagaArchivo:
+      type: string
+      enum: [ENLACE_EMITIDO, EN_ANALISIS, PUBLICADO, EN_CUARENTENA]
+    EnlaceSubidaRequest:
+      type: object
+      required: [tipoMime, tamanoBytes, hashSha256]
+      properties:
+        tipoMime:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: MIME type of the file; must belong to the upload allow list.
+        tamanoBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Declared exact size of the file in bytes.
+        hashSha256:
+          type: string
+          pattern: '^[0-9a-fA-F]{64}$'
+          description: Declared SHA-256 of the file as 64 hexadecimal digits.
+    EnlaceSubidaResponse:
+      type: object
+      required: [sagaId, archivoId, estado, metodo, url, expiraEn]
+      properties:
+        sagaId:
+          type: string
+          format: uuid
+        archivoId:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoSagaArchivo'
+        metodo:
+          type: string
+          enum: [PUT]
+          description: HTTP method the client must use with the signed URL.
+        url:
+          type: string
+          format: uri
+          description: Presigned S3/LocalStack URL for the direct PUT upload.
+        expiraEn:
+          type: string
+          format: date-time
+        tipoMime:
+          type: string
+        tamanoBytes:
+          type: integer
+          format: int64
+        hashSha256:
+          type: string
+    SagaArchivoResponse:
+      type: object
+      required:
+        - id
+        - contenidoId
+        - archivoId
+        - estado
+        - intentosAnalisis
+        - creadaEn
+        - enlaceExpiraEn
+        - plazoVeredictoEn
+        - actualizadoEn
+      properties:
+        id:
+          type: string
+          format: uuid
+        contenidoId:
+          type: string
+          format: uuid
+        archivoId:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoSagaArchivo'
+        intentosAnalisis:
+          type: integer
+          minimum: 0
+        hashSha256:
+          type: string
+        tipoMime:
+          type: string
+        tamanoBytes:
+          type: integer
+          format: int64
+        creadaEn:
+          type: string
+          format: date-time
+        enlaceExpiraEn:
+          type: string
+          format: date-time
+        enlaceUsadoEn:
+          type: [string, 'null']
+          format: date-time
+        analisisSolicitadoEn:
+          type: [string, 'null']
+          format: date-time
+        plazoVeredictoEn:
+          type: string
+          format: date-time
+        resueltaEn:
+          type: [string, 'null']
+          format: date-time
+        motivoCierre:
+          type: [string, 'null']
+        actualizadoEn:
+          type: string
+          format: date-time
+    ListaSagasPendientesResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SagaArchivoResponse'
     Problem:
       type: object
       required: [type, title, status, detail, instance, code]
