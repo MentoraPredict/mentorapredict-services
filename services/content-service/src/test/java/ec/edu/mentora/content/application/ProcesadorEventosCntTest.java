@@ -15,6 +15,8 @@ import ec.edu.mentora.content.domain.UnidadProyectada;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import ec.edu.mentora.testing.FixedClockProvider;
 import ec.edu.mentora.testing.SequentialIdGenerator;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -43,18 +45,35 @@ class ProcesadorEventosCntTest {
   private final ContenidoEnMemoria contenidos = new ContenidoEnMemoria();
   private final CuarentenasEnMemoria cuarentenas = new CuarentenasEnMemoria();
   private final OutboxEnMemoria outbox = new OutboxEnMemoria();
+  private final SagasArchivoEnMemoria sagas = new SagasArchivoEnMemoria();
+  private final VersionesEnMemoria versiones = new VersionesEnMemoria();
   private final SequentialIdGenerator ids = new SequentialIdGenerator();
-  private final ProcesadorEventosCnt procesador =
-      new ProcesadorEventosCnt(
-          inbox,
-          proyecciones,
-          archivos,
+  private final AccesoContenido acceso = new AccesoContenido(proyecciones, archivos);
+  private final EventosContenido eventos = new EventosContenido(ids);
+  private final CuarentenaService cuarentenaService =
+      new CuarentenaService(
           contenidos,
           cuarentenas,
           outbox,
-          new EventosContenido(ids),
+          eventos,
+          new MetricasArchivos(new SimpleMeterRegistry()),
           ids);
-  private final AccesoContenido acceso = new AccesoContenido(proyecciones, archivos);
+  private final SagaArchivoService sagaService =
+      new SagaArchivoService(
+          contenidos,
+          archivos,
+          sagas,
+          cuarentenaService,
+          outbox,
+          eventos,
+          acceso,
+          new PublicadorContenido(contenidos, versiones, outbox, eventos, acceso),
+          new FixedClockProvider(AHORA),
+          ids,
+          1,
+          Duration.ofMinutes(10));
+  private final ProcesadorEventosCnt procesador =
+      new ProcesadorEventosCnt(inbox, proyecciones, sagaService);
   private final ContenidoService contenidosService =
       new ContenidoService(
           contenidos, new IdempotenciaEnMemoria(), acceso, new FixedClockProvider(AHORA), ids);

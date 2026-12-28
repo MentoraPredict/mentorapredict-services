@@ -16,6 +16,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    implementation(platform(libs.aws.sdk.bom))
+    implementation("software.amazon.awssdk:s3")
     implementation(project(":libs:platform"))
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")

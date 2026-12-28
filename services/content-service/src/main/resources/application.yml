@@ -75,6 +75,19 @@ mentora:
 
 # Consumed topics and the consumer group of each one. The defaults follow DOC-C-ARQ-05.
 cnt:
+  # Signed upload link and antivirus review saga deadlines.
+  saga:
+    vigencia-enlace: ${CNT_SAGA_VIGENCIA_ENLACE:PT5M}
+    plazo-veredicto: ${CNT_SAGA_PLAZO_VEREDICTO:PT10M}
+    max-reintentos: ${CNT_SAGA_MAX_REINTENTOS:1}
+    reconciliacion-delay-ms: ${CNT_SAGA_RECONCILIACION_DELAY_MS:60000}
+  # S3/LocalStack target of the presigned PUT links; CNT only signs, never handles bytes.
+  s3:
+    region: ${AWS_DEFAULT_REGION:us-east-1}
+    endpoint: ${S3_ENDPOINT:}
+    access-key: ${AWS_ACCESS_KEY_ID:test}
+    secret-key: ${AWS_SECRET_ACCESS_KEY:test}
+    bucket: ${S3_BUCKET:mentora-local-content}
   eventos:
     topicos:
       unidad: ${CNT_TOPIC_UNIDAD:mp.aul.unidad.v1}

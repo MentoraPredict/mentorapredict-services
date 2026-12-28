@@ -6,7 +6,6 @@ import ec.edu.mentora.content.application.port.out.EventoOutboxPort;
 import ec.edu.mentora.content.application.port.out.IdempotenciaRepository;
 import ec.edu.mentora.content.application.port.out.VersionContenidoRepository;
 import ec.edu.mentora.content.domain.Contenido;
-import ec.edu.mentora.content.domain.TipoContenido;
 import ec.edu.mentora.content.domain.VersionContenido;
 import ec.edu.mentora.platform.error.ConflictException;
 import ec.edu.mentora.platform.error.NotFoundException;
@@ -30,11 +29,10 @@ public class VersionContenidoService {
   private final ContenidoRepository contenidos;
   private final VersionContenidoRepository versiones;
   private final IdempotenciaRepository idempotencia;
-  private final EventoOutboxPort outbox;
-  private final EventosContenido eventos;
   private final AccesoContenido acceso;
   private final ClockProvider reloj;
   private final IdGenerator ids;
+  private final PublicadorContenido publicador;
 
   public VersionContenidoService(
       ContenidoRepository contenidos,
@@ -48,11 +46,10 @@ public class VersionContenidoService {
     this.contenidos = contenidos;
     this.versiones = versiones;
     this.idempotencia = idempotencia;
-    this.outbox = outbox;
-    this.eventos = eventos;
     this.acceso = acceso;
     this.reloj = reloj;
     this.ids = ids;
+    this.publicador = new PublicadorContenido(contenidos, versiones, outbox, eventos, acceso);
   }
 
   /** Lists the version history oldest to newest for an actor allowed to read the content. */
@@ -102,34 +99,8 @@ public class VersionContenidoService {
     if (actual.version() != versionEsperada) {
       throw new VersionDesactualizadaException(versionEsperada, actual.version());
     }
-    return publicarNuevaVersion(actual, cmd, versionId, actor);
-  }
-
-  private ResultadoVersion publicarNuevaVersion(
-      Contenido actual, @Nullable PublicarVersionCommand cmd, UUID versionId, Actor actor) {
     Instant ahora = reloj.clock().instant();
-    Contenido candidato = aplicarOverrides(actual, cmd, ahora);
-    if (candidato.tipo() == TipoContenido.ARCHIVO) {
-      acceso.exigirArchivoLiberado(candidato.archivoId());
-    }
-    Contenido enRevision = candidato.enviarARevision(ahora);
-    int numero = versiones.siguienteNumero(actual.id());
-    if (numero != actual.ultimaVersion() + 1) {
-      throw new ConflictException(
-          "CNT-VERSION-CONFLICTO", "The version history is not consistent with the content");
-    }
-    Contenido publicado = enRevision.publicar(numero, ahora);
-    VersionContenido version =
-        VersionContenido.desde(versionId, publicado, numero, actor.actorId(), ahora);
-    if (!contenidos.actualizar(publicado, actual.version())) {
-      throw new VersionDesactualizadaException(actual.version(), actual.version());
-    }
-    versiones.guardar(version);
-    outbox.guardar(
-        actual.ultimaVersion() == 0
-            ? eventos.contenidoPublicado(actor.tenantId(), publicado, version)
-            : eventos.contenidoVersionado(actor.tenantId(), publicado, version));
-    return new ResultadoVersion(version, true);
+    return publicador.publicarSiguiente(actual, cmd, versionId, actor.actorId(), ahora);
   }
 
   private VersionContenido recuperarVersion(UUID versionId) {
@@ -139,14 +110,6 @@ public class VersionContenidoService {
             () ->
                 new ConflictException(
                     "CNT-IDEMPOTENCIA", "The idempotency key points to a missing content version"));
-  }
-
-  private static Contenido aplicarOverrides(
-      Contenido actual, @Nullable PublicarVersionCommand cmd, Instant ahora) {
-    if (cmd == null) {
-      return actual.conCambios(null, null, null, null, null, ahora);
-    }
-    return actual.conCambios(null, null, cmd.contenidoTexto(), cmd.url(), cmd.archivoId(), ahora);
   }
 
   private Contenido cargar(UUID contenidoId) {

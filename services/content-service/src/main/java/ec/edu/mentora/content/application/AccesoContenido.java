@@ -107,6 +107,11 @@ public class AccesoContenido {
         .orElse(EstadoArchivo.PENDIENTE);
   }
 
+  /** True when the actor is the owning teacher of the content's classroom. */
+  public boolean esPropietario(Actor actor, Contenido contenido) {
+    return esPropietario(actor, contenido.aulaId());
+  }
+
   /** True when the actor can read the content in the current state. */
   public boolean puedeLeer(Actor actor, Contenido contenido) {
     if (esPropietario(actor, contenido.aulaId())) {
