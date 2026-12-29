@@ -27,18 +27,21 @@ public class PublicadorContenido {
   private final EventoOutboxPort outbox;
   private final EventosContenido eventos;
   private final AccesoContenido acceso;
+  private final CacheContenidoAplicacion cache;
 
   public PublicadorContenido(
       ContenidoRepository contenidos,
       VersionContenidoRepository versiones,
       EventoOutboxPort outbox,
       EventosContenido eventos,
-      AccesoContenido acceso) {
+      AccesoContenido acceso,
+      CacheContenidoAplicacion cache) {
     this.contenidos = contenidos;
     this.versiones = versiones;
     this.outbox = outbox;
     this.eventos = eventos;
     this.acceso = acceso;
+    this.cache = cache;
   }
 
   /**
@@ -72,6 +75,7 @@ public class PublicadorContenido {
         actual.ultimaVersion() == 0
             ? eventos.contenidoPublicado(actual.tenantId(), publicado, version)
             : eventos.contenidoVersionado(actual.tenantId(), publicado, version));
+    cache.invalidarAula(actual.tenantId(), actual.aulaId());
     return new ResultadoVersion(version, true);
   }
 

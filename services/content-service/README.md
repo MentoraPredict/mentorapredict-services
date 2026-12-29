@@ -124,9 +124,32 @@ startup.
 
 The service publishes only through the transactional outbox in the same transaction as the business
 change. `OutboxCntRelay` publishes each pending row to its stored topic (`mp.cnt.contenido.v1` or
-`mp.fil.cmd.v1`) as a CloudEvents-like JSON envelope and marks it published; scheduling is disabled
-by default (`mentora.events.enabled=false`), while the bean is always present so a drain can run on
-demand with `OutboxCntRelay.publicarAhora()`.
+`mp.fil.cmd.v1`) as a CloudEvents 1.0 JSON envelope (`specversion`, `id`, `type`, `source`,
+`subject`, `tenantid`, `correlationid`, `time`, `datacontenttype` and `data`) and marks it
+published; scheduling is disabled by default (`mentora.events.enabled=false`), while the bean is
+always present so a drain can run on demand with `OutboxCntRelay.publicarAhora()`. The `data` object
+carries references and timestamps only: `ContenidoPublicado` and `ContenidoVersionado` never include
+titles, descriptions, content text, URLs or file bytes, and `ContenidoEnCuarentena` carries only the
+content, classroom, file, reason and timestamp.
+
+### Published content cache
+
+Published contents of a classroom are served from Valkey through a read-through cache. The
+classroom view uses the key `contenido:{tenantId}:{aulaId}` with a one-hour TTL
+(`mentora.cache.contenido-ttl`, `CNT_CACHE_TTL`, default `PT1H`), and a small pointer
+`contenido:{tenantId}:{contenidoId}:aula` routes `GET /v1/contenidos/{contenidoId}` reads to its
+cached classroom. Only `PUBLICADO` contents are stored; drafts and `EN_CUARENTENA` contents are
+never cached or served from the cache. Filters (`unidadId`, `estado`, `tipo`) and visibility rules
+(including released-file checks) are re-applied on every read. An owning teacher asking for the
+unfiltered list reads the repository so drafts and quarantined contents remain visible to them.
+
+First publication, a new version, a `PATCH` edit and quarantine invalidate every affected classroom
+view after the transaction commits, so a new version is visible to subsequent reads in under a
+second. Invalidation is best effort and a Valkey outage degrades to a repository read without
+failing the business operation; there is no in-process cache. `CACHE_ENABLED=true` enables the
+Valkey adapter (the default is the no-op adapter, and the same flag enables the Redis health
+indicator). Micrometer counters `mp_cache_contenido_hits` and `mp_cache_contenido_misses` are
+exposed through Actuator to check the repeated-read hit rate.
 
 Every consumed event is deduplicated through `cnt.inbox` by envelope id. The AUL projections keep
 the unit-to-classroom relation and the titular teacher; the FIL projection keeps the file state and
@@ -145,6 +168,7 @@ ec.edu.mentora.content/
 │       ├── in/              input ports
 │       └── out/             output ports and events
 ├── infrastructure/
+│   ├── cache/               Valkey adapter and no-op adapter of the published content cache
 │   ├── persistence/         jOOQ adapters of the cnt schema
 │   ├── outbox/              transactional outbox and its relay
 │   ├── kafka/               AUL/FIL listeners and JSON envelope parser

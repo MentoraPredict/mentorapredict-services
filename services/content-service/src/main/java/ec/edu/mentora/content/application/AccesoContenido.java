@@ -112,6 +112,17 @@ public class AccesoContenido {
     return esPropietario(actor, contenido.aulaId());
   }
 
+  /** True when the actor is the owning teacher of the classroom. */
+  public boolean esPropietario(Actor actor, UUID aulaId) {
+    if (!actor.esDocente()) {
+      return false;
+    }
+    return proyecciones
+        .buscarAula(aulaId)
+        .map(aula -> aula.esTitular(actor.actorId()))
+        .orElse(false);
+  }
+
   /** True when the actor can read the content in the current state. */
   public boolean puedeLeer(Actor actor, Contenido contenido) {
     if (esPropietario(actor, contenido.aulaId())) {
@@ -125,15 +136,5 @@ public class AccesoContenido {
     if (!puedeLeer(actor, contenido)) {
       throw new NotFoundException("CNT-404", "Content not found: " + contenido.id());
     }
-  }
-
-  private boolean esPropietario(Actor actor, UUID aulaId) {
-    if (!actor.esDocente()) {
-      return false;
-    }
-    return proyecciones
-        .buscarAula(aulaId)
-        .map(aula -> aula.esTitular(actor.actorId()))
-        .orElse(false);
   }
 }

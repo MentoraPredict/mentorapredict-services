@@ -72,6 +72,11 @@ mentora:
     # The relay bean is always present; the scheduler only runs when this flag is on.
     enabled: ${CNT_EVENTS_ENABLED:false}
     outbox-delay-ms: ${CNT_OUTBOX_DELAY_MS:1000}
+  cache:
+    # Published contents per classroom live in Valkey for one hour. Without Valkey the no-op
+    # adapter is used and every read goes to the repository.
+    habilitado: ${CACHE_ENABLED:false}
+    contenido-ttl: ${CNT_CACHE_TTL:PT1H}
 
 # Consumed topics and the consumer group of each one. The defaults follow DOC-C-ARQ-05.
 cnt:

@@ -15,6 +15,7 @@ import ec.edu.mentora.platform.error.NotFoundException;
 import ec.edu.mentora.platform.error.ValidationException;
 import ec.edu.mentora.testing.FixedClockProvider;
 import ec.edu.mentora.testing.SequentialIdGenerator;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -43,16 +44,16 @@ class VersionContenidoHistorialTest {
   private final FixedClockProvider reloj = new FixedClockProvider(ANTES);
   private final SequentialIdGenerator ids = new SequentialIdGenerator();
   private final AccesoContenido acceso = new AccesoContenido(proyecciones, archivos);
+  private final EventosContenido eventos = new EventosContenido(ids);
+  private final CacheContenidoEnMemoria cache = new CacheContenidoEnMemoria();
+  private final CacheContenidoAplicacion cacheContenido =
+      new CacheContenidoAplicacion(
+          contenidos, cache, new MetricasCacheContenido(new SimpleMeterRegistry()));
+  private final PublicadorContenido publicador =
+      new PublicadorContenido(contenidos, versiones, outbox, eventos, acceso, cacheContenido);
   private final VersionContenidoService servicio =
       new VersionContenidoService(
-          contenidos,
-          versiones,
-          idempotencia,
-          outbox,
-          new EventosContenido(ids),
-          acceso,
-          reloj,
-          ids);
+          contenidos, versiones, idempotencia, publicador, acceso, reloj, ids);
 
   @BeforeEach
   void preparar() {
