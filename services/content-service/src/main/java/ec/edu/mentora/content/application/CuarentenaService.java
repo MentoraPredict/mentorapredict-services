@@ -9,6 +9,8 @@ import ec.edu.mentora.content.domain.EstadoContenido;
 import ec.edu.mentora.content.domain.MotivosArchivo;
 import ec.edu.mentora.platform.id.IdGenerator;
 import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -29,6 +31,7 @@ public class CuarentenaService {
   private final EventosContenido eventos;
   private final MetricasArchivos metricas;
   private final IdGenerator ids;
+  private final CacheContenidoAplicacion cache;
 
   public CuarentenaService(
       ContenidoRepository contenidos,
@@ -36,13 +39,15 @@ public class CuarentenaService {
       EventoOutboxPort outbox,
       EventosContenido eventos,
       MetricasArchivos metricas,
-      IdGenerator ids) {
+      IdGenerator ids,
+      CacheContenidoAplicacion cache) {
     this.contenidos = contenidos;
     this.cuarentenas = cuarentenas;
     this.outbox = outbox;
     this.eventos = eventos;
     this.metricas = metricas;
     this.ids = ids;
+    this.cache = cache;
   }
 
   /** Quarantines every content that references the file and records the reason. */
@@ -54,7 +59,9 @@ public class CuarentenaService {
       Instant momento) {
     metricas.marcarEnCuarentena(archivoId);
     String razon = limitar(motivo);
+    Set<UUID> aulas = new LinkedHashSet<>();
     for (Contenido contenido : contenidos.buscarPorArchivo(archivoId)) {
+      aulas.add(contenido.aulaId());
       boolean cambio = contenido.estado() != EstadoContenido.EN_CUARENTENA;
       Contenido enCuarentena = contenido.enCuarentena(momento);
       if (cambio && !contenidos.actualizar(enCuarentena, contenido.version())) {
@@ -70,6 +77,7 @@ public class CuarentenaService {
         outbox.guardar(eventos.contenidoEnCuarentena(tenantId, contenido, cuarentena));
       }
     }
+    aulas.forEach(aulaId -> cache.invalidarAula(tenantId, aulaId));
   }
 
   static String limitar(@Nullable String motivo) {

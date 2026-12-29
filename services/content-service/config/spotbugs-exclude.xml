@@ -12,4 +12,12 @@
         <Package name="~ec\.edu\.mentora\.content\.infrastructure\.(persistence|outbox|kafka)"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
+    <!--
+      The Redis client and ObjectMapper are shared, thread-safe Spring beans. The cache adapter
+      never returns them to callers.
+    -->
+    <Match>
+        <Package name="~ec\.edu\.mentora\.content\.infrastructure\.cache"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
 </FindBugsFilter>

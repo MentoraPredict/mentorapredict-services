@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.jspecify.annotations.Nullable;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import tools.jackson.databind.ObjectMapper;
@@ -119,7 +120,7 @@ public final class OutboxCntRelay {
     return 1;
   }
 
-  private String sobre(Pendiente evento, UUID tenantId) {
+  String sobre(Pendiente evento, UUID tenantId) {
     Map<String, Object> sobre = new LinkedHashMap<>();
     sobre.put("specversion", "1.0");
     sobre.put("id", evento.id().toString());
@@ -161,13 +162,13 @@ public final class OutboxCntRelay {
         ocurrido.toInstant());
   }
 
-  private record Pendiente(
+  record Pendiente(
       UUID id,
       String agregadoTipo,
       UUID agregadoId,
       String eventoTipo,
       String topico,
-      String correlationId,
+      @Nullable String correlationId,
       String payload,
       java.time.Instant ocurridoEn) {}
 }

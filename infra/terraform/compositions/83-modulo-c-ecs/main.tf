@@ -94,6 +94,7 @@ locals {
           SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE = tostring(var.service_profiles[code].db_pool_max)
         },
         service.valkey_enabled ? {
+          CACHE_ENABLED                 = "true"
           SPRING_DATA_REDIS_HOST        = data.terraform_remote_state.modulo_c_data.outputs.valkey_endpoint
           SPRING_DATA_REDIS_PORT        = tostring(coalesce(try(data.terraform_remote_state.modulo_c_data.outputs.valkey_port, null), 6379))
           SPRING_DATA_REDIS_SSL_ENABLED = "true"

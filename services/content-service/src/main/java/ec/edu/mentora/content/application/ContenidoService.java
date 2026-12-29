@@ -29,18 +29,21 @@ public class ContenidoService {
   private final AccesoContenido acceso;
   private final ClockProvider reloj;
   private final IdGenerator ids;
+  private final CacheContenidoAplicacion cache;
 
   public ContenidoService(
       ContenidoRepository contenidos,
       IdempotenciaRepository idempotencia,
       AccesoContenido acceso,
       ClockProvider reloj,
-      IdGenerator ids) {
+      IdGenerator ids,
+      CacheContenidoAplicacion cache) {
     this.contenidos = contenidos;
     this.idempotencia = idempotencia;
     this.acceso = acceso;
     this.reloj = reloj;
     this.ids = ids;
+    this.cache = cache;
   }
 
   /** Creates a draft content, or returns the one produced by an earlier request with the key. */
@@ -90,10 +93,15 @@ public class ContenidoService {
       Actor actor) {
     return ContextoSolicitud.enTenant(
         actor.tenantId(),
-        () ->
-            contenidos.listar(aulaId, unidadId, estado, tipo).stream()
-                .filter(contenido -> acceso.puedeLeer(actor, contenido))
-                .toList());
+        () -> {
+          if (aulaId != null && usaCacheDeAula(aulaId, estado, actor)) {
+            return filtrar(
+                cache.publicadosDeAula(actor.tenantId(), aulaId), unidadId, estado, tipo, actor);
+          }
+          return contenidos.listar(aulaId, unidadId, estado, tipo).stream()
+              .filter(contenido -> acceso.puedeLeer(actor, contenido))
+              .toList();
+        });
   }
 
   /** Loads one content or hides it with 404 when it is not visible to the actor. */
@@ -102,7 +110,7 @@ public class ContenidoService {
     return ContextoSolicitud.enTenant(
         actor.tenantId(),
         () -> {
-          Contenido contenido = cargar(contenidoId);
+          Contenido contenido = cargarConCache(contenidoId, actor.tenantId());
           acceso.exigirLectura(actor, contenido);
           return contenido;
         });
@@ -137,8 +145,44 @@ public class ContenidoService {
           if (!contenidos.actualizar(candidato, versionEsperada)) {
             throw new VersionDesactualizadaException(versionEsperada, actual.version());
           }
+          cache.invalidarAula(actor.tenantId(), actual.aulaId());
           return candidato;
         });
+  }
+
+  private boolean usaCacheDeAula(UUID aulaId, @Nullable EstadoContenido estado, Actor actor) {
+    if (!cache.habilitado()) {
+      return false;
+    }
+    return estado == EstadoContenido.PUBLICADO || !acceso.esPropietario(actor, aulaId);
+  }
+
+  private List<Contenido> filtrar(
+      List<Contenido> publicados,
+      @Nullable UUID unidadId,
+      @Nullable EstadoContenido estado,
+      @Nullable TipoContenido tipo,
+      Actor actor) {
+    return publicados.stream()
+        .filter(contenido -> unidadId == null || unidadId.equals(contenido.unidadId()))
+        .filter(contenido -> estado == null || contenido.estado() == estado)
+        .filter(contenido -> tipo == null || contenido.tipo() == tipo)
+        .filter(contenido -> acceso.puedeLeer(actor, contenido))
+        .toList();
+  }
+
+  private Contenido cargarConCache(UUID contenidoId, UUID tenantId) {
+    if (cache.habilitado()) {
+      Optional<Contenido> publicado = cache.buscarPublicado(tenantId, contenidoId);
+      if (publicado.isPresent()) {
+        return publicado.get();
+      }
+    }
+    Contenido contenido = cargar(contenidoId);
+    if (contenido.estado() == EstadoContenido.PUBLICADO) {
+      cache.calentarAula(tenantId, contenido.aulaId());
+    }
+    return contenido;
   }
 
   private Contenido cargar(UUID contenidoId) {

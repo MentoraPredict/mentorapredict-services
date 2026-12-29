@@ -2,7 +2,6 @@ package ec.edu.mentora.content.application;
 
 import ec.edu.mentora.content.application.port.out.ActorProvider.Actor;
 import ec.edu.mentora.content.application.port.out.ContenidoRepository;
-import ec.edu.mentora.content.application.port.out.EventoOutboxPort;
 import ec.edu.mentora.content.application.port.out.IdempotenciaRepository;
 import ec.edu.mentora.content.application.port.out.VersionContenidoRepository;
 import ec.edu.mentora.content.domain.Contenido;
@@ -38,18 +37,17 @@ public class VersionContenidoService {
       ContenidoRepository contenidos,
       VersionContenidoRepository versiones,
       IdempotenciaRepository idempotencia,
-      EventoOutboxPort outbox,
-      EventosContenido eventos,
+      PublicadorContenido publicador,
       AccesoContenido acceso,
       ClockProvider reloj,
       IdGenerator ids) {
     this.contenidos = contenidos;
     this.versiones = versiones;
     this.idempotencia = idempotencia;
+    this.publicador = publicador;
     this.acceso = acceso;
     this.reloj = reloj;
     this.ids = ids;
-    this.publicador = new PublicadorContenido(contenidos, versiones, outbox, eventos, acceso);
   }
 
   /** Lists the version history oldest to newest for an actor allowed to read the content. */

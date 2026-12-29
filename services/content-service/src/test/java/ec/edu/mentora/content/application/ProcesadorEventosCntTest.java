@@ -50,6 +50,10 @@ class ProcesadorEventosCntTest {
   private final SequentialIdGenerator ids = new SequentialIdGenerator();
   private final AccesoContenido acceso = new AccesoContenido(proyecciones, archivos);
   private final EventosContenido eventos = new EventosContenido(ids);
+  private final CacheContenidoEnMemoria cache = new CacheContenidoEnMemoria();
+  private final CacheContenidoAplicacion cacheContenido =
+      new CacheContenidoAplicacion(
+          contenidos, cache, new MetricasCacheContenido(new SimpleMeterRegistry()));
   private final CuarentenaService cuarentenaService =
       new CuarentenaService(
           contenidos,
@@ -57,7 +61,8 @@ class ProcesadorEventosCntTest {
           outbox,
           eventos,
           new MetricasArchivos(new SimpleMeterRegistry()),
-          ids);
+          ids,
+          cacheContenido);
   private final SagaArchivoService sagaService =
       new SagaArchivoService(
           contenidos,
@@ -67,7 +72,7 @@ class ProcesadorEventosCntTest {
           outbox,
           eventos,
           acceso,
-          new PublicadorContenido(contenidos, versiones, outbox, eventos, acceso),
+          new PublicadorContenido(contenidos, versiones, outbox, eventos, acceso, cacheContenido),
           new FixedClockProvider(AHORA),
           ids,
           1,
@@ -76,7 +81,12 @@ class ProcesadorEventosCntTest {
       new ProcesadorEventosCnt(inbox, proyecciones, sagaService);
   private final ContenidoService contenidosService =
       new ContenidoService(
-          contenidos, new IdempotenciaEnMemoria(), acceso, new FixedClockProvider(AHORA), ids);
+          contenidos,
+          new IdempotenciaEnMemoria(),
+          acceso,
+          new FixedClockProvider(AHORA),
+          ids,
+          cacheContenido);
 
   @BeforeEach
   void preparar() {

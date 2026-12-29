@@ -59,10 +59,15 @@ class SagaArchivoServiceTest {
   private final MetricasArchivos metricas = new MetricasArchivos(registry);
   private final AccesoContenido acceso = new AccesoContenido(proyecciones, archivos);
   private final EventosContenido eventos = new EventosContenido(ids);
+  private final CacheContenidoEnMemoria cache = new CacheContenidoEnMemoria();
+  private final CacheContenidoAplicacion cacheContenido =
+      new CacheContenidoAplicacion(
+          contenidos, cache, new MetricasCacheContenido(new SimpleMeterRegistry()));
   private final CuarentenaService cuarentenasService =
-      new CuarentenaService(contenidos, cuarentenas, outbox, eventos, metricas, ids);
+      new CuarentenaService(
+          contenidos, cuarentenas, outbox, eventos, metricas, ids, cacheContenido);
   private final PublicadorContenido publicador =
-      new PublicadorContenido(contenidos, versiones, outbox, eventos, acceso);
+      new PublicadorContenido(contenidos, versiones, outbox, eventos, acceso, cacheContenido);
   private final SagaArchivoService sagasService =
       new SagaArchivoService(
           contenidos,
