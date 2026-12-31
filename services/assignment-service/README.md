@@ -33,7 +33,7 @@ statement or the rubric text. The partition key is `aulaId`, never the tenant.
 
 | Topic (default) | Purpose |
 | --- | --- |
-| `mp.aul.aula.v1` | Projects the classroom and its titular teacher (`AulaCreada`) for ownership checks. |
+| `mp.aul.aula.v1` | Projects the classroom and its titular teacher (`AulaCreada`) for ownership checks, and its closure (`AulaCerrada`). A closed classroom rejects assignment changes. |
 | `mp.aul.unidad.v1` | Projects the published units of each classroom (`UnidadPublicada`). |
 | `mp.fil.archivo.v1` | Reserved for the verdict of files attached to a submission (later story). |
 
@@ -89,6 +89,8 @@ when present:
 - `404 ASG-AULA-NO-ENCONTRADA`: the classroom projection does not exist.
 - `404 ASG-TAREA-NO-ENCONTRADA`: the assignment does not exist or is hidden from the actor (drafts
   of another classroom answer `404` so their existence does not leak).
+- `409 ASG-AULA-CERRADA`: the classroom is closed (`ARCHIVADA`); creating, editing or publishing
+  assignments is rejected while reads remain allowed.
 - `409 ASG-RUBRICA-PUBLICADA`: a published rubric can no longer change.
 - `409 ASG-TAREA-YA-PUBLICADA`: the assignment was already published.
 - `412 ASG-VERSION-DESACTUALIZADA`: `If-Match` does not match the current version.

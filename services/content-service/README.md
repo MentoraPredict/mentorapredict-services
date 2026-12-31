@@ -29,7 +29,7 @@ student PWA.
 | Topic (default) | Purpose |
 | --- | --- |
 | `mp.aul.unidad.v1` | Projects the published units that own content. |
-| `mp.aul.aula.v1` | Projects the classroom and its titular teacher for ownership checks. |
+| `mp.aul.aula.v1` | Projects the classroom and its titular teacher for ownership checks, and its closure (`AulaCreada`, `AulaCerrada`). A closed classroom rejects content changes until reopened. |
 | `mp.fil.archivo.v1` | Confirms file uploads and delivers antivirus verdicts; releases, quarantines or removes file references and moves their contents to `EN_CUARENTENA` when blocked. |
 
 Topic and group names are configuration (`cnt.eventos.topicos.*`, `cnt.eventos.grupos.*`). The
@@ -66,9 +66,13 @@ number and a SHA-256 `hashContenido` (emitting `ContenidoPublicado` for the firs
 copy snapshot that is published.
 
 Only the owning classroom teacher (resolved through the `mp.aul.aula.v1` projection) creates,
-edits, publishes or versions content. Students, representatives, non-owning teachers and
-administrators only see `PUBLICADO` contents whose file reference is released; `BORRADOR` and
-`EN_CUARENTENA` contents are hidden from them with `404` so their existence does not leak.
+edits, publishes or versions content. A classroom closed through `AulaCerrada` (`ARCHIVADA`)
+rejects new contents, edits, upload links, publication and versioning with `409
+CNT-AULA-CERRADA`, including the automatic publication triggered by a clean antivirus verdict;
+existing contents and their version history remain readable. Students, representatives,
+non-owning teachers and administrators only see `PUBLICADO` contents whose file reference is
+released; `BORRADOR` and `EN_CUARENTENA` contents are hidden from them with `404` so their
+existence does not leak.
 
 Errors follow RFC 9457 (`application/problem+json`) with a stable `code`:
 
@@ -78,6 +82,8 @@ Errors follow RFC 9457 (`application/problem+json`) with a stable `code`:
   content version.
 - `404 CNT-404`: content missing or hidden from the actor.
 - `409 CNT-VERSION-CONFLICTO`: the version history is inconsistent.
+- `409 CNT-AULA-CERRADA`: the classroom is closed (`ARCHIVADA`); content changes are rejected
+  while reads remain allowed.
 - `400 CNT-IDEMPOTENCIA` / `CNT-IF-MATCH`: invalid `Idempotency-Key` / `If-Match` header.
 
 A repeated `Idempotency-Key` returns the original content (`200` instead of `201`) or the original

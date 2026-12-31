@@ -149,7 +149,10 @@ class ModelosDeContenidoTest {
   void theClassroomProjectionKnowsItsTitularTeacher() {
     AulaProyectada aula = new AulaProyectada(CONTENIDO, AUTOR, "Matematicas", "ACTIVA");
     assertThat(aula.esTitular(AUTOR)).isTrue();
+    assertThat(aula.estaCerrada()).isFalse();
     assertThat(aula.esTitular(UUID.fromString("0190f2b4-0000-7000-8000-0000000000e9"))).isFalse();
+    assertThat(new AulaProyectada(CONTENIDO, AUTOR, "Matematicas", "ARCHIVADA").estaCerrada())
+        .isTrue();
     assertThatThrownBy(() -> new AulaProyectada(null, AUTOR, "Matematicas", "ACTIVA"))
         .isInstanceOf(IllegalArgumentException.class);
   }

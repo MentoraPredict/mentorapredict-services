@@ -6,6 +6,7 @@ import ec.edu.mentora.content.domain.UnidadProyectada;
 import ec.edu.mentora.content.infrastructure.TenantSql;
 import ec.edu.mentora.platform.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,6 +109,19 @@ public class ProyeccionJooqRepository implements ProyeccionRepository {
             aula.docenteId(),
             aula.nombre(),
             aula.estado(),
-            TenantSql.hora(java.time.Instant.now()));
+            TenantSql.hora(Instant.now()));
+  }
+
+  @Override
+  public void marcarAulaCerrada(UUID aulaId, Instant cerradaEn) {
+    UUID tenantId = TenantContext.require();
+    TenantSql.enTenant(dsl, tenantId)
+        .execute(
+            "update cnt.aula_proyeccion set estado = 'ARCHIVADA',"
+                + " actualizada_en = cast(? as timestamptz)"
+                + " where tenant_id = ? and aula_id = ?",
+            TenantSql.hora(cerradaEn),
+            tenantId,
+            aulaId);
   }
 }

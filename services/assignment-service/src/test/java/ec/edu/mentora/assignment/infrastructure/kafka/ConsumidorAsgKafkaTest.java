@@ -57,6 +57,14 @@ class ConsumidorAsgKafkaTest {
   }
 
   @Test
+  void aClosedClassroomIsForwardedToTheProcessor() {
+    consumidor.consumirAula(
+        registro("AulaCerrada", "{\"aulaId\":\"" + AULA + "\",\"cerradaEn\":\"" + AHORA + "\"}"));
+
+    verify(procesador).procesarAulaCerrada(EVENT, TENANT, AULA, AHORA);
+  }
+
+  @Test
   void otherEventsNullValuesAndInvalidPayloadsAreIgnored() {
     consumidor.consumirUnidad(registro("OtraCosa", "{}"));
     consumidor.consumirAula(registro("OtraCosa", "{}"));
@@ -64,6 +72,7 @@ class ConsumidorAsgKafkaTest {
     consumidor.consumirAula(new ConsumerRecord<>("t", 0, 0L, "k", null));
     consumidor.consumirUnidad(registro("UnidadPublicada", "{"));
     consumidor.consumirAula(registro("AulaCreada", "{\"aulaId\":\"no-uuid\"}"));
+    consumidor.consumirAula(registro("AulaCerrada", "{\"aulaId\":\"no-uuid\"}"));
 
     verifyNoInteractions(procesador);
   }
@@ -87,6 +96,17 @@ class ConsumidorAsgKafkaTest {
         .isInstanceOf(IllegalStateException.class);
     verify(procesador, never())
         .procesarAulaCreada(any(), any(), any(), any(), anyString(), anyString());
+  }
+
+  @Test
+  void anErrorFromTheProcessorOnAClosedClassroomIsPropagatedSoTheRecordIsRetried() {
+    doThrow(new IllegalStateException("db down"))
+        .when(procesador)
+        .procesarAulaCerrada(any(), any(), any(), any());
+
+    assertThatThrownBy(
+            () -> consumidor.consumirAula(registro("AulaCerrada", "{\"aulaId\":\"" + AULA + "\"}")))
+        .isInstanceOf(IllegalStateException.class);
   }
 
   private static ConsumerRecord<String, String> registro(String tipo, String data) {

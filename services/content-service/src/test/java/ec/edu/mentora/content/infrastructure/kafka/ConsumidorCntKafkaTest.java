@@ -56,6 +56,14 @@ class ConsumidorCntKafkaTest {
   }
 
   @Test
+  void aClosedClassroomIsForwardedToTheProcessor() {
+    consumidor.consumirAula(
+        registro("AulaCerrada", "{\"aulaId\":\"" + AULA + "\",\"cerradaEn\":\"" + AHORA + "\"}"));
+
+    verify(procesador).procesarAulaCerrada(EVENT, TENANT, AULA, AHORA);
+  }
+
+  @Test
   void fileUploadedAndRemovedEventsAreForwarded() {
     consumidor.consumirArchivo(
         registro(
@@ -82,6 +90,7 @@ class ConsumidorCntKafkaTest {
     consumidor.consumirArchivo(new ConsumerRecord<>("t", 0, 0L, "k", null));
     consumidor.consumirUnidad(registro("UnidadPublicada", "{"));
     consumidor.consumirAula(registro("AulaCreada", "{\"aulaId\":\"no-uuid\"}"));
+    consumidor.consumirAula(registro("AulaCerrada", "{\"aulaId\":\"no-uuid\"}"));
     consumidor.consumirArchivo(registro("ArchivoSubido", "{}"));
 
     verifyNoInteractions(procesador);
@@ -106,6 +115,17 @@ class ConsumidorCntKafkaTest {
         .isInstanceOf(IllegalStateException.class);
     verify(procesador, never())
         .procesarAulaCreada(any(), any(), any(), any(), anyString(), anyString());
+  }
+
+  @Test
+  void anErrorFromTheProcessorOnAClosedClassroomIsPropagatedSoTheRecordIsRetried() {
+    org.mockito.Mockito.doThrow(new IllegalStateException("db down"))
+        .when(procesador)
+        .procesarAulaCerrada(any(), any(), any(), any());
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> consumidor.consumirAula(registro("AulaCerrada", "{\"aulaId\":\"" + AULA + "\"}")))
+        .isInstanceOf(IllegalStateException.class);
   }
 
   private static ConsumerRecord<String, String> registro(String tipo, String data) {

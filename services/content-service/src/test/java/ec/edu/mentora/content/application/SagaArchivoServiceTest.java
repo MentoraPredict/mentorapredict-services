@@ -246,6 +246,23 @@ class SagaArchivoServiceTest {
   }
 
   @Test
+  void aCleanVerdictDoesNotPublishIntoAClosedClassroom() {
+    SagaArchivo saga = emitirEnlace(CONTENIDO, ARCHIVO);
+    proyecciones.marcarAulaCerrada(AULA, AHORA);
+
+    sagasService.procesarSubida(
+        id(900), TENANT, ARCHIVO, "application/pdf", 2048L, "LIMPIO", AHORA.plusSeconds(10));
+
+    assertThat(sagas.buscar(saga.id()).orElseThrow().estado())
+        .isEqualTo(EstadoSagaArchivo.PUBLICADO);
+    assertThat(archivos.buscar(ARCHIVO).orElseThrow().estado()).isEqualTo(EstadoArchivo.DISPONIBLE);
+    assertThat(contenidos.buscar(CONTENIDO).orElseThrow().estado())
+        .isEqualTo(EstadoContenido.BORRADOR);
+    assertThat(versiones.guardadas).isZero();
+    assertThat(outbox.eventos).isEmpty();
+  }
+
+  @Test
   void theReportListsOnlyOpenSagasOfOwnedContentsAndReprocessSendsAnotherRequest() {
     SagaArchivo abierta = emitirYConfirmar();
     SagaArchivo emitida = emitirEnlace(OTRO_CONTENIDO, OTRO_ARCHIVO);

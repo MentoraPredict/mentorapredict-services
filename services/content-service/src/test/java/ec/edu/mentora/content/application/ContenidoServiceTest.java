@@ -9,6 +9,7 @@ import ec.edu.mentora.content.domain.Contenido;
 import ec.edu.mentora.content.domain.EstadoArchivo;
 import ec.edu.mentora.content.domain.EstadoContenido;
 import ec.edu.mentora.content.domain.TipoContenido;
+import ec.edu.mentora.platform.error.ConflictException;
 import ec.edu.mentora.platform.error.NotFoundException;
 import ec.edu.mentora.platform.error.ValidationException;
 import ec.edu.mentora.testing.FixedClockProvider;
@@ -248,6 +249,26 @@ class ContenidoServiceTest {
     assertThatThrownBy(() -> editar(id(98), "Otro", null, 1, docente()))
         .isInstanceOfSatisfying(
             NotFoundException.class, error -> assertThat(error.code()).isEqualTo("CNT-404"));
+  }
+
+  @Test
+  void aClosedClassroomRejectsNewContentAndEditsButStillAllowsReads() {
+    ResultadoContenido creado = servicio.crear(cmdTexto("Original"), "clave-abierta", docente());
+    UUID contenidoId = creado.contenido().id();
+    proyecciones.marcarAulaCerrada(AULA, AHORA);
+
+    assertThatThrownBy(() -> servicio.crear(cmdTexto("Nuevo"), "clave-cerrada", docente()))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> assertThat(error.code()).isEqualTo("CNT-AULA-CERRADA"));
+    assertThatThrownBy(() -> editar(contenidoId, "Otro", "Texto", 0, docente()))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> assertThat(error.code()).isEqualTo("CNT-AULA-CERRADA"));
+
+    assertThat(servicio.obtener(contenidoId, docente())).isEqualTo(creado.contenido());
+    assertThat(servicio.listar(AULA, null, null, null, docente())).hasSize(1);
+    assertThat(contenidos.buscar(contenidoId).orElseThrow()).isEqualTo(creado.contenido());
   }
 
   @Test

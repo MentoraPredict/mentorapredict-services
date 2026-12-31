@@ -88,6 +88,7 @@ public class SagaArchivoService {
             cuarentenas,
             outbox,
             eventos,
+            acceso,
             publicador,
             ids,
             plazoVeredicto);

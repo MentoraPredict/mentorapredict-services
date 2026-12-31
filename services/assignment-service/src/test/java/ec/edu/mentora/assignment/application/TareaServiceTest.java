@@ -136,6 +136,42 @@ class TareaServiceTest extends TareaServiceBaseTest {
   }
 
   @Test
+  void aClosedClassroomRejectsCreatingEditingAndPublishingButAllowsReads() {
+    Tarea borrador = servicio.crear(comando(true), null, docente()).tarea();
+    Tarea publicada = servicio.crear(comando(false), null, docente()).tarea();
+    int eventosAntes = outbox.eventos.size();
+    proyecciones.marcarAulaCerrada(AULA, AHORA);
+
+    assertThatThrownBy(() -> servicio.crear(comando(true), null, docente()))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> {
+              assertThat(error.code()).isEqualTo("ASG-AULA-CERRADA");
+              assertThat(error.getMessage()).contains("cerrada");
+            });
+    assertThatThrownBy(
+            () ->
+                servicio.actualizar(
+                    borrador.id(),
+                    new ActualizarTareaCommand("Nuevo", null, null, null, null, null),
+                    0,
+                    docente()))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> assertThat(error.code()).isEqualTo("ASG-AULA-CERRADA"));
+    assertThatThrownBy(() -> servicio.publicar(borrador.id(), 0, null, docente()))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> assertThat(error.code()).isEqualTo("ASG-AULA-CERRADA"));
+
+    assertThat(tareas.guardadas).hasSize(2);
+    assertThat(outbox.eventos).hasSize(eventosAntes);
+    assertThat(servicio.obtener(borrador.id(), docente())).isEqualTo(borrador);
+    assertThat(servicio.obtener(publicada.id(), docente())).isEqualTo(publicada);
+    assertThat(servicio.listar(AULA, null, null, docente())).hasSize(2);
+  }
+
+  @Test
   void staleIfMatchAndAConcurrentWriterAnswerPreconditionFailed() {
     Tarea borrador = servicio.crear(comando(true), null, docente()).tarea();
 

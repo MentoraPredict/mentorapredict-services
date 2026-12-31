@@ -68,19 +68,26 @@ public class ConsumidorCntKafka {
     if (valor == null) {
       return;
     }
-    UUID eventoId;
-    UUID tenantId;
+    EventoEntrante evento;
+    try {
+      evento = analizador.parsear(valor);
+    } catch (RuntimeException invalido) {
+      LOG.warn("Ignoring invalid Aula event: {}", invalido.getMessage());
+      return;
+    }
+    if (AnalizadorEventosCnt.esTipo(evento.tipo(), "AulaCreada")) {
+      procesarAulaCreada(evento);
+    } else if (AnalizadorEventosCnt.esTipo(evento.tipo(), "AulaCerrada")) {
+      procesarAulaCerrada(evento);
+    }
+  }
+
+  private void procesarAulaCreada(EventoEntrante evento) {
     UUID aulaId;
     UUID docenteId;
     String nombre;
     String estado;
     try {
-      EventoEntrante evento = analizador.parsear(valor);
-      if (!AnalizadorEventosCnt.esTipo(evento.tipo(), "AulaCreada")) {
-        return;
-      }
-      eventoId = evento.id();
-      tenantId = evento.tenantId();
       var datos = evento.datos();
       aulaId = UUID.fromString(AnalizadorEventosCnt.textoRequerido(datos, "aulaId"));
       docenteId = UUID.fromString(AnalizadorEventosCnt.textoRequerido(datos, "docenteId"));
@@ -92,7 +99,22 @@ public class ConsumidorCntKafka {
       LOG.warn("Ignoring invalid AulaCreada event: {}", invalido.getMessage());
       return;
     }
-    procesador.procesarAulaCreada(eventoId, tenantId, aulaId, docenteId, nombre, estado);
+    procesador.procesarAulaCreada(
+        evento.id(), evento.tenantId(), aulaId, docenteId, nombre, estado);
+  }
+
+  private void procesarAulaCerrada(EventoEntrante evento) {
+    UUID aulaId;
+    Instant cerradaEn;
+    try {
+      var datos = evento.datos();
+      aulaId = UUID.fromString(AnalizadorEventosCnt.textoRequerido(datos, "aulaId"));
+      cerradaEn = AnalizadorEventosCnt.instante(datos, evento.ocurridoEn(), "cerradaEn");
+    } catch (RuntimeException invalido) {
+      LOG.warn("Ignoring invalid AulaCerrada event: {}", invalido.getMessage());
+      return;
+    }
+    procesador.procesarAulaCerrada(evento.id(), evento.tenantId(), aulaId, cerradaEn);
   }
 
   @KafkaListener(
