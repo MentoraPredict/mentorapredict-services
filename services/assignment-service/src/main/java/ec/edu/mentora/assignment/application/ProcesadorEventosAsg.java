@@ -60,4 +60,17 @@ public class ProcesadorEventosAsg {
           proyecciones.guardarAula(new AulaProyectada(aulaId, docenteId, nombre, estado));
         });
   }
+
+  /** Projects {@code AulaCerrada} from {@code mp.aul.aula.v1}. */
+  @Transactional
+  public void procesarAulaCerrada(UUID eventoId, UUID tenantId, UUID aulaId, Instant cerradaEn) {
+    ContextoSolicitud.ejecutarEnTenant(
+        tenantId,
+        () -> {
+          if (!inbox.intentarMarcar(eventoId)) {
+            return;
+          }
+          proyecciones.marcarAulaCerrada(aulaId, cerradaEn);
+        });
+  }
 }

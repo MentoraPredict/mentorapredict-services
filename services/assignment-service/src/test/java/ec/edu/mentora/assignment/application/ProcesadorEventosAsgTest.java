@@ -42,6 +42,24 @@ class ProcesadorEventosAsgTest {
   }
 
   @Test
+  void projectsAClosedClassroomOnlyOnce() {
+    UUID cierre = UUID.fromString("0190f2b4-0000-7000-8000-000000000902");
+    procesador.procesarAulaCreada(EVENTO, TENANT, AULA, DOCENTE, "Aula 1", "ACTIVA");
+    procesador.procesarAulaCerrada(cierre, TENANT, AULA, PUBLICADA);
+
+    AulaProyectada aula = proyecciones.buscarAula(AULA).orElseThrow();
+    assertThat(aula.estaCerrada()).isTrue();
+    assertThat(aula.estado()).isEqualTo("ARCHIVADA");
+    assertThat(aula.docenteId()).isEqualTo(DOCENTE);
+    assertThat(aula.nombre()).isEqualTo("Aula 1");
+    assertThat(inbox.procesados).containsExactly(EVENTO, cierre);
+    assertThat(TenantContext.current()).isEmpty();
+
+    procesador.procesarAulaCerrada(cierre, TENANT, AULA, PUBLICADA.plusSeconds(5));
+    assertThat(inbox.procesados).hasSize(2);
+  }
+
+  @Test
   void projectsAPublishedUnitOnlyOnce() {
     procesador.procesarUnidadPublicada(EVENTO, TENANT, UNIDAD, AULA, "Unidad 1", 2, PUBLICADA);
 

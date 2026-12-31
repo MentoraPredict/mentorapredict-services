@@ -66,19 +66,26 @@ public class ConsumidorAsgKafka {
     if (valor == null) {
       return;
     }
-    UUID eventoId;
-    UUID tenantId;
+    EventoEntrante evento;
+    try {
+      evento = analizador.parsear(valor);
+    } catch (RuntimeException invalido) {
+      LOG.warn("Ignoring invalid Aula event: {}", invalido.getMessage());
+      return;
+    }
+    if (AnalizadorEventosAsg.esTipo(evento.tipo(), "AulaCreada")) {
+      procesarAulaCreada(evento);
+    } else if (AnalizadorEventosAsg.esTipo(evento.tipo(), "AulaCerrada")) {
+      procesarAulaCerrada(evento);
+    }
+  }
+
+  private void procesarAulaCreada(EventoEntrante evento) {
     UUID aulaId;
     UUID docenteId;
     String nombre;
     String estado;
     try {
-      EventoEntrante evento = analizador.parsear(valor);
-      if (!AnalizadorEventosAsg.esTipo(evento.tipo(), "AulaCreada")) {
-        return;
-      }
-      eventoId = evento.id();
-      tenantId = evento.tenantId();
       var datos = evento.datos();
       aulaId = UUID.fromString(AnalizadorEventosAsg.textoRequerido(datos, "aulaId"));
       docenteId = UUID.fromString(AnalizadorEventosAsg.textoRequerido(datos, "docenteId"));
@@ -90,6 +97,21 @@ public class ConsumidorAsgKafka {
       LOG.warn("Ignoring invalid AulaCreada event: {}", invalido.getMessage());
       return;
     }
-    procesador.procesarAulaCreada(eventoId, tenantId, aulaId, docenteId, nombre, estado);
+    procesador.procesarAulaCreada(
+        evento.id(), evento.tenantId(), aulaId, docenteId, nombre, estado);
+  }
+
+  private void procesarAulaCerrada(EventoEntrante evento) {
+    UUID aulaId;
+    Instant cerradaEn;
+    try {
+      var datos = evento.datos();
+      aulaId = UUID.fromString(AnalizadorEventosAsg.textoRequerido(datos, "aulaId"));
+      cerradaEn = AnalizadorEventosAsg.instante(datos, evento.ocurridoEn(), "cerradaEn");
+    } catch (RuntimeException invalido) {
+      LOG.warn("Ignoring invalid AulaCerrada event: {}", invalido.getMessage());
+      return;
+    }
+    procesador.procesarAulaCerrada(evento.id(), evento.tenantId(), aulaId, cerradaEn);
   }
 }

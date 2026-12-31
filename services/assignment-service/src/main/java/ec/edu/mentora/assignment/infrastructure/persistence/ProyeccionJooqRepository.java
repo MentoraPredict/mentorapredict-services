@@ -112,4 +112,17 @@ public class ProyeccionJooqRepository implements ProyeccionRepository {
             aula.estado(),
             TenantSql.hora(Instant.now()));
   }
+
+  @Override
+  public void marcarAulaCerrada(UUID aulaId, Instant cerradaEn) {
+    UUID tenantId = TenantContext.require();
+    TenantSql.enTenant(dsl, tenantId)
+        .execute(
+            "update asg.aula_proyeccion set estado = 'ARCHIVADA',"
+                + " actualizada_en = cast(? as timestamptz)"
+                + " where tenant_id = ? and aula_id = ?",
+            TenantSql.hora(cerradaEn),
+            tenantId,
+            aulaId);
+  }
 }

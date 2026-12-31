@@ -5,6 +5,7 @@ import ec.edu.mentora.assignment.application.port.out.ProyeccionRepository;
 import ec.edu.mentora.assignment.domain.AulaProyectada;
 import ec.edu.mentora.assignment.domain.Tarea;
 import ec.edu.mentora.assignment.domain.UnidadProyectada;
+import ec.edu.mentora.platform.error.ConflictException;
 import ec.edu.mentora.platform.error.NotFoundException;
 import ec.edu.mentora.platform.error.ValidationException;
 import java.util.UUID;
@@ -58,6 +59,10 @@ public class AccesoAsignatura {
     if (!aula.esTitular(actor.actorId())) {
       throw new AccessDeniedException(
           "Solo el docente titular del aula " + aulaId + " puede administrar sus tareas");
+    }
+    if (aula.estaCerrada()) {
+      throw new ConflictException(
+          "ASG-AULA-CERRADA", "El aula cerrada no admite cambios: " + aulaId);
     }
     return aula;
   }

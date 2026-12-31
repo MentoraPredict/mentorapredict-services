@@ -27,6 +27,8 @@ class ModelosProyectadosTest {
     assertThat(aula.estado()).isEqualTo("ACTIVA");
     assertThat(aula.esTitular(DOCENTE)).isTrue();
     assertThat(aula.esTitular(OTRO)).isFalse();
+    assertThat(aula.estaCerrada()).isFalse();
+    assertThat(new AulaProyectada(AULA, DOCENTE, "Aula 1", "ARCHIVADA").estaCerrada()).isTrue();
   }
 
   @Test
