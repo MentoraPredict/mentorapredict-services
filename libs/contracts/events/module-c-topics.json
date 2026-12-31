@@ -128,8 +128,8 @@
       "eventTypes": [
         "TareaPublicada"
       ],
-      "schema": null,
-      "schemaStatus": "pending-owner-schema",
+      "schema": "libs/contracts/avro/module-c/asg/mp.asg.tarea.v1.avsc",
+      "schemaStatus": "registered",
       "compatibility": "BACKWARD_TRANSITIVE",
       "dataClassification": "references",
       "sensitiveFields": []

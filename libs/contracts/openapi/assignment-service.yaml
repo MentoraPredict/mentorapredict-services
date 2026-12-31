@@ -1,0 +1,454 @@
+openapi: 3.1.0
+info:
+  title: Assignment Service (ASG composition fragment)
+  version: 1.0.0
+  description: >-
+    Internal composition fragment for the ASG assignments, optional rubric and controlled
+    publication (DOC-C-REC-01 section 3.3, T-S2-04 / MPC-428). classroom-service remains the
+    single public REST facade of Module C; this file drives the assignment-service controllers
+    and models and must not be deployed as a second public API or with Swagger UI. Due dates are
+    stored in UTC and interpreted, displayed and evaluated in the institution time zone
+    (America/Guayaquil by default). Drafts are never visible to students and only the titular
+    teacher of the classroom can create, edit or publish assignments.
+servers:
+  - url: /
+tags:
+  - name: tareas
+    description: Assignments, optional rubric and controlled publication
+security:
+  - bearerAuth: []
+paths:
+  /v1/aulas/{aulaId}/tareas:
+    get:
+      tags: [tareas]
+      operationId: listarTareas
+      summary: List assignments of a classroom
+      description: >-
+        Requires the asg:tarea:leer permission. The titular classroom teacher sees every state,
+        including drafts. Students, representatives and other actors only see PUBLICADA
+        assignments; borrador assignments never appear in their view.
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - name: unidadId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: estado
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/EstadoTarea'
+      responses:
+        '200':
+          description: Assignments the actor is allowed to see
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaTareasResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [tareas]
+      operationId: crearTarea
+      summary: Create an assignment, published immediately unless borrador is true
+      description: >-
+        Requires asg:tarea:escribir and an authenticated DOCENTE that the classroom projection
+        identifies as titular. By default the assignment is published in the same call and emits
+        TareaPublicada in the transactional outbox with the server clock. With borrador true it
+        stays hidden from students until POST /v1/tareas/{tareaId}/publicacion. If a rubric is
+        provided its criteria must add up to exactly 100 percent. The optional Idempotency-Key
+        makes retries return the original assignment.
+      parameters:
+        - $ref: '#/components/parameters/AulaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearTareaRequest'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TareaResponse'
+        '200':
+          description: Replayed response for an already used Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TareaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/tareas/{tareaId}:
+    get:
+      tags: [tareas]
+      operationId: obtenerTarea
+      summary: Get one assignment
+      description: >-
+        Requires asg:tarea:leer. A non-owner never receives a BORRADOR assignment; the service
+        answers 404 so the draft does not leak its existence.
+      parameters:
+        - $ref: '#/components/parameters/TareaId'
+      responses:
+        '200':
+          description: Assignment visible to the actor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TareaResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+    patch:
+      tags: [tareas]
+      operationId: actualizarTarea
+      summary: Adjust dates, statement or draft rubric of an assignment
+      description: >-
+        Requires asg:tarea:escribir, the owning titular teacher, and an If-Match header with the
+        current assignment version. Omitted fields keep their current value. The rubric can only
+        be replaced while the assignment is a BORRADOR; a published assignment answers 409
+        ASG-RUBRICA-PUBLICADA. A stale If-Match answers 412 ASG-VERSION-DESACTUALIZADA.
+      parameters:
+        - $ref: '#/components/parameters/TareaId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActualizarTareaRequest'
+      responses:
+        '200':
+          description: Updated assignment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TareaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+  /v1/tareas/{tareaId}/publicacion:
+    post:
+      tags: [tareas]
+      operationId: publicarTarea
+      summary: Publish a draft assignment
+      description: >-
+        Requires asg:tarea:escribir, the owning titular teacher, and an If-Match header with the
+        current assignment version. Only a BORRADOR assignment can be published; publishing
+        moves it to PUBLICADA, records the teacher and server time and writes TareaPublicada to
+        the transactional outbox in the same transaction. After publication the assignment is
+        visible to students. The optional Idempotency-Key makes retries safe.
+      parameters:
+        - $ref: '#/components/parameters/TareaId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Assignment published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TareaResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    AulaId:
+      name: aulaId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TareaId:
+      name: tareaId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Optional idempotency key of at most 100 characters.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: >-
+        Current assignment version as returned in TareaResponse.version, either as a quoted ETag
+        or as a plain number.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 32
+  responses:
+    Problem:
+      description: RFC 9457 problem details with a stable code
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    EstadoTarea:
+      type: string
+      enum: [BORRADOR, PUBLICADA]
+    CriterioRubricaRequest:
+      type: object
+      required: [descripcion, porcentaje]
+      properties:
+        descripcion:
+          type: string
+          minLength: 1
+          maxLength: 500
+        porcentaje:
+          type: string
+          pattern: '^[0-9]{1,3}(\.[0-9]{1,2})?$'
+          maxLength: 6
+          description: Percentage weight of the criterion; all weights must add up to 100.
+    RubricaRequest:
+      type: object
+      required: [criterios]
+      properties:
+        criterios:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CriterioRubricaRequest'
+    CriterioRubricaResponse:
+      type: object
+      required: [criterioId, descripcion, porcentaje]
+      properties:
+        criterioId:
+          type: string
+          format: uuid
+        descripcion:
+          type: string
+        porcentaje:
+          type: string
+          description: Percentage weight of the criterion with two decimals.
+    RubricaResponse:
+      type: object
+      required: [rubricaId, criterios, totalPorcentaje]
+      properties:
+        rubricaId:
+          type: string
+          format: uuid
+        criterios:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriterioRubricaResponse'
+        totalPorcentaje:
+          type: string
+          description: Sum of the criterion weights; always 100.00 for a valid rubric.
+    CrearTareaRequest:
+      type: object
+      required: [titulo, puntajeMaximo, venceEn]
+      properties:
+        unidadId:
+          type: [string, 'null']
+          format: uuid
+          description: Optional published unit of the classroom that owns the assignment.
+        titulo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        descripcion:
+          type: [string, 'null']
+          maxLength: 20000
+          description: Full statement of the assignment. It is never included in TareaPublicada.
+        puntajeMaximo:
+          type: string
+          pattern: '^[0-9]{1,3}(\.[0-9]{1,2})?$'
+          maxLength: 6
+          description: Maximum score between 0.01 and 100.00.
+        venceEn:
+          type: string
+          format: date-time
+          description: >-
+            Due date as an ISO-8601 timestamp with offset. Stored in UTC and displayed and
+            evaluated in the institution time zone.
+        permiteEntregaTardia:
+          type: boolean
+          default: false
+        borrador:
+          type: boolean
+          default: false
+          description: When true the assignment is kept as a draft hidden from students.
+        rubrica:
+          oneOf:
+            - $ref: '#/components/schemas/RubricaRequest'
+            - type: 'null'
+          description: Optional rubric whose criteria must add up to exactly 100 percent.
+    ActualizarTareaRequest:
+      type: object
+      properties:
+        titulo:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 200
+        descripcion:
+          type: [string, 'null']
+          maxLength: 20000
+        puntajeMaximo:
+          type: [string, 'null']
+          pattern: '^[0-9]{1,3}(\.[0-9]{1,2})?$'
+          maxLength: 6
+        venceEn:
+          type: [string, 'null']
+          format: date-time
+        permiteEntregaTardia:
+          type: [boolean, 'null']
+        rubrica:
+          oneOf:
+            - $ref: '#/components/schemas/RubricaRequest'
+            - type: 'null'
+          description: Replaces the draft rubric; rejected once the assignment is published.
+    TareaResponse:
+      type: object
+      required:
+        - tareaId
+        - aulaId
+        - titulo
+        - puntajeMaximo
+        - venceEn
+        - venceEnInstitucion
+        - zonaHorariaInstitucion
+        - vencida
+        - permiteEntregaTardia
+        - estado
+        - version
+        - creadaEn
+        - actualizadaEn
+      properties:
+        tareaId:
+          type: string
+          format: uuid
+        aulaId:
+          type: string
+          format: uuid
+        unidadId:
+          type: [string, 'null']
+          format: uuid
+        titulo:
+          type: string
+        descripcion:
+          type: [string, 'null']
+        puntajeMaximo:
+          type: string
+        venceEn:
+          type: string
+          format: date-time
+          description: Due date stored and returned in UTC.
+        venceEnInstitucion:
+          type: string
+          format: date-time
+          description: Due date displayed in the institution time zone.
+        zonaHorariaInstitucion:
+          type: string
+          description: IANA identifier of the institution time zone.
+        vencida:
+          type: boolean
+          description: Whether the server clock is at or after the due date, evaluated in the institution zone.
+        publicadaEn:
+          type: [string, 'null']
+          format: date-time
+        permiteEntregaTardia:
+          type: boolean
+        estado:
+          $ref: '#/components/schemas/EstadoTarea'
+        rubrica:
+          oneOf:
+            - $ref: '#/components/schemas/RubricaResponse'
+            - type: 'null'
+        version:
+          type: integer
+          format: int64
+          description: Optimistic concurrency version used with If-Match.
+        creadaEn:
+          type: string
+          format: date-time
+        actualizadaEn:
+          type: string
+          format: date-time
+    ListaTareasResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TareaResponse'
+    Problem:
+      type: object
+      required: [type, title, status, detail, instance, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        errors:
+          type: array
+          items:
+            type: string
