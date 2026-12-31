@@ -1,0 +1,69 @@
+[
+  {
+    "type": "record",
+    "name": "TareaPublicada",
+    "namespace": "ec.mentora.modulec.asg.v1",
+    "doc": "An assignment was published for a classroom. The payload carries references and dates only and never repeats the full statement or rubric text.",
+    "fields": [
+      {
+        "name": "tareaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Assignment identifier."
+      },
+      {
+        "name": "aulaId",
+        "type": {
+          "type": "string",
+          "logicalType": "uuid"
+        },
+        "doc": "Classroom identifier and partition key."
+      },
+      {
+        "name": "unidadId",
+        "type": [
+          "null",
+          {
+            "type": "string",
+            "logicalType": "uuid"
+          }
+        ],
+        "default": null,
+        "doc": "Optional unit identifier of the classroom."
+      },
+      {
+        "name": "puntajeMaximo",
+        "type": {
+          "type": "bytes",
+          "logicalType": "decimal",
+          "precision": 5,
+          "scale": 2
+        },
+        "doc": "Maximum score of the assignment with two decimals."
+      },
+      {
+        "name": "venceEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Due date in UTC."
+      },
+      {
+        "name": "publicadaEn",
+        "type": {
+          "type": "long",
+          "logicalType": "timestamp-millis"
+        },
+        "doc": "Publication timestamp in UTC."
+      },
+      {
+        "name": "permiteEntregaTardia",
+        "type": "boolean",
+        "doc": "Whether late submissions are allowed after the due date."
+      }
+    ]
+  }
+]

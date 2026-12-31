@@ -96,9 +96,10 @@ matrix the validator derives a least-privilege ACL:
 approved producer. Only the schemas of producers whose payload is already
 defined are registered; a topic without an approved producer stays
 `schemaStatus: pending-owner-schema` and has **no** placeholder file. The
-current registered set is AUL (`aula`, `unidad`, `anuncio`, `actividad`) and ATT
-(`asistencia`, `justificacion`). Adding a producer means adding its schema and
-flipping its catalogue entry; it never means creating empty schemas.
+current registered set is AUL (`aula`, `unidad`, `anuncio`, `actividad`), CNT
+(`contenido`), ASG (`tarea`) and ATT (`asistencia`, `justificacion`). Adding a
+producer means adding its schema and flipping its catalogue entry; it never
+means creating empty schemas.
 
 The payload never repeats a CloudEvents attribute (`id`, `type`, `source`,
 `time`, `specversion`, `datacontenttype`, `dataschema`, `tenantid`, `subject`,
@@ -114,13 +115,15 @@ consumer-before-producer deployment.
 Module C publishes a single public OpenAPI 3.1 facade, owned by AUL:
 [`openapi/classroom-service.yaml`](openapi/classroom-service.yaml). The other
 routes (ATT, GRD, RSK, ANL, ...) are published inside that facade and translated
-to gRPC internally. [`openapi/attendance-service.yaml`](openapi/attendance-service.yaml)
-and [`openapi/content-service.yaml`](openapi/content-service.yaml) are internal
-composition fragments for ATT and CNT ownership; they are **not** a second
-public REST deployment and must not expose a controller or Swagger UI. The CNT
-fragment covers T-S2-01 (contents, immutable versions and quarantine) and
-T-S2-02 (signed upload links, upload/antivirus saga, reconciliation report and
-reprocess).
+to gRPC internally. [`openapi/attendance-service.yaml`](openapi/attendance-service.yaml),
+[`openapi/content-service.yaml`](openapi/content-service.yaml) and
+[`openapi/assignment-service.yaml`](openapi/assignment-service.yaml) are
+internal composition fragments for ATT, CNT and ASG ownership; they are **not**
+a second public REST deployment and must not expose a controller or Swagger UI.
+The CNT fragment covers T-S2-01 (contents, immutable versions and quarantine)
+and T-S2-02 (signed upload links, upload/antivirus saga, reconciliation report
+and reprocess). The ASG fragment covers T-S2-04 (assignments, optional rubric,
+controlled publication and the institutional due date).
 
 ### Checks
 

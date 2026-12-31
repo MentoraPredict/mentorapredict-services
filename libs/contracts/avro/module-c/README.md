@@ -35,13 +35,14 @@ payload is `pending-owner-schema` in
 | `mp.aul.anuncio.v1` | AUL | `AnuncioPublicado` | `aulaId` | 7 days |
 | `mp.aul.actividad.v1` | AUL | `ActividadRegistrada` | `aulaId` | 30 days |
 | `mp.cnt.contenido.v1` | CNT | `ContenidoPublicado`, `ContenidoVersionado`, `ContenidoEnCuarentena` | `contenidoId` | 7 days |
+| `mp.asg.tarea.v1` | ASG | `TareaPublicada` | `aulaId` | 7 days |
 | `mp.att.asistencia.v1` | ATT | `SesionAbierta`, `AsistenciaRegistrada`, `SesionCerrada` | `sesionId` | 30 days |
 | `mp.att.justificacion.v1` | ATT | `JustificacionSolicitada`, `JustificacionAprobada`, `JustificacionRechazada` | `justificacionId` | 30 days |
 
 ### Pending owner schema
 
-The other ten Module C topics (`asg`, `cue`, `grd`, `atc`, `anl`, `rpt`, `rsk`)
-are registered in the catalogue without a schema. Their owning service must add
+The other nine Module C topics (`cue`, `grd`, `atc`, `anl`, `rpt`, `rsk`, and the
+pending `mp.asg.entrega.v1`) are registered in the catalogue without a schema. Their owning service must add
 the payload and flip its catalogue entry when it implements the producer;
 creating empty schemas now would invent contracts nobody approved.
 
