@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ec.edu.mentora.content.application.port.out.ActorProvider.Actor;
 import ec.edu.mentora.content.application.port.out.ActorProvider.Rol;
 import ec.edu.mentora.content.application.port.out.OutboxEvent;
+import ec.edu.mentora.content.domain.AulaProyectada;
 import ec.edu.mentora.content.domain.Contenido;
 import ec.edu.mentora.content.domain.Cuarentena;
 import ec.edu.mentora.content.domain.EstadoArchivo;
@@ -124,6 +125,24 @@ class ProcesadorEventosCntTest {
     procesador.procesarAulaCreada(eventoAula, TENANT, AULA, DOCENTE, "Otro", "ARCHIVADA");
     assertThat(proyecciones.buscarAula(AULA).orElseThrow().nombre()).isEqualTo("Matematicas");
     assertThat(proyecciones.buscarAula(AULA).orElseThrow().estado()).isEqualTo("ACTIVA");
+    assertThat(TenantContext.current()).isEmpty();
+  }
+
+  @Test
+  void aClosedClassroomIsProjectedOncePerEventId() {
+    procesador.procesarAulaCreada(id(910), TENANT, AULA, DOCENTE, "Matematicas", "ACTIVA");
+    UUID eventoCierre = id(911);
+
+    procesador.procesarAulaCerrada(eventoCierre, TENANT, AULA, AHORA);
+
+    AulaProyectada aula = proyecciones.buscarAula(AULA).orElseThrow();
+    assertThat(aula.estaCerrada()).isTrue();
+    assertThat(aula.estado()).isEqualTo("ARCHIVADA");
+    assertThat(aula.docenteId()).isEqualTo(DOCENTE);
+    assertThat(aula.nombre()).isEqualTo("Matematicas");
+
+    procesador.procesarAulaCerrada(eventoCierre, TENANT, AULA, AHORA.plusSeconds(5));
+    assertThat(proyecciones.buscarAula(AULA).orElseThrow()).isEqualTo(aula);
     assertThat(TenantContext.current()).isEmpty();
   }
 

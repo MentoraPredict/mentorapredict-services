@@ -12,6 +12,7 @@ import ec.edu.mentora.content.domain.EstadoContenido;
 import ec.edu.mentora.content.domain.HuellaContenido;
 import ec.edu.mentora.content.domain.TipoContenido;
 import ec.edu.mentora.content.domain.VersionContenido;
+import ec.edu.mentora.platform.error.ConflictException;
 import ec.edu.mentora.testing.FixedClockProvider;
 import ec.edu.mentora.testing.SequentialIdGenerator;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -193,6 +194,32 @@ class VersionContenidoServiceTest {
     Contenido guardado = contenidos.buscar(contenidoId).orElseThrow();
     assertThat(guardado.estado()).isEqualTo(EstadoContenido.BORRADOR);
     assertThat(guardado.version()).isZero();
+  }
+
+  @Test
+  void aClosedClassroomRejectsPublicationAndNewVersionsButKeepsHistoryReadable() {
+    UUID contenidoId = id(106);
+    contenidos.crear(borrador(contenidoId, TipoContenido.TEXTO, null));
+    ResultadoVersion primera = servicio.publicar(contenidoId, null, "pub-1", 0, docente());
+    long versionActual = contenidos.buscar(contenidoId).orElseThrow().version();
+    proyecciones.marcarAulaCerrada(AULA, AHORA);
+
+    assertThatThrownBy(
+            () -> servicio.publicar(contenidoId, null, "pub-2", versionActual, docente()))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> assertThat(error.code()).isEqualTo("CNT-AULA-CERRADA"));
+    UUID otroId = id(107);
+    contenidos.crear(borrador(otroId, TipoContenido.TEXTO, null));
+    assertThatThrownBy(() -> servicio.publicar(otroId, null, "pub-3", 0, docente()))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> assertThat(error.code()).isEqualTo("CNT-AULA-CERRADA"));
+
+    assertThat(servicio.listar(contenidoId, docente())).containsExactly(primera.version());
+    assertThat(versiones.guardadas).isEqualTo(1);
+    assertThat(outbox.eventos).hasSize(1);
+    assertThat(contenidos.buscar(contenidoId).orElseThrow().ultimaVersion()).isEqualTo(1);
   }
 
   @Test

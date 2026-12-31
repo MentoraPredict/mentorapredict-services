@@ -8,6 +8,7 @@ import ec.edu.mentora.content.application.port.out.ActorProvider.Rol;
 import ec.edu.mentora.content.domain.Contenido;
 import ec.edu.mentora.content.domain.EstadoArchivo;
 import ec.edu.mentora.content.domain.TipoContenido;
+import ec.edu.mentora.platform.error.ConflictException;
 import ec.edu.mentora.platform.error.NotFoundException;
 import ec.edu.mentora.platform.id.IdGenerator;
 import ec.edu.mentora.platform.tenant.TenantContext;
@@ -95,6 +96,7 @@ class ApoyoAplicacionTest {
 
     proyecciones.aulaConTitular(AULA, DOCENTE);
     assertThat(acceso.exigirDocenteTitular(docente, AULA).esTitular(DOCENTE)).isTrue();
+    assertThat(acceso.aulaCerrada(AULA)).isFalse();
 
     Actor estudiante = new Actor(ESTUDIANTE, TENANT, Set.of(Rol.ESTUDIANTE));
     assertThatThrownBy(() -> acceso.exigirDocenteTitular(estudiante, AULA))
@@ -118,6 +120,26 @@ class ApoyoAplicacionTest {
     assertThat(acceso.puedeLeer(estudiante, borrador)).isFalse();
     assertThat(acceso.puedeLeer(estudiante, borrador.enviarARevision(AHORA).publicar(1, AHORA)))
         .isTrue();
+  }
+
+  @Test
+  void aClosedClassroomIsDetectedAndRejectsWriteAccess() {
+    ProyeccionesEnMemoria proyecciones = new ProyeccionesEnMemoria();
+    ArchivosEnMemoria archivos = new ArchivosEnMemoria();
+    AccesoContenido acceso = new AccesoContenido(proyecciones, archivos);
+    Actor docente = new Actor(DOCENTE, TENANT, Set.of(Rol.DOCENTE));
+    proyecciones.aulaConTitular(AULA, DOCENTE);
+    proyecciones.marcarAulaCerrada(AULA, AHORA);
+
+    assertThat(acceso.aulaCerrada(AULA)).isTrue();
+    assertThatThrownBy(() -> acceso.exigirDocenteTitular(docente, AULA))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> assertThat(error.code()).isEqualTo("CNT-AULA-CERRADA"));
+    assertThatThrownBy(() -> acceso.exigirAulaAbierta(AULA))
+        .isInstanceOfSatisfying(
+            ConflictException.class,
+            error -> assertThat(error.code()).isEqualTo("CNT-AULA-CERRADA"));
   }
 
   @Test

@@ -14,4 +14,8 @@ public record AulaProyectada(UUID aulaId, UUID docenteId, String nombre, String 
   public boolean esTitular(UUID actorId) {
     return docenteId.equals(actorId);
   }
+
+  public boolean estaCerrada() {
+    return "ARCHIVADA".equals(estado);
+  }
 }

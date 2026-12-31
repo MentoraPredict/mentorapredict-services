@@ -67,6 +67,19 @@ public class ProcesadorEventosCnt {
         });
   }
 
+  /** Projects {@code AulaCerrada} from {@code mp.aul.aula.v1}. */
+  @Transactional
+  public void procesarAulaCerrada(UUID eventoId, UUID tenantId, UUID aulaId, Instant cerradaEn) {
+    ContextoSolicitud.ejecutarEnTenant(
+        tenantId,
+        () -> {
+          if (!inbox.intentarMarcar(eventoId)) {
+            return;
+          }
+          proyecciones.marcarAulaCerrada(aulaId, cerradaEn);
+        });
+  }
+
   /**
    * Projects {@code ArchivoSubido} from {@code mp.fil.archivo.v1}. A saga waiting for the verdict
    * publishes a clean file once or quarantines a rejected one; without a saga the revision state

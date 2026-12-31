@@ -54,6 +54,7 @@ public class PublicadorContenido {
       UUID versionId,
       UUID publicadoPor,
       Instant ahora) {
+    acceso.exigirAulaAbierta(actual.aulaId());
     Contenido candidato = aplicarOverrides(actual, cmd, ahora);
     if (candidato.tipo() == TipoContenido.ARCHIVO) {
       acceso.exigirArchivoLiberado(candidato.archivoId());

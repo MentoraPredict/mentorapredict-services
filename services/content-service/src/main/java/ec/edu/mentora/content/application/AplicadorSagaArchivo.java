@@ -40,6 +40,7 @@ final class AplicadorSagaArchivo {
   private final CuarentenaService cuarentenas;
   private final EventoOutboxPort outbox;
   private final EventosContenido eventos;
+  private final AccesoContenido acceso;
   private final PublicadorContenido publicador;
   private final IdGenerator ids;
   private final Duration plazoVeredicto;
@@ -51,6 +52,7 @@ final class AplicadorSagaArchivo {
       CuarentenaService cuarentenas,
       EventoOutboxPort outbox,
       EventosContenido eventos,
+      AccesoContenido acceso,
       PublicadorContenido publicador,
       IdGenerator ids,
       Duration plazoVeredicto) {
@@ -60,6 +62,7 @@ final class AplicadorSagaArchivo {
     this.cuarentenas = cuarentenas;
     this.outbox = outbox;
     this.eventos = eventos;
+    this.acceso = acceso;
     this.publicador = publicador;
     this.ids = ids;
     this.plazoVeredicto = plazoVeredicto;
@@ -265,6 +268,9 @@ final class AplicadorSagaArchivo {
       return;
     }
     if (actual.estado() == EstadoContenido.PUBLICADO && actual.ultimaVersion() > 0) {
+      return;
+    }
+    if (acceso.aulaCerrada(actual.aulaId())) {
       return;
     }
     publicador.publicarSiguiente(actual, null, ids.newId(), actual.autorId(), momento);

@@ -2,6 +2,7 @@ package ec.edu.mentora.content.application.port.out;
 
 import ec.edu.mentora.content.domain.AulaProyectada;
 import ec.edu.mentora.content.domain.UnidadProyectada;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,4 +19,6 @@ public interface ProyeccionRepository {
   Optional<AulaProyectada> buscarAula(UUID aulaId);
 
   void guardarAula(AulaProyectada aula);
+
+  void marcarAulaCerrada(UUID aulaId, Instant cerradaEn);
 }

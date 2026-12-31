@@ -7,6 +7,7 @@ import ec.edu.mentora.content.domain.AulaProyectada;
 import ec.edu.mentora.content.domain.Contenido;
 import ec.edu.mentora.content.domain.EstadoArchivo;
 import ec.edu.mentora.content.domain.UnidadProyectada;
+import ec.edu.mentora.platform.error.ConflictException;
 import ec.edu.mentora.platform.error.NotFoundException;
 import ec.edu.mentora.platform.error.ValidationException;
 import java.util.UUID;
@@ -67,7 +68,25 @@ public class AccesoContenido {
       throw new AccessDeniedException(
           "Only the owning classroom teacher can manage content of classroom " + aulaId);
     }
+    rechazarCerrada(aula);
     return aula;
+  }
+
+  /** Rejects content changes when the classroom projection is closed. */
+  public void exigirAulaAbierta(UUID aulaId) {
+    proyecciones.buscarAula(aulaId).ifPresent(AccesoContenido::rechazarCerrada);
+  }
+
+  /** True when the classroom projection is known and closed. */
+  public boolean aulaCerrada(UUID aulaId) {
+    return proyecciones.buscarAula(aulaId).map(AulaProyectada::estaCerrada).orElse(false);
+  }
+
+  private static void rechazarCerrada(AulaProyectada aula) {
+    if (aula.estaCerrada()) {
+      throw new ConflictException(
+          "CNT-AULA-CERRADA", "A closed classroom rejects content changes: " + aula.aulaId());
+    }
   }
 
   /** Requires the actor to own the classroom of an existing content. */
